@@ -26,6 +26,7 @@ class CaseQuotation extends Model
         'is_recommended' => false,
         'technical_status' => 'PENDING',
         'considered' => true,
+        'charges_vat' => false,
     ];
 
     /**
@@ -56,6 +57,8 @@ class CaseQuotation extends Model
         'ex_stock',
         'country_of_origin',
         'remarks',
+        // Kyle, 2026-11-29: whether VAT is charged on this quotation.
+        'charges_vat',
     ];
 
     protected function casts(): array
@@ -65,7 +68,8 @@ class CaseQuotation extends Model
             'unit_price' => 'decimal:4',
             'vat_rate' => 'decimal:2',
             'quantity_offered' => 'decimal:2',
-            'lead_time_days' => 'integer',
+            // Kyle, 2026-11-29: free text ("2-3 weeks"); whole numbers saved before read as text.
+            'lead_time_days' => 'string',
             'minimum_order_quantity' => 'decimal:2',
             'price_valid_until' => 'date',
             'quantity_available_now' => 'decimal:2',
@@ -74,6 +78,7 @@ class CaseQuotation extends Model
             'recommended_quantity' => 'decimal:2',
             'considered' => 'boolean',
             'ex_stock' => 'boolean',
+            'charges_vat' => 'boolean',
             'technical_status' => TechnicalStatus::class,
             'technical_status_set_at' => 'datetime',
         ];
@@ -121,7 +126,7 @@ class CaseQuotation extends Model
         return $this->price()['subtotal'] ?? null;
     }
 
-    /** The row's VAT at config('procurement.vat_rate'), on the rounded subtotal. */
+    /** The row's VAT at config('procurement.vat_rate'), on the rounded subtotal; 0.00 when VAT is not charged. */
     public function vatAmount(): ?string
     {
         return $this->price()['vat'] ?? null;
@@ -136,7 +141,7 @@ class CaseQuotation extends Model
     /** @return array{subtotal: string, vat: string, total: string}|null */
     private function price(): ?array
     {
-        return QuotationPrice::compute($this->quantity_offered, $this->unit_price);
+        return QuotationPrice::compute($this->quantity_offered, $this->unit_price, chargesVat: (bool) $this->charges_vat);
     }
 
     private function lineTotal(?string $quantity): ?string

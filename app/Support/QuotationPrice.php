@@ -10,20 +10,22 @@ namespace App\Support;
  *   Total Price = Subtotal + VAT (the two rounded parts, so a row always sums exactly)
  *
  * Exact decimal strings (bcmath, see Decimal); never floats. The VAT rate is
- * config('procurement.vat_rate'). The form computes the same figures live
+ * config('procurement.vat_rate'). Kyle, 2026-11-29: VAT is charged only when the
+ * quotation's VAT box is ticked; otherwise VAT is 0.00 and the total is the subtotal.
+ * The form computes the same figures live
  * (resources/js/lib/quotation-price.ts, kept in step by QuotationPriceTest).
  */
 final class QuotationPrice
 {
     /** @return array{subtotal: string, vat: string, total: string}|null null without both quantity and unit price */
-    public static function compute(?string $quantity, ?string $unitPrice, ?string $vatRate = null): ?array
+    public static function compute(?string $quantity, ?string $unitPrice, ?string $vatRate = null, bool $chargesVat = true): ?array
     {
         if ($quantity === null || $unitPrice === null || ! is_numeric($quantity) || ! is_numeric($unitPrice)) {
             return null;
         }
 
         $subtotal = Decimal::round2(Decimal::mul($quantity, $unitPrice));
-        $vat = Decimal::round2(Decimal::mul($subtotal, $vatRate ?? self::vatRate()));
+        $vat = $chargesVat ? Decimal::round2(Decimal::mul($subtotal, $vatRate ?? self::vatRate())) : '0.00';
 
         return ['subtotal' => $subtotal, 'vat' => $vat, 'total' => Decimal::round2(Decimal::add($subtotal, $vat))];
     }

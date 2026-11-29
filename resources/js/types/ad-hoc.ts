@@ -37,7 +37,7 @@ export type AdHocDetail = Omit<RequestDetail, 'requisition'> & {
 
 export interface AdHocConfig {
     /** V2-3: no tender outcome; awards and orders never depend on it. */
-    options: { rfq_audience: OptionList; delivery_state: OptionList };
+    options: { rfq_audience: OptionList; delivery_state: OptionList; variation_kind: OptionList };
     row_caps: Record<ChildSection, number>;
     max_lengths: Record<string, number>;
     uploads: UploadRules;
@@ -101,7 +101,8 @@ export type FormSectionKey =
     | 'existing_arrangement'
     | 'stock'
     | 'quotation_comparison'
-    | 'documents';
+    | 'documents'
+    | 'additional_documents';
 
 export type FormSectionState = 'complete' | 'incomplete' | 'optional' | 'blocked';
 

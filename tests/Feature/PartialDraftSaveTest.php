@@ -107,7 +107,7 @@ it('never persists a value that failed its rule', function () {
 
     putDraft($case, $vendor, [
         'requisition' => ['quantity_requested' => '-5', 'din' => 'AB-12', 'unit_of_measure' => str_repeat('u', 40), 'dosage_form' => 'Tablet'],
-        'quotations' => [['supplier_name' => 'Ok', 'lead_time_days' => '1.5', 'quantity_offered' => '1.234']],
+        'quotations' => [['supplier_name' => 'Ok', 'lead_time_days' => str_repeat('w', 51), 'quantity_offered' => '1.234']],
     ]);
 
     $r = partialRequisitionOf($case);

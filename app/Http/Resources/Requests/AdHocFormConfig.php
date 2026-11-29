@@ -4,6 +4,7 @@ namespace App\Http\Resources\Requests;
 
 use App\Enums\DeliveryState;
 use App\Enums\RfqAudience;
+use App\Enums\VariationKind;
 use App\Submissions\FormWording;
 use App\Submissions\RequisitionRules;
 
@@ -23,6 +24,11 @@ final class AdHocFormConfig
                     ['value' => RfqAudience::ALL_REGISTERED->value, 'label' => RfqAudience::ALL_REGISTERED->label()],
                     ['value' => RfqAudience::SPECIFIED->value, 'label' => RfqAudience::SPECIFIED->label()],
                 ],
+                // Kyle, 2026-11-29: the Tender Variation buttons.
+                'variation_kind' => array_map(
+                    fn (VariationKind $k) => ['value' => $k->value, 'label' => $k->label()],
+                    VariationKind::cases(),
+                ),
                 // 2026-11-24: the order row's Delivery Status dropdown, labelled by the enum.
                 'delivery_state' => array_map(
                     fn (DeliveryState $s) => ['value' => $s->value, 'label' => $s->label()],
@@ -34,6 +40,7 @@ final class AdHocFormConfig
                 'clinical_note' => 2000,
                 'price_note' => 1000,
                 'reason_accepted_excluded' => 500,
+                'lead_time_days' => 50, // Kyle, 2026-11-29: free text
             ],
             // FORM-SAVE-1: the form's fixed notices, worded by the server (the browser only shows them).
             'messages' => [

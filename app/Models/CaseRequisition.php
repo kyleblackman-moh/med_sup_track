@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\NeedClassification;
 use App\Enums\RfqAudience;
 use App\Enums\TenderOutcome;
+use App\Enums\VariationKind;
 use App\Models\Concerns\BelongsToCase;
 use App\Support\Decimal;
 use Illuminate\Database\Eloquent\Model;
@@ -63,6 +64,7 @@ class CaseRequisition extends Model
         'outstanding_order_note',
         'basis_of_recommendation',
         'rfq_number',
+        'variation_kind', // Kyle, 2026-11-29: Tender Variation only
     ];
 
     /** Mirrors the database default. */
@@ -80,6 +82,7 @@ class CaseRequisition extends Model
             'need_classification' => NeedClassification::class,
             'tender_outcome' => TenderOutcome::class,
             'rfq_audience' => RfqAudience::class,
+            'variation_kind' => VariationKind::class,
             'quantity_requested' => 'decimal:2',
             'average_monthly_consumption' => 'decimal:2',
             'central_stores_stock' => 'decimal:2',

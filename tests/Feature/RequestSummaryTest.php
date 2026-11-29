@@ -238,7 +238,7 @@ it('includes every V2-1 field', function () {
         ->and(summaryFields($summary, 'stock')['Qty on Order'])->toBe('1,800 Each')
         ->and($awards['rows'][0]['cells']['country_of_origin'])->toBe('Country A')
         ->and($awards['rows'][1]['cells']['country_of_origin'])->toBe(Display::EMPTY)
-        ->and(array_column($quotes['columns'], 'label'))->toContain('Ex Stock', 'Lead Time (Days)', 'Remarks', 'Country of Origin')
+        ->and(array_column($quotes['columns'], 'label'))->toContain('Ex Stock', 'Lead Time', 'Remarks', 'Country of Origin')
         ->and($quotes['rows'][1]['cells'])->toMatchArray([
             'ex_stock' => '500 Each', 'lead_time_days' => '30', 'remarks' => 'Two-week delivery.', 'country_of_origin' => 'Country B', 'recommended' => 'Yes',
         ])

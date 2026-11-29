@@ -77,7 +77,7 @@ final class RequestSummary
         foreach (RequestSections::visible($code, true, $case->previous_request_in_cycle) as $i => $section) {
             // The number is the section's place among ALL visible sections, so leaving
             // Documents out never renumbers the others.
-            if (! $withDocuments && $section['key'] === 'documents') {
+            if (! $withDocuments && in_array($section['key'], ['documents', 'additional_documents'], true)) {
                 continue;
             }
             $sections[] = [
@@ -92,7 +92,9 @@ final class RequestSummary
                     'existing_arrangement' => self::orders($case),
                     'stock' => self::stock($case),
                     'quotation_comparison' => self::quotations($case),
-                    'documents' => self::documents($case, $viewer, $forStaff, $forPrint),
+                    'documents' => self::documents($case, $viewer, $forStaff, $forPrint, additional: false),
+                    // Kyle, 2026-11-29: the Additional Documents purpose in its own section.
+                    'additional_documents' => self::documents($case, $viewer, $forStaff, $forPrint, additional: true),
                 },
             ];
         }
@@ -107,6 +109,9 @@ final class RequestSummary
 
         return [self::fields([
             'Request Type' => (string) $case->procurementType?->name,
+            // Kyle, 2026-11-29: what a Tender Variation changes (only where the type shows it).
+            ...(in_array('variation_kind', RequestSections::hiddenFields((string) $case->procurementType?->code), true)
+                ? [] : ['Variation Requested' => self::enumLabel($r?->variation_kind)]),
             'Tender Cycle Start' => self::date($r?->tender_cycle_start),
             'Tender Cycle End' => self::date($r?->tender_cycle_end),
             self::PREVIOUS_REQUEST_LABEL => Display::yesNo($case->previous_request_in_cycle),
@@ -316,10 +321,11 @@ final class RequestSummary
                 'unit_price' => 'Unit Price',
                 // 2026-11-23: computed, in the form's column order.
                 'subtotal' => 'Subtotal',
+                'charges_vat' => 'VAT Charged',
                 'vat' => 'VAT',
                 'total_price' => 'Total Price Incl. VAT',
                 'ex_stock' => 'Ex Stock',
-                'lead_time_days' => 'Lead Time (Days)',
+                'lead_time_days' => 'Lead Time',
                 'brand' => 'Brand',
                 'manufacturer' => 'Manufacturer',
                 'country_of_origin' => 'Country of Origin',
@@ -331,6 +337,7 @@ final class RequestSummary
                 'quantity_offered' => Display::quantity($q->quantity_offered),
                 'unit_price' => Display::price($q->unit_price),
                 'subtotal' => Display::money($q->subtotal()),
+                'charges_vat' => Display::yesNo((bool) $q->charges_vat),
                 'vat' => Display::money($q->vatAmount()),
                 'total_price' => Display::money($q->totalPrice()),
                 // 2026-11-24: a quantity; a row saved before then shows its old yes/no.
@@ -368,7 +375,7 @@ final class RequestSummary
 
     /** Current documents the viewer may see (vendor: the document gate; staff: CLEAN only too, as StaffCaseDetail). */
     /** $forPrint (2026-11-24): the request as filled, so external documents only, for staff too, and no Visibility column. */
-    private static function documents(ProcurementCase $case, User $viewer, bool $forStaff, bool $forPrint = false): array
+    private static function documents(ProcurementCase $case, User $viewer, bool $forStaff, bool $forPrint = false, ?bool $additional = null): array
     {
         $gate = Gate::forUser($viewer);
         $labels = ProcurementTypeDocument::where('procurement_type_id', $case->procurement_type_id)
@@ -383,9 +390,10 @@ final class RequestSummary
             ->orderBy('uploaded_at')->orderBy('id')
             ->get()
             ->filter(fn (Document $d) => $gate->allows('view', $d))
+            ->when($additional !== null, fn ($docs) => $docs->filter(fn (Document $d) => ($d->purpose->value === RequestSections::ADDITIONAL_PURPOSE) === $additional))
             ->values();
 
-        return [self::table('Documents', 'Document', [
+        return [self::table($additional ? 'Additional Documents' : 'Documents', 'Document', [
             'name' => 'Document',
             'category' => 'Category',
             'uploaded' => 'Uploaded',

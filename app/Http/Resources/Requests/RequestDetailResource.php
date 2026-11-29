@@ -78,6 +78,7 @@ class RequestDetailResource extends JsonResource
         ProcurementTypeProfile::AD_HOC_NOT_AWARDED => 'file-x',
         ProcurementTypeProfile::TENDER_EXCESS => 'trending-up',
         ProcurementTypeProfile::TENDER_VARIATION => 'arrow-left-right',
+        ProcurementTypeProfile::SPECIAL_REQUEST => 'file-plus',
     ];
 
     /** @return list<array{code: string, label: string, group: string|null, icon: string|null}> */

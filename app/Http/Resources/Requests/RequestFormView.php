@@ -95,7 +95,7 @@ final class RequestFormView
             $section = $visible->get($key);
             $sections[] = [
                 'key' => $key,
-                'label' => RequestSections::LABELS[$key],
+                'label' => RequestSections::labelFor($key, (string) $case->procurementType?->code, $case->previous_request_in_cycle),
                 'number' => $section === null ? null : ++$number,
                 'visible' => $section !== null,
                 // Hidden: nothing in it is required. Else the one rule (RequestSections::state).

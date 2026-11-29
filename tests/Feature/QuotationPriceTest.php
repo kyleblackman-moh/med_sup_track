@@ -73,6 +73,22 @@ it('gives the form the same figures as the server (the TypeScript helper, run wi
     }
 });
 
+it('charges no VAT when the quotation does not charge it, on the server and in the form', function () {
+    // Kyle, 2026-11-29: VAT only when the quotation's VAT box is ticked.
+    expect(QuotationPrice::compute('2800', '1.5975', '0.125', chargesVat: false))
+        ->toBe(['subtotal' => '4473.00', 'vat' => '0.00', 'total' => '4473.00']);
+
+    if (Process::run(['node', '--version'])->failed()) {
+        $this->markTestSkipped('Node is not available.');
+    }
+    $file = 'file:///'.str_replace('\\', '/', resource_path('js/lib/quotation-price.ts'));
+    $script = "import { quotationPrice } from '{$file}'; console.log(JSON.stringify(quotationPrice('2800', '1.5975', '0.125', false)));";
+    $run = Process::run(['node', '--experimental-strip-types', '--no-warnings', '--input-type=module', '-e', $script]);
+
+    expect($run->successful())->toBeTrue($run->errorOutput())
+        ->and(json_decode(trim($run->output()), true))->toBe(['subtotal' => '4473.00', 'vat' => '0.00', 'total' => '4473.00']);
+});
+
 it('computes each saved row and the total cost from the recommended row', function () {
     [$case, $vendor] = newDraft();
     actAs($vendor); // the case's relations are scoped to the viewer

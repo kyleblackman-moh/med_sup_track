@@ -26,6 +26,9 @@ final readonly class ProcurementTypeProfile
 
     public const TENDER_VARIATION = 'TENDER_VARIATION';
 
+    /** Kyle, 2026-11-29: offered next to Tender Variation. Interim rules (RequestSections) until the CMO's office confirms. */
+    public const SPECIAL_REQUEST = 'SPECIAL_REQUEST';
+
     /**
      * Slice V2-1b: a new draft's type until one of the five is chosen in the
      * form. Inactive and never offered as a choice; it cannot be submitted.
@@ -43,6 +46,7 @@ final readonly class ProcurementTypeProfile
         self::AD_HOC_NOT_AWARDED,
         self::TENDER_EXCESS,
         self::TENDER_VARIATION,
+        self::SPECIAL_REQUEST,
     ];
 
     /** The old Pharm / Non-Pharm ad hoc types (inactive; old form, old rules). */
@@ -60,6 +64,7 @@ final readonly class ProcurementTypeProfile
         self::AD_HOC_NOT_AWARDED => [self::ALL_SECTIONS, []],
         self::TENDER_EXCESS => [self::ALL_SECTIONS, []],
         self::TENDER_VARIATION => [self::ALL_SECTIONS, []],
+        self::SPECIAL_REQUEST => [self::ALL_SECTIONS, []],
         self::NOT_SELECTED => [self::ALL_SECTIONS, []],
         // Old types (inactive): unchanged.
         'AD_HOC_PHARM' => [

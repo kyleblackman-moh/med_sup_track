@@ -7,6 +7,7 @@ use App\Models\Document;
 use App\Models\ProcurementCase;
 use App\Models\ProcurementTypeDocument;
 use App\Models\User;
+use App\Submissions\RequestSections;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -51,6 +52,8 @@ final class RequestDocuments
             'hint' => $requirement->hint,
             'is_required' => $requirement->is_required,
             'read_only' => false,
+            // Kyle, 2026-11-29: the request form section the group shows in.
+            'section' => $requirement->purpose->value === RequestSections::ADDITIONAL_PURPOSE ? 'additional_documents' : 'documents',
             'documents' => $documents->get($requirement->purpose->value, collect())
                 ->map(fn (Document $d) => $row($d, $canChange))->values()->all(),
         ])->all();
@@ -71,6 +74,7 @@ final class RequestDocuments
                 'hint' => null,
                 'is_required' => false,
                 'read_only' => true,
+                'section' => 'documents',
                 'documents' => $earlier->map(fn (Document $d) => $row($d, false))->all(),
             ];
         }

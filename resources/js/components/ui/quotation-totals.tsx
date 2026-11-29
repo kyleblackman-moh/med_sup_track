@@ -5,7 +5,8 @@ import { money, type QuotationPrice } from '@/lib/quotation-price';
  * invoice: Subtotal, VAT, then Total Price Incl. VAT. A dash until the
  * quantity and unit price are both entered. Presentational only.
  */
-export function QuotationTotals({ label, price }: { label: string; price: QuotationPrice | null }) {
+/** Kyle, 2026-11-29: without VAT charged, VAT reads 0.00 and the total is "Total Price". */
+export function QuotationTotals({ label, price, chargesVat = true }: { label: string; price: QuotationPrice | null; chargesVat?: boolean }) {
     const figure = (amount: string | undefined) => (amount === undefined ? '—' : money(amount));
 
     return (
@@ -14,7 +15,7 @@ export function QuotationTotals({ label, price }: { label: string; price: Quotat
             <dd className="text-end tabular-nums">{figure(price?.subtotal)}</dd>
             <dt className="text-base-content/70">VAT</dt>
             <dd className="text-end tabular-nums">{figure(price?.vat)}</dd>
-            <dt className="border-base-300 border-t pt-1 font-semibold">Total Price Incl. VAT</dt>
+            <dt className="border-base-300 border-t pt-1 font-semibold">{chargesVat ? 'Total Price Incl. VAT' : 'Total Price'}</dt>
             <dd className="border-base-300 border-t pt-1 text-end font-semibold tabular-nums">{figure(price?.total)}</dd>
         </dl>
     );

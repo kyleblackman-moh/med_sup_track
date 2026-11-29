@@ -53,6 +53,7 @@ final class RequisitionMessages
         'stock_location' => 'Location',
         'average_monthly_consumption' => 'Average Monthly Consumption',
         'rfq_audience' => 'RFQ Sent To',
+        'variation_kind' => 'Variation Requested',
         'quantity_to_purchase' => 'Qty to Purchase',
         'quoted_price_acceptable' => 'Quoted Price Is Acceptable',
         'price_note' => 'Note on the Price',
@@ -72,7 +73,8 @@ final class RequisitionMessages
             'supplier_name' => 'Supplier',
             'quantity_offered' => 'Qty',
             'unit_price' => 'Unit Price',
-            'lead_time_days' => 'Lead Time (Days)',
+            'lead_time_days' => 'Lead Time',
+            'charges_vat' => 'VAT',
             'quantity_available_now' => 'Ex Stock',
             'is_recommended' => 'Recommended',
             'reason_accepted_excluded' => 'Reason for Justification', // Kyle, 2026-11-26: on the recommended quotation

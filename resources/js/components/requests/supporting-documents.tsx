@@ -16,6 +16,9 @@ interface Props {
     reloadProps?: string[];
     /** Inside a page section that already has its own heading (AD_HOC form): no h2 of its own. */
     embedded?: boolean;
+    /** The h2 text and id (two lists on one page need their own ids). */
+    title?: string;
+    headingId?: string;
 }
 
 /** What a file's scan state reads as. "Ready" only once the server says the scan is clean (fail-closed). */
@@ -47,7 +50,16 @@ export function formatSize(bytes: number): string {
  * being checked, the documents props are reloaded every 5 seconds, except
  * while files are being sent.
  */
-export function SupportingDocuments({ caseId, groups, rules, readOnly = false, reloadProps = ['documents', 'readiness'], embedded = false }: Props) {
+export function SupportingDocuments({
+    caseId,
+    groups,
+    rules,
+    readOnly = false,
+    reloadProps = ['documents', 'readiness'],
+    embedded = false,
+    title = 'Supporting Documents',
+    headingId = 'documents-heading',
+}: Props) {
     const checking = groups.some((group) => group.documents.some((doc) => doc.status_label === 'Scanning'));
     const reloadKey = reloadProps.join(','); // a stable dependency (the default array is new on every render)
     const [busyCells, setBusyCells] = useState(0);
@@ -63,10 +75,10 @@ export function SupportingDocuments({ caseId, groups, rules, readOnly = false, r
     }, [checking, uploading, reloadKey]);
 
     return (
-        <section aria-labelledby="documents-heading" className="grid gap-3">
+        <section aria-labelledby={headingId} className="grid gap-3">
             <div>
-                <h2 id="documents-heading" className={embedded ? 'sr-only' : 'text-lg font-semibold capitalize'}>
-                    Supporting Documents
+                <h2 id={headingId} className={embedded ? 'sr-only' : 'text-lg font-semibold capitalize'}>
+                    {title}
                 </h2>
                 {!readOnly && rules && (
                     <p className="text-base-content/70 text-helper">PDF only, up to {Math.round(rules.max_size_kb / 1024)} MB each.</p>

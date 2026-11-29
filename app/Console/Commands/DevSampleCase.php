@@ -7,6 +7,7 @@ use App\Enums\DocumentPurpose;
 use App\Enums\Permission;
 use App\Enums\ReturnKind;
 use App\Enums\UserType;
+use App\Enums\VariationKind;
 use App\Models\CaseTenderAward;
 use App\Models\ProcurementCase;
 use App\Models\ProcurementType;
@@ -54,7 +55,7 @@ use Throwable;
 class DevSampleCase extends Command
 {
     protected $signature = 'dev:sample-case {stage : submitted, intake, in_review, ready_for_file, file_prepared, with_legal, with_ps, returned_by_legal, ps_granted, returned_by_ps_legal, returned_by_ps_technical, letter_issued or closed}
-        {--type=AD_HOC_TENDER_UNABLE : request type: AD_HOC_EMERGENCY, AD_HOC_TENDER_UNABLE, AD_HOC_NOT_AWARDED, TENDER_EXCESS or TENDER_VARIATION}';
+        {--type=AD_HOC_TENDER_UNABLE : request type: AD_HOC_EMERGENCY, AD_HOC_TENDER_UNABLE, AD_HOC_NOT_AWARDED, TENDER_EXCESS, TENDER_VARIATION or SPECIAL_REQUEST}';
 
     protected $description = 'DEV ONLY: create one sample case and drive it to a stage through the real workflow services';
 
@@ -226,7 +227,11 @@ class DevSampleCase extends Command
         $variation = $this->typeCode === ProcurementTypeProfile::TENDER_VARIATION
             ? ['previous_request_in_cycle' => true, 'variation_rows' => self::variationRows()]
             : ['previous_request_in_cycle' => false];
-        $save([...self::payload(), ...$variation]);
+        $payload = self::payload();
+        if ($this->typeCode === ProcurementTypeProfile::TENDER_VARIATION) {
+            $payload['requisition']['variation_kind'] = VariationKind::PRICE->value; // Kyle, 2026-11-29
+        }
+        $save([...$payload, ...$variation]);
         $awardId = CaseTenderAward::withoutGlobalScopes()->where('case_id', $this->case->getKey())->orderBy('sort_order')->value('id');
         $save(self::orders((int) $awardId));
     }
@@ -274,7 +279,8 @@ class DevSampleCase extends Command
             'brand' => 'Generic Brand',
             'unit_price' => $price,
             'quantity_offered' => '2800', // not above the quantity requested (2026-11-23)
-            'lead_time_days' => 30,
+            'lead_time_days' => '30', // Kyle, 2026-11-29: free text; a number reads as days
+            'charges_vat' => true,
             'considered' => true,
             'is_recommended' => false,
             ...$extra,

@@ -48,10 +48,31 @@ export function RequestTypeSection({ api, typeChoice, showVariationHiddenNote }:
         optional: api.optional('request_type', name),
     });
     const today = todayInPortOfSpain();
+    // Kyle, 2026-11-29: Tender Variation only. The server leaves it out of the section's map where hidden.
+    const variationKind = api.optional('request_type', 'variation_kind');
+    const kindError = api.fieldError('variation_kind');
+    const kindErrorId = `${fieldId.requisition('variation_kind')}-error`;
 
     return (
         <div className="grid grid-cols-1 gap-4">
             {typeChoice && <TypeCards {...typeChoice} />}
+
+            {variationKind !== undefined && (
+                <RadioGroup
+                    id={fieldId.requisition('variation_kind')}
+                    name="variation_kind"
+                    legend="Variation Requested"
+                    options={api.config.options.variation_kind}
+                    value={text(api.state.requisition.variation_kind) || null}
+                    onChange={(next) => api.setField('variation_kind', next)}
+                    describedBy={kindError ? kindErrorId : undefined}
+                    required={variationKind === false}
+                    tabIndex={-1}
+                    className={FIELD_WIDTH.lg}
+                >
+                    <FieldError id={kindErrorId} message={kindError} />
+                </RadioGroup>
+            )}
 
             {/* FORM-COMPACT-1: the two dates (xs) and the question (lg) share one row from a 56rem card. */}
             <FieldGrid>
@@ -112,7 +133,7 @@ function PreviousRequestQuestion({ value, onChange, error, required, showHiddenN
             {showHiddenNote && (
                 <div role="status">
                     <FieldHint hintId={noteId}>
-                        Changing the answer to No hides the Subsequently Approved by MoH section. What you entered there is kept until you submit.
+                        Changing the answer to No may hide or rename sections. What you entered there is kept until you submit.
                     </FieldHint>
                 </div>
             )}

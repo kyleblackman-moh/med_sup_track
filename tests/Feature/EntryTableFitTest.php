@@ -86,8 +86,10 @@ it('lays each quotation out as a supplier block of two table lines over its tota
         ->and($source)->toContain("const SHEET_COLUMNS = ['7rem', '8rem', '7rem', '6rem', undefined, undefined, undefined];")
         ->and($source)->toContain('columns={SHEET_COLUMNS}')
         ->and($source)->not->toContain("key: 'total_price'")
-        ->and($source)->toMatch('/below=\{\s*<>\s*<QuotationTotals label=\{rowLabel\} price=\{price\} \/>/')
-        ->and(file_get_contents(resource_path('js/components/ui/quotation-totals.tsx')))->toContain('<dt className="border-base-300 border-t pt-1 font-semibold">Total Price Incl. VAT</dt>')
+        // Kyle, 2026-11-29: VAT only when the quotation's VAT box is ticked; then the total is "Incl. VAT".
+        ->and($source)->toMatch('/below=\{\s*<>\s*<QuotationTotals label=\{rowLabel\} price=\{price\} chargesVat=\{chargesVat\} \/>/')
+        ->and(file_get_contents(resource_path('js/components/ui/quotation-totals.tsx')))->toContain("{chargesVat ? 'Total Price Incl. VAT' : 'Total Price'}")
+        ->and($source)->toContain("input('lead_time_days', 'text', config.max_lengths.lead_time_days)")
         ->and($source)->toContain("import { money, quotationPrice } from '@/lib/quotation-price';")
         // The Quoted Price figure is gone from the price comparison (the totals show it).
         ->and(file_get_contents(resource_path('js/components/requests/ad-hoc/price-section.tsx')))->not->toContain('Quoted Price (Recommended Quotation)')

@@ -119,6 +119,8 @@ export interface DocumentGroup {
     is_required: boolean;
     /** Documents outside the type's categories ("Earlier uploads"): readable, never editable. */
     read_only?: boolean;
+    /** Kyle, 2026-11-29: the request form section the group shows in (server-decided). */
+    section?: 'documents' | 'additional_documents';
     documents: RequestDocument[];
 }
 

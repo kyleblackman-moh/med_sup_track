@@ -7,6 +7,7 @@ use App\Enums\NeedClassification;
 use App\Enums\PreviousPriceMaintained;
 use App\Enums\RfqAudience;
 use App\Enums\TenderOutcome;
+use App\Enums\VariationKind;
 use App\Models\ProcurementType;
 use App\Support\Decimal;
 use Illuminate\Validation\Rule;
@@ -319,6 +320,9 @@ final class RequisitionRules
             'previous_price' => ['type' => 'price'],
             'quoted_price_acceptable' => ['type' => 'bool'],
             'price_note' => ['type' => 'text', 'max' => 1000],
+            // Kyle, 2026-11-29: what a Tender Variation changes. Shown and required for Tender
+            // Variation only (RequestSections::FIELDS_FOR_TYPES); SubmitCase clears it for other types.
+            'variation_kind' => ['type' => 'enum', 'enum' => VariationKind::class],
         ];
     }
 
@@ -383,8 +387,11 @@ final class RequisitionRules
                 'brand' => self::str(200),
                 'unit_price' => ['type' => 'price'],
                 'quantity_offered' => ['type' => 'qty'],
-                'lead_time_days' => ['type' => 'smallint'],
+                // Kyle, 2026-11-29: free text ("2-3 weeks"), in the lead_time_days column.
+                'lead_time_days' => self::str(50),
                 'considered' => ['type' => 'bool', 'default' => true],
+                // Kyle, 2026-11-29: VAT is charged only when ticked.
+                'charges_vat' => ['type' => 'bool', 'default' => true],
                 'reason_accepted_excluded' => self::str(500),
                 'is_recommended' => ['type' => 'bool', 'default' => true],
                 // Kyle, 2026-11-24: Ex Stock is the quantity available from stock, a number, kept in

@@ -15,7 +15,7 @@ import { AddRowButton, RemoveRowButton, RowsNote } from './row-controls';
  * table, in the comparison order: the Supplier in the header (with the narrow
  * Considered and Recommended controls and remove), then two table lines, each
  * a row of column headers over a row of fields:
- *   Quantity | Unit Price | Ex Stock | Lead Time (Days) | Brand | Manufacturer | Country of Origin
+ *   Quantity | Unit Price | Ex Stock | Lead Time | Brand | Manufacturer | Country of Origin
  *   Remarks (the whole line)
  * Kyle, 2026-11-25: Subtotal, VAT and Total Price Incl. VAT sit under the
  * table as the block's totals (QuotationTotals), read-only and worked out live
@@ -25,13 +25,16 @@ import { AddRowButton, RemoveRowButton, RowsNote } from './row-controls';
  * Kyle, 2026-11-26: no Considered tick (every quotation is considered; the
  * save sends it so). The recommended quotation asks for its Reason for
  * Justification under its totals, required by the server.
+ *
+ * Kyle, 2026-11-29: Lead Time is free text ("2-3 weeks"); a VAT tick beside
+ * Recommended, and VAT is worked out only when it is ticked.
  */
 const SHEET_LINES: { key: string; label: string; span: number }[][] = [
     [
         { key: 'quantity_offered', label: 'Qty', span: 1 },
         { key: 'unit_price', label: 'Unit Price', span: 1 },
         { key: 'quantity_available_now', label: 'Ex Stock', span: 1 },
-        { key: 'lead_time_days', label: 'Lead Time (Days)', span: 1 },
+        { key: 'lead_time_days', label: 'Lead Time', span: 1 },
         { key: 'brand', label: 'Brand', span: 1 },
         { key: 'manufacturer', label: 'Manufacturer', span: 1 },
         { key: 'country_of_origin', label: 'Country of Origin', span: 1 },
@@ -50,6 +53,7 @@ const ERROR_ORDER = [
     'id',
     'supplier_name',
     'is_recommended',
+    'charges_vat',
     'quantity_offered',
     'unit_price',
     'quantity_available_now',
@@ -126,14 +130,20 @@ export function QuotationSection({ api }: { api: FormApi }) {
                                 );
                             };
                             const recommended = row.values.is_recommended === true;
+                            const chargesVat = row.values.charges_vat === true;
                             const supplier = text(row.values.supplier_name).trim();
                             // Live as the vendor types: the server's rule and rate (quotation-price.ts, form.display.vat_rate).
-                            const price = quotationPrice(text(row.values.quantity_offered), text(row.values.unit_price), form.display.vat_rate);
+                            const price = quotationPrice(
+                                text(row.values.quantity_offered),
+                                text(row.values.unit_price),
+                                form.display.vat_rate,
+                                chargesVat,
+                            );
                             const cells: Record<string, ReactNode> = {
                                 quantity_offered: input('quantity_offered', 'decimal'),
                                 unit_price: input('unit_price', 'decimal'),
                                 quantity_available_now: input('quantity_available_now', 'decimal'),
-                                lead_time_days: input('lead_time_days', 'integer'),
+                                lead_time_days: input('lead_time_days', 'text', config.max_lengths.lead_time_days),
                                 brand: input('brand', 'text', 200),
                                 manufacturer: input('manufacturer', 'text', 200),
                                 country_of_origin: input('country_of_origin', 'text', 100),
@@ -186,6 +196,14 @@ export function QuotationSection({ api }: { api: FormApi }) {
                                                 checked={recommended}
                                                 onChange={() => api.chooseRecommended(row.key)}
                                             />
+                                            <EntryInlineCheck
+                                                id={id('charges_vat')}
+                                                label="VAT"
+                                                rowLabel={rowLabel}
+                                                type="checkbox"
+                                                checked={chargesVat}
+                                                onChange={(checked) => api.setCell('quotations', row.key, 'charges_vat', checked)}
+                                            />
                                         </div>
                                     }
                                     remove={
@@ -204,7 +222,7 @@ export function QuotationSection({ api }: { api: FormApi }) {
                                     )}
                                     below={
                                         <>
-                                            <QuotationTotals label={rowLabel} price={price} />
+                                            <QuotationTotals label={rowLabel} price={price} chargesVat={chargesVat} />
                                             {
                                                 // Kyle, 2026-11-26: only for the recommended quotation; no space otherwise.
                                                 recommended && (

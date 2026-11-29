@@ -85,6 +85,7 @@ final class RequestLetter
         Types::AD_HOC_EMERGENCY => self::AD_HOC,
         Types::AD_HOC_TENDER_UNABLE => self::AD_HOC,
         Types::AD_HOC_NOT_AWARDED => self::AD_HOC,
+        Types::SPECIAL_REQUEST => self::AD_HOC, // Kyle, 2026-11-29: the Ad Hoc template until the CMO's office gives one
         Types::AD_HOC => self::AD_HOC,
     ];
 
@@ -724,7 +725,7 @@ final class RequestLetter
                     $money($q->vatAmount()),
                     $money($q->totalPrice()),
                     $this->exStock($q) ?? '',
-                    $q->lead_time_days === null ? '' : $q->lead_time_days.' '.($q->lead_time_days === 1 ? 'day' : 'days'),
+                    $this->leadTimeText($q),
                     $this->text($q->brand) ?? '',
                     $this->text($q->manufacturer) ?? '',
                     $this->text($q->country_of_origin) ?? '',
@@ -968,6 +969,14 @@ final class RequestLetter
             $manufacturer !== null && $country !== null => "{$manufacturer} ({$country})",
             default => $manufacturer ?? ($country === null ? '' : "({$country})"),
         };
+    }
+
+    /** Kyle, 2026-11-29: the lead time is free text; a whole number (saved before, or typed) reads as days ("60 days"). */
+    private function leadTimeText(CaseQuotation $q): string
+    {
+        $lead = trim((string) $q->lead_time_days);
+
+        return ctype_digit($lead) ? $lead.' '.((int) $lead === 1 ? 'day' : 'days') : $lead;
     }
 
     /** "one (1) supplier", "two (2) suppliers". */

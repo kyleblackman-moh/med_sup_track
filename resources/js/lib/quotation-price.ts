@@ -44,8 +44,16 @@ function format(cents: bigint): string {
     return `${text.slice(0, -2)}.${text.slice(-2)}`;
 }
 
-/** Null until both quantity and unit price are numbers (and the rate is valid). */
-export function quotationPrice(quantity: string | null | undefined, unitPrice: string | null | undefined, vatRate: string): QuotationPrice | null {
+/**
+ * Null until both quantity and unit price are numbers (and the rate is valid).
+ * Kyle, 2026-11-29: VAT only when the quotation's VAT box is ticked (chargesVat); else 0.00.
+ */
+export function quotationPrice(
+    quantity: string | null | undefined,
+    unitPrice: string | null | undefined,
+    vatRate: string,
+    chargesVat = true,
+): QuotationPrice | null {
     const qty = parse(quantity);
     const price = parse(unitPrice);
     const rate = parse(vatRate);
@@ -54,7 +62,7 @@ export function quotationPrice(quantity: string | null | undefined, unitPrice: s
     }
 
     const subtotal = toCents({ units: qty.units * price.units, scale: qty.scale + price.scale });
-    const vat = toCents({ units: subtotal * rate.units, scale: 2 + rate.scale });
+    const vat = chargesVat ? toCents({ units: subtotal * rate.units, scale: 2 + rate.scale }) : 0n;
 
     return { subtotal: format(subtotal), vat: format(vat), total: format(subtotal + vat) };
 }

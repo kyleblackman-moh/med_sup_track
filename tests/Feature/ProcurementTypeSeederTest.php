@@ -24,10 +24,11 @@ const EXPECTED_TYPES = [
     'AD_HOC_NOT_AWARDED' => ['Ad Hoc - Not Awarded', 'AD_HOC', true, 30],
     'TENDER_EXCESS' => ['Tender - Excess', null, true, 40],
     'TENDER_VARIATION' => ['Tender - Variation', null, true, 50],
-    'AD_HOC' => ['Ad Hoc Purchase', null, false, 60],
-    'AD_HOC_PHARM' => ['Ad Hoc Purchase (Pharm)', 'PHARM', false, 70],
-    'AD_HOC_NON_PHARM' => ['Ad Hoc Purchase (Non-Pharm)', 'NON_PHARM', false, 80],
-    'NOT_SELECTED' => ['Not Selected', null, false, 90], // V2-1b: a new draft's type until one is chosen
+    'SPECIAL_REQUEST' => ['Special Request', null, true, 60], // Kyle, 2026-11-29
+    'AD_HOC' => ['Ad Hoc Purchase', null, false, 70],
+    'AD_HOC_PHARM' => ['Ad Hoc Purchase (Pharm)', 'PHARM', false, 80],
+    'AD_HOC_NON_PHARM' => ['Ad Hoc Purchase (Non-Pharm)', 'NON_PHARM', false, 90],
+    'NOT_SELECTED' => ['Not Selected', null, false, 100], // V2-1b: a new draft's type until one is chosen
 ];
 
 const AD_HOC_REQUIRED = [
@@ -59,6 +60,7 @@ function expectedDocuments(): array
         'AD_HOC_NOT_AWARDED' => formDocuments(true),
         'TENDER_EXCESS' => formDocuments(false),
         'TENDER_VARIATION' => formDocuments(false),
+        'SPECIAL_REQUEST' => formDocuments(true), // Kyle, 2026-11-29
         'AD_HOC' => formDocuments(true),
         'AD_HOC_PHARM' => [
             ...AD_HOC_REQUIRED,

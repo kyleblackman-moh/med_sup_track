@@ -42,20 +42,20 @@ it('names the row and the column in the three quotation messages, exactly', func
     $errors = messagesFor('AD_HOC_TENDER_UNABLE', ['quotations' => [[
         'quantity_offered' => 'lots',
         'unit_price' => 'cheap',
-        'lead_time_days' => '1.5',
+        'lead_time_days' => str_repeat('w', 51), // Kyle, 2026-11-29: free text up to 50 characters
     ]]]);
 
     expect($errors)->toBe([
         'quotations.0.unit_price' => ['Quotation Row 1: Unit Price needs to be a number, for example 12.50.'],
         'quotations.0.quantity_offered' => ['Quotation Row 1: Quantity needs to be a number, for example 2800.'],
-        'quotations.0.lead_time_days' => ['Quotation Row 1: Lead Time (Days) needs to be a whole number, for example 14.'],
+        'quotations.0.lead_time_days' => ['Quotation Row 1: Lead Time needs to be 50 characters or fewer.'],
     ]);
 });
 
 it('returns three separate messages for three bad fields in one row, each with the row and its column', function () {
     $errors = messagesFor('AD_HOC_TENDER_UNABLE', ['quotations' => [
         ['supplier_name' => 'Fine'],
-        ['quantity_offered' => 'x', 'unit_price' => 'y', 'lead_time_days' => 'z'],
+        ['quantity_offered' => 'x', 'unit_price' => 'y', 'lead_time_days' => str_repeat('z', 51)],
     ]]);
 
     $row = collect($errors)->filter(fn ($m, $key) => str_starts_with($key, 'quotations.1.'))->flatten();
@@ -64,7 +64,7 @@ it('returns three separate messages for three bad fields in one row, each with t
         ->and($row->every(fn (string $m) => str_starts_with($m, 'Quotation Row 2: ')))->toBeTrue()
         ->and($row->contains(fn ($m) => str_contains($m, ': Quantity needs')))->toBeTrue()
         ->and($row->contains(fn ($m) => str_contains($m, ': Unit Price needs')))->toBeTrue()
-        ->and($row->contains(fn ($m) => str_contains($m, ': Lead Time (Days) needs')))->toBeTrue()
+        ->and($row->contains(fn ($m) => str_contains($m, ': Lead Time needs')))->toBeTrue()
         ->and(collect($errors)->keys()->filter(fn ($k) => str_starts_with($k, 'quotations.0.')))->toBeEmpty();
 });
 

@@ -79,6 +79,9 @@ class ProcurementTypeSeeder extends Seeder
             // Existing row, kept by code.
             ['TENDER_EXCESS', 'Tender - Excess', null, true, $formDocuments(false)],
             ['TENDER_VARIATION', 'Tender - Variation', null, true, $formDocuments(false)],
+            // Kyle, 2026-11-29: next to Tender Variation. Bids required, as the Ad Hoc types
+            // (quotations are required); interim until the CMO's office confirms.
+            ['SPECIAL_REQUEST', 'Special Request', null, true, $formDocuments(true)],
             // The single Ad Hoc form of slice F1. Replaced by the three Ad Hoc types;
             // inactive, kept (with its documents) so its cases stay readable.
             ['AD_HOC', 'Ad Hoc Purchase', null, false, $formDocuments(true)],

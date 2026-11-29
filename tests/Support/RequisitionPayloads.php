@@ -29,7 +29,8 @@ function quoteRow(string $supplier, string $price, array $overrides = []): array
         'unit_price' => $price,
         'currency' => 'TTD',
         'quantity_offered' => '2800', // 2026-11-23: not above the quantity requested
-        'lead_time_days' => 30,
+        'lead_time_days' => '30', // Kyle, 2026-11-29: free text on the request form
+        'charges_vat' => true, // Kyle, 2026-11-29: the figures these tests expect include VAT
         'price_valid_until' => now()->addYear()->toDateString(),
         'previous_price_maintained' => 'UNKNOWN',
         'is_recommended' => false,
@@ -205,10 +206,14 @@ function adHocOrdersFor(ProcurementCase $case): array
 function saveCompleteAdHoc(ProcurementCase $case, User $vendor): ProcurementCase
 {
     // V2-5: a Tender Variation answers Yes and gives its variation details.
-    $variation = $case->procurementType()->value('code') === 'TENDER_VARIATION'
-        ? ['previous_request_in_cycle' => true, 'variation_rows' => [variationEntry()]]
-        : [];
-    saveDraft($case, $vendor, [...adHocPayload(), ...$variation]);
+    // Kyle, 2026-11-29: and names what the variation changes.
+    $payload = adHocPayload();
+    $variation = [];
+    if ($case->procurementType()->value('code') === 'TENDER_VARIATION') {
+        $variation = ['previous_request_in_cycle' => true, 'variation_rows' => [variationEntry()]];
+        $payload['requisition']['variation_kind'] = 'PRICE';
+    }
+    saveDraft($case, $vendor, [...$payload, ...$variation]);
 
     return saveDraft($case, $vendor, adHocOrdersFor($case));
 }
@@ -270,7 +275,7 @@ function readyDraft(string $code = 'AD_HOC_TENDER_UNABLE', ?User $vendor = null)
 {
     [$case, $vendor] = draftOf($code, $vendor);
     match ($code) {
-        'AD_HOC_TENDER_UNABLE', 'AD_HOC_EMERGENCY', 'AD_HOC_NOT_AWARDED', 'TENDER_EXCESS', 'TENDER_VARIATION' => saveCompleteAdHoc($case, $vendor),
+        'AD_HOC_TENDER_UNABLE', 'AD_HOC_EMERGENCY', 'AD_HOC_NOT_AWARDED', 'TENDER_EXCESS', 'TENDER_VARIATION', 'SPECIAL_REQUEST' => saveCompleteAdHoc($case, $vendor),
         'AD_HOC_PHARM' => saveDraft($case, $vendor, pharmPayload()),
         default => saveDraft($case, $vendor, nonPharmPayload()),
     };

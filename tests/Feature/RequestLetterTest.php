@@ -106,7 +106,7 @@ function rlChlorpromazine(bool $submit = true): array
         ],
         'stock_expiries' => [['item_name' => 'Chlorpromazine HCL 25mg', 'expiry_date' => '2027-06-30']],
         'quotations' => [
-            adHocQuoteRow('Alstons Marketing Company Limited', '0.22', ['quantity_offered' => '800000', 'is_recommended' => true, 'reason_accepted_excluded' => 'The only quotation received', 'lead_time_days' => 60, 'manufacturer' => 'Remedica Ltd.', 'country_of_origin' => 'Cyprus']),
+            adHocQuoteRow('Alstons Marketing Company Limited', '0.22', ['quantity_offered' => '800000', 'is_recommended' => true, 'reason_accepted_excluded' => 'The only quotation received', 'lead_time_days' => '60', 'manufacturer' => 'Remedica Ltd.', 'country_of_origin' => 'Cyprus']),
         ],
     ], fn (array $ids) => [
         'purchase_orders' => [rlDelivered($ids[0], '076120', '400000', '2024-01-15', '2024-03-01')],
@@ -185,11 +185,11 @@ function rlRivaroxaban(bool $previousRequest = true, bool $submit = true): array
             ['supplier_name' => 'Alstons Marketing Company Limited', 'manufacturer' => 'Macleods Pharmaceutical Ltd', 'country_of_origin' => 'India', 'brand' => 'Rivaroxaban 20mg Tab', 'quantity_awarded' => '2500', 'pack_size' => 'Boxes of 30 Tablets', 'unit_cost' => '65.23', 'percentage_awarded' => '30'],
         ],
         'quotations' => [
-            adHocQuoteRow('Smith Robertson & Co. Ltd', '13.15', [...$notConsidered, 'lead_time_days' => 120, 'brand' => 'Xarelto', 'manufacturer' => 'Bayer AG', 'country_of_origin' => 'Germany']),
-            adHocQuoteRow('Alstons Marketing Company Limited', '2.17', [...$notConsidered, 'lead_time_days' => 150, 'manufacturer' => 'Macleods Pharmaceutical Ltd', 'country_of_origin' => 'India']),
-            adHocQuoteRow('Medi-Supplies Limited', '9.80', [...$notConsidered, 'lead_time_days' => 90]),
-            adHocQuoteRow('Pharmtech Caribbean Ltd', '12.00', ['quantity_offered' => '29988', 'is_recommended' => true, 'reason_accepted_excluded' => 'Available ex stock', 'lead_time_days' => 7, 'quantity_available_now' => '29988', 'brand' => 'Rivaroxaban Pharmtech', 'manufacturer' => 'Pharmtech Laboratories', 'country_of_origin' => 'India', 'remarks' => 'Ex stock']),
-            adHocQuoteRow('Caribbean Health Distributors', '11.40', [...$notConsidered, 'lead_time_days' => 75]),
+            adHocQuoteRow('Smith Robertson & Co. Ltd', '13.15', [...$notConsidered, 'lead_time_days' => '120', 'brand' => 'Xarelto', 'manufacturer' => 'Bayer AG', 'country_of_origin' => 'Germany']),
+            adHocQuoteRow('Alstons Marketing Company Limited', '2.17', [...$notConsidered, 'lead_time_days' => '150', 'manufacturer' => 'Macleods Pharmaceutical Ltd', 'country_of_origin' => 'India']),
+            adHocQuoteRow('Medi-Supplies Limited', '9.80', [...$notConsidered, 'lead_time_days' => '90']),
+            adHocQuoteRow('Pharmtech Caribbean Ltd', '12.00', ['quantity_offered' => '29988', 'is_recommended' => true, 'reason_accepted_excluded' => 'Available ex stock', 'lead_time_days' => '7', 'quantity_available_now' => '29988', 'brand' => 'Rivaroxaban Pharmtech', 'manufacturer' => 'Pharmtech Laboratories', 'country_of_origin' => 'India', 'remarks' => 'Ex stock']),
+            adHocQuoteRow('Caribbean Health Distributors', '11.40', [...$notConsidered, 'lead_time_days' => '75']),
         ],
     ], fn (array $ids) => [
         'purchase_orders' => [

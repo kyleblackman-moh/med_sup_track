@@ -41,6 +41,7 @@ final class RequestSections
         'stock',
         'quotation_comparison',
         'documents',
+        'additional_documents', // Kyle, 2026-11-29: its own upload section (the Additional Documents purpose)
     ];
 
     public const LABELS = [
@@ -48,13 +49,21 @@ final class RequestSections
         'item_tender' => 'Item and Tender Details',
         // Kyle, 2026-11-27: Tender Variation only, so its first name again (2026-11-26 it was "Subsequently
         // Approved by MoH"; those approvals are now the Approved Tender Excesses table).
+        // Kyle, 2026-11-29: Subsequently Approved by MoH when the previous-request answer is Yes (labelFor()).
         'variation_details' => 'Details of Variation Requested',
         'awarded_supplier' => 'Awarded Supplier',
         'existing_arrangement' => 'Existing Approved Arrangement',
         'stock' => 'Stock',
         'quotation_comparison' => 'Quotation Comparison',
         'documents' => 'Documents',
+        'additional_documents' => 'Additional Documents',
     ];
+
+    /** Kyle, 2026-11-29: section 3's title when the previous-request answer is Yes. */
+    public const SUBSEQUENTLY_APPROVED_LABEL = 'Subsequently Approved by MoH';
+
+    /** Kyle, 2026-11-29: the document purpose shown in its own Additional Documents section. */
+    public const ADDITIONAL_PURPOSE = 'other_supporting';
 
     /**
      * Kyle, 2026-11-24: sections shown only for some types. Hidden ones are not
@@ -97,12 +106,14 @@ final class RequestSections
         ProcurementTypeProfile::AD_HOC_NOT_AWARDED => ['contract_reference' => false, 'awarded_supplier' => false, 'stock' => true, 'quotations' => true],
         ProcurementTypeProfile::TENDER_EXCESS => ['contract_reference' => true, 'awarded_supplier' => true, 'stock' => true, 'quotations' => true],
         ProcurementTypeProfile::TENDER_VARIATION => ['contract_reference' => true, 'awarded_supplier' => true, 'stock' => false, 'quotations' => false],
+        // Kyle, 2026-11-29: interim, as Ad Hoc - Emergency, until the CMO's office confirms.
+        ProcurementTypeProfile::SPECIAL_REQUEST => ['contract_reference' => false, 'awarded_supplier' => false, 'stock' => true, 'quotations' => true],
     ];
 
     /** Section => the request fields and child sections shown in it. */
     public const SECTION_FIELDS = [
         // V2-5: the type, the tender cycle and the previous-request question.
-        'request_type' => ['request_type', 'tender_cycle_start', 'tender_cycle_end', 'previous_request_in_cycle'],
+        'request_type' => ['request_type', 'variation_kind', 'tender_cycle_start', 'tender_cycle_end', 'previous_request_in_cycle'],
         'item_tender' => [
             'item_description', 'strength', 'dosage_form', 'din', 'quantity_requested', 'unit_of_measure',
             'clinical_note', 'tender_reference', 'tender_issue_explanation',
@@ -119,6 +130,7 @@ final class RequestSections
             'basis_of_recommendation', 'rfq_number', // Kyle, 2026-11-27
         ],
         'documents' => ['documents'],
+        'additional_documents' => [],
     ];
 
     /**
@@ -174,6 +186,9 @@ final class RequestSections
     /** V2-5: the previous-request question (every type) must be answered to submit. */
     public const PREVIOUS_REQUEST_NEEDED = 'Answer whether a request was previously made for this drug in this tender cycle.';
 
+    /** Kyle, 2026-11-29: a Tender Variation names what changes. */
+    public const VARIATION_KIND_NEEDED = 'Choose Change of Price or Change of Manufacturer/Country of Origin.';
+
     /** Section states (the form's progress strip and section headers): see state(). */
     public const COMPLETE = 'complete';
 
@@ -206,6 +221,8 @@ final class RequestSections
     public const FIELDS_FOR_TYPES = [
         'tender_price' => [ProcurementTypeProfile::TENDER_EXCESS],
         'previous_price' => [ProcurementTypeProfile::TENDER_EXCESS],
+        // Kyle, 2026-11-29: what the variation changes, Tender Variation only.
+        'variation_kind' => [ProcurementTypeProfile::TENDER_VARIATION],
         // Kyle, 2026-11-25: tender_issue_explanation lives in Existing Approved Arrangement, which
         // shows for every type again, so it is no longer limited.
     ];
@@ -267,7 +284,7 @@ final class RequestSections
                 $waiting = self::awaitsType($code, $key);
                 $sections[] = [
                     'key' => $key,
-                    'label' => self::LABELS[$key],
+                    'label' => self::labelFor($key, $code, $previousRequest),
                     'optional' => ! $waiting && self::isOptional($code, $key, $documentsRequired),
                     'note' => $waiting ? self::REQUEST_TYPE_NEEDED : null,
                 ];
@@ -307,6 +324,8 @@ final class RequestSections
 
         return [
             'request_type' => [
+                // Kyle, 2026-11-29: Tender Variation only; left out of the map where hidden.
+                ...array_fill_keys(array_values(array_diff(['variation_kind'], self::hiddenFields($code))), true),
                 'tender_cycle_start' => true,
                 'tender_cycle_end' => true,
                 'previous_request_in_cycle' => true,
@@ -355,7 +374,18 @@ final class RequestSections
                 'rfq_number' => false,
             ],
             'documents' => [],
+            'additional_documents' => [],
         ];
+    }
+
+    /** The section's title: section 3 depends on the previous-request answer (Kyle, 2026-11-29). */
+    public static function labelFor(string $key, string $code, ?bool $previousRequest): string
+    {
+        if ($key === 'variation_details' && $previousRequest === true) {
+            return self::SUBSEQUENTLY_APPROVED_LABEL;
+        }
+
+        return self::LABELS[$key];
     }
 
     /** True for a type-dependent section of a draft whose type is not one of the five (V2-1c). */
@@ -428,6 +458,7 @@ final class RequestSections
             'stock' => ! ($requires['stock'] ?? false),
             'quotation_comparison' => ! ($requires['quotations'] ?? false),
             'documents' => ! $documentsRequired, // per type (procurement_type_documents); shown either way
+            'additional_documents' => true, // never required
         };
     }
 
@@ -485,10 +516,17 @@ final class RequestSections
                 'rfq_audience', 'tender_price', 'previous_price', 'quoted_price_acceptable', 'price_note',
                 'basis_of_recommendation', 'rfq_number',
             ]),
+            // Kyle, 2026-11-29: the Additional Documents purpose counts for its own section only.
             'documents' => Document::withoutGlobalScopes()->current()
                 ->where('case_id', $case->getKey())
                 ->where('scan_status', ScanStatus::CLEAN)
                 ->whereIn('purpose', ProcurementTypeDocument::where('procurement_type_id', $case->procurement_type_id)->select('purpose'))
+                ->where('purpose', '!=', self::ADDITIONAL_PURPOSE)
+                ->exists(),
+            'additional_documents' => Document::withoutGlobalScopes()->current()
+                ->where('case_id', $case->getKey())
+                ->where('scan_status', ScanStatus::CLEAN)
+                ->where('purpose', self::ADDITIONAL_PURPOSE)
                 ->exists(),
             default => false,
         };
@@ -532,6 +570,9 @@ final class RequestSections
         }
 
         $this->requestType($r, $previousRequest, $add);
+        if (! in_array('variation_kind', self::hiddenFields($code), true) && $r->variation_kind === null) {
+            $add('requisition.variation_kind', self::VARIATION_KIND_NEEDED);
+        }
         $this->itemAndTender($r, $requires['contract_reference'], $add);
 
         // Tender Variation (Kyle, 2026-11-27: whatever the answer): at least one row, and every

@@ -52,6 +52,8 @@ export const REQUISITION_FIELDS = [
     'previous_price',
     'quoted_price_acceptable',
     'price_note',
+    // Kyle, 2026-11-29: Tender Variation only (the server says whether it shows).
+    'variation_kind',
 ] as const;
 
 /** Row columns per section, in table order, with the value a new row starts with. */
@@ -84,6 +86,8 @@ export const ROW_COLUMNS: Record<ChildSection, Record<string, Value>> = {
     quotations: {
         considered: true,
         is_recommended: false,
+        // Kyle, 2026-11-29: VAT only when ticked.
+        charges_vat: false,
         supplier_name: '',
         quantity_offered: '',
         unit_price: '',
