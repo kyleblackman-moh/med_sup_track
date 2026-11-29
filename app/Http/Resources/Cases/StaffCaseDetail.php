@@ -140,7 +140,7 @@ final class StaffCaseDetail
             // Kyle, 2026-11-23: stock may expire before use (advisory; ExpiryRisk::flag). Null when nothing to flag.
             'expiry_flag' => ExpiryRisk::flag($case),
             'timeline' => self::timeline($case),
-            // Kyle, 2026-11-24: the File Tracking tab: where the file is, days per unit and every stage visit.
+            // Kyle, 2026-11-24: the Where Is The File tab: where the file is, days per unit and every stage visit.
             // Kyle, 2026-11-26: "Where Is The File" adds the lanes (FileTracking::path).
             // Kyle, 2026-11-26: a Technocrat, CAB or Legal officer sees the times of their own part only (ViewerScope).
             'tracking' => (function () use ($case, $user) {
@@ -525,14 +525,6 @@ final class StaffCaseDetail
     }
 
     /**
-     * Backlog (File Tracking page), 2026-11-25: the gate as three ticks for a
-     * case in review: technical, funding and hardcopy, each done or not with
-     * its state. No reviewers, reasons or dates (see gate() for the case page).
-     * Null outside IN_REVIEW.
-     *
-     * @return list<array{key: string, label: string, done: bool, state: string}>|null
-     */
-    /**
      * Every outcome on one desk, oldest first, from the insert-only
      * case_track_events (a changed outcome is a new row, so this is the full
      * history). Staff-only DTO: the reason of a negative outcome is included,
@@ -557,33 +549,6 @@ final class StaffCaseDetail
             ])
             ->values()
             ->all();
-    }
-
-    public static function gateTicks(ProcurementCase $case): ?array
-    {
-        if ($case->status !== CaseStatus::IN_REVIEW) {
-            return null;
-        }
-
-        $ticks = array_map(function (ReviewDesk $desk) use ($case) {
-            $track = $case->{$desk->track()};
-
-            return [
-                'key' => $desk->value,
-                'label' => $desk->label(),
-                'done' => $track === $desk->positiveTrack(),
-                'state' => $track instanceof TrackStatus ? $track->label() : 'Not started',
-            ];
-        }, ReviewDesk::cases());
-
-        $ticks[] = [
-            'key' => 'hardcopy',
-            'label' => 'Hardcopy Received',
-            'done' => $case->hardcopyReceived(),
-            'state' => $case->hardcopyReceived() ? 'Received' : 'Not received',
-        ];
-
-        return $ticks;
     }
 
     /**

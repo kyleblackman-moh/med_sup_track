@@ -26,7 +26,6 @@ it('grants the sidebar permissions to the roles that could open each page', func
     expect($holders)->toEqualCanonicalizing($roles);
 })->with([
     'cases.list' => [Permission::CasesList, NAV_STAFF_CASE_ROLES],
-    'tracking.view' => [Permission::TrackingView, NAV_STAFF_CASE_ROLES],
     'analytics.view' => [Permission::AnalyticsView, ['cmo', 'ps_office']],
     'audit.view' => [Permission::AuditView, ['cmo', 'legal_officer', 'system_admin']],
     'users.view' => [Permission::UsersView, ['system_admin']],
@@ -37,14 +36,13 @@ it('shares a nav flag per sidebar item, matching the routes', function (string $
     $user = $role === 'vendor_applicant' ? vendorUser(vendorOrg()) : caseUser(Role::from($role));
     $nav = pageProps($this->actingAs($user)->get(homeUrl($user))->assertOk())['nav'];
 
-    expect(collect($nav)->only(['cases', 'tracking', 'queries', 'analytics', 'audit', 'users', 'it_health'])->all())->toEqual($flags);
+    expect(collect($nav)->only(['cases', 'queries', 'analytics', 'audit', 'users', 'it_health'])->all())->toEqual($flags);
 
     $this->actingAs($user)->get(route('cases.index'))->assertStatus($flags['cases'] ? 200 : 403);
-    $this->actingAs($user)->getJson(route('tracking.index'))->assertStatus($flags['tracking'] ? 200 : 403);
     $this->actingAs($user)->get(route('analytics'))->assertStatus($flags['analytics'] ? 200 : 403);
 })->with([
-    'cmo' => ['cmo', ['cases' => true, 'tracking' => true, 'queries' => true, 'analytics' => true, 'audit' => true, 'users' => false, 'it_health' => false]],
-    'technocrat' => ['technocrat', ['cases' => true, 'tracking' => true, 'queries' => true, 'analytics' => false, 'audit' => false, 'users' => false, 'it_health' => false]],
-    'ps_office' => ['ps_office', ['cases' => true, 'tracking' => true, 'queries' => true, 'analytics' => true, 'audit' => false, 'users' => false, 'it_health' => false]],
-    'vendor' => ['vendor_applicant', ['cases' => false, 'tracking' => false, 'queries' => true, 'analytics' => false, 'audit' => false, 'users' => false, 'it_health' => false]],
+    'cmo' => ['cmo', ['cases' => true, 'queries' => true, 'analytics' => true, 'audit' => true, 'users' => false, 'it_health' => false]],
+    'technocrat' => ['technocrat', ['cases' => true, 'queries' => true, 'analytics' => false, 'audit' => false, 'users' => false, 'it_health' => false]],
+    'ps_office' => ['ps_office', ['cases' => true, 'queries' => true, 'analytics' => true, 'audit' => false, 'users' => false, 'it_health' => false]],
+    'vendor' => ['vendor_applicant', ['cases' => false, 'queries' => true, 'analytics' => false, 'audit' => false, 'users' => false, 'it_health' => false]],
 ]);

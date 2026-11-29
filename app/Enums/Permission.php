@@ -59,7 +59,7 @@ enum Permission: string
     // could open the page before, so no access changed; rows stay scoped by
     // VisibleToUserScope. The page checks it; the nav flag shows or hides.
     case CasesList = 'cases.list';        // Cases (/cases)
-    case TrackingView = 'tracking.view';  // File Tracking (/tracking)
+    case TrackingView = 'tracking.view';  // File Tracking (/tracking); the page left 2026-11-29, the permission stays seeded
     case AnalyticsView = 'analytics.view'; // Analytics (/analytics)
 
     /** @return list<string> */

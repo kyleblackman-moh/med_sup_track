@@ -108,11 +108,9 @@ class HandleInertiaRequests extends Middleware
                     && Gate::forUser($user)->allows('viewStaffCases', ProcurementCase::class)
                     && $user->can(Permission::CaseViewAll->value)
                     && $user->can(Permission::AnalyticsView->value),
-                // 2026-11-24: the Cases and File Tracking items. Same checks as their routes.
+                // 2026-11-24: the Cases item. Same checks as its route. (File Tracking left 2026-11-29.)
                 'cases' => $user !== null && Gate::forUser($user)->allows('viewStaffCases', ProcurementCase::class)
                     && $user->can(Permission::CasesList->value),
-                'tracking' => $user !== null && Gate::forUser($user)->allows('viewStaffCases', ProcurementCase::class)
-                    && $user->can(Permission::TrackingView->value),
                 // QUERIES-1: the Queries item, for users who submit requests or see staff cases.
                 'queries' => self::queriesNav($user),
                 'section' => self::navSection($request),
@@ -168,7 +166,7 @@ class HandleInertiaRequests extends Middleware
     }
 
     /** The sidebar sections, by the first segment of the URL path. */
-    private const NAV_SECTIONS = ['dashboard', 'analytics', 'requests', 'cases', 'tracking', 'queries', 'admin', 'audit'];
+    private const NAV_SECTIONS = ['dashboard', 'analytics', 'requests', 'cases', 'queries', 'admin', 'audit'];
 
     /** QUERIES-1: show the Queries item (display only; the route authorises itself). */
     public static function queriesNav(?User $user): bool

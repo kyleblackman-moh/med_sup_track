@@ -3,7 +3,7 @@ import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
 import { type NavItem, type SharedData } from '@/types';
 import { Link, usePage } from '@inertiajs/react';
-import { Activity, ChartColumn, FileText, FolderOpen, ListTodo, MessageSquareText, Route, ScrollText, UsersRound, X } from 'lucide-react';
+import { Activity, ChartColumn, FileText, FolderOpen, ListTodo, MessageSquareText, ScrollText, UsersRound, X } from 'lucide-react';
 import { AppLogoMark, SidebarBrand } from './app-logo';
 
 const mainNavItems: NavItem[] = [
@@ -31,15 +31,6 @@ const casesNavItem: NavItem = {
     url: '/cases',
     icon: FolderOpen,
     section: 'cases',
-};
-
-// Backlog, 2026-11-25: shown when the server shares nav.tracking; the File Tracking page.
-// (The old CMO shortcuts To Review, CAB, PS File and Drafts are now status chips on Cases.)
-const trackingNavItem: NavItem = {
-    title: 'File Tracking',
-    url: '/tracking',
-    icon: Route,
-    section: 'tracking',
 };
 
 // ADMIN-1: shown when the server shares nav.users.
@@ -82,7 +73,6 @@ export function AppSidebar() {
         ...(nav?.dashboard === false ? [] : mainNavItems),
         ...(can?.requests ? [requestsNavItem] : []),
         ...(nav?.cases ? [casesNavItem] : []),
-        ...(nav?.tracking ? [trackingNavItem] : []),
         ...queriesItems,
         ...analyticsItems,
     ];

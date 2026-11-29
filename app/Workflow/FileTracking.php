@@ -8,19 +8,14 @@ use App\Models\CaseAssignment;
 use App\Models\CaseQuery;
 use App\Models\CaseTransition;
 use App\Models\ProcurementCase;
-use App\Models\User;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /**
- * Kyle, 2026-11-24: File Tracking, server side (the page comes with the UI).
- *
- * The list: every case the user can see (the visibility scope; staff never see
- * drafts), with its current stage and holder(s) (CaseHolders), the time at the
- * current stage, the total time since submission and how many times it was
- * returned to the CMO. Longest at the current stage first.
+ * Kyle, 2026-11-24: File Tracking, server side: each case's Where Is The File
+ * tab. (The File Tracking page and its list left on 2026-11-29.)
  *
  * The timeline of one case: every stage from submission in order, INCLUDING
  * repeats ("With Legal (2nd time)"), from case_transitions (one stage per
@@ -30,8 +25,8 @@ use Illuminate\Support\Str;
  * role of the transition that entered it.
  *
  * Plain elapsed time (working hours come with the SLAs, Phase 3). Times are
- * stored UTC and shown in Port of Spain. Read-only; the CALLER scopes the
- * cases (list) or authorises the case (timeline).
+ * stored UTC and shown in Port of Spain. Read-only; the CALLER authorises
+ * the case.
  */
 final class FileTracking
 {
@@ -86,41 +81,6 @@ final class FileTracking
     public static function unitOf(CaseStatus $status): ?string
     {
         return self::UNIT_OF[$status->value] ?? null;
-    }
-
-    /**
-     * @param  Collection<int, ProcurementCase>  $cases  with transitions, assignments.user and requisition loaded
-     * @return list<array<string, mixed>>
-     */
-    public static function rows(Collection $cases, ?CarbonImmutable $now = null): array
-    {
-        $now ??= CarbonImmutable::now('UTC');
-
-        return $cases->map(function (ProcurementCase $case) use ($now) {
-            $transitions = $case->transitions;
-            $since = self::utc($transitions->last()?->created_at) ?? self::utc($case->status_changed_at) ?? self::utc($case->submitted_at);
-            $submitted = self::utc($case->submitted_at);
-            $atStage = $since === null ? null : self::seconds($since, $now);
-            $total = $submitted === null ? null : self::seconds($submitted, $now);
-
-            return [
-                'id' => (string) $case->getKey(),
-                'reference' => $case->reference_no,
-                'item' => $case->requisition?->item_description !== null ? Str::limit($case->requisition->item_description, 80) : null,
-                // Kyle, 2026-11-26: the pill names who acts next (ActionOwner).
-                'stage' => ($owner = ActionOwner::staff($case))['label'],
-                'status_tone' => $owner['tone'],
-                'holders' => CaseHolders::for($case),
-                'holder_label' => CaseHolders::label($case),
-                'at_stage_seconds' => $atStage,
-                'at_stage' => self::duration($atStage),
-                'since_submission_seconds' => $total,
-                'since_submission' => self::duration($total),
-                'times_returned' => $transitions->where('to_status', CaseStatus::RETURNED_TO_CMO)->count(),
-            ];
-        })
-            ->sortBy([['at_stage_seconds', 'desc'], ['reference', 'asc']])
-            ->values()->all();
     }
 
     /** @return list<array<string, mixed>> */
