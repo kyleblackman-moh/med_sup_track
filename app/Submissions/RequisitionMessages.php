@@ -34,7 +34,7 @@ final class RequisitionMessages
         'purchase_orders' => 'Purchase Orders Under the Original Tender', // Kyle, 2026-11-27 (was Orders)
         'previous_orders' => 'Approved Tender Excesses', // Kyle, 2026-11-27
         'stock_expiries' => 'Stock Items', // Kyle, 2026-11-26
-        'variation_rows' => 'Details of Variation Requested', // Kyle, 2026-11-27: Tender Variation only again
+        'variation_rows' => 'Subsequently Approved by MoH', // Kyle, 2026-11-29: throughout
     ];
 
     /** Request field labels, as the form shows them. Anything not listed is named from its key (label()). */

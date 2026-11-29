@@ -127,11 +127,11 @@ it('checks the Approved Tender Excesses rows while the table is shown', function
     expect(llErrorKeys($case))->not->toContain('previous_orders.0.delivery_state');
 });
 
-it('shows Approved Tender Excesses for Tender Excess or a Yes, and the variation details for Tender Variation only', function (string $code, ?bool $answer, bool $previousOrders, bool $variation) {
+it('shows Approved Tender Excesses for Tender Excess or a Yes, and Subsequently Approved by MoH for Tender Variation or a Yes', function (string $code, ?bool $answer, bool $previousOrders, bool $variation) {
     expect(RequestSections::showsPreviousOrders($code, $answer))->toBe($previousOrders)
         ->and(RequestSections::isVisible($code, 'variation_details', $answer))->toBe($variation);
 })->with([
-    'ad hoc, yes' => ['AD_HOC_TENDER_UNABLE', true, true, false],
+    'ad hoc, yes' => ['AD_HOC_TENDER_UNABLE', true, true, true], // Kyle, 2026-11-29
     'ad hoc, no' => ['AD_HOC_TENDER_UNABLE', false, false, false],
     'ad hoc, unanswered' => ['AD_HOC_EMERGENCY', null, false, false],
     'tender excess, no' => ['TENDER_EXCESS', false, true, false],
@@ -155,11 +155,13 @@ it('discards the hidden Approved Tender Excesses and variation rows at submit', 
         ->and(CaseVariationRow::withoutGlobalScopes()->where('case_id', $case->id)->exists())->toBeFalse();
 });
 
-it('keeps them for a Tender Excess, which needs no variation rows for a Yes', function () {
+it('keeps them for a Tender Excess answering Yes, with its Subsequently Approved by MoH rows', function () {
     [$case, $vendor] = readyDraft('TENDER_EXCESS');
     saveDraft($case, $vendor, ['previous_request_in_cycle' => true, 'previous_orders' => [llOrder(llAward($case), '078830')]]);
 
-    // Before 2026-11-27 a Yes needed a variation row on every type.
+    // Kyle, 2026-11-29: a Yes needs a Subsequently Approved by MoH row on every type (as before 2026-11-27).
+    expect(llErrorKeys($case))->toContain('variation_rows');
+    saveDraft($case, $vendor, ['variation_rows' => [variationEntry()]]);
     expect(llErrorKeys($case))->not->toContain('variation_rows');
 
     app(SubmitCase::class)->handle(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id), $vendor);

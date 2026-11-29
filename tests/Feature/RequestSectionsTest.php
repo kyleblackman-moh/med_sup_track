@@ -99,28 +99,23 @@ function withRequisition(array $payload, array $fields): array
 
 // 1. Visible sections ------------------------------------------------------------
 
-it('shows Details of Variation Requested for a Tender Variation only, and Approved Tender Excesses for a Yes or a Tender Excess', function (string $code, ?bool $answer) {
+it('shows Subsequently Approved by MoH for a Yes or a Tender Variation, and Approved Tender Excesses for a Yes or a Tender Excess', function (string $code, ?bool $answer) {
     // 2026-11-25: Existing Approved Arrangement shows for every type. Kyle, 2026-11-27: the
     // variation details are Tender Variation only (whatever the answer); for the other types a
     // Yes shows the Approved Tender Excesses table, which a Tender Excess always shows.
-    $variation = $code === 'TENDER_VARIATION';
+    // Kyle, 2026-11-29: Subsequently Approved by MoH shows on a Yes too, as it does on a Tender Variation.
+    $variation = $answer === true || $code === 'TENDER_VARIATION';
     $previousOrders = $answer === true || $code === 'TENDER_EXCESS';
     $expected = array_values(array_filter([
         'request_type', 'item_tender', $variation ? 'variation_details' : null, 'awarded_supplier',
-        'existing_arrangement', 'stock', 'quotation_comparison', 'documents', 'additional_documents',
+        'existing_arrangement', 'stock', 'quotation_comparison', 'documents',
     ]));
     $discarded = [...($variation ? [] : ['variation_details']), ...($previousOrders ? [] : ['previous_orders'])];
 
     expect(array_column(RequestSections::visible($code, true, $answer), 'key'))->toBe($expected)
         ->and(RequestSections::discardedAtSubmit($code, $answer))->toBe($discarded)
         ->and(RequestSections::showsPreviousOrders($code, $answer))->toBe($previousOrders)
-        ->and(RequestSections::LABELS['variation_details'])->toBe('Details of Variation Requested');
-
-    // Kyle, 2026-11-29: a Tender Variation answered Yes titles section 3 Subsequently Approved by MoH.
-    if ($variation) {
-        $label = collect(RequestSections::visible($code, true, $answer))->firstWhere('key', 'variation_details')['label'];
-        expect($label)->toBe($answer === true ? 'Subsequently Approved by MoH' : 'Details of Variation Requested');
-    }
+        ->and(RequestSections::LABELS['variation_details'])->toBe('Subsequently Approved by MoH');
 })->with(ProcurementTypeProfile::REQUEST_TYPES)->with(['unanswered' => null, 'no' => false, 'yes' => true]);
 
 it('marks a section optional exactly when the type requires nothing in it', function (string $code) {
@@ -133,10 +128,9 @@ it('marks a section optional exactly when the type requires nothing in it', func
         ->and($optional['existing_arrangement'])->toBeTrue() // 2026-11-25: every type, always optional
         ->and($optional['stock'])->toBe(! $r['stock'])
         ->and($optional['quotation_comparison'])->toBe(! $r['quotes'])
-        // Kyle, 2026-11-27: shown (and required) for a Tender Variation only, whatever the answer.
+        // Unanswered: shown (and required) on a Tender Variation only. Kyle, 2026-11-29: a Yes shows it, required, on every type.
         ->and($optional['variation_details'] ?? null)->toBe($code === 'TENDER_VARIATION' ? false : null)
-        ->and(collect(RequestSections::visible($code, true, true))->pluck('optional', 'key')['variation_details'] ?? null)
-        ->toBe($code === 'TENDER_VARIATION' ? false : null);
+        ->and(collect(RequestSections::visible($code, true, true))->pluck('optional', 'key')['variation_details'])->toBeFalse();
 })->with(ProcurementTypeProfile::REQUEST_TYPES);
 
 it('sends the visible sections, in order, with anchors and issues to the form', function (string $code) {
@@ -156,7 +150,7 @@ it('sends the visible sections, in order, with anchors and issues to the form', 
         ->and($byKey['existing_arrangement']['complete'])->toBeFalse()
         ->and($byKey['existing_arrangement']['state'])->toBe('optional');
 
-    // Details of Variation Requested: Tender Variation only (Kyle, 2026-11-27).
+    // Unanswered: Subsequently Approved by MoH shows on a Tender Variation only.
     expect($byKey->has('variation_details'))->toBe($code === 'TENDER_VARIATION');
 })->with(ProcurementTypeProfile::REQUEST_TYPES);
 
@@ -213,8 +207,8 @@ dataset('requirements', [
     // 2026-11-23: no "a batch or no stock" item: a batch total of 0 is no stock on hand (FormRulesTest).
     'a quotation' => ['quotes', fn ($p) => [...$p, 'quotations' => []], true, true, ['quotations', 'quotations.recommended'], 'quotation_comparison'],
     'a recommended quotation' => ['quotes', fn ($p) => [...$p, 'quotations' => [adHocQuoteRow('Supplier D', '1.5975')]], true, true, ['quotations.recommended'], 'quotation_comparison'],
-    // Kyle, 2026-11-27: Tender Variation only (a Yes on another type shows Approved Tender Excesses, optional).
-    'variation details' => ['variation', fn ($p) => [...$p, 'previous_request_in_cycle' => true], false, true, ['variation_rows'], 'variation_details'],
+    // Kyle, 2026-11-29: a Yes shows (and requires) Subsequently Approved by MoH on every type.
+    'variation details' => [null, fn ($p) => [...$p, 'previous_request_in_cycle' => true], false, true, ['variation_rows'], 'variation_details'],
     'Bids file' => ['bids', null, true, false, ['documents.bids'], 'documents'],
 ]);
 
@@ -464,16 +458,14 @@ it('reports each section state per type, empty and filled', function (string $co
         saveCompleteAdHoc($case, $vendor);
         attachRequiredDocuments($case);
         makeDocument($case, 'evidence');
-        makeDocument($case, 'other_supporting'); // Kyle, 2026-11-29: the Additional Documents section
     }
 
     $form = pageProps($this->actingAs($vendor)->get(route('requests.edit', $case->id))->assertOk())['form'];
     $states = collect($form['sections'])->where('visible', true)->pluck('state', 'key')->all();
 
-    // Kyle, 2026-11-29: Additional Documents, the last section, is never required.
-    $empty = [...SECTION_STATES_WHEN_EMPTY[$code], 'additional_documents' => 'optional'];
+    $keys = array_keys(SECTION_STATES_WHEN_EMPTY[$code]);
 
-    expect($states)->toBe($filled ? array_fill_keys(array_keys($empty), 'complete') : $empty);
+    expect($states)->toBe($filled ? array_fill_keys($keys, 'complete') : SECTION_STATES_WHEN_EMPTY[$code]);
 })->with(ProcurementTypeProfile::REQUEST_TYPES)->with(['empty' => false, 'filled' => true]);
 
 it('keeps an optional section optional until it holds data, then complete', function () {
@@ -499,7 +491,7 @@ it('applies the state rule in order: blocked, incomplete, optional, complete', f
     'optional, invalid data' => [null, true, true, true, 'incomplete'],
 ]);
 
-// Kyle, 2026-11-29: the Tender Variation buttons and the Additional Documents section --------
+// Kyle, 2026-11-29: the Tender Variation buttons ----------------------------------------------
 
 it('requires a Tender Variation to name what changes, and only a Tender Variation', function (string $code) {
     [$case, $vendor] = v2Draft($code, fn (array $p) => withRequisition($p, ['variation_kind' => null]));
@@ -518,21 +510,3 @@ it('requires a Tender Variation to name what changes, and only a Tender Variatio
             ->and(RequestSections::hiddenFields($code))->toContain('variation_kind');
     }
 })->with(ProcurementTypeProfile::REQUEST_TYPES);
-
-it('shows Additional Documents as its own optional section, last, holding only that category', function () {
-    [$case, $vendor] = newDraft('AD_HOC_TENDER_UNABLE');
-
-    $page = pageProps($this->actingAs($vendor)->get(route('requests.edit', $case->id))->assertOk());
-    $sections = collect($page['form']['sections'])->where('visible', true)->values();
-    $groups = collect($page['documents'])->keyBy('purpose');
-
-    expect($sections->last()['key'])->toBe('additional_documents')
-        ->and($sections->last()['label'])->toBe('Additional Documents')
-        ->and($sections->last()['state'])->toBe('optional')
-        ->and($groups['other_supporting']['section'])->toBe('additional_documents')
-        ->and($groups['bids']['section'])->toBe('documents');
-
-    makeDocument($case, 'other_supporting');
-    expect(RequestSections::hasData($case->fresh(), 'additional_documents'))->toBeTrue()
-        ->and(RequestSections::hasData($case->fresh(), 'documents'))->toBeFalse();
-});

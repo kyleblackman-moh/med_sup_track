@@ -16,9 +16,6 @@ interface Props {
     reloadProps?: string[];
     /** Inside a page section that already has its own heading (AD_HOC form): no h2 of its own. */
     embedded?: boolean;
-    /** The h2 text and id (two lists on one page need their own ids). */
-    title?: string;
-    headingId?: string;
 }
 
 /** What a file's scan state reads as. "Ready" only once the server says the scan is clean (fail-closed). */
@@ -43,23 +40,15 @@ export function formatSize(bytes: number): string {
 
 /**
  * FORM-COMPACT-1 (3): supporting documents as a grid of compact cells, one
- * per category the server lists (three columns once the card is 48rem wide,
- * one below), each with its label, a "Choose File" button and its files. The
+ * per category the server lists (Kyle, 2026-11-29: four across once the card
+ * is 56rem wide, so Bids, Regulatory Documents, Evidence and Additional
+ * Documents share one row; two across from 32rem; one below), each with its label, a "Choose File" button and its files. The
  * server decides what is listed and allowed (can_* flags) and validates
  * every upload; this only sends requests through Inertia. While anything is
  * being checked, the documents props are reloaded every 5 seconds, except
  * while files are being sent.
  */
-export function SupportingDocuments({
-    caseId,
-    groups,
-    rules,
-    readOnly = false,
-    reloadProps = ['documents', 'readiness'],
-    embedded = false,
-    title = 'Supporting Documents',
-    headingId = 'documents-heading',
-}: Props) {
+export function SupportingDocuments({ caseId, groups, rules, readOnly = false, reloadProps = ['documents', 'readiness'], embedded = false }: Props) {
     const checking = groups.some((group) => group.documents.some((doc) => doc.status_label === 'Scanning'));
     const reloadKey = reloadProps.join(','); // a stable dependency (the default array is new on every render)
     const [busyCells, setBusyCells] = useState(0);
@@ -75,10 +64,10 @@ export function SupportingDocuments({
     }, [checking, uploading, reloadKey]);
 
     return (
-        <section aria-labelledby={headingId} className="grid gap-3">
+        <section aria-labelledby="documents-heading" className="grid gap-3">
             <div>
-                <h2 id={headingId} className={embedded ? 'sr-only' : 'text-lg font-semibold capitalize'}>
-                    {title}
+                <h2 id="documents-heading" className={embedded ? 'sr-only' : 'text-lg font-semibold capitalize'}>
+                    Supporting Documents
                 </h2>
                 {!readOnly && rules && (
                     <p className="text-base-content/70 text-helper">PDF only, up to {Math.round(rules.max_size_kb / 1024)} MB each.</p>
@@ -86,7 +75,7 @@ export function SupportingDocuments({
             </div>
 
             <div className="@container min-w-0">
-                <div className="grid gap-3 @min-[48rem]:grid-cols-3">
+                <div className="grid gap-3 @min-[32rem]:grid-cols-2 @min-[56rem]:grid-cols-4">
                     {groups.map((group) => (
                         <DocumentCell
                             key={group.purpose}

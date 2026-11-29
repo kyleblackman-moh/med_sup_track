@@ -133,7 +133,8 @@ function PreviousRequestQuestion({ value, onChange, error, required, showHiddenN
             {showHiddenNote && (
                 <div role="status">
                     <FieldHint hintId={noteId}>
-                        Changing the answer to No may hide or rename sections. What you entered there is kept until you submit.
+                        Changing the answer to No hides the Subsequently Approved by MoH section (except on a Tender Variation). What you entered
+                        there is kept until you submit.
                     </FieldHint>
                 </div>
             )}

@@ -41,29 +41,20 @@ final class RequestSections
         'stock',
         'quotation_comparison',
         'documents',
-        'additional_documents', // Kyle, 2026-11-29: its own upload section (the Additional Documents purpose)
     ];
 
     public const LABELS = [
         'request_type' => 'Request Type',
         'item_tender' => 'Item and Tender Details',
-        // Kyle, 2026-11-27: Tender Variation only, so its first name again (2026-11-26 it was "Subsequently
-        // Approved by MoH"; those approvals are now the Approved Tender Excesses table).
-        // Kyle, 2026-11-29: Subsequently Approved by MoH when the previous-request answer is Yes (labelFor()).
-        'variation_details' => 'Details of Variation Requested',
+        // Kyle, 2026-11-29: "Subsequently Approved by MoH" throughout (no longer Details of Variation
+        // Requested). Shown when the previous-request answer is Yes, and always on a Tender Variation.
+        'variation_details' => 'Subsequently Approved by MoH',
         'awarded_supplier' => 'Awarded Supplier',
         'existing_arrangement' => 'Existing Approved Arrangement',
         'stock' => 'Stock',
         'quotation_comparison' => 'Quotation Comparison',
         'documents' => 'Documents',
-        'additional_documents' => 'Additional Documents',
     ];
-
-    /** Kyle, 2026-11-29: section 3's title when the previous-request answer is Yes. */
-    public const SUBSEQUENTLY_APPROVED_LABEL = 'Subsequently Approved by MoH';
-
-    /** Kyle, 2026-11-29: the document purpose shown in its own Additional Documents section. */
-    public const ADDITIONAL_PURPOSE = 'other_supporting';
 
     /**
      * Kyle, 2026-11-24: sections shown only for some types. Hidden ones are not
@@ -74,9 +65,8 @@ final class RequestSections
      */
     public const SECTIONS_FOR_TYPES = [
         // Kyle, 2026-11-25: Existing Approved Arrangement shows for every type again (as the spec).
-        // Kyle, 2026-11-27: the variation details are Tender Variation only (always shown and required
-        // there, whatever the previous-request answer). For the other types a Yes now shows the
-        // Approved Tender Excesses table (showsPreviousOrders).
+        // Kyle, 2026-11-27: the variation details always show (and are required) on a Tender Variation.
+        // Kyle, 2026-11-29: and on any type when the previous-request answer is Yes (isVisible).
         'variation_details' => [ProcurementTypeProfile::TENDER_VARIATION],
     ];
 
@@ -130,7 +120,6 @@ final class RequestSections
             'basis_of_recommendation', 'rfq_number', // Kyle, 2026-11-27
         ],
         'documents' => ['documents'],
-        'additional_documents' => [],
     ];
 
     /**
@@ -271,8 +260,9 @@ final class RequestSections
      * from procurement_type_documents: see documentsRequired()).
      *
      * V2-5: $previousRequest is the case's previous-request answer (null =
-     * not answered). Kyle, 2026-11-27: Details of Variation Requested shows for
-     * Tender Variation only; the answer decides the Approved Tender Excesses table.
+     * not answered). Kyle, 2026-11-29: Subsequently Approved by MoH shows when it
+     * is Yes, and always on a Tender Variation; a Yes also shows the Approved
+     * Tender Excesses table (showsPreviousOrders).
      *
      * @return list<array{key: string, label: string, optional: bool, note: string|null}>
      */
@@ -284,7 +274,7 @@ final class RequestSections
                 $waiting = self::awaitsType($code, $key);
                 $sections[] = [
                     'key' => $key,
-                    'label' => self::labelFor($key, $code, $previousRequest),
+                    'label' => self::LABELS[$key],
                     'optional' => ! $waiting && self::isOptional($code, $key, $documentsRequired),
                     'note' => $waiting ? self::REQUEST_TYPE_NEEDED : null,
                 ];
@@ -374,18 +364,7 @@ final class RequestSections
                 'rfq_number' => false,
             ],
             'documents' => [],
-            'additional_documents' => [],
         ];
-    }
-
-    /** The section's title: section 3 depends on the previous-request answer (Kyle, 2026-11-29). */
-    public static function labelFor(string $key, string $code, ?bool $previousRequest): string
-    {
-        if ($key === 'variation_details' && $previousRequest === true) {
-            return self::SUBSEQUENTLY_APPROVED_LABEL;
-        }
-
-        return self::LABELS[$key];
     }
 
     /** True for a type-dependent section of a draft whose type is not one of the five (V2-1c). */
@@ -395,13 +374,16 @@ final class RequestSections
     }
 
     /**
-     * Kyle, 2026-11-27: the variation details show for Tender Variation only
-     * (always, whatever the previous-request answer). Every other section shows
-     * for every type. $previousRequest now decides the Approved Tender Excesses
-     * table (showsPreviousOrders), not a section; kept for the callers.
+     * Kyle, 2026-11-29: Subsequently Approved by MoH shows on any type when the
+     * previous-request answer is Yes, and always on a Tender Variation (as
+     * 2026-11-25). Every other section shows for every type.
      */
     public static function isVisible(string $code, string $section, ?bool $previousRequest = null): bool
     {
+        if ($section === 'variation_details' && $previousRequest === true) {
+            return true;
+        }
+
         if (isset(self::SECTIONS_FOR_TYPES[$section])) {
             return in_array($code, self::SECTIONS_FOR_TYPES[$section], true);
         }
@@ -458,7 +440,6 @@ final class RequestSections
             'stock' => ! ($requires['stock'] ?? false),
             'quotation_comparison' => ! ($requires['quotations'] ?? false),
             'documents' => ! $documentsRequired, // per type (procurement_type_documents); shown either way
-            'additional_documents' => true, // never required
         };
     }
 
@@ -516,17 +497,10 @@ final class RequestSections
                 'rfq_audience', 'tender_price', 'previous_price', 'quoted_price_acceptable', 'price_note',
                 'basis_of_recommendation', 'rfq_number',
             ]),
-            // Kyle, 2026-11-29: the Additional Documents purpose counts for its own section only.
             'documents' => Document::withoutGlobalScopes()->current()
                 ->where('case_id', $case->getKey())
                 ->where('scan_status', ScanStatus::CLEAN)
                 ->whereIn('purpose', ProcurementTypeDocument::where('procurement_type_id', $case->procurement_type_id)->select('purpose'))
-                ->where('purpose', '!=', self::ADDITIONAL_PURPOSE)
-                ->exists(),
-            'additional_documents' => Document::withoutGlobalScopes()->current()
-                ->where('case_id', $case->getKey())
-                ->where('scan_status', ScanStatus::CLEAN)
-                ->where('purpose', self::ADDITIONAL_PURPOSE)
                 ->exists(),
             default => false,
         };

@@ -77,7 +77,7 @@ final class RequestSummary
         foreach (RequestSections::visible($code, true, $case->previous_request_in_cycle) as $i => $section) {
             // The number is the section's place among ALL visible sections, so leaving
             // Documents out never renumbers the others.
-            if (! $withDocuments && in_array($section['key'], ['documents', 'additional_documents'], true)) {
+            if (! $withDocuments && $section['key'] === 'documents') {
                 continue;
             }
             $sections[] = [
@@ -92,9 +92,7 @@ final class RequestSummary
                     'existing_arrangement' => self::orders($case),
                     'stock' => self::stock($case),
                     'quotation_comparison' => self::quotations($case),
-                    'documents' => self::documents($case, $viewer, $forStaff, $forPrint, additional: false),
-                    // Kyle, 2026-11-29: the Additional Documents purpose in its own section.
-                    'additional_documents' => self::documents($case, $viewer, $forStaff, $forPrint, additional: true),
+                    'documents' => self::documents($case, $viewer, $forStaff, $forPrint),
                 },
             ];
         }
@@ -139,13 +137,13 @@ final class RequestSummary
     }
 
     /**
-     * V2-5: Details of Variation Requested as a table ("Variation Row N"; an
+     * V2-5: Subsequently Approved by MoH as a table ("Variation Row N"; an
      * empty value is a dash; no rows is "None entered"). Only reached when the
      * section is visible (the answer is Yes): hidden rows are never shown.
      */
     private static function variation(ProcurementCase $case): array
     {
-        return [self::table('Details of Variation Requested', 'Variation Row', [
+        return [self::table('Subsequently Approved by MoH', 'Variation Row', [
             'variation_type' => 'Variation Type',
             'existing_detail' => 'Existing Approved Detail',
             'proposed_detail' => 'Proposed Revised Detail',
@@ -375,7 +373,7 @@ final class RequestSummary
 
     /** Current documents the viewer may see (vendor: the document gate; staff: CLEAN only too, as StaffCaseDetail). */
     /** $forPrint (2026-11-24): the request as filled, so external documents only, for staff too, and no Visibility column. */
-    private static function documents(ProcurementCase $case, User $viewer, bool $forStaff, bool $forPrint = false, ?bool $additional = null): array
+    private static function documents(ProcurementCase $case, User $viewer, bool $forStaff, bool $forPrint = false): array
     {
         $gate = Gate::forUser($viewer);
         $labels = ProcurementTypeDocument::where('procurement_type_id', $case->procurement_type_id)
@@ -390,10 +388,9 @@ final class RequestSummary
             ->orderBy('uploaded_at')->orderBy('id')
             ->get()
             ->filter(fn (Document $d) => $gate->allows('view', $d))
-            ->when($additional !== null, fn ($docs) => $docs->filter(fn (Document $d) => ($d->purpose->value === RequestSections::ADDITIONAL_PURPOSE) === $additional))
             ->values();
 
-        return [self::table($additional ? 'Additional Documents' : 'Documents', 'Document', [
+        return [self::table('Documents', 'Document', [
             'name' => 'Document',
             'category' => 'Category',
             'uploaded' => 'Uploaded',

@@ -317,24 +317,12 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
             >
                 <SupportingDocuments
                     caseId={detail.id}
-                    groups={documents.filter((group) => group.section !== 'additional_documents')}
+                    groups={documents}
                     rules={config.uploads}
                     reloadProps={['documents', 'request_sections', 'form']}
                     embedded
                 />
             </div>
-        ),
-        // Kyle, 2026-11-29: its own section; the server puts each group in its section.
-        additional_documents: (
-            <SupportingDocuments
-                caseId={detail.id}
-                groups={documents.filter((group) => group.section === 'additional_documents')}
-                rules={config.uploads}
-                reloadProps={['documents', 'request_sections', 'form']}
-                embedded
-                title="Additional Documents"
-                headingId="additional-documents-heading"
-            />
         ),
     };
 

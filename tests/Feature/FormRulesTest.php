@@ -47,6 +47,7 @@ function frDraft(string $code = 'AD_HOC_TENDER_UNABLE', ?Closure $mutate = null)
     if ($code === 'TENDER_VARIATION') {
         $payload['previous_request_in_cycle'] = true;
         $payload['variation_rows'] = [variationEntry()];
+        $payload['requisition']['variation_kind'] = 'PRICE'; // Kyle, 2026-11-29
     }
     saveDraft($case, $vendor, $mutate ? $mutate($payload) : $payload);
 

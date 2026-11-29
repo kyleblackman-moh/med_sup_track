@@ -21,8 +21,6 @@ export function VariationSection({ api }: { api: FormApi }) {
     const optional = (name: string) => api.optional('variation_details', `variation_rows.${name}`);
     const cap = api.config.row_caps.variation_rows;
     const tableError = api.tableError('variation_rows');
-    // Kyle, 2026-11-29: the server's title (Details of Variation Requested, or Subsequently Approved by MoH on Yes).
-    const title = api.form.sections.find((section) => section.key === 'variation_details')?.label ?? 'Details of Variation Requested';
 
     const columns: EntryColumn[] = [
         { key: 'variation_type', label: 'Variation Type' },
@@ -37,7 +35,7 @@ export function VariationSection({ api }: { api: FormApi }) {
         <div id={fieldId.table('variation_rows')} tabIndex={-1} className="grid gap-2 outline-none">
             <TableError message={tableError || undefined} />
             <EntryTable
-                caption={title}
+                caption="Subsequently Approved by MoH"
                 columns={columns}
                 breakpoint="45rem"
                 narrowRowLabel

@@ -170,10 +170,10 @@ it('renders section 1 with the type cards, then the cycle dates and the question
         ->and(RequestSections::CYCLE_END_BEFORE_START)->toBe('The tender cycle end cannot be before its start.');
 });
 
-it('gives the progress strip equal columns whose labels wrap, for up to 9 sections', function () {
+it('gives the progress strip equal columns whose labels wrap, for up to 8 sections', function () {
     $strip = file_get_contents(resource_path('js/components/ui/progress-strip.tsx'));
 
-    expect(count(RequestSections::ORDER))->toBe(9) // Kyle, 2026-11-29: Additional Documents
+    expect(count(RequestSections::ORDER))->toBe(8)
         ->and($strip)->toContain('className="relative min-w-0 flex-1"')
         ->and($strip)->toContain('break-words')
         ->and($strip)->not->toContain('truncate');
