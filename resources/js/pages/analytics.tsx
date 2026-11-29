@@ -1,11 +1,13 @@
+import { DonutCard } from '@/components/analytics/donut-card';
 import { OutcomesCard, WeeklyTrendCard, type OutcomeSeries, type WeeklySeries } from '@/components/analytics/trend-charts';
 import { KpiBand, type DashboardStat } from '@/components/dashboard/kpi-band';
 import { RISE } from '@/components/dashboard/motion';
-import { PipelinePanel, type GateTrackerData, type PipelineStage } from '@/components/dashboard/pipeline-panels';
+import { type GateTrackerData, type PipelineStage } from '@/components/dashboard/pipeline-panels';
 import { PageHeader } from '@/components/page-header';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, usePage } from '@inertiajs/react';
+import { PieChart } from 'lucide-react';
 
 interface Props {
     /** Open, awaiting hardcopy, ready for file; worded by the server. Null when the user has none. */
@@ -22,6 +24,10 @@ interface Props {
  * Analytics (the CMO's office and the PS office; the route authorises): the
  * stat row, the weekly received/granted trend beside the monthly outcomes,
  * then Cases By Stage beside the Gate Tracker. Charts are client-only.
+ *
+ * Kyle, 2026-11-29: interactive. Cases By Stage is a donut: each slice and
+ * its key line opens the case list at that stage. The weekly chart shows the
+ * last 4, 8 or 12 weeks; the legends hide or show a series.
  */
 export default function Analytics({ stats, pipeline, charts }: Props) {
     const { can } = usePage<SharedData>().props;
@@ -53,7 +59,21 @@ export default function Analytics({ stats, pipeline, charts }: Props) {
                 {/* Kyle, 2026-11-26: the gate tracker is no longer shown. */}
                 {pipeline && (
                     <div className={RISE[5]}>
-                        <PipelinePanel stages={pipeline} />
+                        <DonutCard
+                            id="cases-by-stage"
+                            title="Cases By Stage"
+                            icon={<PieChart className="text-base-content/50 size-5" aria-hidden="true" />}
+                            hint="Open cases at each stage. Choose a slice to see those cases."
+                            slices={pipeline.map((stage) => ({
+                                key: stage.status,
+                                label: stage.label,
+                                count: stage.count,
+                                href: stage.href,
+                                mine: stage.mine,
+                            }))}
+                            totalLabel="open"
+                            emptyMessage="There are no open cases."
+                        />
                     </div>
                 )}
             </div>

@@ -3,7 +3,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Link } from '@inertiajs/react';
 import type { ApexOptions } from 'apexcharts';
 import { ArrowRight, ChartColumn, TrendingUp } from 'lucide-react';
-import { lazy, Suspense, useMemo, type ReactNode } from 'react';
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 
 /** ApexCharts touches `window` on import: load it on the client only, after mount. */
 const ApexChart = lazy(() => import('react-apexcharts'));
@@ -106,7 +106,15 @@ function DataTableSummary({ caption, headers, rows }: { caption: string; headers
  * is the one primary series; granted uses the success token. Empty weeks show
  * an empty state, never a flat chart.
  */
-export function WeeklyTrendCard({ weekly, casesHref }: { weekly: WeeklySeries; casesHref: string | null }) {
+/** Kyle, 2026-11-29: how many of the last weeks the chart shows (the viewer chooses). */
+const RANGES = [4, 8, 12] as const;
+
+export function WeeklyTrendCard({ weekly: all, casesHref }: { weekly: WeeklySeries; casesHref: string | null }) {
+    const [range, setRange] = useState<number>(12);
+    const weekly = useMemo<WeeklySeries>(
+        () => ({ labels: all.labels.slice(-range), received: all.received.slice(-range), granted: all.granted.slice(-range) }),
+        [all, range],
+    );
     const received = sum(weekly.received);
     const granted = sum(weekly.granted);
     const empty = weekly.labels.length === 0 || received + granted === 0;
@@ -179,7 +187,19 @@ export function WeeklyTrendCard({ weekly, casesHref }: { weekly: WeeklySeries; c
                 )}
 
                 <div className="border-base-300 mt-2 flex items-center justify-between gap-2 border-t pt-3">
-                    <span className="text-base-content/60 text-sm">Last {weeks || 12} weeks</span>
+                    <div className="join" role="group" aria-label="Weeks shown">
+                        {RANGES.map((n) => (
+                            <button
+                                key={n}
+                                type="button"
+                                className={n === range ? 'join-item btn btn-sm btn-primary' : 'join-item btn btn-sm'}
+                                aria-pressed={n === range}
+                                onClick={() => setRange(n)}
+                            >
+                                {n} Weeks
+                            </button>
+                        ))}
+                    </div>
                     {casesHref && (
                         <Link href={casesHref} className="btn btn-ghost btn-sm capitalize transition-transform active:scale-[0.97]">
                             File Tracking

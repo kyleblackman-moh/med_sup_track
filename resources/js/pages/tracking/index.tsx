@@ -1,3 +1,4 @@
+import { DonutCard, type DonutSlice } from '@/components/analytics/donut-card';
 import { holdersText } from '@/components/cases/file-journey';
 import { PageContent, PageHeader } from '@/components/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -7,8 +8,8 @@ import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
 import { type FileTrackingRow, type FileTrackingTimeline } from '@/types/tracking';
 import { Head, Link, router } from '@inertiajs/react';
-import { ChevronDown } from 'lucide-react';
-import { Fragment, useState } from 'react';
+import { ChevronDown, PieChart } from 'lucide-react';
+import { Fragment, useMemo, useState } from 'react';
 
 interface Props {
     /** Every case the user can see, longest at the current stage first (FileTracking::rows). */
@@ -80,9 +81,20 @@ function StageTimeline({ timeline }: { timeline: FileTrackingTimeline | null | u
  * back. A case in review shows the gate's three ticks. Opening a row loads its
  * stage timeline (a partial reload of `timeline`, ?open=<id>, through the same
  * checks). Plain elapsed time, no lateness colours.
+ *
+ * Kyle, 2026-11-29: a donut above the list, the files grouped by who acts
+ * next (the stage pill). Choosing a slice, or its line in the key, shows only
+ * those files; choosing it again (or Show All) shows every file.
  */
 export default function FileTrackingIndex({ rows, timeline }: Props) {
     const [openId, setOpenId] = useState<string | null>(timeline?.id ?? null);
+    const [stage, setStage] = useState<string | null>(null);
+    const slices = useMemo<DonutSlice[]>(() => {
+        const counts = new Map<string, number>();
+        rows.forEach((row) => counts.set(row.stage, (counts.get(row.stage) ?? 0) + 1));
+        return [...counts].map(([label, count]) => ({ key: label, label, count })).sort((a, b) => b.count - a.count);
+    }, [rows]);
+    const shown = stage === null ? rows : rows.filter((row) => row.stage === stage);
 
     const toggle = (id: string) => {
         const next = openId === id ? null : id;
@@ -102,10 +114,25 @@ export default function FileTrackingIndex({ rows, timeline }: Props) {
                     titleClassName="capitalize"
                     subtitle={
                         <span className="tabular-nums">
-                            {rows.length} {rows.length === 1 ? 'case' : 'cases'}, longest at the current stage first
+                            {stage === null ? rows.length : `${shown.length} of ${rows.length}`} {rows.length === 1 ? 'case' : 'cases'}, longest at
+                            the current stage first
                         </span>
                     }
                 />
+
+                {rows.length > 0 && (
+                    <DonutCard
+                        id="files-by-stage"
+                        title="Where The Files Are"
+                        icon={<PieChart className="text-base-content/50 size-5" aria-hidden="true" />}
+                        hint="Who acts next on each file. Choose a slice to show only those files."
+                        slices={slices}
+                        totalLabel={rows.length === 1 ? 'file' : 'files'}
+                        selected={stage}
+                        onSelect={setStage}
+                        emptyMessage="No files to show."
+                    />
+                )}
 
                 <div className="card card-border bg-base-100 min-w-0">
                     {rows.length === 0 ? (
@@ -124,7 +151,7 @@ export default function FileTrackingIndex({ rows, timeline }: Props) {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {rows.map((row) => {
+                                    {shown.map((row) => {
                                         const open = openId === row.id;
                                         const panelId = `tracking-${row.id}`;
 
