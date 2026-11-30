@@ -96,7 +96,7 @@ final class QueryInbox
         $vendor = $user->isVendor();
         $today = CarbonImmutable::now(StaffCaseSummary::TIMEZONE)->startOfDay();
 
-        $rows = array_map(function (array $d) use ($vendor, $today) {
+        $rows = array_map(function (array $d) use ($user, $vendor, $today) {
             /** @var ProcurementCase $case */
             $case = $d['case'];
             /** @var CaseQuery $query */
