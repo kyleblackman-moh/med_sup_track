@@ -660,6 +660,8 @@ final class RequestSections
             'variation_details' => $case->variationRows->isNotEmpty(),
             'variation_requested' => $case->requestedVariations->isNotEmpty() || $filled(['variation_reason']),
             'variation_assessment' => $filled(['variation_assessment']),
+            // Read-only: complete once a requested variation feeds it.
+            'approval_sought' => $case->requestedVariations->isNotEmpty(),
             'variation_recommendation' => $filled(['variation_recommendation', 'variation_conditions']),
             'awarded_supplier' => $case->tenderAwards->isNotEmpty(),
             'existing_arrangement' => $case->purchaseOrders->isNotEmpty() || $case->previousOrders->isNotEmpty()

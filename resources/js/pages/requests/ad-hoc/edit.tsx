@@ -1,5 +1,6 @@
 import { PageContent } from '@/components/page-header';
 import { AdditionalNotesSection } from '@/components/requests/ad-hoc/additional-notes-section';
+import { ApprovalSoughtSection } from '@/components/requests/ad-hoc/approval-sought-section';
 import { AwardedSupplierSection } from '@/components/requests/ad-hoc/awarded-supplier-section';
 import { ExistingArrangementSection } from '@/components/requests/ad-hoc/existing-arrangement-section';
 import { errorLookups, type FormApi } from '@/components/requests/ad-hoc/form-api';
@@ -323,7 +324,7 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
         variation_requested: <VariationRequestedSection api={api} />,
         variation_assessment: <VariationAssessmentSection api={api} />,
         variation_recommendation: <VariationRecommendationSection api={api} />,
-        approval_sought: null,
+        approval_sought: <ApprovalSoughtSection api={api} />,
         documents: (
             <div
                 id={fieldId.table('documents')}

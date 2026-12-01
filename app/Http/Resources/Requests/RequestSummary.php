@@ -105,7 +105,7 @@ final class RequestSummary
                         "NIPDEC's Recommendation" => Display::text($case->requisition?->variation_recommendation),
                         'Proposed Conditions / Controls' => Display::text($case->requisition?->variation_conditions),
                     ])],
-                    'approval_sought' => [],
+                    'approval_sought' => [self::approvalSought($case)],
                     'additional_notes' => [self::fields(['Additional Notes' => Display::text($case->requisition?->additional_notes)])],
                     'documents' => self::documents($case, $viewer, $forStaff, $forPrint),
                 },
@@ -209,6 +209,43 @@ final class RequestSummary
             'applicable_po' => Display::text($v->applicable_po),
             'remarks' => Display::text($v->remarks),
         ])->values()->all());
+    }
+
+    /** Kyle, 2026-11-30: Approval Sought with no requested variation yet. */
+    public const APPROVAL_SOUGHT_EMPTY = 'Add a requested variation to see it here.';
+
+    /**
+     * Kyle, 2026-11-30: the Tender Variation template's "Approval Sought": one
+     * line per requested variation, built from the item and Details of
+     * Variation Requested (never stored, so it never drifts from them).
+     */
+    public static function approvalSought(ProcurementCase $case): array
+    {
+        $r = $case->requisition;
+        $rows = $case->requestedVariations->map(function (CaseVariationRow $v) use ($r) {
+            $type = $v->typeLabel();
+            $detail = trim((string) $v->proposed_detail);
+
+            return [
+                'item_name' => Display::text($r?->item_description),
+                'din' => Display::text($r?->din),
+                'supplier_name' => Display::text($v->supplier_name),
+                'variation' => Display::text(implode(': ', array_filter([$type, $detail], fn ($part) => $part !== null && $part !== ''))),
+                'applicable_po' => Display::text($v->applicable_po),
+                'effective_date' => self::date($v->effective_date),
+            ];
+        })->values()->all();
+
+        $table = self::table('Approval Sought', 'Approval Row', [
+            'item_name' => 'Item Name',
+            'din' => 'DIN',
+            'supplier_name' => 'Supplier',
+            'variation' => 'Variation Approved',
+            'applicable_po' => 'Applicable Quantity / PO(s)',
+            'effective_date' => 'Effective Period / Date',
+        ], $rows);
+
+        return [...$table, 'empty' => $rows === [] ? self::APPROVAL_SOUGHT_EMPTY : null];
     }
 
     private static function awards(ProcurementCase $case): array
