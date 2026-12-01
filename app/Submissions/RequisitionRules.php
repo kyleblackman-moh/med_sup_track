@@ -306,6 +306,9 @@ final class RequisitionRules
             'additional_notes' => ['type' => 'text', 'max' => 2000],
             // Kyle, 2026-11-30: Details of Variation Requested (Change of Manufacturer only).
             'variation_reason' => ['type' => 'text', 'max' => 2000],
+            'variation_assessment' => ['type' => 'text', 'max' => 2000],
+            'variation_recommendation' => ['type' => 'text', 'max' => 2000],
+            'variation_conditions' => ['type' => 'text', 'max' => 2000],
             // 3 Stock
             'stock_location' => self::str(200),
             'average_monthly_consumption' => ['type' => 'qty'],

@@ -65,6 +65,9 @@ export const REQUISITION_FIELDS = [
     'additional_notes',
     // Kyle, 2026-11-30: Change of Manufacturer only (the server says whether it shows).
     'variation_reason',
+    'variation_assessment',
+    'variation_recommendation',
+    'variation_conditions',
 ] as const;
 
 /** Kyle, 2026-11-30: both variation tables' columns (the template's). */

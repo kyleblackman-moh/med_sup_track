@@ -67,6 +67,9 @@ final class RequisitionMessages
         'outstanding_order_note' => 'Outstanding Order Note',
         'additional_notes' => 'Additional Notes',
         'variation_reason' => 'Reason Provided by Supplier', // Kyle, 2026-11-30
+        'variation_assessment' => 'Assessment of the Proposed Variation',
+        'variation_recommendation' => "NIPDEC's Recommendation",
+        'variation_conditions' => 'Proposed Conditions / Controls',
         'basis_of_recommendation' => 'Basis of Recommendation',
         'rfq_number' => 'RFQ Number',
     ];

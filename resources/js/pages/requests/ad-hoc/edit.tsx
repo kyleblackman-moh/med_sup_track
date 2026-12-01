@@ -12,6 +12,8 @@ import { IssuesPanel, summaryItems } from '@/components/requests/ad-hoc/review';
 import { SaveChip } from '@/components/requests/ad-hoc/save-chip';
 import { StockSection } from '@/components/requests/ad-hoc/stock-section';
 import { useAutosave } from '@/components/requests/ad-hoc/use-autosave';
+import { VariationAssessmentSection } from '@/components/requests/ad-hoc/variation-assessment-section';
+import { VariationRecommendationSection } from '@/components/requests/ad-hoc/variation-recommendation-section';
 import { VariationRequestedSection } from '@/components/requests/ad-hoc/variation-requested-section';
 import { VariationSection } from '@/components/requests/ad-hoc/variation-section';
 import { CaseHero } from '@/components/requests/case-hero';
@@ -319,8 +321,8 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
         additional_notes: <AdditionalNotesSection api={api} />,
         // Kyle, 2026-11-30: Change of Manufacturer/Country of Origin; the server shows them from Task 8 on.
         variation_requested: <VariationRequestedSection api={api} />,
-        variation_assessment: null,
-        variation_recommendation: null,
+        variation_assessment: <VariationAssessmentSection api={api} />,
+        variation_recommendation: <VariationRecommendationSection api={api} />,
         approval_sought: null,
         documents: (
             <div

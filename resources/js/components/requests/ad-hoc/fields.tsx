@@ -196,6 +196,8 @@ interface TextAreaFieldProps {
     width?: FieldWidth;
     /** Read after the label by screen readers only (the row a reason belongs to). */
     srLabelSuffix?: string;
+    /** Kyle, 2026-11-30: beside the label, outside it (an InfoPopover button). */
+    labelAside?: ReactNode;
 }
 
 export function TextAreaField({
@@ -211,17 +213,28 @@ export function TextAreaField({
     errorListId,
     width,
     srLabelSuffix,
+    labelAside,
 }: TextAreaFieldProps) {
     const hintId = `${id}-hint`;
     const errorId = errorListId ?? `${id}-error`;
     const labelId = `${id}-label`;
+    const labelNode = (
+        <label id={labelId} htmlFor={id} className={fieldLabelClass}>
+            {label}
+            {srLabelSuffix && <span className="sr-only">{srLabelSuffix}</span>}
+        </label>
+    );
 
     return (
         <div className={cn('fieldset min-w-0 gap-2 py-0', span(width))}>
-            <label id={labelId} htmlFor={id} className={fieldLabelClass}>
-                {label}
-                {srLabelSuffix && <span className="sr-only">{srLabelSuffix}</span>}
-            </label>
+            {labelAside ? (
+                <div className="flex items-center gap-1">
+                    {labelNode}
+                    {labelAside}
+                </div>
+            ) : (
+                labelNode
+            )}
             <textarea
                 id={id}
                 rows={rows}

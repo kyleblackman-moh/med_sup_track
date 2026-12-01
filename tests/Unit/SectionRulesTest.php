@@ -128,3 +128,33 @@ it('accepts the requested variation rows and a 2000-character reason on the requ
         ->and(RequisitionRules::ROW_CAPS['requested_variations'])->toBe(20)
         ->and(RequisitionRules::requisitionFields(ProcurementTypeProfile::AD_HOC_EMERGENCY)['variation_reason'])->toBe(['type' => 'text', 'max' => 2000]);
 });
+
+it('requires the assessment and the recommendation but not the conditions', function () {
+    $code = ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER;
+    $required = RequestSections::requiredFields($code);
+    $errors = sectionErrors($code);
+
+    expect($required['variation_assessment'])->toBe(['variation_assessment' => true])
+        ->and($required['variation_recommendation'])->toBe(['variation_recommendation' => true, 'variation_conditions' => false])
+        ->and($errors['requisition.variation_assessment'] ?? null)->toBe('Enter the assessment of the proposed variation.')
+        ->and($errors['requisition.variation_recommendation'] ?? null)->toBe("Enter NIPDEC's recommendation.")
+        ->and($errors)->not->toHaveKey('requisition.variation_conditions')
+        ->and(RequestSections::sectionOf('requisition.variation_conditions'))->toBe('variation_recommendation')
+        ->and(sectionErrors($code, ['variation_assessment' => 'Checked.', 'variation_recommendation' => 'Recommended.']))
+        ->not->toHaveKeys(['requisition.variation_assessment', 'requisition.variation_recommendation'])
+        ->and(sectionErrors(ProcurementTypeProfile::TENDER_VARIATION))->not->toHaveKeys(['requisition.variation_assessment', 'requisition.variation_recommendation']);
+
+    foreach (['variation_assessment', 'variation_recommendation', 'variation_conditions'] as $field) {
+        expect(RequisitionRules::requisitionFields(ProcurementTypeProfile::AD_HOC_EMERGENCY)[$field])->toBe(['type' => 'text', 'max' => 2000]);
+    }
+});
+
+it('puts the template\'s seven considerations and the recommendation bubble on the form', function () {
+    $assessment = file_get_contents(__DIR__.'/../../resources/js/components/requests/ad-hoc/variation-assessment-section.tsx');
+    $recommendation = file_get_contents(__DIR__.'/../../resources/js/components/requests/ad-hoc/variation-recommendation-section.tsx');
+
+    expect($assessment)->toContain('Describe the assessment undertaken and address the relevant considerations below, as applicable:')
+        ->and(substr_count($assessment, "'Whether ") + substr_count($assessment, "'Any other "))->toBe(7)
+        ->and($recommendation)->toContain('State whether the requested variation is recommended, not recommended, or recommended subject to conditions. Provide reasons.')
+        ->and($recommendation)->toContain('Conditions, implementation date, document requirements, monitoring or limitations.');
+});

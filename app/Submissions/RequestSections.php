@@ -193,8 +193,8 @@ final class RequestSections
         ],
         // Kyle, 2026-11-30: the template's sections (filled in by their tasks).
         'variation_requested' => ['requested_variations', 'variation_reason'],
-        'variation_assessment' => [],
-        'variation_recommendation' => [],
+        'variation_assessment' => ['variation_assessment'],
+        'variation_recommendation' => ['variation_recommendation', 'variation_conditions'],
         'approval_sought' => [],
         'additional_notes' => ['additional_notes'],
         'documents' => ['documents'],
@@ -249,6 +249,10 @@ final class RequestSections
     public const REQUESTED_VARIATION_NEEDED = 'Add at least one requested variation.';
 
     public const VARIATION_REASON_NEEDED = 'Enter the reason provided by the supplier.';
+
+    public const VARIATION_ASSESSMENT_NEEDED = 'Enter the assessment of the proposed variation.';
+
+    public const VARIATION_RECOMMENDATION_NEEDED = "Enter NIPDEC's recommendation.";
 
     public const REQUEST_TYPE_NEEDED = 'Choose a request type';
 
@@ -506,8 +510,8 @@ final class RequestSections
             ],
             // Kyle, 2026-11-30: at least one complete row, and the supplier's reason.
             'variation_requested' => [...$rows('requested_variations', self::VARIATION_COLUMNS), 'variation_reason' => true],
-            'variation_assessment' => [],
-            'variation_recommendation' => [],
+            'variation_assessment' => ['variation_assessment' => true],
+            'variation_recommendation' => ['variation_recommendation' => true, 'variation_conditions' => false],
             'approval_sought' => [],
             'additional_notes' => ['additional_notes' => false], // Kyle, 2026-11-30
             'documents' => [],
@@ -655,6 +659,8 @@ final class RequestSections
             ]),
             'variation_details' => $case->variationRows->isNotEmpty(),
             'variation_requested' => $case->requestedVariations->isNotEmpty() || $filled(['variation_reason']),
+            'variation_assessment' => $filled(['variation_assessment']),
+            'variation_recommendation' => $filled(['variation_recommendation', 'variation_conditions']),
             'awarded_supplier' => $case->tenderAwards->isNotEmpty(),
             'existing_arrangement' => $case->purchaseOrders->isNotEmpty() || $case->previousOrders->isNotEmpty()
                 || $filled(['tender_issue_explanation', 'outstanding_order_note']),
@@ -740,6 +746,12 @@ final class RequestSections
             if (self::blank($r->variation_reason)) {
                 $add('requisition.variation_reason', self::VARIATION_REASON_NEEDED);
             }
+        }
+        if (self::isVisible($code, 'variation_assessment', $previousRequest) && self::blank($r->variation_assessment)) {
+            $add('requisition.variation_assessment', self::VARIATION_ASSESSMENT_NEEDED);
+        }
+        if (self::isVisible($code, 'variation_recommendation', $previousRequest) && self::blank($r->variation_recommendation)) {
+            $add('requisition.variation_recommendation', self::VARIATION_RECOMMENDATION_NEEDED);
         }
 
         // Awarded supplier: at least one complete row when required; every saved row complete.

@@ -1,0 +1,40 @@
+import { Info } from 'lucide-react';
+import { useId, type CSSProperties, type ReactNode } from 'react';
+
+/**
+ * Kyle, 2026-11-30: a small (i) button beside a field's label that opens a
+ * note about the field (the Tender Variation template's guidance). A daisyUI
+ * dropdown on the native popover API, anchored to the button: it opens on
+ * click or Enter, and closes on Escape or a click outside.
+ */
+export function InfoPopover({ label, children }: { label: string; children: ReactNode }) {
+    const raw = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+    const popoverId = `info-${raw}`;
+    const anchor = `--info-${raw}`;
+
+    return (
+        <>
+            <button
+                type="button"
+                className="btn btn-circle btn-ghost btn-xs text-base-content/70"
+                popoverTarget={popoverId}
+                style={{ anchorName: anchor } as CSSProperties}
+                aria-label={`About ${label}`}
+                aria-haspopup="dialog"
+                aria-controls={popoverId}
+            >
+                <Info className="size-4" aria-hidden="true" />
+            </button>
+            <div
+                id={popoverId}
+                popover="auto"
+                role="dialog"
+                aria-label={`About ${label}`}
+                style={{ positionAnchor: anchor } as CSSProperties}
+                className="dropdown dropdown-end card card-sm bg-base-100 border-base-300 rounded-box z-1 w-72 border shadow-sm"
+            >
+                <div className="card-body gap-2 text-sm">{children}</div>
+            </div>
+        </>
+    );
+}

@@ -98,7 +98,14 @@ final class RequestSummary
                         self::variationTable('Details of Variation Requested', 'Requested Variation Row', $case->requestedVariations),
                         self::fields(['Reason Provided by Supplier' => Display::text($case->requisition?->variation_reason)]),
                     ],
-                    'variation_assessment', 'variation_recommendation', 'approval_sought' => [],
+                    'variation_assessment' => [self::fields([
+                        'Assessment of the Proposed Variation' => Display::text($case->requisition?->variation_assessment),
+                    ])],
+                    'variation_recommendation' => [self::fields([
+                        "NIPDEC's Recommendation" => Display::text($case->requisition?->variation_recommendation),
+                        'Proposed Conditions / Controls' => Display::text($case->requisition?->variation_conditions),
+                    ])],
+                    'approval_sought' => [],
                     'additional_notes' => [self::fields(['Additional Notes' => Display::text($case->requisition?->additional_notes)])],
                     'documents' => self::documents($case, $viewer, $forStaff, $forPrint),
                 },
