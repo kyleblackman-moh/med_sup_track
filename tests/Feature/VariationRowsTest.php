@@ -22,7 +22,7 @@ use Spatie\Permission\PermissionRegistrar;
 
 // V2-5 step 4: Subsequently Approved by MoH, one row per variation, saved
 // like the award rows (upsert on row id, the same route, cap and throttle).
-// Kyle, 2026-11-29: shown and required when the answer is Yes, and always on a Tender Variation.
+// Kyle, 2026-11-30: shown and required only when the answer is Yes, on every type.
 // DatabaseTransactions only.
 
 beforeEach(function () {
@@ -186,15 +186,15 @@ it('saves the rows through the same route and throttle as the award rows', funct
     expect($route->gatherMiddleware())->toContain('throttle:30,1');
 });
 
-// 4. Kyle, 2026-11-29: shown on a Yes, and always on a Tender Variation -----------------------
+// 4. Kyle, 2026-11-30: shown on a Yes only, on every type ---------------------------------------
 
-it('shows the section when the answer is Yes, and always for a Tender Variation', function (string $code, ?bool $answer) {
+it('shows the section only when the answer is Yes', function (string $code, ?bool $answer) {
     [$case, $vendor] = newDraft($code);
     saveDraft($case, $vendor, ['previous_request_in_cycle' => $answer, 'variation_rows' => [variationEntry()]]);
 
     $props = pageProps($this->actingAs($vendor)->get(route('requests.edit', $case->id))->assertOk());
     $section = collect($props['form']['sections'])->firstWhere('key', 'variation_details');
-    $shown = $answer === true || $code === 'TENDER_VARIATION'; // Kyle, 2026-11-29
+    $shown = $answer === true; // Kyle, 2026-11-30
 
     expect($section['visible'])->toBe($shown)
         ->and($section['number'])->toBe($shown ? 3 : null)
@@ -264,16 +264,10 @@ it('submits a Yes with a complete row and keeps the rows', function () {
         ->and(DB::table('audit_logs')->where('case_id', $case->id)->where('action', AuditAction::CaseDraftRowsDiscarded->value)->exists())->toBeFalse();
 });
 
-it('submits a No with no rows, except a Tender Variation', function (string $code) {
+it('submits a No with no rows, Tender Variation included', function (string $code) {
     [$case, $vendor] = readyWithAnswer($code, false, []);
 
-    if ($code === 'TENDER_VARIATION') {
-        // Kyle, 2026-11-25: a Tender Variation always needs its variation details.
-        expect(fn () => app(SubmitCase::class)->handle($case, $vendor))->toThrow(SubmissionNotReady::class);
-
-        return;
-    }
-
+    // Kyle, 2026-11-30: a No never needs the rows, whatever the type.
     app(SubmitCase::class)->handle($case, $vendor);
 
     expect(DB::table('cases')->where('id', $case->id)->value('status'))->toBe('SUBMITTED');
@@ -290,13 +284,13 @@ it('discards hidden rows at submit when the answer is No, and audits the count o
         ->and(DB::table('case_tender_awards')->where('case_id', $case->id)->count())->toBe(2);
 });
 
-it('always needs the variation details on a Tender Variation, and on any type that answers Yes', function () {
-    // Kyle, 2026-11-25: a Tender Variation needs a row whatever the answer; Kyle, 2026-11-29: any type when it answers Yes.
+it('needs the variation details on any type that answers Yes, and never on a No', function () {
+    // Kyle, 2026-11-30: a Tender Variation answering No needs none, like every other type.
     [$variation] = readyWithAnswer('TENDER_VARIATION', false, []);
     [$excessYes] = readyWithAnswer('TENDER_EXCESS', true, []);
     [$excessNo] = readyWithAnswer('TENDER_EXCESS', false, []);
 
-    expect(variationKeys($variation))->toBe(['variation_rows'])
+    expect(variationKeys($variation))->toBe([])
         ->and(variationKeys($excessYes))->toBe(['variation_rows'])
         ->and(variationKeys($excessNo))->toBe([]);
 });

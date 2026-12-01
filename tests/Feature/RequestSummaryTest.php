@@ -172,7 +172,7 @@ it('shows the Approved Tender Excesses table for a Yes or a Tender Excess, with 
 ]);
 
 it('never shows the variation rows when the answer is not Yes, even if hidden rows exist', function (?bool $answer) {
-    [$case, $vendor] = newDraft('TENDER_EXCESS'); // a Tender Variation always shows them (2026-11-25)
+    [$case, $vendor] = newDraft('TENDER_EXCESS');
     saveDraft($case, $vendor, ['previous_request_in_cycle' => $answer, 'variation_rows' => [variationEntry()]]);
     $summary = summaryOf($case, $vendor);
 

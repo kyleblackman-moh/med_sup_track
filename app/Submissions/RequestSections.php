@@ -46,8 +46,8 @@ final class RequestSections
     public const LABELS = [
         'request_type' => 'Request Type',
         'item_tender' => 'Item and Tender Details',
-        // Kyle, 2026-11-29: "Subsequently Approved by MoH" throughout (no longer Details of Variation
-        // Requested). Shown when the previous-request answer is Yes, and always on a Tender Variation.
+        // Kyle, 2026-11-29: "Subsequently Approved by MoH" throughout. Kyle, 2026-11-30: shown only
+        // when the previous-request answer is Yes.
         'variation_details' => 'Subsequently Approved by MoH',
         'awarded_supplier' => 'Awarded Supplier',
         'existing_arrangement' => 'Orders Placed with Awarded Suppliers',
@@ -65,9 +65,10 @@ final class RequestSections
      */
     public const SECTIONS_FOR_TYPES = [
         // Kyle, 2026-11-25: Orders Placed with Awarded Suppliers shows for every type again (as the spec).
-        // Kyle, 2026-11-27: the variation details always show (and are required) on a Tender Variation.
-        // Kyle, 2026-11-29: and on any type when the previous-request answer is Yes (isVisible).
-        'variation_details' => [ProcurementTypeProfile::TENDER_VARIATION],
+        // Kyle, 2026-11-30: Subsequently Approved by MoH shows only when the previous-request
+        // answer is Yes, on every type (isVisible); no type shows it always. Kept here, empty, so a
+        // No discards its rows at submit (discardedAtSubmit).
+        'variation_details' => [],
     ];
 
     /**
@@ -260,8 +261,8 @@ final class RequestSections
      * from procurement_type_documents: see documentsRequired()).
      *
      * V2-5: $previousRequest is the case's previous-request answer (null =
-     * not answered). Kyle, 2026-11-29: Subsequently Approved by MoH shows when it
-     * is Yes, and always on a Tender Variation; a Yes also shows the Approved
+     * not answered). Kyle, 2026-11-30: Subsequently Approved by MoH shows only when
+     * it is Yes; a Yes also shows the Approved
      * Tender Excesses table (showsPreviousOrders).
      *
      * @return list<array{key: string, label: string, optional: bool, note: string|null}>
@@ -374,9 +375,9 @@ final class RequestSections
     }
 
     /**
-     * Kyle, 2026-11-29: Subsequently Approved by MoH shows on any type when the
-     * previous-request answer is Yes, and always on a Tender Variation (as
-     * 2026-11-25). Every other section shows for every type.
+     * Kyle, 2026-11-30: Subsequently Approved by MoH shows on any type when the
+     * previous-request answer is Yes, and only then (no longer always on a
+     * Tender Variation). Every other section shows for every type.
      */
     public static function isVisible(string $code, string $section, ?bool $previousRequest = null): bool
     {

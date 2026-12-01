@@ -178,4 +178,3 @@ it('gives the progress strip equal columns whose labels wrap, for up to 8 sectio
         ->and($strip)->toContain('break-words')
         ->and($strip)->not->toContain('truncate');
 });
-

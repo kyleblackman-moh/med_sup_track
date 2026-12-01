@@ -99,12 +99,12 @@ function withRequisition(array $payload, array $fields): array
 
 // 1. Visible sections ------------------------------------------------------------
 
-it('shows Subsequently Approved by MoH for a Yes or a Tender Variation, and Approved Tender Excesses for a Yes or a Tender Excess', function (string $code, ?bool $answer) {
+it('shows Subsequently Approved by MoH for a Yes only, and Approved Tender Excesses for a Yes or a Tender Excess', function (string $code, ?bool $answer) {
     // 2026-11-25: Orders Placed with Awarded Suppliers shows for every type. Kyle, 2026-11-27: the
     // variation details are Tender Variation only (whatever the answer); for the other types a
     // Yes shows the Approved Tender Excesses table, which a Tender Excess always shows.
-    // Kyle, 2026-11-29: Subsequently Approved by MoH shows on a Yes too, as it does on a Tender Variation.
-    $variation = $answer === true || $code === 'TENDER_VARIATION';
+    // Kyle, 2026-11-30: Subsequently Approved by MoH shows on a Yes only, on every type.
+    $variation = $answer === true;
     $previousOrders = $answer === true || $code === 'TENDER_EXCESS';
     $expected = array_values(array_filter([
         'request_type', 'item_tender', $variation ? 'variation_details' : null, 'awarded_supplier',
@@ -128,8 +128,8 @@ it('marks a section optional exactly when the type requires nothing in it', func
         ->and($optional['existing_arrangement'])->toBeTrue() // 2026-11-25: every type, always optional
         ->and($optional['stock'])->toBe(! $r['stock'])
         ->and($optional['quotation_comparison'])->toBe(! $r['quotes'])
-        // Unanswered: shown (and required) on a Tender Variation only. Kyle, 2026-11-29: a Yes shows it, required, on every type.
-        ->and($optional['variation_details'] ?? null)->toBe($code === 'TENDER_VARIATION' ? false : null)
+        // Kyle, 2026-11-30: unanswered, it is hidden on every type; a Yes shows it, required.
+        ->and($optional['variation_details'] ?? null)->toBeNull()
         ->and(collect(RequestSections::visible($code, true, true))->pluck('optional', 'key')['variation_details'])->toBeFalse();
 })->with(ProcurementTypeProfile::REQUEST_TYPES);
 
@@ -150,8 +150,8 @@ it('sends the visible sections, in order, with anchors and issues to the form', 
         ->and($byKey['existing_arrangement']['complete'])->toBeFalse()
         ->and($byKey['existing_arrangement']['state'])->toBe('optional');
 
-    // Unanswered: Subsequently Approved by MoH shows on a Tender Variation only.
-    expect($byKey->has('variation_details'))->toBe($code === 'TENDER_VARIATION');
+    // Kyle, 2026-11-30: unanswered, Subsequently Approved by MoH is hidden on every type.
+    expect($byKey->has('variation_details'))->toBeFalse();
 })->with(ProcurementTypeProfile::REQUEST_TYPES);
 
 it('puts every readiness key in a section', function (string $key, string $section) {
@@ -421,8 +421,8 @@ it('refuses a draft that was submitted after it was loaded', function () {
  * (and nothing entered) is "optional", never complete.
  */
 const SECTION_STATES_WHEN_EMPTY = [
-    // 2026-11-25: Orders Placed with Awarded Suppliers shows (optional) for every type; a Tender
-    // Variation always shows its variation details, required.
+    // 2026-11-25: Orders Placed with Awarded Suppliers shows (optional) for every type. Kyle,
+    // 2026-11-30: unanswered, no type shows Subsequently Approved by MoH.
     'AD_HOC_EMERGENCY' => [
         'request_type' => 'incomplete', 'item_tender' => 'incomplete', 'awarded_supplier' => 'optional',
         'existing_arrangement' => 'optional', 'stock' => 'incomplete', 'quotation_comparison' => 'incomplete', 'documents' => 'incomplete',
@@ -440,7 +440,7 @@ const SECTION_STATES_WHEN_EMPTY = [
         'existing_arrangement' => 'optional', 'stock' => 'incomplete', 'quotation_comparison' => 'incomplete', 'documents' => 'optional',
     ],
     'TENDER_VARIATION' => [
-        'request_type' => 'incomplete', 'item_tender' => 'incomplete', 'variation_details' => 'incomplete', 'awarded_supplier' => 'incomplete',
+        'request_type' => 'incomplete', 'item_tender' => 'incomplete', 'awarded_supplier' => 'incomplete',
         'existing_arrangement' => 'optional', 'stock' => 'optional', 'quotation_comparison' => 'optional',
         'documents' => 'optional',
     ],

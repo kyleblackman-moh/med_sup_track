@@ -46,9 +46,9 @@ it('lists every section in form order, numbering only the visible ones', functio
     saveDraft($case, $vendor, ['previous_request_in_cycle' => $answer]);
     $form = formProp($this, $case, $vendor);
 
-    // Kyle, 2026-11-29: Subsequently Approved by MoH shows when the answer is Yes, and always on a
-    // Tender Variation. Orders Placed with Awarded Suppliers shows for every type.
-    $variation = $answer === true || $code === 'TENDER_VARIATION';
+    // Kyle, 2026-11-30: Subsequently Approved by MoH shows only when the answer is Yes, on every
+    // type. Orders Placed with Awarded Suppliers shows for every type.
+    $variation = $answer === true;
     $visible = [
         'request_type' => true, 'item_tender' => true, 'variation_details' => $variation, 'awarded_supplier' => true, 'existing_arrangement' => true,
         'stock' => true, 'quotation_comparison' => true, 'documents' => true,
@@ -95,7 +95,6 @@ it('gives an empty draft incomplete required sections and optional ones per type
     expect(collect($sections)->map(fn ($s) => $s['state'])->all())->toBe([
         'request_type' => 'incomplete', // no cycle dates, the question not answered
         'item_tender' => 'incomplete',
-        'variation_details' => 'incomplete', // 2026-11-25: always shown and required on a Tender Variation
         'awarded_supplier' => 'incomplete',
         'existing_arrangement' => 'optional',
         'stock' => 'optional',
@@ -154,7 +153,7 @@ it('sends the field-level required flags of each type from the section rules', f
         'clinical_note' => false,
         'purpose_of_request' => false, 'purpose_summary' => false, // Kyle, 2026-11-27: optional
     ])
-        // V2-5: required whenever it is shown (a Yes, or a Tender Variation).
+        // V2-5: required whenever it is shown (Kyle, 2026-11-30: on a Yes).
         ->and($sections['existing_arrangement']['required'])->toMatchArray([
             'previous_orders.award_id' => true, 'previous_orders.delivery_state' => true, 'outstanding_order_note' => false,
         ])

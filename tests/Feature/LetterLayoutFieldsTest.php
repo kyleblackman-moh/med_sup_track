@@ -127,7 +127,7 @@ it('checks the Approved Tender Excesses rows while the table is shown', function
     expect(llErrorKeys($case))->not->toContain('previous_orders.0.delivery_state');
 });
 
-it('shows Approved Tender Excesses for Tender Excess or a Yes, and Subsequently Approved by MoH for Tender Variation or a Yes', function (string $code, ?bool $answer, bool $previousOrders, bool $variation) {
+it('shows Approved Tender Excesses for Tender Excess or a Yes, and Subsequently Approved by MoH for a Yes only', function (string $code, ?bool $answer, bool $previousOrders, bool $variation) {
     expect(RequestSections::showsPreviousOrders($code, $answer))->toBe($previousOrders)
         ->and(RequestSections::isVisible($code, 'variation_details', $answer))->toBe($variation);
 })->with([
@@ -136,7 +136,7 @@ it('shows Approved Tender Excesses for Tender Excess or a Yes, and Subsequently 
     'ad hoc, unanswered' => ['AD_HOC_EMERGENCY', null, false, false],
     'tender excess, no' => ['TENDER_EXCESS', false, true, false],
     'tender variation, yes' => ['TENDER_VARIATION', true, true, true],
-    'tender variation, no' => ['TENDER_VARIATION', false, false, true],
+    'tender variation, no' => ['TENDER_VARIATION', false, false, false], // Kyle, 2026-11-30
 ]);
 
 it('discards the hidden Approved Tender Excesses and variation rows at submit', function () {

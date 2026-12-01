@@ -238,8 +238,8 @@ it('reloads the form sections for the new type after a change', function () {
     expect($sections()['stock']['note'])->toBe('Choose a request type');
     $this->actingAs($vendor)->put(route('requests.type', $case->id), ['procurement_type' => 'TENDER_VARIATION'])->assertRedirect(route('requests.edit', $case->id));
     expect($sections()['stock']['optional'])->toBeTrue() // a Tender Variation does not require stock
-        // Kyle, 2026-11-25: a Tender Variation always shows Subsequently Approved by MoH.
-        ->and($sections()->has('variation_details'))->toBeTrue();
+        // Kyle, 2026-11-30: unanswered, a Tender Variation no longer shows Subsequently Approved by MoH.
+        ->and($sections()->has('variation_details'))->toBeFalse();
     $this->actingAs($vendor)->put(route('requests.type', $case->id), ['procurement_type' => 'TENDER_EXCESS']);
     expect($sections()['stock']['optional'])->toBeFalse();
 });
