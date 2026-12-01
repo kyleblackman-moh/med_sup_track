@@ -93,6 +93,8 @@ interface RadioGroupProps {
     children?: ReactNode;
     /** Classes for the options' stack (for example two columns for a short list). */
     stackClassName?: string;
+    /** Kyle, 2026-11-30: short answers (Yes / No) side by side, two to a row. */
+    inline?: boolean;
 }
 
 /** A labelled group of radios: fieldset, legend, the vertical option stack, then the caller's error and notes. */
@@ -114,6 +116,7 @@ export function RadioGroup({
     intro,
     children,
     stackClassName,
+    inline = false,
 }: RadioGroupProps) {
     return (
         <fieldset
@@ -127,7 +130,7 @@ export function RadioGroup({
                 {legend}
             </legend>
             {intro}
-            <RadioStack className={stackClassName}>
+            <RadioStack className={cn(inline && 'grid grid-cols-2', stackClassName)}>
                 {options.map((option, index) => (
                     <RadioOption
                         key={option.value}

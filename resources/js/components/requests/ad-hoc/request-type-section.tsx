@@ -74,13 +74,13 @@ export function RequestTypeSection({ api, typeChoice, showVariationHiddenNote }:
                 </RadioGroup>
             )}
 
-            {/* FORM-COMPACT-1: the two dates (xs) and the question (lg) share one row from a 56rem card. */}
+            {/* FORM-COMPACT-1: the two dates (xs) and the question (md) share one row from a 56rem card. */}
             <FieldGrid>
                 {/* Kyle, 2026-11-24: neither date may be in the future (the server checks it too). */}
                 <TextField {...field('tender_cycle_start')} width="xs" label="Tender Cycle Start" type="date" max={today} />
                 <TextField {...field('tender_cycle_end')} width="xs" label="Tender Cycle End" type="date" max={today} />
                 <PreviousRequestQuestion
-                    width="lg"
+                    width="md"
                     value={api.state.previousRequest}
                     onChange={api.setPreviousRequest}
                     error={api.tableError('previous_request_in_cycle')}
@@ -103,7 +103,7 @@ interface PreviousRequestQuestionProps {
 
 /**
  * The shared RadioGroup (RADIO-1): the question as its legend (sentence
- * case) and the two answers as stacked rows. Nothing is preselected (null =
+ * case) and the two answers side by side (Kyle, 2026-11-30). Nothing is preselected (null =
  * not answered). The fieldset takes focus from the readiness jump link.
  */
 function PreviousRequestQuestion({ value, onChange, error, required, showHiddenNote, width }: PreviousRequestQuestionProps) {
@@ -127,6 +127,8 @@ function PreviousRequestQuestion({ value, onChange, error, required, showHiddenN
             describedBy={describedBy}
             required={required}
             tabIndex={-1}
+            // Kyle, 2026-11-30: Yes and No side by side, in a narrower box.
+            inline
             className={FIELD_WIDTH[width]}
         >
             <FieldError id={errorId} message={error} />

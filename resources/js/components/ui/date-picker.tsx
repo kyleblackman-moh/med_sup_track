@@ -29,6 +29,45 @@ function displayDay(date: Date): string {
     return date.toLocaleDateString('en-TT', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+/**
+ * Typed text → 'YYYY-MM-DD' (Kyle, 2026-11-30: typing is quicker than the calendar).
+ * Day first, as in Trinidad: "15/10/2026", "15-10-26", "15.10.2026", "15 Oct 2026",
+ * "15 october 26", plus "2026-10-15". Two-digit years are 20xx. Returns '' for blank
+ * text and null when the text is not a real day.
+ */
+export function parseTypedDay(text: string): string | null {
+    const t = text.trim().toLowerCase();
+    if (t === '') {
+        return '';
+    }
+    let y: number, m: number, d: number;
+    let match = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(t);
+    if (match) {
+        [y, m, d] = [Number(match[1]), Number(match[2]), Number(match[3])];
+    } else if ((match = /^(\d{1,2})[\s/.-]+(\d{1,2})[\s/.-]+(\d{2}|\d{4})$/.exec(t))) {
+        [d, m, y] = [Number(match[1]), Number(match[2]), Number(match[3])];
+    } else if ((match = /^(\d{1,2})[\s/.-]*([a-z]{3,})\.?[\s/.,-]*(\d{2}|\d{4})$/.exec(t))) {
+        const month = MONTHS.indexOf(match[2].slice(0, 3));
+        if (month < 0) {
+            return null;
+        }
+        [d, m, y] = [Number(match[1]), month + 1, Number(match[3])];
+    } else {
+        return null;
+    }
+    if (y < 100) {
+        y += 2000;
+    }
+    const date = new Date(y, m - 1, d);
+    if (date.getFullYear() !== y || date.getMonth() !== m - 1 || date.getDate() !== d) {
+        return null;
+    }
+
+    return formatDayValue(date);
+}
+
 interface DatePickerProps {
     /** The trigger's id: the field label's htmlFor and any error jump link point at it. */
     id: string;
@@ -49,6 +88,10 @@ interface DatePickerProps {
 }
 
 /**
+ * Kyle, 2026-11-30: the day can be typed ("15/10/26", "15 Oct 2026") and is read
+ * when the field loses focus or Enter is pressed; the calendar button still opens
+ * the picker. Text that isn't a day (or is outside min/max) turns the field red.
+ *
  * The one date field (Blueprint calendar: React Day Picker in a popover
  * dropdown). The trigger looks like the form's inputs and shows the chosen
  * day; it opens a month calendar with month and year menus, Today and Clear.
@@ -66,13 +109,16 @@ export function DatePicker({
     ariaLabel,
     describedBy,
     size = 'md',
-    placeholder = 'Choose a date',
+    placeholder = 'DD/MM/YYYY',
     className,
 }: DatePickerProps) {
     const popoverId = `${id}-calendar`;
     const anchor = `--${id.replace(/[^a-zA-Z0-9_-]/g, '-')}-calendar`;
     const panelRef = useRef<HTMLDivElement>(null);
-    const triggerRef = useRef<HTMLButtonElement>(null);
+    const triggerRef = useRef<HTMLInputElement>(null);
+    // What the person is typing; null while the field just shows the chosen day.
+    const [draft, setDraft] = useState<string | null>(null);
+    const [badText, setBadText] = useState(false);
     const [open, setOpen] = useState(false);
     // Bumped on every open: the calendar remounts on the chosen month and takes focus, and stays
     // mounted while the popover fades out (so it never flashes empty).
@@ -85,7 +131,26 @@ export function DatePicker({
     const disabled: Matcher[] = [...(earliest ? [{ before: earliest }] : []), ...(latest ? [{ after: latest }] : [])];
     const todayAllowed = !(earliest && today < earliest) && !(latest && today > latest);
 
+    const commit = () => {
+        if (draft === null) {
+            return;
+        }
+        const parsed = parseTypedDay(draft);
+        const outOfRange = parsed && ((min && parsed < min) || (max && parsed > max));
+        if (parsed === null || outOfRange) {
+            setBadText(true);
+            return;
+        }
+        setBadText(false);
+        setDraft(null);
+        if (parsed !== value) {
+            onChange(parsed);
+        }
+    };
+
     const choose = (date: Date | undefined) => {
+        setDraft(null);
+        setBadText(false);
         onChange(date ? formatDayValue(date) : '');
         panelRef.current?.hidePopover();
         triggerRef.current?.focus();
@@ -93,28 +158,49 @@ export function DatePicker({
 
     return (
         <>
-            <button
-                ref={triggerRef}
-                id={id}
-                type="button"
-                popoverTarget={popoverId}
+            <label
                 style={{ anchorName: anchor } as CSSProperties}
-                aria-haspopup="dialog"
-                aria-expanded={open}
-                aria-label={ariaLabel ? `${ariaLabel}: ${selected ? displayDay(selected) : 'no date chosen'}` : undefined}
-                aria-required={required ? true : undefined}
-                aria-invalid={invalid ? true : undefined}
-                aria-describedby={describedBy}
                 className={cn(
-                    'input w-full min-w-0 cursor-pointer justify-between text-start tabular-nums',
+                    'input w-full min-w-0 tabular-nums',
                     size === 'sm' ? 'input-sm' : 'max-md:h-11',
-                    invalid && 'input-error',
+                    (invalid || badText) && 'input-error',
                     className,
                 )}
             >
-                <span className={cn('truncate', !selected && 'text-base-content/50')}>{selected ? displayDay(selected) : placeholder}</span>
-                <CalendarDays className="text-base-content/60 size-4 shrink-0" aria-hidden="true" />
-            </button>
+                <input
+                    ref={triggerRef}
+                    id={id}
+                    type="text"
+                    inputMode="text"
+                    autoComplete="off"
+                    placeholder={placeholder}
+                    value={draft ?? (selected ? displayDay(selected) : '')}
+                    onChange={(e) => setDraft(e.target.value)}
+                    onBlur={commit}
+                    onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                            e.preventDefault();
+                            commit();
+                        }
+                    }}
+                    aria-label={ariaLabel}
+                    aria-required={required ? true : undefined}
+                    aria-invalid={invalid || badText ? true : undefined}
+                    aria-describedby={describedBy}
+                    title={badText ? 'Type a day like 15/10/2026 or 15 Oct 2026' : undefined}
+                    className="min-w-0 grow"
+                />
+                <button
+                    type="button"
+                    popoverTarget={popoverId}
+                    aria-haspopup="dialog"
+                    aria-expanded={open}
+                    aria-label="Open calendar"
+                    className="btn btn-ghost btn-xs btn-square -me-1 shrink-0"
+                >
+                    <CalendarDays className="text-base-content/60 size-4" aria-hidden="true" />
+                </button>
+            </label>
 
             <div
                 ref={panelRef}
