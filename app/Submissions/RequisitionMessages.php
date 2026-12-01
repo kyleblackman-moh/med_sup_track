@@ -25,6 +25,7 @@ final class RequisitionMessages
         'previous_orders' => 'Tender Excess Order Row', // Kyle, 2026-11-27
         'stock_expiries' => 'Item', // Kyle, 2026-11-26: "Item 1" (was "Batch 1")
         'variation_rows' => 'Variation Row',
+        'requested_variations' => 'Requested Variation Row', // Kyle, 2026-11-30
     ];
 
     /** Each row section as a whole, for list-level messages. */
@@ -99,9 +100,18 @@ final class RequisitionMessages
             'quantity_delivered' => 'Qty Delivered',
         ],
         'stock_expiries' => ['item_name' => 'Drug Name', 'expiry_date' => 'Expiry Date'],
+        // Kyle, 2026-11-30: the template's columns (Details of Variation Requested has the same).
         'variation_rows' => [
+            'supplier_name' => 'Supplier Name',
+            'correspondence_date' => 'Correspondence Date',
+            'variation_type' => 'Variation Type',
+            'variation_type_other' => 'Other Variation Type',
+            'proposed_detail' => 'Proposed Variation Detail',
+            'effective_date' => 'Effective Date',
+            'applicable_po' => 'Applicable PO/Order',
+            'remarks' => 'Remarks',
+            // Rows saved before 2026-11-30.
             'existing_detail' => 'Existing Approved Detail',
-            'proposed_detail' => 'Proposed Revised Detail',
             'effective_detail' => 'Effective Date / Application P.O.',
         ],
     ];
@@ -176,7 +186,12 @@ final class RequisitionMessages
     public static function columnLabel(string $section, string $column): string
     {
         // Kyle, 2026-11-27: the Approved Tender Excesses table has the original tender orders' columns.
-        $columns = self::COLUMN_LABELS[$section === 'previous_orders' ? 'purchase_orders' : $section] ?? [];
+        // Kyle, 2026-11-30: Details of Variation Requested has Subsequently Approved's columns.
+        $columns = self::COLUMN_LABELS[match ($section) {
+            'previous_orders' => 'purchase_orders',
+            'requested_variations' => 'variation_rows',
+            default => $section,
+        }] ?? [];
 
         return $columns[$column] ?? self::fieldLabel($column);
     }

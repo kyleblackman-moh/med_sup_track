@@ -119,11 +119,15 @@ function rlBimatoprost(): array
 {
     return rlCase('TENDER_VARIATION', [
         'previous_request_in_cycle' => true,
+        // Kyle, 2026-11-30: the template's columns; Other carries the wording the letter prints.
         'variation_rows' => [[
-            'variation_type' => 'Change of Manufacturer and Country of Origin',
-            'existing_detail' => 'Allergan Inc. (United States)',
+            'supplier_name' => 'AbbVie Ltd.',
+            'correspondence_date' => '2026-10-15',
+            'variation_type' => 'OTHER',
+            'variation_type_other' => 'Change of Manufacturer and Country of Origin',
             'proposed_detail' => 'AbbVie Ltd. (Ireland)',
-            'effective_detail' => 'PO 079128 and PO 079209',
+            'effective_date' => '2027-01-01',
+            'applicable_po' => 'PO 079128 and PO 079209',
         ]],
         'requisition' => [
             'item_description' => 'Bimatoprost Opth.', 'strength' => '0.01%/2.5ml', 'dosage_form' => 'Dro', 'din' => '90006473',
@@ -334,9 +338,10 @@ it('writes the Tender Variation letter (Bimatoprost) with Variation Requested', 
         ->toContain('5. Recommendation and Approval Requested')
         ->toContain('<p>Approval is requested for the following variation of tender:</p>')
         ->toContain('<td>Variation Type</td><td>Change of Manufacturer and Country of Origin</td>')
-        ->toContain('<td>Existing Approved Detail</td><td>Allergan Inc. (United States)</td>')
+        // Kyle, 2026-11-30: the form no longer asks for the existing detail.
+        ->not->toContain('Allergan')
         ->toContain('<td>Proposed Revised Detail</td><td>AbbVie Ltd. (Ireland)</td>')
-        ->toContain('<td>Effective Date</td><td>PO 079128 and PO 079209</td>')
+        ->toContain('<td>Effective Date</td><td>January 1, 2027, PO 079128 and PO 079209</td>')
         // No stock entered, no quotations: no section 2, no RFQ, no supplier or cost, no annex.
         ->not->toContain('Current Stock Position')->not->toContain('Request for Quotations')
         ->not->toContain('at a total cost')->not->toContain('Recommended Supplier')->not->toContain('Quotation Comparison')

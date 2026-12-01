@@ -102,7 +102,17 @@ export const ROW_COLUMNS: Record<ChildSection, Record<string, Value>> = {
         reason_accepted_excluded: '',
     },
     // V2-5: Subsequently Approved by MoH.
-    variation_rows: { variation_type: '', existing_detail: '', proposed_detail: '', effective_detail: '' },
+    // Kyle, 2026-11-30: the template's columns.
+    variation_rows: {
+        supplier_name: '',
+        correspondence_date: '',
+        variation_type: '',
+        variation_type_other: '',
+        proposed_detail: '',
+        effective_date: '',
+        applicable_po: '',
+        remarks: '',
+    },
 };
 
 let counter = 0;

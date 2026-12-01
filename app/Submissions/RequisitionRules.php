@@ -7,6 +7,7 @@ use App\Enums\NeedClassification;
 use App\Enums\PreviousPriceMaintained;
 use App\Enums\RfqAudience;
 use App\Enums\TenderOutcome;
+use App\Enums\VariationChange;
 use App\Enums\VariationKind;
 use App\Models\ProcurementType;
 use App\Support\Decimal;
@@ -442,14 +443,20 @@ final class RequisitionRules
                 'expiry_date' => ['type' => 'date'],
                 'item_name' => self::str(200), // Kyle, 2026-11-26: the drug the row is for
             ],
-            // V2-5: Subsequently Approved by MoH. The effective date or application
-            // P.O. is one free-text field (assumption, see the V2-5 report).
-            'variation_rows' => [
+            // V2-5: Subsequently Approved by MoH. Kyle, 2026-11-30: the template's columns, the
+            // same for Details of Variation Requested. The old existing_detail and
+            // effective_detail are no longer accepted (columns kept for rows saved before).
+            'variation_rows', 'requested_variations' => [
                 'id' => $id,
-                'variation_type' => self::str(100),
-                'existing_detail' => self::str(500),
+                'supplier_name' => self::str(200),
+                'correspondence_date' => ['type' => 'date'],
+                'variation_type' => ['type' => 'enum', 'enum' => VariationChange::class],
+                // What "Other" means (required for Other: RequestSections::variations).
+                'variation_type_other' => self::str(200),
                 'proposed_detail' => self::str(500),
-                'effective_detail' => self::str(100),
+                'effective_date' => ['type' => 'date'],
+                'applicable_po' => self::str(100),
+                'remarks' => self::str(255), // optional
             ],
         };
     }

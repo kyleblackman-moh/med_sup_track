@@ -41,7 +41,7 @@ afterEach(function () {
 function variationRowsOf(ProcurementCase $case): array
 {
     return CaseVariationRow::withoutGlobalScopes()->where('case_id', $case->id)->orderBy('sort_order')->orderBy('id')
-        ->get()->map(fn ($r) => $r->only(['id', 'sort_order', 'variation_type', 'existing_detail', 'proposed_detail', 'effective_detail']))->all();
+        ->get()->map(fn ($r) => $r->only(['id', 'sort_order', 'supplier_name', 'variation_type', 'variation_type_other', 'proposed_detail', 'applicable_po', 'remarks']))->all();
 }
 
 function variationKeys(ProcurementCase $case): array
@@ -72,19 +72,19 @@ it('adds, updates on the row id and removes variation rows through the autosave 
     // Add two (the page gives new rows a client key and gets the ids back in the "saved" flash).
     $response = $put(['variation_rows' => [
         ['client_key' => 'k1', ...variationEntry()],
-        ['client_key' => 'k2', 'variation_type' => 'Quantity'],
+        ['client_key' => 'k2', 'variation_type' => 'BRAND'],
     ]]);
     $saved = $response->getSession()->get('saved');
     [$first, $second] = variationRowsOf($case);
     expect($saved['id_map'])->toEqual((object) ['k1' => $first['id'], 'k2' => $second['id']])
         ->and($saved['row_ids'])->toEqual((object) ['variation_rows' => [$first['id'], $second['id']]])
-        ->and($second)->toMatchArray(['sort_order' => 1, 'variation_type' => 'Quantity', 'existing_detail' => null]);
+        ->and($second)->toMatchArray(['sort_order' => 1, 'variation_type' => 'BRAND', 'supplier_name' => null]);
 
     // Update in place, partly: only the keys sent change; the ids stay.
-    $put(['variation_rows' => [['id' => $first['id']], ['id' => $second['id'], 'effective_detail' => 'PO-77']]]);
+    $put(['variation_rows' => [['id' => $first['id']], ['id' => $second['id'], 'applicable_po' => 'PO-77']]]);
     [$first2, $second2] = variationRowsOf($case);
     expect($first2)->toBe($first)
-        ->and($second2)->toMatchArray(['id' => $second['id'], 'variation_type' => 'Quantity', 'effective_detail' => 'PO-77']);
+        ->and($second2)->toMatchArray(['id' => $second['id'], 'variation_type' => 'BRAND', 'applicable_po' => 'PO-77']);
 
     // Remove: a row missing from the payload is deleted; the order closes up.
     $put(['variation_rows' => [['id' => $second['id']]]]);
@@ -92,7 +92,7 @@ it('adds, updates on the row id and removes variation rows through the autosave 
         ->and(variationRowsOf($case)[0])->toMatchArray(['id' => $second['id'], 'sort_order' => 0]);
 
     // A blank row is not kept.
-    $put(['variation_rows' => [['id' => $second['id'], 'variation_type' => '', 'effective_detail' => null]]]);
+    $put(['variation_rows' => [['id' => $second['id'], 'variation_type' => '', 'applicable_po' => null]]]);
     expect(variationRowsOf($case))->toBe([]);
 });
 
@@ -102,9 +102,9 @@ it('refuses a row id that is not a variation row of this case', function () {
     saveDraft($other, $otherVendor, ['variation_rows' => [variationEntry()]]);
     $foreignId = variationRowsOf($other)[0]['id'];
 
-    expect(fn () => saveDraft($case, $vendor, ['variation_rows' => [['id' => $foreignId, 'variation_type' => 'Price']]]))
+    expect(fn () => saveDraft($case, $vendor, ['variation_rows' => [['id' => $foreignId, 'variation_type' => 'BRAND']]]))
         ->toThrow(ValidationException::class);
-    expect(variationRowsOf($other)[0]['variation_type'])->toBe('Price');
+    expect(variationRowsOf($other)[0]['variation_type'])->toBe('MANUFACTURER');
 });
 
 it('audits a save of the variation rows by count only, never their text', function () {
@@ -113,7 +113,7 @@ it('audits a save of the variation rows by count only, never their text', functi
 
     $audit = DB::table('audit_logs')->where('case_id', $case->id)->where('action', AuditAction::CaseDraftSaved->value)->latest('id')->first();
     expect(json_decode($audit->metadata, true))->toBe(['sections' => ['variation_rows'], 'counts' => ['variation_rows' => 1]])
-        ->and($audit->metadata)->not->toContain('Unit cost')->not->toContain('Price')->not->toContain('PO-2207');
+        ->and($audit->metadata)->not->toContain('Sandoz')->not->toContain('Supplier D')->not->toContain('PO-2207');
 });
 
 // 2. Rules: cap, lengths, old types ---------------------------------------------------------
@@ -141,10 +141,15 @@ it('validates the columns and refuses the rows for the old types', function (str
         expect($e->errors())->toHaveKey($key);
     }
 })->with([
-    ['TENDER_VARIATION', ['variation_rows' => [['variation_type' => str_repeat('x', 101)]]], 'variation_rows.0.variation_type'],
-    ['TENDER_VARIATION', ['variation_rows' => [['existing_detail' => str_repeat('x', 501)]]], 'variation_rows.0.existing_detail'],
+    // Kyle, 2026-11-30: the type is one of the list; the old free-text columns are no longer accepted.
+    ['TENDER_VARIATION', ['variation_rows' => [['variation_type' => 'BRAND']]], 'variation_rows.0.variation_type'],
+    ['TENDER_VARIATION', ['variation_rows' => [['supplier_name' => str_repeat('x', 201)]]], 'variation_rows.0.supplier_name'],
     ['TENDER_VARIATION', ['variation_rows' => [['proposed_detail' => str_repeat('x', 501)]]], 'variation_rows.0.proposed_detail'],
-    ['TENDER_VARIATION', ['variation_rows' => [['effective_detail' => str_repeat('x', 101)]]], 'variation_rows.0.effective_detail'],
+    ['TENDER_VARIATION', ['variation_rows' => [['applicable_po' => str_repeat('x', 101)]]], 'variation_rows.0.applicable_po'],
+    ['TENDER_VARIATION', ['variation_rows' => [['remarks' => str_repeat('x', 256)]]], 'variation_rows.0.remarks'],
+    ['TENDER_VARIATION', ['variation_rows' => [['correspondence_date' => 'soon']]], 'variation_rows.0.correspondence_date'],
+    ['TENDER_VARIATION', ['variation_rows' => [['existing_detail' => 'Old']]], 'variation_rows.0.existing_detail'],
+    ['TENDER_VARIATION', ['variation_rows' => [['effective_detail' => 'Old']]], 'variation_rows.0.effective_detail'],
     ['TENDER_VARIATION', ['variation_rows' => [['case_id' => 'x']]], 'variation_rows.0.case_id'],
     ['TENDER_VARIATION', ['variation_rows' => [['sort_order' => 3]]], 'variation_rows.0.sort_order'],
     ['TENDER_VARIATION', ['variation_rows' => 'text'], 'variation_rows'],
@@ -152,11 +157,34 @@ it('validates the columns and refuses the rows for the old types', function (str
     ['AD_HOC_PHARM', ['variation_rows' => [variationEntry()]], 'variation_rows'],
 ]);
 
-it('accepts the effective date or application P.O. as free text up to 100 characters', function () {
+it('accepts the applicable PO or order as free text up to 100 characters', function () {
     [$case, $vendor] = newDraft();
-    saveDraft($case, $vendor, ['variation_rows' => [variationEntry(['effective_detail' => str_repeat('P', 100)])]]);
+    saveDraft($case, $vendor, ['variation_rows' => [variationEntry(['applicable_po' => str_repeat('P', 100)])]]);
 
-    expect(variationRowsOf($case)[0]['effective_detail'])->toBe(str_repeat('P', 100));
+    expect(variationRowsOf($case)[0]['applicable_po'])->toBe(str_repeat('P', 100));
+});
+
+// Kyle, 2026-11-30: Other needs its description; the description goes when another type is chosen.
+it('needs a description when the variation type is Other', function () {
+    [$case] = readyWithAnswer('AD_HOC_EMERGENCY', true, [variationEntry(['variation_type' => 'OTHER'])]);
+
+    expect(variationKeys($case))->toBe(['variation_rows.0.variation_type_other']);
+});
+
+it('clears the Other description when another type is chosen', function () {
+    [$case, $vendor] = newDraft();
+    saveDraft($case, $vendor, ['variation_rows' => [variationEntry(['variation_type' => 'OTHER', 'variation_type_other' => 'Pack size'])]]);
+    $id = variationRowsOf($case)[0]['id'];
+    expect(variationRowsOf($case)[0]['variation_type_other'])->toBe('Pack size');
+
+    saveDraft($case, $vendor, ['variation_rows' => [['id' => $id, 'variation_type' => 'BRAND']]]);
+    expect(variationRowsOf($case)[0]['variation_type_other'])->toBeNull();
+});
+
+it('rejects a correspondence date after today', function () {
+    [$case] = readyWithAnswer('AD_HOC_EMERGENCY', true, [variationEntry(['correspondence_date' => now('America/Port_of_Spain')->addDay()->toDateString()])]);
+
+    expect(variationKeys($case))->toBe(['variation_rows.0.correspondence_date']);
 });
 
 // 3. Access: own organisation, DRAFT only ----------------------------------------------------
@@ -209,9 +237,12 @@ it('sends the column requirements of an entered row', function () {
     [$case, $vendor] = newDraft();
     $section = collect(pageProps($this->actingAs($vendor)->get(route('requests.edit', $case->id)))['form']['sections'])->firstWhere('key', 'variation_details');
 
+    // Kyle, 2026-11-30: the template's columns; Remarks optional, Other's description conditional.
     expect($section['required'])->toBe([
-        'variation_rows.variation_type' => true, 'variation_rows.existing_detail' => true,
-        'variation_rows.proposed_detail' => true, 'variation_rows.effective_detail' => true,
+        'variation_rows.supplier_name' => true, 'variation_rows.correspondence_date' => true,
+        'variation_rows.variation_type' => true, 'variation_rows.variation_type_other' => false,
+        'variation_rows.proposed_detail' => true, 'variation_rows.effective_date' => true,
+        'variation_rows.applicable_po' => true, 'variation_rows.remarks' => false,
     ]);
 });
 
@@ -224,16 +255,16 @@ it('needs at least one complete row when the answer is Yes', function (array $ro
     expect(variationKeys($case))->toBe($keys);
 })->with([
     'no rows' => [[], ['variation_rows']],
-    'a partial row' => [[['variation_type' => 'Price', 'proposed_detail' => 'More']],
-        ['variation_rows.0.existing_detail', 'variation_rows.0.effective_detail']],
+    'a partial row' => [[['variation_type' => 'BRAND', 'proposed_detail' => 'More']],
+        ['variation_rows.0.supplier_name', 'variation_rows.0.correspondence_date', 'variation_rows.0.effective_date', 'variation_rows.0.applicable_po']],
     'a complete row' => [[variationEntry()], []],
-    'a complete row and a partial one' => [[variationEntry(), ['variation_type' => 'Quantity']],
-        ['variation_rows.1.existing_detail', 'variation_rows.1.proposed_detail', 'variation_rows.1.effective_detail']],
+    'a complete row and a partial one' => [[variationEntry(), ['variation_type' => 'BRAND']],
+        ['variation_rows.1.supplier_name', 'variation_rows.1.correspondence_date', 'variation_rows.1.proposed_detail', 'variation_rows.1.effective_date', 'variation_rows.1.applicable_po']],
 ]);
 
 it('ignores the rows, complete or not, on another type when the answer is No or unanswered', function (?bool $answer) {
     [$case, $vendor] = newDraft();
-    saveDraft($case, $vendor, ['previous_request_in_cycle' => $answer, 'variation_rows' => [['variation_type' => 'Price']]]);
+    saveDraft($case, $vendor, ['previous_request_in_cycle' => $answer, 'variation_rows' => [['variation_type' => 'BRAND']]]);
 
     expect(variationKeys($case))->toBe([]);
 })->with(['no' => false, 'unanswered' => null]);
@@ -243,12 +274,12 @@ it('words a partial row\'s issues with its row number and one full stop', functi
     saveDraft($case, $vendor, ['previous_request_in_cycle' => true, 'variation_rows' => [variationEntry(), ['variation_type' => 'Price']]]);
 
     $errors = collect(app(SubmissionReadiness::class)->evaluate(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id))->errors);
-    expect($errors->firstWhere('key', 'variation_rows.1.existing_detail')['message'])->toBe('Variation Row 2: Existing Approved Detail is required.')
-        ->and($errors->firstWhere('key', 'variation_rows.1.effective_detail')['message'])->toBe('Variation Row 2: Effective Date / Application P.O. is required.');
+    expect($errors->firstWhere('key', 'variation_rows.1.supplier_name')['message'])->toBe('Variation Row 2: Supplier Name is required.')
+        ->and($errors->firstWhere('key', 'variation_rows.1.applicable_po')['message'])->toBe('Variation Row 2: Applicable PO/Order is required.');
 });
 
 it('blocks the submit when the answer is Yes and no row is complete', function () {
-    [$case, $vendor] = readyWithAnswer('AD_HOC_EMERGENCY', true, [['variation_type' => 'Price']]);
+    [$case, $vendor] = readyWithAnswer('AD_HOC_EMERGENCY', true, [['variation_type' => 'BRAND']]);
 
     expect(fn () => app(SubmitCase::class)->handle($case, $vendor))->toThrow(SubmissionNotReady::class);
     expect(DB::table('cases')->where('id', $case->id)->value('status'))->toBe('DRAFT')
@@ -256,7 +287,7 @@ it('blocks the submit when the answer is Yes and no row is complete', function (
 });
 
 it('submits a Yes with a complete row and keeps the rows', function () {
-    [$case, $vendor] = readyWithAnswer('TENDER_VARIATION', true, [variationEntry(), variationEntry(['variation_type' => 'Quantity'])]);
+    [$case, $vendor] = readyWithAnswer('TENDER_VARIATION', true, [variationEntry(), variationEntry(['variation_type' => 'BRAND'])]);
 
     app(SubmitCase::class)->handle($case, $vendor);
 
@@ -275,7 +306,7 @@ it('submits a No with no rows, Tender Variation included', function (string $cod
 })->with(ProcurementTypeProfile::REQUEST_TYPES);
 
 it('discards hidden rows at submit when the answer is No, and audits the count only', function () {
-    [$case, $vendor] = readyWithAnswer('TENDER_EXCESS', false, [variationEntry(), ['variation_type' => 'Partial']]);
+    [$case, $vendor] = readyWithAnswer('TENDER_EXCESS', false, [variationEntry(), ['variation_type' => 'OTHER']]);
 
     app(SubmitCase::class)->handle($case, $vendor);
 
@@ -302,18 +333,19 @@ it('renders the variation table like the supplier table', function () {
     $section = file_get_contents(resource_path('js/components/requests/ad-hoc/variation-section.tsx'));
 
     expect($section)->toContain('<EntryTable')
-        ->toContain('breakpoint="45rem"') // FORM-ERR-1 (B): one line once the card fits every column (EntryTableFitTest)
-        ->toContain("label: 'Variation Type'")
-        ->toContain("label: 'Existing Approved Detail'")
-        ->toContain("label: 'Proposed Revised Detail'")
-        ->toContain("label: 'Effective Date / Application P.O.'")
-        ->toContain('`Variation Row ${index + 1}`')
-        ->toContain('`Remove Variation Row ${index + 1}`')
+        ->toContain('breakpoint="65rem"') // FORM-ERR-1 (B): one line once the card fits every column (EntryTableFitTest)
+        // Kyle, 2026-11-30: the template's columns, shared by both variation tables.
+        ->toContain("label: 'Supplier Name'")->toContain("label: 'Correspondence Date'")
+        ->toContain("label: 'Variation Type'")->toContain("label: 'Proposed Variation Detail'")
+        ->toContain("label: 'Effective Date'")->toContain("label: 'Applicable PO/Order'")->toContain("label: 'Remarks'")
+        ->toContain('`${rowWord} ${index + 1}`')
+        ->toContain('`Remove ${rowLabel}`')
         ->toContain('label="Add Another Variation"')
         ->toContain('variant="text"')
-        ->toContain('<EntryTextArea {...cell(\'existing_detail\')} rows={2} />')
+        ->toContain('api.config.options.variation_type.map')
+        ->toContain('placeholder="Other: describe"')
         ->toContain('<EntryTextArea {...cell(\'proposed_detail\')} rows={2} />')
-        ->toContain('api.config.row_caps.variation_rows')
+        ->toContain('api.config.row_caps[rowsKey]')
         ->not->toContain('fetch(')->not->toContain('axios');
 
     // One empty row when there are none (as every entry table).

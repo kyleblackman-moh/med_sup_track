@@ -65,7 +65,7 @@ it('switches each table to one line only where every column fits at its minimum'
     'awarded suppliers' => ['awarded-supplier-section.tsx', 65],
     'orders' => ['existing-arrangement-section.tsx', 65],
     'stock items' => ['stock-section.tsx', 45], // Kyle, 2026-11-26: Drug Name, Expiry Date, Note
-    'variations' => ['variation-section.tsx', 45],
+    'variations' => ['variation-section.tsx', 65], // Kyle, 2026-11-30: the template's seven columns
 ]);
 
 it('lays each quotation out as a supplier block of two table lines over its totals in the agreed order', function () {

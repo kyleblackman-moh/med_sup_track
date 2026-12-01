@@ -144,17 +144,41 @@ final class RequestSummary
      */
     private static function variation(ProcurementCase $case): array
     {
-        return [self::table('Subsequently Approved by MoH', 'Variation Row', [
+        return [self::variationTable('Subsequently Approved by MoH', 'Variation Row', $case->variationRows)];
+    }
+
+    /**
+     * Kyle, 2026-11-30: a variation table in the template's columns (both
+     * tables). Rows saved before today keep their two old columns, shown only
+     * when a row has them.
+     *
+     * @param  Collection<int, CaseVariationRow>  $rows
+     */
+    private static function variationTable(string $caption, string $rowLabel, Collection $rows): array
+    {
+        $legacy = $rows->contains(fn (CaseVariationRow $v) => trim((string) $v->existing_detail) !== '' || trim((string) $v->effective_detail) !== '');
+
+        return self::table($caption, $rowLabel, [
+            'supplier_name' => 'Supplier Name',
+            'correspondence_date' => 'Correspondence Date',
             'variation_type' => 'Variation Type',
-            'existing_detail' => 'Existing Approved Detail',
-            'proposed_detail' => 'Proposed Revised Detail',
-            'effective_detail' => 'Effective Date / Application P.O.',
-        ], $case->variationRows->map(fn (CaseVariationRow $v) => [
-            'variation_type' => Display::text($v->variation_type),
-            'existing_detail' => Display::text($v->existing_detail),
+            ...($legacy ? ['existing_detail' => 'Existing Approved Detail'] : []),
+            'proposed_detail' => 'Proposed Variation Detail',
+            'effective_date' => 'Effective Date',
+            ...($legacy ? ['effective_detail' => 'Effective Date / Application P.O.'] : []),
+            'applicable_po' => 'Applicable PO/Order',
+            'remarks' => 'Remarks',
+        ], $rows->map(fn (CaseVariationRow $v) => [
+            'supplier_name' => Display::text($v->supplier_name),
+            'correspondence_date' => self::date($v->correspondence_date),
+            'variation_type' => Display::text($v->typeLabel()),
+            ...($legacy ? ['existing_detail' => Display::text($v->existing_detail)] : []),
             'proposed_detail' => Display::text($v->proposed_detail),
-            'effective_detail' => Display::text($v->effective_detail),
-        ])->values()->all())];
+            'effective_date' => self::date($v->effective_date),
+            ...($legacy ? ['effective_detail' => Display::text($v->effective_detail)] : []),
+            'applicable_po' => Display::text($v->applicable_po),
+            'remarks' => Display::text($v->remarks),
+        ])->values()->all());
     }
 
     private static function awards(ProcurementCase $case): array

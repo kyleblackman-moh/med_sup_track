@@ -37,7 +37,7 @@ export type AdHocDetail = Omit<RequestDetail, 'requisition'> & {
 
 export interface AdHocConfig {
     /** V2-3: no tender outcome; awards and orders never depend on it. */
-    options: { rfq_audience: OptionList; delivery_state: OptionList; variation_kind: OptionList };
+    options: { rfq_audience: OptionList; delivery_state: OptionList; variation_kind: OptionList; variation_type: OptionList };
     row_caps: Record<ChildSection, number>;
     max_lengths: Record<string, number>;
     uploads: UploadRules;
@@ -101,6 +101,11 @@ export type FormSectionKey =
     | 'existing_arrangement'
     | 'stock'
     | 'quotation_comparison'
+    // Kyle, 2026-11-30: Tender Variation, Change of Manufacturer/Country of Origin.
+    | 'variation_requested'
+    | 'variation_assessment'
+    | 'variation_recommendation'
+    | 'approval_sought'
     | 'additional_notes'
     | 'documents';
 

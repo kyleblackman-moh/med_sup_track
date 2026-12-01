@@ -4,6 +4,7 @@ namespace App\Submissions;
 
 use App\Enums\DeliveryState;
 use App\Enums\ScanStatus;
+use App\Enums\VariationChange;
 use App\Models\CaseQuotation;
 use App\Models\CaseRequisition;
 use App\Models\Document;
@@ -163,13 +164,10 @@ final class RequestSections
             'unit_price' => 'enter the unit price',
             'quantity_offered' => 'enter the quantity offered',
         ]],
-        // V2-5: every column of a variation row is required once the row is entered.
-        'variation_rows' => ['Variation row', [
-            'variation_type' => 'enter the variation type',
-            'existing_detail' => 'enter the existing approved detail',
-            'proposed_detail' => 'enter the proposed revised detail',
-            'effective_detail' => 'enter the effective date or application P.O', // checkRows adds the final "."
-        ]],
+        // V2-5: a variation row's columns are required once the row is entered. Kyle, 2026-11-30:
+        // the template's columns (Remarks optional; Other's description: variations()).
+        'variation_rows' => ['Variation row', self::VARIATION_ROW_FIELDS],
+        'requested_variations' => ['Requested variation row', self::VARIATION_ROW_FIELDS],
     ];
 
     /** V2-5: when the answer is Yes, at least one complete variation row. */
@@ -202,6 +200,24 @@ final class RequestSections
     public const TYPE_DEPENDENT = [
         'awarded_supplier', 'existing_arrangement', 'stock', 'quotation_comparison', 'documents',
     ];
+
+    /** Kyle, 2026-11-30: the required columns of both variation tables. */
+    private const VARIATION_ROW_FIELDS = [
+        'supplier_name' => 'enter the supplier',
+        'correspondence_date' => 'enter the correspondence date',
+        'variation_type' => 'choose the variation type',
+        'proposed_detail' => 'enter the proposed variation detail',
+        'effective_date' => 'enter the effective date',
+        'applicable_po' => 'enter the applicable PO or order',
+    ];
+
+    /** Kyle, 2026-11-30: both variation tables' columns, in table order. */
+    public const VARIATION_COLUMNS = [
+        'supplier_name', 'correspondence_date', 'variation_type', 'variation_type_other',
+        'proposed_detail', 'effective_date', 'applicable_po', 'remarks',
+    ];
+
+    public const CORRESPONDENCE_IN_FUTURE = 'Correspondence date must be today or earlier.';
 
     public const AWARD_ROW_NEEDED = 'Add at least one awarded supplier.';
 
@@ -338,7 +354,7 @@ final class RequestSections
                 'purpose_summary' => false,
             ],
             // V2-5: shown only when the answer is Yes; every column of an entered row is required.
-            'variation_details' => $rows('variation_rows', ['variation_type', 'existing_detail', 'proposed_detail', 'effective_detail']),
+            'variation_details' => $rows('variation_rows', self::VARIATION_COLUMNS),
             'awarded_supplier' => $rows('tender_awards', ['supplier_name', 'manufacturer', 'brand', 'country_of_origin', 'quantity_awarded', 'unit_cost', 'percentage_awarded']),
             'existing_arrangement' => [
                 // The delivery date is required unless the status is Not delivered (false here: conditional).
@@ -564,6 +580,7 @@ final class RequestSections
                 $add('variation_rows', self::VARIATION_ROW_NEEDED);
             }
             self::checkRows('variation_rows', $rows['variation_rows'], $add);
+            self::variations('variation_rows', $rows['variation_rows'], $add);
         }
 
         // Awarded supplier: at least one complete row when required; every saved row complete.
@@ -778,6 +795,24 @@ final class RequestSections
     }
 
     /** One error per missing field of each saved row: "Supplier Row 2: Unit Cost is required." */
+    /**
+     * Kyle, 2026-11-30: a variation row's own rules beyond the required columns:
+     * Other needs its description, and the correspondence date is not in the future.
+     */
+    private static function variations(string $section, Collection $rows, callable $add): void
+    {
+        $today = now(self::LOCAL_TIMEZONE)->toDateString();
+        foreach ($rows as $i => $v) {
+            $label = RequisitionMessages::rowLabel($section, (int) $i).': ';
+            if ($v->variation_type === VariationChange::OTHER->value && self::blank($v->variation_type_other)) {
+                $add("{$section}.{$i}.variation_type_other", $label.RequisitionMessages::columnLabel($section, 'variation_type_other').' is required.');
+            }
+            if ($v->correspondence_date !== null && $v->correspondence_date->toDateString() > $today) {
+                $add("{$section}.{$i}.correspondence_date", $label.self::CORRESPONDENCE_IN_FUTURE);
+            }
+        }
+    }
+
     private static function checkRows(string $section, Collection $rows, callable $add): void
     {
         $fields = self::ROW_FIELDS[$section][1];

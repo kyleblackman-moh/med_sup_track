@@ -4,6 +4,7 @@ use App\Enums\DocumentVisibility;
 use App\Enums\Role;
 use App\Enums\ScanStatus;
 use App\Http\Resources\Requests\RequestSummary;
+use App\Models\CaseVariationRow;
 use App\Models\ProcurementCase;
 use App\Models\User;
 use App\Submissions\ProcurementTypeProfile;
@@ -96,10 +97,13 @@ it('shows Subsequently Approved by MoH on a Tender Variation that answers Yes, a
         expect(summarySection($summary, 'variation_details')['number'])->toBe(3)
             ->and(array_column($table['rows'], 'label'))->toBe(['Variation Row 1'])
             ->and($table['rows'][0]['cells'])->toBe([
-                'variation_type' => 'Price',
-                'existing_detail' => 'Unit cost 1.25 under the current contract.',
-                'proposed_detail' => 'Unit cost 1.40 from the next delivery.',
-                'effective_detail' => 'From 1 Jan 2027, PO-2207',
+                'supplier_name' => 'Supplier D',
+                'correspondence_date' => '15 Oct 2026',
+                'variation_type' => 'Change of Manufacturer',
+                'proposed_detail' => 'Manufacturer changes from Pfizer to Sandoz.',
+                'effective_date' => '1 Jan 2027',
+                'applicable_po' => 'PO-2207',
+                'remarks' => Display::EMPTY,
             ]);
     } else {
         expect(summarySection($summary, 'variation_details'))->toBeNull();
@@ -129,15 +133,18 @@ it('shows the variation rows of a Tender Variation as a table, with a dash for a
     [$case, $vendor] = newDraft('TENDER_VARIATION');
     saveDraft($case, $vendor, ['previous_request_in_cycle' => true, 'variation_rows' => [
         variationEntry(),
-        ['variation_type' => 'Quantity', 'proposed_detail' => '3,600 units'],
+        ['variation_type' => 'OTHER', 'variation_type_other' => 'Pack size', 'proposed_detail' => '3,600 units'],
     ]]);
     $table = summaryTable(summaryOf($case, $vendor), 'variation_details', 'Subsequently Approved by MoH');
 
-    expect(array_column($table['columns'], 'label'))->toBe(['Variation Type', 'Existing Approved Detail', 'Proposed Revised Detail', 'Effective Date / Application P.O.'])
+    // Kyle, 2026-11-30: the template's columns.
+    expect(array_column($table['columns'], 'label'))->toBe([
+        'Supplier Name', 'Correspondence Date', 'Variation Type', 'Proposed Variation Detail', 'Effective Date', 'Applicable PO/Order', 'Remarks',
+    ])
         ->and(array_column($table['rows'], 'label'))->toBe(['Variation Row 1', 'Variation Row 2'])
         ->and($table['rows'][1]['cells'])->toBe([
-            'variation_type' => 'Quantity', 'existing_detail' => Display::EMPTY,
-            'proposed_detail' => '3,600 units', 'effective_detail' => Display::EMPTY,
+            'supplier_name' => Display::EMPTY, 'correspondence_date' => Display::EMPTY, 'variation_type' => 'Pack size',
+            'proposed_detail' => '3,600 units', 'effective_date' => Display::EMPTY, 'applicable_po' => Display::EMPTY, 'remarks' => Display::EMPTY,
         ])
         ->and($table['empty'])->toBeNull();
 });
@@ -177,7 +184,7 @@ it('never shows the variation rows when the answer is not Yes, even if hidden ro
     $summary = summaryOf($case, $vendor);
 
     expect(summarySection($summary, 'variation_details'))->toBeNull()
-        ->and(json_encode($summary))->not->toContain('Unit cost 1.25')->not->toContain('PO-2207');
+        ->and(json_encode($summary))->not->toContain('Sandoz')->not->toContain('PO-2207');
 })->with(['no' => false, 'unanswered' => null]);
 
 it('is null for a case that is not on the request form', function () {
@@ -355,7 +362,7 @@ it('never contains values from another case', function () {
         'tender_awards' => [['supplier_name' => 'Other supplier', 'quantity_awarded' => '5', 'unit_cost' => '9.99']],
         // V2-5: another case's variation rows never show either.
         'previous_request_in_cycle' => true,
-        'variation_rows' => [variationEntry(['existing_detail' => 'Other organisation variation'])],
+        'variation_rows' => [variationEntry(['proposed_detail' => 'Other organisation variation'])],
     ]);
     makeDocument($other, 'bids', ['original_name' => 'other-case.pdf']);
 
@@ -465,4 +472,20 @@ it('saves Additional Notes and shows them in the summary', function () {
     saveDraft($case, $vendor, ['requisition' => ['additional_notes' => 'Supplier called on 28 Nov.']]);
 
     expect(summaryFields(summaryOf($case, $vendor), 'additional_notes'))->toBe(['Additional Notes' => 'Supplier called on 28 Nov.']);
+});
+
+// Kyle, 2026-11-30: rows saved before the template's columns keep their two old columns.
+it('shows the old columns for rows saved before 2026-11-30', function () {
+    [$case, $vendor] = newDraft('TENDER_VARIATION');
+    saveDraft($case, $vendor, ['previous_request_in_cycle' => true]);
+    (new CaseVariationRow)->forceFill([
+        'case_id' => $case->id, 'kind' => 'APPROVED', 'sort_order' => 0, 'variation_type' => 'Price',
+        'existing_detail' => 'Unit cost 1.25', 'proposed_detail' => 'Unit cost 1.40', 'effective_detail' => 'From 1 Jan 2027',
+    ])->save();
+    $table = summaryTable(summaryOf($case, $vendor), 'variation_details', 'Subsequently Approved by MoH');
+
+    expect(array_column($table['columns'], 'key'))->toContain('existing_detail', 'effective_detail')
+        ->and($table['rows'][0]['cells'])->toMatchArray([
+            'variation_type' => 'Price', 'existing_detail' => 'Unit cost 1.25', 'effective_detail' => 'From 1 Jan 2027',
+        ]);
 });

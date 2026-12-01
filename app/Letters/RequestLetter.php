@@ -618,10 +618,10 @@ final class RequestLetter
     private function variationRequested(): array
     {
         $rows = $this->variationRows()->map(fn (CaseVariationRow $r) => [
-            $this->text($r->variation_type) ?? '',
+            $this->text($r->typeLabel()) ?? '',
             $this->text($r->existing_detail) ?? '',
             $this->text($r->proposed_detail) ?? '',
-            $this->text($r->effective_detail) ?? '',
+            $this->variationEffective($r) ?? '',
         ])->values()->all();
 
         return $rows === [] ? [] : [$this->table(['Variation Type', 'Existing Approved Detail', 'Proposed Revised Detail', 'Effective Date'], $rows)];
@@ -679,10 +679,10 @@ final class RequestLetter
     {
         $rows = [['Item', $this->item()], ['DIN', $this->text($this->req('din'))]];
         foreach ($this->variationRows() as $v) {
-            $rows[] = ['Variation Type', $this->text($v->variation_type)];
+            $rows[] = ['Variation Type', $this->text($v->typeLabel())];
             $rows[] = ['Existing Approved Detail', $this->text($v->existing_detail)];
             $rows[] = ['Proposed Revised Detail', $this->text($v->proposed_detail)];
-            $rows[] = ['Effective Date', $this->text($v->effective_detail)];
+            $rows[] = ['Effective Date', $this->variationEffective($v)];
         }
 
         return $rows;
@@ -852,10 +852,17 @@ final class RequestLetter
     }
 
     /** "Change of Manufacturer and Country of Origin" from the variation rows' types, wrapped; empty without any. */
+    /** Kyle, 2026-11-30: the old free-text effective detail, else the effective date and the applicable PO. */
+    private function variationEffective(CaseVariationRow $r): ?string
+    {
+        return $this->text($r->effective_detail)
+            ?? $this->text(implode(', ', array_filter([$r->effective_date?->format('F j, Y'), $r->applicable_po])));
+    }
+
     private function variationPhrase(string $before, string $after = ''): string
     {
         $types = $this->variationRows()
-            ->map(fn (CaseVariationRow $r) => trim((string) $r->variation_type))
+            ->map(fn (CaseVariationRow $r) => trim((string) $r->typeLabel()))
             ->filter()->unique(fn (string $t) => mb_strtolower($t))->values()->all();
 
         return $types === [] ? '' : $before.$this->joinList($types).$after;

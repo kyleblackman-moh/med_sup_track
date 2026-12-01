@@ -311,6 +311,11 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
         stock: <StockSection api={api} />,
         quotation_comparison: <QuotationSection api={api} />,
         additional_notes: <AdditionalNotesSection api={api} />,
+        // Kyle, 2026-11-30: Change of Manufacturer/Country of Origin; the server shows them from Task 8 on.
+        variation_requested: null,
+        variation_assessment: null,
+        variation_recommendation: null,
+        approval_sought: null,
         documents: (
             <div
                 id={fieldId.table('documents')}

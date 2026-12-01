@@ -163,10 +163,13 @@ function adHocPayload(): array
 function variationEntry(array $overrides = []): array
 {
     return [
-        'variation_type' => 'Price',
-        'existing_detail' => 'Unit cost 1.25 under the current contract.',
-        'proposed_detail' => 'Unit cost 1.40 from the next delivery.',
-        'effective_detail' => 'From 1 Jan 2027, PO-2207',
+        // Kyle, 2026-11-30: the template's columns.
+        'supplier_name' => 'Supplier D',
+        'correspondence_date' => '2026-10-15',
+        'variation_type' => 'MANUFACTURER',
+        'proposed_detail' => 'Manufacturer changes from Pfizer to Sandoz.',
+        'effective_date' => '2027-01-01',
+        'applicable_po' => 'PO-2207',
         ...$overrides,
     ];
 }

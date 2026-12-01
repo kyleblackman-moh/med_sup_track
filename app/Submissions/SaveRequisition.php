@@ -7,6 +7,7 @@ use App\Enums\CaseStatus;
 use App\Enums\OrderKind;
 use App\Enums\Permission;
 use App\Enums\TechnicalStatus;
+use App\Enums\VariationChange;
 use App\Enums\VariationRowKind;
 use App\Models\CasePurchaseOrder;
 use App\Models\CaseQuotation;
@@ -251,6 +252,11 @@ final class SaveRequisition
 
             if ($hasSortOrder) {
                 $row->forceFill(['sort_order' => count($kept)]); // blank rows leave no gap
+            }
+
+            // Kyle, 2026-11-30: Other's description goes with Other.
+            if ($row instanceof CaseVariationRow && $row->variation_type !== VariationChange::OTHER->value) {
+                $row->variation_type_other = null;
             }
 
             if ($row instanceof CaseQuotation) {

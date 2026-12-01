@@ -2,6 +2,9 @@
 
 use App\Enums\VariationChange;
 use App\Enums\VariationRowKind;
+use App\Models\CaseVariationRow;
+use App\Submissions\ProcurementTypeProfile;
+use App\Submissions\RequisitionRules;
 
 // Kyle, 2026-11-30: the Variation Type list and the two kinds of variation rows. No DB.
 
@@ -15,4 +18,24 @@ it('keeps Subsequently Approved and Details of Variation Requested rows apart by
         ->and(VariationRowKind::forSection('requested_variations'))->toBe(VariationRowKind::REQUESTED)
         ->and(VariationRowKind::forSection('purchase_orders'))->toBeNull()
         ->and(VariationRowKind::APPROVED->section())->toBe('variation_rows');
+});
+
+it('names a variation row\'s type by its label, Other by its description, and old free text as typed', function () {
+    $row = fn (array $v) => new CaseVariationRow($v);
+
+    expect($row(['variation_type' => 'MANUFACTURER'])->typeLabel())->toBe('Change of Manufacturer')
+        ->and($row(['variation_type' => 'OTHER', 'variation_type_other' => 'Pack size'])->typeLabel())->toBe('Pack size')
+        ->and($row(['variation_type' => 'OTHER'])->typeLabel())->toBe('Other')
+        ->and($row(['variation_type' => 'Price'])->typeLabel())->toBe('Price') // saved before 2026-11-30
+        ->and($row([])->typeLabel())->toBeNull();
+});
+
+it('accepts the template columns on a variation row and no longer the old ones', function () {
+    $fields = RequisitionRules::rowFields('variation_rows', ProcurementTypeProfile::TENDER_VARIATION);
+
+    expect(array_keys($fields))->toBe([
+        'client_key', 'id', 'supplier_name', 'correspondence_date', 'variation_type', 'variation_type_other',
+        'proposed_detail', 'effective_date', 'applicable_po', 'remarks',
+    ])->and($fields['variation_type'])->toBe(['type' => 'enum', 'enum' => VariationChange::class])
+        ->and(RequisitionRules::rowFields('requested_variations', ProcurementTypeProfile::TENDER_VARIATION))->toBe($fields);
 });

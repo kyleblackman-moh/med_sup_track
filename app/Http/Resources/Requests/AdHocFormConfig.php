@@ -4,6 +4,7 @@ namespace App\Http\Resources\Requests;
 
 use App\Enums\DeliveryState;
 use App\Enums\RfqAudience;
+use App\Enums\VariationChange;
 use App\Enums\VariationKind;
 use App\Submissions\FormWording;
 use App\Submissions\RequisitionRules;
@@ -24,6 +25,11 @@ final class AdHocFormConfig
                     ['value' => RfqAudience::ALL_REGISTERED->value, 'label' => RfqAudience::ALL_REGISTERED->label()],
                     ['value' => RfqAudience::SPECIFIED->value, 'label' => RfqAudience::SPECIFIED->label()],
                 ],
+                // Kyle, 2026-11-30: the Variation Type list of both variation tables.
+                'variation_type' => array_map(
+                    fn (VariationChange $c) => ['value' => $c->value, 'label' => $c->label()],
+                    VariationChange::cases(),
+                ),
                 // Kyle, 2026-11-29: the Tender Variation buttons.
                 'variation_kind' => array_map(
                     fn (VariationKind $k) => ['value' => $k->value, 'label' => $k->label()],

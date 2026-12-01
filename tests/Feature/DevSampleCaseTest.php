@@ -95,7 +95,7 @@ it('submits a sample of each request type: Tender Variation answers Yes with two
         ->and(DB::table('cases')->where('id', $case->id)->value('previous_request_in_cycle'))->not->toBeNull()
         ->and((bool) DB::table('cases')->where('id', $case->id)->value('previous_request_in_cycle'))->toBe($variation)
         ->and(DB::table('case_variation_rows')->where('case_id', $case->id)->orderBy('sort_order')->pluck('variation_type')->all())
-        ->toBe($variation ? ['Price', 'Quantity'] : []);
+        ->toBe($variation ? ['MANUFACTURER', 'COUNTRY_OF_ORIGIN'] : []); // Kyle, 2026-11-30
 })->with(ProcurementTypeProfile::REQUEST_TYPES);
 
 it('uses Ad Hoc - Tender unable to supply by default', function () {

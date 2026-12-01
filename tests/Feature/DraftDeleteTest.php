@@ -191,7 +191,7 @@ it('deletes the variation rows with the draft, through the route and through era
     [$case, $vendor] = filledDraft('AD_HOC_TENDER_UNABLE');
     [$other] = filledDraft('AD_HOC_TENDER_UNABLE', $vendor);
     foreach ([$case, $other] as $draft) {
-        saveDraft($draft, $vendor, ['previous_request_in_cycle' => true, 'variation_rows' => [variationEntry(), variationEntry(['variation_type' => 'Quantity'])]]);
+        saveDraft($draft, $vendor, ['previous_request_in_cycle' => true, 'variation_rows' => [variationEntry(), variationEntry(['variation_type' => 'BRAND'])]]);
     }
 
     $this->actingAs($vendor)->delete(route('requests.destroy', $case->id))->assertRedirect(route('requests.index'));

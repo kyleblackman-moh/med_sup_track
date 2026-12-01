@@ -7,6 +7,7 @@ use App\Enums\DocumentPurpose;
 use App\Enums\Permission;
 use App\Enums\ReturnKind;
 use App\Enums\UserType;
+use App\Enums\VariationChange;
 use App\Enums\VariationKind;
 use App\Models\CaseTenderAward;
 use App\Models\ProcurementCase;
@@ -317,20 +318,27 @@ class DevSampleCase extends Command
     /** The two rows of Subsequently Approved by MoH of a Tender Variation sample (V2-5). */
     public static function variationRows(): array
     {
-        $from = CarbonImmutable::now('America/Port_of_Spain')->addMonth()->startOfMonth()->format('j M Y');
+        // Kyle, 2026-11-30: the template's columns.
+        $now = CarbonImmutable::now('America/Port_of_Spain');
+        $from = $now->addMonth()->startOfMonth()->toDateString();
+        $wrote = $now->subWeek()->toDateString();
 
         return [
             [
-                'variation_type' => 'Price',
-                'existing_detail' => 'Dev sample: unit cost 0.65 under the current contract.',
-                'proposed_detail' => 'Dev sample: unit cost 0.72 from the next delivery.',
-                'effective_detail' => "From {$from}",
+                'supplier_name' => 'Dev Sample Supplier A',
+                'correspondence_date' => $wrote,
+                'variation_type' => VariationChange::MANUFACTURER->value,
+                'proposed_detail' => 'Dev sample: manufacturer changes to the supplier\'s second plant.',
+                'effective_date' => $from,
+                'applicable_po' => 'Dev sample: PO-DEV-01',
             ],
             [
-                'variation_type' => 'Quantity',
-                'existing_detail' => 'Dev sample: 3,000 units awarded for the cycle.',
-                'proposed_detail' => 'Dev sample: 3,600 units for the cycle.',
-                'effective_detail' => 'Dev sample: PO-DEV-01',
+                'supplier_name' => 'Dev Sample Supplier A',
+                'correspondence_date' => $wrote,
+                'variation_type' => VariationChange::COUNTRY_OF_ORIGIN->value,
+                'proposed_detail' => 'Dev sample: country of origin changes to Ireland.',
+                'effective_date' => $from,
+                'applicable_po' => 'Dev sample: PO-DEV-01',
             ],
         ];
     }

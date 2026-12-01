@@ -1,43 +1,67 @@
-import { EntryRow, EntryTable, type EntryColumn } from '@/components/ui/entry-table';
+import { DatePicker, todayInPortOfSpain } from '@/components/ui/date-picker';
+import { EntryCell, EntryRow, EntryTable, type EntryColumn, type EntryWidth } from '@/components/ui/entry-table';
+import { ENTRY_INPUT_PAD } from '@/components/ui/field-width';
+import { cn } from '@/lib/utils';
+import type { ChildSection } from '@/types/ad-hoc';
+import { X } from 'lucide-react';
 import { collectRowErrors, EntryInput, EntryTextArea } from './entry-fields';
-import { TableError } from './fields';
+import { inputClass, selectClass, TableError } from './fields';
 import { text, type FormApi } from './form-api';
 import { fieldId } from './form-state';
 import { AddRowButton, RemoveRowButton, RowsNote } from './row-controls';
 
-/** Text limits of the columns (RequisitionRules, variation_rows). */
-const MAX = { variation_type: 100, existing_detail: 500, proposed_detail: 500, effective_detail: 100 };
+/** Text limits of the columns (RequisitionRules, variation rows). */
+const MAX = { supplier_name: 200, variation_type_other: 200, proposed_detail: 500, applicable_po: 100, remarks: 255 };
+
+/** Kyle, 2026-11-30: both variation tables share the template's columns, in this order. */
+const columns: EntryColumn[] = [
+    { key: 'supplier_name', label: 'Supplier Name' },
+    { key: 'correspondence_date', label: 'Correspondence Date', width: 'date' },
+    { key: 'variation_type', label: 'Variation Type' },
+    { key: 'proposed_detail', label: 'Proposed Variation Detail', width: 'lg' },
+    { key: 'effective_date', label: 'Effective Date', width: 'date' },
+    { key: 'applicable_po', label: 'Applicable PO/Order', width: 'xs' },
+    { key: 'remarks', label: 'Remarks' },
+];
+
+type VariationRows = Extract<ChildSection, 'variation_rows' | 'requested_variations'>;
+
+interface VariationTableProps {
+    api: FormApi;
+    /** The payload's row section: Subsequently Approved (variation_rows) or Details of Variation Requested. */
+    rowsKey: VariationRows;
+    /** The form section whose required flags apply. */
+    sectionKey: 'variation_details' | 'variation_requested';
+    caption: string;
+    /** "Variation Row", "Requested Variation Row": the row's name in labels (RequisitionMessages::ROW_LABELS). */
+    rowWord: string;
+}
 
 /**
- * V2-5 section "Subsequently Approved by MoH", shown only when the server
- * marks it visible (the previous-request answer is Yes, any type). One entry
- * per variation, mirroring the awarded supplier table: one line per entry once
- * the card is 45rem wide (FORM-ERR-1), wrapping below; the existing and proposed details are 2-row textareas;
- * "Add Another Variation" at the bottom. Rows are saved by the autosave, on
- * their row id, like the award rows.
+ * V2-5 section "Subsequently Approved by MoH" (shown when the previous-request
+ * answer is Yes) and, Kyle, 2026-11-30, the table of "Details of Variation
+ * Requested": one entry per variation, one line per entry once the card is
+ * 65rem wide (FORM-ERR-1, 8px gaps), wrapping below. The Variation Type is a
+ * list; Other turns it into a text box for what it means (required by the
+ * server), and its X goes back to the list. Rows are saved by the autosave on
+ * their row id.
  */
-export function VariationSection({ api }: { api: FormApi }) {
-    const rows = api.state.rows.variation_rows;
-    const optional = (name: string) => api.optional('variation_details', `variation_rows.${name}`);
-    const cap = api.config.row_caps.variation_rows;
-    const tableError = api.tableError('variation_rows');
-
-    const columns: EntryColumn[] = [
-        { key: 'variation_type', label: 'Variation Type' },
-        { key: 'existing_detail', label: 'Existing Approved Detail', width: 'lg' },
-        { key: 'proposed_detail', label: 'Proposed Revised Detail', width: 'lg' },
-        { key: 'effective_detail', label: 'Effective Date / Application P.O.' },
-    ];
+export function VariationTable({ api, rowsKey, sectionKey, caption, rowWord }: VariationTableProps) {
+    const rows = api.state.rows[rowsKey];
+    const optional = (name: string) => api.optional(sectionKey, `${rowsKey}.${name}`);
+    const cap = api.config.row_caps[rowsKey];
+    const tableError = api.tableError(rowsKey);
+    const today = todayInPortOfSpain();
     const label = (key: string) => columns.find((c) => c.key === key)?.label ?? key;
-    const width = (key: string) => columns.find((c) => c.key === key)?.width;
+    const widthOf = (key: string): EntryWidth => columns.find((c) => c.key === key)?.width ?? 'md';
 
     return (
-        <div id={fieldId.table('variation_rows')} tabIndex={-1} className="grid gap-2 outline-none">
+        <div id={fieldId.table(rowsKey)} tabIndex={-1} className="grid gap-2 outline-none">
             <TableError message={tableError || undefined} />
             <EntryTable
-                caption="Subsequently Approved by MoH"
+                caption={caption}
                 columns={columns}
-                breakpoint="45rem"
+                breakpoint="65rem"
                 narrowRowLabel
                 empty={rows.length === 0 && <RowsNote>No variation yet.</RowsNote>}
                 addAction={
@@ -46,29 +70,56 @@ export function VariationSection({ api }: { api: FormApi }) {
                         variant="text"
                         disabled={rows.length >= cap}
                         cap={cap}
-                        onClick={() => api.addRow('variation_rows')}
+                        onClick={() => api.addRow(rowsKey)}
                     />
                 }
             >
                 {rows.map((row, index) => {
-                    const rowLabel = `Variation Row ${index + 1}`;
+                    const rowLabel = `${rowWord} ${index + 1}`;
                     // FORM-ERR-1 (A): every message of the row in one list under it, in column order.
-                    const errorsId = fieldId.rowErrors('variation_rows', row.key);
-                    const errors = collectRowErrors(['id', ...columns.map((c) => c.key)], (name) =>
-                        api.cellError('variation_rows', row, index, name),
-                    );
+                    const errorsId = fieldId.rowErrors(rowsKey, row.key);
+                    const errorOf = (name: string) => api.cellError(rowsKey, row, index, name);
+                    const errors = collectRowErrors(['id', ...columns.map((c) => c.key), 'variation_type_other'], errorOf);
+                    const set = (name: string, value: string) => api.setCell(rowsKey, row.key, name, value);
                     const cell = (name: keyof typeof MAX) => ({
-                        id: fieldId.cell('variation_rows', row.key, name),
+                        id: fieldId.cell(rowsKey, row.key, name),
                         label: label(name),
                         rowLabel,
                         maxLength: MAX[name],
                         value: text(row.values[name]),
-                        onChange: (value: string) => api.setCell('variation_rows', row.key, name, value),
-                        error: api.cellError('variation_rows', row, index, name),
+                        onChange: (value: string) => set(name, value),
+                        error: errorOf(name),
                         errorListId: errorsId,
                         required: optional(name) === false,
-                        width: width(name),
+                        width: widthOf(name),
                     });
+                    const date = (name: 'correspondence_date' | 'effective_date', max?: string) => {
+                        const id = fieldId.cell(rowsKey, row.key, name);
+                        const error = errorOf(name);
+
+                        return (
+                            <EntryCell label={label(name)} htmlFor={id} width={widthOf(name)}>
+                                <DatePicker
+                                    id={id}
+                                    value={text(row.values[name])}
+                                    placeholder="Choose a date"
+                                    ariaLabel={`${label(name)}, ${rowLabel}`}
+                                    className={ENTRY_INPUT_PAD.date}
+                                    required={optional(name) === false}
+                                    max={max}
+                                    invalid={Boolean(error)}
+                                    describedBy={error ? errorsId : undefined}
+                                    onChange={(next) => set(name, next)}
+                                />
+                            </EntryCell>
+                        );
+                    };
+                    const typeId = fieldId.cell(rowsKey, row.key, 'variation_type');
+                    const otherId = fieldId.cell(rowsKey, row.key, 'variation_type_other');
+                    const type = text(row.values.variation_type);
+                    const isOther = type === 'OTHER';
+                    const typeError = errorOf('variation_type');
+                    const otherError = errorOf('variation_type_other');
 
                     return (
                         <EntryRow
@@ -79,21 +130,92 @@ export function VariationSection({ api }: { api: FormApi }) {
                             short={String(index + 1)}
                             errors={errors}
                             errorsId={errorsId}
-                            remove={
-                                <RemoveRowButton
-                                    label={`Remove Variation Row ${index + 1}`}
-                                    onClick={() => api.removeRow('variation_rows', row.key)}
-                                />
-                            }
+                            remove={<RemoveRowButton label={`Remove ${rowLabel}`} onClick={() => api.removeRow(rowsKey, row.key)} />}
                         >
-                            <EntryInput {...cell('variation_type')} />
-                            <EntryTextArea {...cell('existing_detail')} rows={2} />
+                            <EntryInput {...cell('supplier_name')} />
+                            {/* The supplier's letter is dated today or earlier (server: the same rule). */}
+                            {date('correspondence_date', today)}
+                            <EntryCell label={label('variation_type')} htmlFor={isOther ? otherId : typeId} width={widthOf('variation_type')}>
+                                {isOther ? (
+                                    <label className={cn(inputClass(Boolean(otherError)), 'pe-1')}>
+                                        <input
+                                            id={otherId}
+                                            type="text"
+                                            maxLength={MAX.variation_type_other}
+                                            placeholder="Other: describe"
+                                            value={text(row.values.variation_type_other)}
+                                            className="min-w-0 grow"
+                                            aria-label={`Other Variation Type, ${rowLabel}`}
+                                            aria-required="true"
+                                            aria-invalid={otherError ? true : undefined}
+                                            aria-describedby={otherError ? errorsId : undefined}
+                                            onChange={(e) => set('variation_type_other', e.target.value)}
+                                        />
+                                        <button
+                                            type="button"
+                                            className="btn btn-ghost btn-xs btn-square shrink-0"
+                                            aria-label={`Back to the variation type list, ${rowLabel}`}
+                                            title="Back to the variation type list"
+                                            onClick={() => {
+                                                set('variation_type', '');
+                                                set('variation_type_other', '');
+                                                requestAnimationFrame(() => document.getElementById(typeId)?.focus());
+                                            }}
+                                        >
+                                            <X aria-hidden="true" className="size-4" />
+                                        </button>
+                                    </label>
+                                ) : (
+                                    <select
+                                        id={typeId}
+                                        className={selectClass(Boolean(typeError))}
+                                        value={type}
+                                        aria-label={`Variation Type, ${rowLabel}`}
+                                        aria-required={optional('variation_type') === false ? true : undefined}
+                                        aria-invalid={typeError ? true : undefined}
+                                        aria-describedby={typeError ? errorsId : undefined}
+                                        onChange={(e) => {
+                                            set('variation_type', e.target.value);
+                                            // The description belongs to Other only.
+                                            if (e.target.value !== 'OTHER' && text(row.values.variation_type_other) !== '') {
+                                                set('variation_type_other', '');
+                                            }
+                                            // Other: the list becomes the text box, ready to type in.
+                                            if (e.target.value === 'OTHER') {
+                                                requestAnimationFrame(() => document.getElementById(otherId)?.focus());
+                                            }
+                                        }}
+                                    >
+                                        <option value="">Type…</option>
+                                        {api.config.options.variation_type.map((option) => (
+                                            <option key={option.value} value={option.value}>
+                                                {option.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                )}
+                            </EntryCell>
                             <EntryTextArea {...cell('proposed_detail')} rows={2} />
-                            <EntryInput {...cell('effective_detail')} />
+                            {date('effective_date')}
+                            <EntryInput {...cell('applicable_po')} />
+                            <EntryInput {...cell('remarks')} />
                         </EntryRow>
                     );
                 })}
             </EntryTable>
         </div>
+    );
+}
+
+/** V2-5 section "Subsequently Approved by MoH": the earlier request MoH approved (Kyle, 2026-11-30). */
+export function VariationSection({ api }: { api: FormApi }) {
+    return (
+        <VariationTable
+            api={api}
+            rowsKey="variation_rows"
+            sectionKey="variation_details"
+            caption="Subsequently Approved by MoH"
+            rowWord="Variation Row"
+        />
     );
 }

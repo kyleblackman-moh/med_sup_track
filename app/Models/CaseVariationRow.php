@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\VariationChange;
 use App\Enums\VariationRowKind;
 use App\Models\Concerns\BelongsToCase;
 use Illuminate\Database\Eloquent\Model;
@@ -30,6 +31,26 @@ class CaseVariationRow extends Model
         'applicable_po',
         'remarks',
     ];
+
+    /**
+     * Kyle, 2026-11-30: the Variation Type as people read it: the list's label,
+     * Other's description, or (rows saved before today) the text as typed.
+     */
+    public function typeLabel(): ?string
+    {
+        $type = trim((string) $this->variation_type);
+        if ($type === '') {
+            return null;
+        }
+        $change = VariationChange::tryFrom($type);
+        if ($change === VariationChange::OTHER) {
+            $other = trim((string) $this->variation_type_other);
+
+            return $other !== '' ? $other : $change->label();
+        }
+
+        return $change?->label() ?? $type;
+    }
 
     protected function casts(): array
     {

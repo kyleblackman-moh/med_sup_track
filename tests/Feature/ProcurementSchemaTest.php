@@ -50,6 +50,9 @@ const SLICE_6B_COLUMNS = [
         // V2
         'tender_cycle_start' => 'date', 'tender_cycle_end' => 'date', 'quantity_on_order' => 'decimal(14,2)',
         'quantity_on_hand' => 'decimal(14,2)', // 2026-11-24
+        // Kyle, 2026-11-30
+        'additional_notes' => 'nvarchar(2000)', 'variation_reason' => 'nvarchar(2000)', 'variation_assessment' => 'nvarchar(2000)',
+        'variation_recommendation' => 'nvarchar(2000)', 'variation_conditions' => 'nvarchar(2000)',
     ],
     'case_quotations' => [
         'id' => 'bigint', 'case_id' => 'nchar(26)', 'sort_order' => 'smallint', 'supplier_name' => 'nvarchar(200)',
@@ -96,6 +99,9 @@ const SLICE_6B_COLUMNS = [
         'id' => 'bigint', 'case_id' => 'nchar(26)', 'sort_order' => 'smallint', 'variation_type' => 'nvarchar(100)',
         'existing_detail' => 'nvarchar(500)', 'proposed_detail' => 'nvarchar(500)', 'effective_detail' => 'nvarchar(100)',
         'created_at' => 'datetime', 'updated_at' => 'datetime',
+        // Kyle, 2026-11-30: the two kinds and the template's columns
+        'kind' => 'nvarchar(20)', 'supplier_name' => 'nvarchar(200)', 'correspondence_date' => 'date', 'variation_type_other' => 'nvarchar(200)',
+        'effective_date' => 'date', 'applicable_po' => 'nvarchar(100)', 'remarks' => 'nvarchar(255)',
     ],
 ];
 
