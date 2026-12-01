@@ -200,7 +200,7 @@ final class RequestSections
         ],
         // Kyle, 2026-11-30: the template's sections (filled in by their tasks).
         'variation_requested' => ['requested_variations', 'variation_reason'],
-        'variation_assessment' => ['variation_assessment', ...VariationChecks::FIELDS],
+        'variation_assessment' => ['variation_assessment'],
         'variation_recommendation' => ['variation_recommendation', 'variation_conditions'],
         'approval_sought' => [],
         'additional_notes' => ['additional_notes'],
@@ -323,6 +323,8 @@ final class RequestSections
 
     public const EXISTING_NOT_AWARD = 'Existing Detail must match the award (:value).';
 
+    public const VARIATION_ASSESSMENT_NEEDED = 'Enter the assessment of the proposed variation.';
+
     public const CORRESPONDENCE_IN_FUTURE = 'Correspondence date must be today or earlier.';
 
     public const AWARD_ROW_NEEDED = 'Add at least one awarded supplier.';
@@ -334,17 +336,6 @@ final class RequestSections
      *
      * @var array<string, list<string>> field => the types that show it
      */
-    /** Kyle, 2026-11-30: the assessment questions show where the assessment does. */
-    private const CHECK_FIELDS_FOR_TYPES = [
-        'assess_quality' => ProcurementTypeProfile::TEMPLATE_VARIATIONS, 'assess_quality_note' => ProcurementTypeProfile::TEMPLATE_VARIATIONS,
-        'assess_compliance' => ProcurementTypeProfile::TEMPLATE_VARIATIONS, 'assess_compliance_note' => ProcurementTypeProfile::TEMPLATE_VARIATIONS,
-        'assess_approvals' => ProcurementTypeProfile::TEMPLATE_VARIATIONS, 'assess_approvals_note' => ProcurementTypeProfile::TEMPLATE_VARIATIONS,
-        'assess_packaging' => ProcurementTypeProfile::TEMPLATE_VARIATIONS, 'assess_packaging_note' => ProcurementTypeProfile::TEMPLATE_VARIATIONS,
-        'assess_supply' => ProcurementTypeProfile::TEMPLATE_VARIATIONS, 'assess_supply_note' => ProcurementTypeProfile::TEMPLATE_VARIATIONS,
-        'assess_evaluation' => ProcurementTypeProfile::TEMPLATE_VARIATIONS, 'assess_evaluation_note' => ProcurementTypeProfile::TEMPLATE_VARIATIONS,
-        'assess_other' => ProcurementTypeProfile::TEMPLATE_VARIATIONS, 'assess_other_note' => ProcurementTypeProfile::TEMPLATE_VARIATIONS,
-    ];
-
     public const FIELDS_FOR_TYPES = [
         'tender_price' => [ProcurementTypeProfile::TENDER_EXCESS],
         'previous_price' => [ProcurementTypeProfile::TENDER_EXCESS],
@@ -353,7 +344,6 @@ final class RequestSections
         // Kyle, 2026-11-30: the Tender Variation template's text boxes (Change of Manufacturer only).
         'variation_reason' => ProcurementTypeProfile::TEMPLATE_VARIATIONS,
         'variation_assessment' => ProcurementTypeProfile::TEMPLATE_VARIATIONS,
-        ...self::CHECK_FIELDS_FOR_TYPES,
         'variation_recommendation' => ProcurementTypeProfile::TEMPLATE_VARIATIONS,
         'variation_conditions' => ProcurementTypeProfile::TEMPLATE_VARIATIONS,
         // Kyle, 2026-11-25: tender_issue_explanation lives in Orders Placed with Awarded Suppliers, which
@@ -553,12 +543,7 @@ final class RequestSections
             ],
             // Kyle, 2026-11-30: at least one complete row, and the supplier's reason.
             'variation_requested' => [...$rows('requested_variations', self::VARIATION_COLUMNS), 'variation_reason' => true],
-            // Kyle, 2026-11-30: every question answered; a note where the answer needs one; the overall text optional.
-            'variation_assessment' => [
-                'variation_assessment' => false,
-                'assess_quality' => true, 'assess_compliance' => true, 'assess_approvals' => true, 'assess_packaging' => true,
-                'assess_supply' => true, 'assess_evaluation' => true, 'assess_other' => true,
-            ],
+            'variation_assessment' => ['variation_assessment' => true],
             'variation_recommendation' => ['variation_recommendation' => true, 'variation_conditions' => false],
             'approval_sought' => [],
             'additional_notes' => ['additional_notes' => false], // Kyle, 2026-11-30
@@ -722,7 +707,7 @@ final class RequestSections
             ]),
             'variation_details' => $case->variationRows->isNotEmpty(),
             'variation_requested' => $case->requestedVariations->isNotEmpty() || $filled(['variation_reason']),
-            'variation_assessment' => $filled(['variation_assessment', ...VariationChecks::FIELDS]),
+            'variation_assessment' => $filled(['variation_assessment']),
             // Read-only: complete once a requested variation feeds it.
             'approval_sought' => $case->requestedVariations->isNotEmpty(),
             'variation_recommendation' => $filled(['variation_recommendation', 'variation_conditions']),
@@ -821,8 +806,8 @@ final class RequestSections
                 $add('requisition.variation_reason', self::VARIATION_REASON_NEEDED);
             }
         }
-        if (self::isVisible($code, 'variation_assessment', $previousRequest)) {
-            VariationChecks::check($r, $add);
+        if (self::isVisible($code, 'variation_assessment', $previousRequest) && self::blank($r->variation_assessment)) {
+            $add('requisition.variation_assessment', self::VARIATION_ASSESSMENT_NEEDED);
         }
         if (self::isVisible($code, 'variation_recommendation', $previousRequest) && self::blank($r->variation_recommendation)) {
             $add('requisition.variation_recommendation', self::VARIATION_RECOMMENDATION_NEEDED);

@@ -68,21 +68,6 @@ export const REQUISITION_FIELDS = [
     'variation_assessment',
     'variation_recommendation',
     'variation_conditions',
-    // Kyle, 2026-11-30: the assessment questions (VariationChecks).
-    'assess_quality',
-    'assess_quality_note',
-    'assess_compliance',
-    'assess_compliance_note',
-    'assess_approvals',
-    'assess_approvals_note',
-    'assess_packaging',
-    'assess_packaging_note',
-    'assess_supply',
-    'assess_supply_note',
-    'assess_evaluation',
-    'assess_evaluation_note',
-    'assess_other',
-    'assess_other_note',
 ] as const;
 
 /** Kyle, 2026-11-30: both variation tables' columns (the template's). */

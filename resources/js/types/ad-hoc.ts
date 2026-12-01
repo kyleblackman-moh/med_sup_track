@@ -46,8 +46,6 @@ export interface AdHocConfig {
         /** Kyle, 2026-11-30: is_price marks the Change of Price types. */
         variation_type: (OptionList[number] & { is_price?: boolean })[];
     };
-    /** Kyle, 2026-11-30: Assessment of the Proposed Variation's questions (VariationChecks). */
-    assessment_checks: { key: string; question: string; explain_on: 'YES' | 'NO' }[];
     row_caps: Record<ChildSection, number>;
     max_lengths: Record<string, number>;
     uploads: UploadRules;

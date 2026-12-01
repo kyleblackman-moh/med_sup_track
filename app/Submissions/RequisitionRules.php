@@ -2,7 +2,6 @@
 
 namespace App\Submissions;
 
-use App\Enums\AssessmentAnswer;
 use App\Enums\DeliveryState;
 use App\Enums\NeedClassification;
 use App\Enums\PreviousPriceMaintained;
@@ -279,18 +278,6 @@ final class RequisitionRules
      *
      * @return array<string, array<string, mixed>>
      */
-    /** @return array<string, array<string, mixed>> */
-    private static function assessmentFields(): array
-    {
-        $fields = [];
-        foreach (array_keys(VariationChecks::CHECKS) as $key) {
-            $fields[VariationChecks::answerField($key)] = ['type' => 'enum', 'enum' => AssessmentAnswer::class];
-            $fields[VariationChecks::noteField($key)] = self::str(VariationChecks::NOTE_MAX);
-        }
-
-        return $fields;
-    }
-
     private static function adHocRequisitionFields(): array
     {
         return [
@@ -322,8 +309,6 @@ final class RequisitionRules
             'variation_assessment' => ['type' => 'text', 'max' => 2000],
             'variation_recommendation' => ['type' => 'text', 'max' => 2000],
             'variation_conditions' => ['type' => 'text', 'max' => 2000],
-            // Kyle, 2026-11-30: the assessment questions (VariationChecks).
-            ...self::assessmentFields(),
             // 3 Stock
             'stock_location' => self::str(200),
             'average_monthly_consumption' => ['type' => 'qty'],
