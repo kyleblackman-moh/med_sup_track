@@ -286,6 +286,8 @@ final class RequestSections
         'supplier_name' => 'enter the supplier',
         'correspondence_date' => 'enter the correspondence date',
         'variation_type' => 'choose the variation type',
+        // Kyle, 2026-11-30: the change as two parts, what it is now and what it becomes.
+        'existing_detail' => 'enter the existing detail',
         'proposed_detail' => 'enter the proposed variation detail',
         'effective_date' => 'enter the effective date',
         'applicable_po' => 'enter the applicable PO or order',
@@ -294,8 +296,20 @@ final class RequestSections
     /** Kyle, 2026-11-30: both variation tables' columns, in table order. */
     public const VARIATION_COLUMNS = [
         'supplier_name', 'correspondence_date', 'variation_type', 'variation_type_other',
-        'proposed_detail', 'effective_date', 'applicable_po', 'remarks',
+        'existing_detail', 'proposed_detail', 'effective_date', 'applicable_po', 'remarks',
     ];
+
+    /**
+     * Kyle, 2026-11-30: the award column a variation type changes. A requested
+     * variation of one of these takes its Existing Detail from the award.
+     */
+    public const AWARD_COLUMN_FOR_TYPE = [
+        'MANUFACTURER' => 'manufacturer',
+        'COUNTRY_OF_ORIGIN' => 'country_of_origin',
+        'BRAND' => 'brand',
+    ];
+
+    public const EXISTING_NOT_AWARD = 'Existing Detail must match the award (:value).';
 
     public const CORRESPONDENCE_IN_FUTURE = 'Correspondence date must be today or earlier.';
 
@@ -758,7 +772,7 @@ final class RequestSections
                 $add('requested_variations', self::REQUESTED_VARIATION_NEEDED);
             }
             self::checkRows('requested_variations', $requested, $add);
-            self::variations('requested_variations', $requested, $add);
+            self::variations('requested_variations', $requested, $add, $rows['tender_awards']);
             if (self::blank($r->variation_reason)) {
                 $add('requisition.variation_reason', self::VARIATION_REASON_NEEDED);
             }
@@ -996,11 +1010,19 @@ final class RequestSections
      * Kyle, 2026-11-30: a variation row's own rules beyond the required columns:
      * Other needs its description, and the correspondence date is not in the future.
      */
-    private static function variations(string $section, Collection $rows, callable $add): void
+    /**
+     * @param  Collection<int, Model>|null  $awards  Requested variations only: their Existing Detail is the award's.
+     */
+    private static function variations(string $section, Collection $rows, callable $add, ?Collection $awards = null): void
     {
         $today = now(self::LOCAL_TIMEZONE)->toDateString();
         foreach ($rows as $i => $v) {
             $label = RequisitionMessages::rowLabel($section, (int) $i).': ';
+            $award = $awards === null ? null : self::awardDetail($v->variation_type, $v->supplier_name, $awards);
+            if ($award !== null && ! self::blank($v->existing_detail)
+                && mb_strtolower(trim((string) $v->existing_detail)) !== mb_strtolower($award)) {
+                $add("{$section}.{$i}.existing_detail", $label.strtr(self::EXISTING_NOT_AWARD, [':value' => $award]));
+            }
             if ($v->variation_type === VariationChange::OTHER->value && self::blank($v->variation_type_other)) {
                 $add("{$section}.{$i}.variation_type_other", $label.RequisitionMessages::columnLabel($section, 'variation_type_other').' is required.');
             }
@@ -1008,6 +1030,30 @@ final class RequestSections
                 $add("{$section}.{$i}.correspondence_date", $label.self::CORRESPONDENCE_IN_FUTURE);
             }
         }
+    }
+
+    /**
+     * Kyle, 2026-11-30: what the award says now for a variation type (Manufacturer,
+     * Country of Origin, Brand): the award row of the same supplier, else the only
+     * award row. Null for another type, no matching award, or a blank value.
+     * The form works out the same (variation-section.tsx, awardDetail).
+     *
+     * @param  Collection<int, Model>  $awards
+     */
+    public static function awardDetail(?string $type, ?string $supplier, Collection $awards): ?string
+    {
+        $column = self::AWARD_COLUMN_FOR_TYPE[(string) $type] ?? null;
+        if ($column === null) {
+            return null;
+        }
+
+        $named = $awards->filter(fn (Model $a) => ! self::blank($a->supplier_name))->values();
+        $key = mb_strtolower(trim((string) $supplier));
+        $award = $named->first(fn (Model $a) => mb_strtolower(trim((string) $a->supplier_name)) === $key)
+            ?? ($named->count() === 1 ? $named->first() : null);
+        $value = trim((string) $award?->{$column});
+
+        return $value === '' ? null : $value;
     }
 
     private static function checkRows(string $section, Collection $rows, callable $add): void

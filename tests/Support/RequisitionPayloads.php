@@ -167,7 +167,8 @@ function variationEntry(array $overrides = []): array
         'supplier_name' => 'Supplier D',
         'correspondence_date' => '2026-10-15',
         'variation_type' => 'MANUFACTURER',
-        'proposed_detail' => 'Manufacturer changes from Pfizer to Sandoz.',
+        'existing_detail' => 'Pfizer', // Kyle, 2026-11-30: Existing and Proposed
+        'proposed_detail' => 'Sandoz',
         'effective_date' => '2027-01-01',
         'applicable_po' => 'PO-2207',
         ...$overrides,

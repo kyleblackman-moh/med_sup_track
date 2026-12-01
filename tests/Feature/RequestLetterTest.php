@@ -125,6 +125,7 @@ function rlBimatoprost(): array
             'correspondence_date' => '2026-10-15',
             'variation_type' => 'OTHER',
             'variation_type_other' => 'Change of Manufacturer and Country of Origin',
+            'existing_detail' => 'Allergan Inc. (United States)', // Kyle, 2026-11-30: required again
             'proposed_detail' => 'AbbVie Ltd. (Ireland)',
             'effective_date' => '2027-01-01',
             'applicable_po' => 'PO 079128 and PO 079209',
@@ -334,14 +335,12 @@ it('writes the Tender Variation letter (Bimatoprost) with Variation Requested', 
         ->toContain('<p>Bimatoprost Opth. is indicated for the following:</p>')
         ->toContain('<li>Bimatoprost is used for the reduction of elevated intraocular pressure')
         ->toContain('4. Variation Requested')
-        // Kyle, 2026-11-30: no row has an existing detail, so the column is left out.
-        ->toContain('<th>Variation Type</th><th>Proposed Revised Detail</th><th>Effective Date</th>')
-        ->not->toContain('Existing Approved Detail')
+        // Kyle, 2026-11-30: Existing and Proposed.
+        ->toContain('<th>Variation Type</th><th>Existing Approved Detail</th><th>Proposed Revised Detail</th><th>Effective Date</th>')
+        ->toContain('<td>Existing Approved Detail</td><td>Allergan Inc. (United States)</td>')
         ->toContain('5. Recommendation and Approval Requested')
         ->toContain('<p>Approval is requested for the following variation of tender:</p>')
         ->toContain('<td>Variation Type</td><td>Change of Manufacturer and Country of Origin</td>')
-        // Kyle, 2026-11-30: the form no longer asks for the existing detail.
-        ->not->toContain('Allergan')
         ->toContain('<td>Proposed Revised Detail</td><td>AbbVie Ltd. (Ireland)</td>')
         ->toContain('<td>Effective Date</td><td>January 1, 2027, PO 079128 and PO 079209</td>')
         // No stock entered, no quotations: no section 2, no RFQ, no supplier or cost, no annex.
@@ -358,13 +357,13 @@ function rlBimatoprostManufacturer(bool $previousRequest = false): array
         'previous_request_in_cycle' => $previousRequest,
         'variation_rows' => $previousRequest ? [[
             'supplier_name' => 'Smith Robertson & Co. Ltd', 'correspondence_date' => '2025-01-10', 'variation_type' => 'BRAND',
-            'proposed_detail' => 'from Lumigan to Lumigan RC', 'effective_date' => '2025-02-01', 'applicable_po' => 'PO 077439',
+            'existing_detail' => 'Lumigan', 'proposed_detail' => 'Lumigan RC', 'effective_date' => '2025-02-01', 'applicable_po' => 'PO 077439',
         ]] : [],
         'requested_variations' => [
             ['supplier_name' => 'Aventa Health Ltd', 'correspondence_date' => '2026-10-15', 'variation_type' => 'MANUFACTURER',
-                'proposed_detail' => 'from Allergan Inc. to AbbVie Ltd.', 'effective_date' => '2027-01-01', 'applicable_po' => 'PO 079209'],
+                'existing_detail' => 'Allergan Inc.', 'proposed_detail' => 'AbbVie Ltd.', 'effective_date' => '2027-01-01', 'applicable_po' => 'PO 079209'],
             ['supplier_name' => 'Aventa Health Ltd', 'correspondence_date' => '2026-10-15', 'variation_type' => 'COUNTRY_OF_ORIGIN',
-                'proposed_detail' => 'from United States to Ireland', 'effective_date' => '2027-01-01', 'applicable_po' => 'PO 079209'],
+                'existing_detail' => 'United States', 'proposed_detail' => 'Ireland', 'effective_date' => '2027-01-01', 'applicable_po' => 'PO 079209'],
         ],
         'requisition' => [
             'variation_kind' => 'MANUFACTURER_ORIGIN',

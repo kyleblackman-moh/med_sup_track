@@ -22,6 +22,7 @@ export function VariationRequestedSection({ api }: { api: FormApi }) {
                     sectionKey="variation_requested"
                     caption="Details of Variation Requested"
                     rowWord="Requested Variation Row"
+                    fromAward
                 />
             </GridRow>
             <TextAreaField

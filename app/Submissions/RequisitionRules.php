@@ -453,6 +453,7 @@ final class RequisitionRules
             // V2-5: Subsequently Approved by MoH. Kyle, 2026-11-30: the template's columns, the
             // same for Details of Variation Requested. The old existing_detail and
             // effective_detail are no longer accepted (columns kept for rows saved before).
+            // Kyle, 2026-11-30: existing_detail is back, as the "from" of the change.
             'variation_rows', 'requested_variations' => [
                 'id' => $id,
                 'supplier_name' => self::str(200),
@@ -460,6 +461,7 @@ final class RequisitionRules
                 'variation_type' => ['type' => 'enum', 'enum' => VariationChange::class],
                 // What "Other" means (required for Other: RequestSections::variations).
                 'variation_type_other' => self::str(200),
+                'existing_detail' => self::str(500),
                 'proposed_detail' => self::str(500),
                 'effective_date' => ['type' => 'date'],
                 'applicable_po' => self::str(100),

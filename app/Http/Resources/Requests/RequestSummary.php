@@ -195,13 +195,14 @@ final class RequestSummary
      */
     private static function variationTable(string $caption, string $rowLabel, Collection $rows): array
     {
-        $legacy = $rows->contains(fn (CaseVariationRow $v) => trim((string) $v->existing_detail) !== '' || trim((string) $v->effective_detail) !== '');
+        // Kyle, 2026-11-30: Existing Detail is a column again; only effective_detail is the old rows'.
+        $legacy = $rows->contains(fn (CaseVariationRow $v) => trim((string) $v->effective_detail) !== '');
 
         return self::table($caption, $rowLabel, [
             'supplier_name' => 'Supplier Name',
             'correspondence_date' => 'Correspondence Date',
             'variation_type' => 'Variation Type',
-            ...($legacy ? ['existing_detail' => 'Existing Approved Detail'] : []),
+            'existing_detail' => 'Existing Detail',
             'proposed_detail' => 'Proposed Variation Detail',
             'effective_date' => 'Effective Date',
             ...($legacy ? ['effective_detail' => 'Effective Date / Application P.O.'] : []),
@@ -211,7 +212,7 @@ final class RequestSummary
             'supplier_name' => Display::text($v->supplier_name),
             'correspondence_date' => self::date($v->correspondence_date),
             'variation_type' => Display::text($v->typeLabel()),
-            ...($legacy ? ['existing_detail' => Display::text($v->existing_detail)] : []),
+            'existing_detail' => Display::text($v->existing_detail),
             'proposed_detail' => Display::text($v->proposed_detail),
             'effective_date' => self::date($v->effective_date),
             ...($legacy ? ['effective_detail' => Display::text($v->effective_detail)] : []),
@@ -233,7 +234,7 @@ final class RequestSummary
         $r = $case->requisition;
         $rows = $case->requestedVariations->map(function (CaseVariationRow $v) use ($r) {
             $type = $v->typeLabel();
-            $detail = trim((string) $v->proposed_detail);
+            $detail = trim((string) $v->changeText());
             $variation = implode(': ', array_filter([$type, $detail], fn ($part) => $part !== null && $part !== ''));
 
             // Kyle, 2026-11-30: as the form does, a row with no supplier and no variation is left out.

@@ -149,7 +149,7 @@ it('validates the columns and refuses the rows for the old types', function (str
     ['TENDER_VARIATION', ['variation_rows' => [['applicable_po' => str_repeat('x', 101)]]], 'variation_rows.0.applicable_po'],
     ['TENDER_VARIATION', ['variation_rows' => [['remarks' => str_repeat('x', 256)]]], 'variation_rows.0.remarks'],
     ['TENDER_VARIATION', ['variation_rows' => [['correspondence_date' => 'soon']]], 'variation_rows.0.correspondence_date'],
-    ['TENDER_VARIATION', ['variation_rows' => [['existing_detail' => 'Old']]], 'variation_rows.0.existing_detail'],
+    ['TENDER_VARIATION', ['variation_rows' => [['existing_detail' => str_repeat('x', 501)]]], 'variation_rows.0.existing_detail'],
     ['TENDER_VARIATION', ['variation_rows' => [['effective_detail' => 'Old']]], 'variation_rows.0.effective_detail'],
     ['TENDER_VARIATION', ['variation_rows' => [['case_id' => 'x']]], 'variation_rows.0.case_id'],
     ['TENDER_VARIATION', ['variation_rows' => [['sort_order' => 3]]], 'variation_rows.0.sort_order'],
@@ -334,10 +334,10 @@ it('renders the variation table like the supplier table', function () {
     $section = file_get_contents(resource_path('js/components/requests/ad-hoc/variation-section.tsx'));
 
     expect($section)->toContain('<EntryTable')
-        ->toContain('breakpoint="65rem"') // FORM-ERR-1 (B): one line once the card fits every column (EntryTableFitTest)
+        ->toContain('breakpoint="72rem"') // FORM-ERR-1 (B): one line once the card fits every column (EntryTableFitTest)
         // Kyle, 2026-11-30: the template's columns, shared by both variation tables.
         ->toContain("label: 'Supplier Name'")->toContain("label: 'Correspondence Date'")
-        ->toContain("label: 'Variation Type'")->toContain("label: 'Proposed Variation Detail'")
+        ->toContain("label: 'Variation Type'")->toContain("label: 'Existing Detail'")->toContain("label: 'Proposed Variation Detail'")
         ->toContain("label: 'Effective Date'")->toContain("label: 'Applicable PO/Order'")->toContain("label: 'Remarks'")
         ->toContain('`${rowWord} ${index + 1}`')
         ->toContain('`Remove ${rowLabel}`')

@@ -30,12 +30,12 @@ it('names a variation row\'s type by its label, Other by its description, and ol
         ->and($row([])->typeLabel())->toBeNull();
 });
 
-it('accepts the template columns on a variation row and no longer the old ones', function () {
+it('accepts the template columns and the existing detail on a variation row, and no longer the old effective detail', function () {
     $fields = RequisitionRules::rowFields('variation_rows', ProcurementTypeProfile::TENDER_VARIATION);
 
     expect(array_keys($fields))->toBe([
         'client_key', 'id', 'supplier_name', 'correspondence_date', 'variation_type', 'variation_type_other',
-        'proposed_detail', 'effective_date', 'applicable_po', 'remarks',
+        'existing_detail', 'proposed_detail', 'effective_date', 'applicable_po', 'remarks', // Kyle, 2026-11-30: existing_detail back
     ])->and($fields['variation_type'])->toBe(['type' => 'enum', 'enum' => VariationChange::class])
         ->and(RequisitionRules::rowFields('requested_variations', ProcurementTypeProfile::TENDER_VARIATION))->toBe($fields);
 });

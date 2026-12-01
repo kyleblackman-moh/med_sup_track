@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\CaseRequisition;
+use App\Models\CaseTenderAward;
+use App\Models\CaseVariationRow;
 use App\Submissions\FormWording;
 use App\Submissions\ProcurementTypeProfile;
 use App\Submissions\RequestSections;
@@ -190,4 +192,35 @@ it('lists what was not saved in the order of the form code', function () {
     expect(array_column(FormWording::notSaved($dropped), 'section'))->toBe(['item_tender', 'variation_details'])
         ->and(array_column(FormWording::notSaved($dropped, ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER), 'section'))->toBe(['variation_details', 'item_tender'])
         ->and(FormWording::notSaved($dropped, ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER)[0]['section_label'])->toBe('Subsequently Approved by MoH');
+});
+
+// Kyle, 2026-11-30: a requested variation's Existing Detail is what the award says.
+
+it('takes the existing detail from the award of the same supplier, else the only award', function () {
+    $award = fn (array $a) => new CaseTenderAward($a);
+    $one = collect([$award(['supplier_name' => 'Aventa Health Ltd', 'manufacturer' => 'Allergan Inc.', 'country_of_origin' => 'United States', 'brand' => 'Lumigan'])]);
+    $two = $one->push($award(['supplier_name' => 'Smith Robertson', 'manufacturer' => 'Bausch', 'country_of_origin' => 'Canada']));
+
+    expect(RequestSections::awardDetail('MANUFACTURER', 'anyone', collect([$one->first()])))->toBe('Allergan Inc.')
+        ->and(RequestSections::awardDetail('COUNTRY_OF_ORIGIN', ' smith robertson ', $two))->toBe('Canada')
+        ->and(RequestSections::awardDetail('BRAND', 'Aventa Health Ltd', $two))->toBe('Lumigan')
+        ->and(RequestSections::awardDetail('MANUFACTURER', 'Nobody', $two))->toBeNull() // two awards, no match
+        ->and(RequestSections::awardDetail('BRAND', 'Smith Robertson', $two))->toBeNull() // blank on the award
+        ->and(RequestSections::awardDetail('OTHER', 'Aventa Health Ltd', $two))->toBeNull();
+});
+
+it('requires the existing detail and checks it against the award', function () {
+    $code = ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER;
+    $awards = collect([new CaseTenderAward(['supplier_name' => 'Aventa', 'manufacturer' => 'Allergan Inc.'])]);
+    $errors = fn (array $row) => collect((new RequestSections)->errors($code, new CaseRequisition(['variation_kind' => 'MANUFACTURER_ORIGIN']), [
+        ...array_fill_keys(['quotations', 'purchase_orders', 'previous_orders', 'stock_expiries', 'variation_rows'], collect()),
+        'tender_awards' => $awards,
+        'requested_variations' => collect([(new CaseVariationRow)->setRawAttributes(['supplier_name' => 'Aventa', 'variation_type' => 'MANUFACTURER', ...$row])]),
+    ], false))->pluck('message', 'key');
+
+    expect(RequestSections::requiredFields($code)['variation_requested'])->toHaveKey('requested_variations.existing_detail')
+        ->and($errors([])->keys())->toContain('requested_variations.0.existing_detail')
+        ->and($errors(['existing_detail' => 'Pfizer'])['requested_variations.0.existing_detail'])
+        ->toBe('Requested Variation Row 1: Existing Detail must match the award (Allergan Inc.).')
+        ->and($errors(['existing_detail' => 'allergan inc.'])->keys())->not->toContain('requested_variations.0.existing_detail');
 });

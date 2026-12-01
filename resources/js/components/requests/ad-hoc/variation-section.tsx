@@ -4,27 +4,49 @@ import { ENTRY_INPUT_PAD } from '@/components/ui/field-width';
 import { cn } from '@/lib/utils';
 import type { ChildSection } from '@/types/ad-hoc';
 import { X } from 'lucide-react';
+import { useEffect } from 'react';
 import { collectRowErrors, EntryInput, EntryTextArea } from './entry-fields';
 import { inputClass, selectClass, TableError } from './fields';
 import { text, type FormApi } from './form-api';
-import { fieldId } from './form-state';
+import { fieldId, type LocalRow } from './form-state';
 import { AddRowButton, RemoveRowButton, RowsNote } from './row-controls';
 
 /** Text limits of the columns (RequisitionRules, variation rows). */
-const MAX = { supplier_name: 200, variation_type_other: 200, proposed_detail: 500, applicable_po: 100, remarks: 255 };
+const MAX = { supplier_name: 200, variation_type_other: 200, existing_detail: 500, proposed_detail: 500, applicable_po: 100, remarks: 255 };
 
 /** Kyle, 2026-11-30: both variation tables share the template's columns, in this order. */
 const columns: EntryColumn[] = [
     { key: 'supplier_name', label: 'Supplier Name' },
     { key: 'correspondence_date', label: 'Correspondence Date', width: 'date' },
     { key: 'variation_type', label: 'Variation Type' },
-    { key: 'proposed_detail', label: 'Proposed Variation Detail', width: 'lg' },
+    // Kyle, 2026-11-30: the change in two parts, what it is now and what it becomes.
+    { key: 'existing_detail', label: 'Existing Detail' },
+    { key: 'proposed_detail', label: 'Proposed Variation Detail' },
     { key: 'effective_date', label: 'Effective Date', width: 'date' },
     { key: 'applicable_po', label: 'Applicable PO/Order', width: 'xs' },
     { key: 'remarks', label: 'Remarks' },
 ];
 
 type VariationRows = Extract<ChildSection, 'variation_rows' | 'requested_variations'>;
+
+/** The award column each variation type changes (RequestSections::AWARD_COLUMN_FOR_TYPE). */
+const AWARD_COLUMN: Record<string, string> = { MANUFACTURER: 'manufacturer', COUNTRY_OF_ORIGIN: 'country_of_origin', BRAND: 'brand' };
+
+/**
+ * Kyle, 2026-11-30: what the award says now for a variation type, as the server
+ * works it out (RequestSections::awardDetail): the award row of the same supplier,
+ * else the only award row. Null for another type, no match or a blank value.
+ */
+export function awardDetail(type: string, supplier: string, awards: LocalRow[]): string | null {
+    const column = AWARD_COLUMN[type];
+    if (!column) return null;
+    const named = awards.filter((a) => text(a.values.supplier_name).trim() !== '');
+    const key = supplier.trim().toLowerCase();
+    const award = named.find((a) => text(a.values.supplier_name).trim().toLowerCase() === key) ?? (named.length === 1 ? named[0] : undefined);
+    const value = award ? text(award.values[column]).trim() : '';
+
+    return value || null;
+}
 
 interface VariationTableProps {
     api: FormApi;
@@ -35,6 +57,8 @@ interface VariationTableProps {
     caption: string;
     /** "Variation Row", "Requested Variation Row": the row's name in labels (RequisitionMessages::ROW_LABELS). */
     rowWord: string;
+    /** Kyle, 2026-11-30: Existing Detail comes from the award table (Details of Variation Requested). */
+    fromAward?: boolean;
 }
 
 /**
@@ -46,8 +70,23 @@ interface VariationTableProps {
  * server), and its X goes back to the list. Rows are saved by the autosave on
  * their row id.
  */
-export function VariationTable({ api, rowsKey, sectionKey, caption, rowWord }: VariationTableProps) {
+export function VariationTable({ api, rowsKey, sectionKey, caption, rowWord, fromAward = false }: VariationTableProps) {
     const rows = api.state.rows[rowsKey];
+    const awards = api.state.rows.tender_awards;
+    const derived = (row: (typeof rows)[number]) =>
+        fromAward ? awardDetail(text(row.values.variation_type), text(row.values.supplier_name), awards) : null;
+
+    // Kyle, 2026-11-30: Existing Detail follows the award (its type, supplier or the award may change).
+    useEffect(() => {
+        for (const row of rows) {
+            const value = derived(row);
+            if (value !== null && value !== text(row.values.existing_detail)) {
+                api.setCell(rowsKey, row.key, 'existing_detail', value);
+            }
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [fromAward, rows, awards]);
+
     const optional = (name: string) => api.optional(sectionKey, `${rowsKey}.${name}`);
     const cap = api.config.row_caps[rowsKey];
     const tableError = api.tableError(rowsKey);
@@ -61,7 +100,7 @@ export function VariationTable({ api, rowsKey, sectionKey, caption, rowWord }: V
             <EntryTable
                 caption={caption}
                 columns={columns}
-                breakpoint="65rem"
+                breakpoint="72rem"
                 narrowRowLabel
                 empty={rows.length === 0 && <RowsNote>No variation yet.</RowsNote>}
                 addAction={
@@ -195,6 +234,29 @@ export function VariationTable({ api, rowsKey, sectionKey, caption, rowWord }: V
                                     </select>
                                 )}
                             </EntryCell>
+                            {(() => {
+                                const fixed = derived(row);
+                                if (fixed === null) {
+                                    return <EntryTextArea {...cell('existing_detail')} rows={2} />;
+                                }
+                                const id = fieldId.cell(rowsKey, row.key, 'existing_detail');
+
+                                // From the award: read-only, so the "from" always matches what was awarded.
+                                return (
+                                    <EntryCell label={label('existing_detail')} htmlFor={id} width={widthOf('existing_detail')}>
+                                        <input
+                                            id={id}
+                                            type="text"
+                                            readOnly
+                                            value={fixed}
+                                            title="From the award table"
+                                            className={cn(inputClass(Boolean(errorOf('existing_detail'))), 'bg-base-200')}
+                                            aria-label={`${label('existing_detail')} (from the award table), ${rowLabel}`}
+                                            aria-describedby={errorOf('existing_detail') ? errorsId : undefined}
+                                        />
+                                    </EntryCell>
+                                );
+                            })()}
                             <EntryTextArea {...cell('proposed_detail')} rows={2} />
                             {date('effective_date')}
                             <EntryInput {...cell('applicable_po')} />

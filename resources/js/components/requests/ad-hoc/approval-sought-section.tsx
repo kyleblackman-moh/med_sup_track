@@ -44,7 +44,11 @@ export function approvalRows(state: FormState, types: OptionList): ApprovalRow[]
         const code = text(row.values.variation_type);
         const type =
             code === 'OTHER' ? text(row.values.variation_type_other).trim() || 'Other' : (types.find((t) => t.value === code)?.label ?? code);
-        const variation = [type, text(row.values.proposed_detail).trim()].filter(Boolean).join(': ');
+        // Kyle, 2026-11-30: "from Allergan Inc. to AbbVie Ltd." (CaseVariationRow::changeText).
+        const existing = text(row.values.existing_detail).trim();
+        const proposed = text(row.values.proposed_detail).trim();
+        const change = existing && proposed ? `from ${existing} to ${proposed}` : proposed || (existing ? `from ${existing}` : '');
+        const variation = [type, change].filter(Boolean).join(': ');
 
         return {
             key: row.key,

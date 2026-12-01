@@ -52,6 +52,25 @@ class CaseVariationRow extends Model
         return $change?->label() ?? $type;
     }
 
+    /**
+     * Kyle, 2026-11-30: the change as read in Approval Sought and the letter:
+     * "from Allergan Inc. to AbbVie Ltd." with an Existing Detail, else the
+     * Proposed Variation Detail alone (rows saved before the split). Null when
+     * neither was entered.
+     */
+    public function changeText(): ?string
+    {
+        $existing = trim((string) $this->existing_detail);
+        $proposed = trim((string) $this->proposed_detail);
+
+        return match (true) {
+            $existing !== '' && $proposed !== '' => "from {$existing} to {$proposed}",
+            $proposed !== '' => $proposed,
+            $existing !== '' => "from {$existing}",
+            default => null,
+        };
+    }
+
     protected function casts(): array
     {
         return [

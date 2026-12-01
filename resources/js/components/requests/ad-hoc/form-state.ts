@@ -76,6 +76,8 @@ const VARIATION_COLUMNS: Record<string, Value> = {
     correspondence_date: '',
     variation_type: '',
     variation_type_other: '',
+    // Kyle, 2026-11-30: the "from" of the change; the award's on Details of Variation Requested.
+    existing_detail: '',
     proposed_detail: '',
     effective_date: '',
     applicable_po: '',

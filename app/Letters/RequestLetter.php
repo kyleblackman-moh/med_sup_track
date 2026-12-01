@@ -455,7 +455,7 @@ final class RequestLetter
     {
         $rows = $this->variationRows()->map(fn (CaseVariationRow $r) => [
             $this->text($r->supplier_name) ?? '',
-            $this->text(implode(' – ', array_filter([$this->text($r->typeLabel()), $this->text($r->proposed_detail)]))) ?? '',
+            $this->text(implode(' – ', array_filter([$this->text($r->typeLabel()), $r->changeText()]))) ?? '',
             $this->variationEffective($r) ?? '',
         ])->values()->all();
 
@@ -534,7 +534,8 @@ final class RequestLetter
                 .'for '.$this->item().' which was awarded at '.$this->tenderName().'.'),
             $this->paragraph('Based on the variation request submitted by '.($suppliers === '' ? 'the supplier' : $suppliers)
                 .', approval for the following '.($rows->count() === 1 ? 'change' : 'changes').' is hereby sought:'),
-            $this->bullets($rows->map(fn (CaseVariationRow $r) => implode(' – ', array_filter([$this->text($r->typeLabel()), $this->text($r->proposed_detail)])))->all()),
+            // Kyle, 2026-11-30: "Change of Manufacturer – from Allergan Inc. to AbbVie Ltd." (Existing and Proposed).
+            $this->bullets($rows->map(fn (CaseVariationRow $r) => implode(' – ', array_filter([$this->text($r->typeLabel()), $r->changeText()])))->all()),
         ];
     }
 
@@ -1161,7 +1162,7 @@ final class RequestLetter
     private function requestedRows(): Collection
     {
         return $this->case->requestedVariations
-            ->filter(fn (CaseVariationRow $r) => $this->text($r->typeLabel()) !== null || $this->text($r->proposed_detail) !== null)
+            ->filter(fn (CaseVariationRow $r) => $this->text($r->typeLabel()) !== null || $r->changeText() !== null)
             ->values();
     }
 

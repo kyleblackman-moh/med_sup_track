@@ -111,12 +111,12 @@ final class RequisitionMessages
             'correspondence_date' => 'Correspondence Date',
             'variation_type' => 'Variation Type',
             'variation_type_other' => 'Other Variation Type',
+            'existing_detail' => 'Existing Detail', // Kyle, 2026-11-30: the "from" of the change
             'proposed_detail' => 'Proposed Variation Detail',
             'effective_date' => 'Effective Date',
             'applicable_po' => 'Applicable PO/Order',
             'remarks' => 'Remarks',
             // Rows saved before 2026-11-30.
-            'existing_detail' => 'Existing Approved Detail',
             'effective_detail' => 'Effective Date / Application P.O.',
         ],
     ];

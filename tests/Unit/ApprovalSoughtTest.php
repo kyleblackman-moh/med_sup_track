@@ -55,3 +55,18 @@ it('leaves out a row with no supplier and no variation, as the form does', funct
         ['supplier_name' => null, 'variation_type' => null, 'proposed_detail' => ' ', 'applicable_po' => null, 'effective_date' => null],
     ]))['empty'])->toBe('Add a requested variation to see it here.');
 });
+
+// Kyle, 2026-11-30: the change in two parts, Existing Detail and Proposed Variation Detail.
+
+it('reads a variation as from the existing detail to the proposed one', function () {
+    $row = fn (array $a) => (new CaseVariationRow)->setRawAttributes($a);
+
+    expect($row(['existing_detail' => 'Allergan Inc.', 'proposed_detail' => 'AbbVie Ltd.'])->changeText())->toBe('from Allergan Inc. to AbbVie Ltd.')
+        ->and($row(['proposed_detail' => 'AbbVie Ltd.'])->changeText())->toBe('AbbVie Ltd.') // rows saved before the split
+        ->and($row(['existing_detail' => ' '])->changeText())->toBeNull();
+
+    $block = RequestSummary::approvalSought(approvalCase([
+        ['supplier_name' => 'Aventa', 'variation_type' => 'COUNTRY_OF_ORIGIN', 'existing_detail' => 'United States', 'proposed_detail' => 'Ireland', 'applicable_po' => 'PO 079209', 'effective_date' => null],
+    ]));
+    expect($block['rows'][0]['cells']['variation'])->toBe('Change of Country of Origin: from United States to Ireland');
+});

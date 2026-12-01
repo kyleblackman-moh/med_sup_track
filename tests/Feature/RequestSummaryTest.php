@@ -100,7 +100,8 @@ it('shows Subsequently Approved by MoH on a Tender Variation that answers Yes, a
                 'supplier_name' => 'Supplier D',
                 'correspondence_date' => '15 Oct 2026',
                 'variation_type' => 'Change of Manufacturer',
-                'proposed_detail' => 'Manufacturer changes from Pfizer to Sandoz.',
+                'existing_detail' => 'Pfizer', // Kyle, 2026-11-30
+                'proposed_detail' => 'Sandoz',
                 'effective_date' => '1 Jan 2027',
                 'applicable_po' => 'PO-2207',
                 'remarks' => Display::EMPTY,
@@ -139,12 +140,12 @@ it('shows the variation rows of a Tender Variation as a table, with a dash for a
 
     // Kyle, 2026-11-30: the template's columns.
     expect(array_column($table['columns'], 'label'))->toBe([
-        'Supplier Name', 'Correspondence Date', 'Variation Type', 'Proposed Variation Detail', 'Effective Date', 'Applicable PO/Order', 'Remarks',
+        'Supplier Name', 'Correspondence Date', 'Variation Type', 'Existing Detail', 'Proposed Variation Detail', 'Effective Date', 'Applicable PO/Order', 'Remarks',
     ])
         ->and(array_column($table['rows'], 'label'))->toBe(['Variation Row 1', 'Variation Row 2'])
         ->and($table['rows'][1]['cells'])->toBe([
             'supplier_name' => Display::EMPTY, 'correspondence_date' => Display::EMPTY, 'variation_type' => 'Pack size',
-            'proposed_detail' => '3,600 units', 'effective_date' => Display::EMPTY, 'applicable_po' => Display::EMPTY, 'remarks' => Display::EMPTY,
+            'existing_detail' => Display::EMPTY, 'proposed_detail' => '3,600 units', 'effective_date' => Display::EMPTY, 'applicable_po' => Display::EMPTY, 'remarks' => Display::EMPTY,
         ])
         ->and($table['empty'])->toBeNull();
 });
