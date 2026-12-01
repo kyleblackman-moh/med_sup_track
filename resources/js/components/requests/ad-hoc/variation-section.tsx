@@ -65,6 +65,35 @@ export function awardDetail(type: string, supplier: string, awards: LocalRow[]):
     return value || null;
 }
 
+/**
+ * Kyle, 2026-12-01: the result of the latest approved change (Subsequently
+ * Approved by MoH) of the same supplier and kind, as the server works it out
+ * (RequestSections::approvedDetail): latest by Effective Date (none counts as
+ * earliest), a tie going to the lower row. Null when there is none.
+ */
+export function approvedDetail(type: string, supplier: string, approved: LocalRow[]): string | null {
+    const column = AWARD_COLUMN[type];
+    const key = supplier.trim().toLowerCase();
+    if (!column || key === '') return null;
+    const matches = approved
+        .map((row, i) => ({ row, i, date: text(row.values.effective_date) }))
+        .filter(
+            ({ row }) =>
+                AWARD_COLUMN[text(row.values.variation_type)] === column &&
+                text(row.values.supplier_name).trim().toLowerCase() === key &&
+                text(row.values.proposed_detail).trim() !== '',
+        )
+        .sort((x, y) => (x.date === y.date ? x.i - y.i : x.date < y.date ? -1 : 1));
+    const latest = matches.at(-1);
+    if (!latest) return null;
+    const value = text(latest.row.values.proposed_detail).trim();
+
+    return column === 'unit_cost' ? (priceText(value) ?? value) : value;
+}
+
+/** A stable empty list (an effect dependency). */
+const NO_ROWS: LocalRow[] = [];
+
 interface VariationTableProps {
     api: FormApi;
     /** The payload's row section: Subsequently Approved (variation_rows) or Details of Variation Requested. */
@@ -95,10 +124,17 @@ export function VariationTable({ api, rowsKey, sectionKey, caption, rowWord, fro
     );
     const rows = api.state.rows[rowsKey];
     const awards = api.state.rows.tender_awards;
-    const derived = (row: (typeof rows)[number]) =>
-        fromAward ? awardDetail(text(row.values.variation_type), text(row.values.supplier_name), awards) : null;
+    // Kyle, 2026-12-01: earlier approved changes count only while that table shows (answer Yes).
+    const approved = api.state.previousRequest === true ? api.state.rows.variation_rows : NO_ROWS;
+    const derived = (row: (typeof rows)[number]) => {
+        if (!fromAward) return null;
+        const type = text(row.values.variation_type);
+        const supplier = text(row.values.supplier_name);
 
-    // Kyle, 2026-11-30: Existing Detail follows the award (its type, supplier or the award may change).
+        return approvedDetail(type, supplier, approved) ?? awardDetail(type, supplier, awards);
+    };
+
+    // Kyle, 2026-12-01: Existing Detail follows the latest approved change, else the award.
     useEffect(() => {
         for (const row of rows) {
             const value = derived(row);
@@ -107,7 +143,7 @@ export function VariationTable({ api, rowsKey, sectionKey, caption, rowWord, fro
             }
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [fromAward, rows, awards]);
+    }, [fromAward, rows, awards, approved]);
 
     const optional = (name: string) => api.optional(sectionKey, `${rowsKey}.${name}`);
     const cap = api.config.row_caps[rowsKey];
@@ -263,7 +299,7 @@ export function VariationTable({ api, rowsKey, sectionKey, caption, rowWord, fro
                                 }
                                 const id = fieldId.cell(rowsKey, row.key, 'existing_detail');
 
-                                // From the award: read-only, so the "from" always matches what was awarded.
+                                // From the latest approved change or the award: read-only, so the "from" always matches what is on record.
                                 return (
                                     <EntryCell label={label('existing_detail')} htmlFor={id} width={widthOf('existing_detail')}>
                                         <input
@@ -273,7 +309,7 @@ export function VariationTable({ api, rowsKey, sectionKey, caption, rowWord, fro
                                             value={fixed}
                                             title="From the award table"
                                             className={cn(inputClass(Boolean(errorOf('existing_detail'))), 'bg-base-200')}
-                                            aria-label={`${label('existing_detail')} (from the award table), ${rowLabel}`}
+                                            aria-label={`${label('existing_detail')} (from the latest approved change or the award), ${rowLabel}`}
                                             aria-describedby={errorOf('existing_detail') ? errorsId : undefined}
                                         />
                                     </EntryCell>

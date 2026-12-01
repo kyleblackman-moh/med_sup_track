@@ -250,3 +250,35 @@ it('starts a price change from the awarded unit cost and keeps types to their ki
         ->and($errors(ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER, $row('PRICE_INCREASE')))->toHaveKey('requested_variations.0.variation_type')
         ->and($errors(ProcurementTypeProfile::TENDER_VARIATION_PRICE, $row('OTHER')))->not->toHaveKey('requested_variations.0.variation_type');
 });
+
+it('takes the existing detail from the latest approved change of the same kind, else the award', function () {
+    // Kyle, 2026-12-01: India (award) → China → USA (approved); the new request starts from USA.
+    $awards = collect([new CaseTenderAward(['supplier_name' => 'Bryden Pi Ltd', 'country_of_origin' => 'India', 'unit_cost' => '80'])]);
+    $approved = fn (string $type, string $from, string $to, ?string $date) => (new CaseVariationRow)->setRawAttributes([
+        'supplier_name' => 'Bryden Pi Ltd', 'variation_type' => $type, 'existing_detail' => $from, 'proposed_detail' => $to, 'effective_date' => $date,
+    ]);
+    // Out of table order on purpose: the dates decide.
+    $history = collect([
+        $approved('COUNTRY_OF_ORIGIN', 'China', 'USA', '2025-08-05'),
+        $approved('COUNTRY_OF_ORIGIN', 'India', 'China', '2025-03-10'),
+        $approved('MANUFACTURER', 'Baxter', 'Fresenius', '2025-09-01'),
+        $approved('PRICE_INCREASE', '$80.00', '83', '2025-04-01'),
+    ]);
+
+    expect(RequestSections::approvedDetail('COUNTRY_OF_ORIGIN', ' bryden pi ltd', $history))->toBe('USA')
+        ->and(RequestSections::approvedDetail('PRICE_DECREASE', 'Bryden Pi Ltd', $history))->toBe('$83.00') // one price history
+        ->and(RequestSections::approvedDetail('BRAND', 'Bryden Pi Ltd', $history))->toBeNull()
+        ->and(RequestSections::approvedDetail('COUNTRY_OF_ORIGIN', 'Someone Else', $history))->toBeNull();
+
+    $errors = fn (string $existing, bool $yes) => collect((new RequestSections)->errors(ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER, new CaseRequisition(['variation_kind' => 'MANUFACTURER_ORIGIN']), [
+        ...array_fill_keys(['quotations', 'purchase_orders', 'previous_orders', 'stock_expiries'], collect()),
+        'variation_rows' => $history, 'tender_awards' => $awards,
+        'requested_variations' => collect([new CaseVariationRow(['supplier_name' => 'Bryden Pi Ltd', 'variation_type' => 'COUNTRY_OF_ORIGIN', 'existing_detail' => $existing, 'proposed_detail' => 'Mexico'])]),
+    ], $yes))->pluck('message', 'key')->all();
+
+    expect($errors('USA', true))->not->toHaveKey('requested_variations.0.existing_detail')
+        ->and($errors('India', true)['requested_variations.0.existing_detail'] ?? null)
+        ->toBe('Requested Variation Row 1: Existing Detail must match the latest approved change (USA).')
+        // Answered No: the approved table is hidden, so the award stands.
+        ->and($errors('India', false))->not->toHaveKey('requested_variations.0.existing_detail');
+});

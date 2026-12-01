@@ -323,6 +323,9 @@ final class RequestSections
 
     public const EXISTING_NOT_AWARD = 'Existing Detail must match the award (:value).';
 
+    /** Kyle, 2026-12-01: an earlier approved change of the same kind sets what is true now. */
+    public const EXISTING_NOT_APPROVED = 'Existing Detail must match the latest approved change (:value).';
+
     public const VARIATION_ASSESSMENT_NEEDED = 'Enter the assessment of the proposed variation.';
 
     public const CORRESPONDENCE_IN_FUTURE = 'Correspondence date must be today or earlier.';
@@ -792,7 +795,9 @@ final class RequestSections
                 $add('requested_variations', self::REQUESTED_VARIATION_NEEDED);
             }
             self::checkRows('requested_variations', $requested, $add);
-            self::variations('requested_variations', $requested, $add, $rows['tender_awards']);
+            // Kyle, 2026-12-01: an approved change counts only while Subsequently Approved by MoH shows.
+            $approved = self::isVisible($code, 'variation_details', $previousRequest) ? $rows['variation_rows'] : collect();
+            self::variations('requested_variations', $requested, $add, $rows['tender_awards'], $approved);
             // Kyle, 2026-11-30: a Change of Price row is a price change; a Change of Manufacturer row is not.
             $priceForm = $code === ProcurementTypeProfile::TENDER_VARIATION_PRICE;
             foreach ($requested as $i => $v) {
@@ -1042,14 +1047,16 @@ final class RequestSections
     /**
      * @param  Collection<int, Model>|null  $awards  Requested variations only: their Existing Detail is the award's.
      */
-    private static function variations(string $section, Collection $rows, callable $add, ?Collection $awards = null): void
+    private static function variations(string $section, Collection $rows, callable $add, ?Collection $awards = null, ?Collection $approved = null): void
     {
         $today = now(self::LOCAL_TIMEZONE)->toDateString();
         foreach ($rows as $i => $v) {
             $label = RequisitionMessages::rowLabel($section, (int) $i).': ';
-            $award = $awards === null ? null : self::awardDetail($v->variation_type, $v->supplier_name, $awards);
-            if ($award !== null && ! self::blank($v->existing_detail) && ! self::sameDetail((string) $v->existing_detail, $award)) {
-                $add("{$section}.{$i}.existing_detail", $label.strtr(self::EXISTING_NOT_AWARD, [':value' => $award]));
+            $latest = $approved === null ? null : self::approvedDetail($v->variation_type, $v->supplier_name, $approved);
+            $current = $latest ?? ($awards === null ? null : self::awardDetail($v->variation_type, $v->supplier_name, $awards));
+            if ($current !== null && ! self::blank($v->existing_detail) && ! self::sameDetail((string) $v->existing_detail, $current)) {
+                $message = $latest !== null ? self::EXISTING_NOT_APPROVED : self::EXISTING_NOT_AWARD;
+                $add("{$section}.{$i}.existing_detail", $label.strtr($message, [':value' => $current]));
             }
             if ($v->variation_type === VariationChange::OTHER->value && self::blank($v->variation_type_other)) {
                 $add("{$section}.{$i}.variation_type_other", $label.RequisitionMessages::columnLabel($section, 'variation_type_other').' is required.');
@@ -1085,6 +1092,42 @@ final class RequestSections
         }
 
         return $column === 'unit_cost' ? Display::money($value) : $value;
+    }
+
+    /**
+     * Kyle, 2026-12-01: the result of the latest approved change (Subsequently
+     * Approved by MoH) of the same supplier and the same kind (Manufacturer,
+     * Country of Origin, Brand, or Price: an increase and a decrease are one
+     * kind). Latest is by Effective Date (a row with none counts as earliest);
+     * on a tie the lower row in the table is later. Null when there is none: then the
+     * award is what is true now. The form works out the same
+     * (variation-section.tsx, approvedDetail).
+     *
+     * @param  Collection<int, Model>  $approved
+     */
+    public static function approvedDetail(?string $type, ?string $supplier, Collection $approved): ?string
+    {
+        $column = self::AWARD_COLUMN_FOR_TYPE[(string) $type] ?? null;
+        if ($column === null) {
+            return null;
+        }
+
+        $key = mb_strtolower(trim((string) $supplier));
+        $latest = $approved->values()
+            ->filter(fn (Model $a) => (self::AWARD_COLUMN_FOR_TYPE[(string) $a->variation_type] ?? null) === $column
+                && $key !== '' && mb_strtolower(trim((string) $a->supplier_name)) === $key
+                && ! self::blank($a->proposed_detail))
+            ->map(fn (Model $a, int $i) => ['row' => $a, 'date' => $a->effective_date?->toDateString() ?? '', 'i' => $i])
+            ->sort(fn (array $x, array $y) => [$x['date'], $x['i']] <=> [$y['date'], $y['i']])
+            ->last();
+        if ($latest === null) {
+            return null;
+        }
+        $value = trim((string) $latest['row']->proposed_detail);
+
+        $amount = (string) preg_replace('/[$,\s]/', '', $value);
+
+        return $column === 'unit_cost' && is_numeric($amount) ? Display::money($amount) : $value;
     }
 
     /** Same text ignoring case and spaces; prices compare as amounts ("$80" = "$80.00"). */
