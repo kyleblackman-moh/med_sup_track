@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\CaseRequisition;
+use App\Submissions\FormWording;
 use App\Submissions\ProcurementTypeProfile;
 use App\Submissions\RequestSections;
 use App\Submissions\RequisitionRules;
@@ -49,17 +50,19 @@ it('limits Additional Notes to 2000 characters', function () {
 
 it('lays out Change of Manufacturer in the template order', function () {
     $code = RequestSections::formCode(ProcurementTypeProfile::TENDER_VARIATION, 'MANUFACTURER_ORIGIN');
-    $tail = ['awarded_supplier', 'stock', 'variation_requested', 'variation_assessment', 'variation_recommendation', 'approval_sought', 'additional_notes', 'documents'];
+    $tail = ['awarded_supplier', 'existing_arrangement', 'stock', 'variation_requested', 'variation_assessment', 'variation_recommendation', 'approval_sought', 'additional_notes', 'documents'];
 
     expect($code)->toBe(ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER)
         ->and(array_column(RequestSections::visible($code, true, null), 'key'))->toBe(['request_type', 'item_tender', ...$tail])
         ->and(array_column(RequestSections::visible($code, true, true), 'key'))->toBe(['request_type', 'variation_details', 'item_tender', ...$tail]);
 });
 
-it('labels the award table Orders Placed with Awarded Suppliers on Change of Manufacturer', function () {
+it('labels the award and orders sections as every other form does on Change of Manufacturer', function () {
     $labels = collect(RequestSections::visible(ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER))->pluck('label', 'key');
 
-    expect($labels['awarded_supplier'])->toBe('Orders Placed with Awarded Suppliers')
+    // Kyle, 2026-11-30 (the PDF letter): the orders table is back, under its own name.
+    expect($labels['awarded_supplier'])->toBe('Awarded Supplier')
+        ->and($labels['existing_arrangement'])->toBe('Orders Placed with Awarded Suppliers')
         ->and($labels['variation_requested'])->toBe('Details of Variation Requested')
         ->and($labels['variation_assessment'])->toBe('Assessment of the Proposed Variation')
         ->and($labels['variation_recommendation'])->toBe('Technical Evaluation and Recommendation')
@@ -72,13 +75,18 @@ it('hides the fields the template leaves out', function () {
     $required = RequestSections::requiredFields($code);
 
     expect(RequestSections::hiddenFields($code))->toContain(
-        'quantity_requested', 'clinical_note', 'purpose_of_request', 'purpose_summary',
-        'tender_awards.country_of_origin', 'stock_expiries', 'no_stock_on_hand',
+        'quantity_requested', 'purpose_of_request', 'purpose_summary',
+        'stock_expiries', 'no_stock_on_hand', 'tender_issue_explanation', 'outstanding_order_note',
     )
+        // Kyle, 2026-11-30 (the PDF letter): shown again, optional.
+        ->and(RequestSections::hiddenFields($code))->not->toContain('clinical_note', 'tender_awards.country_of_origin')
+        ->and($required['item_tender']['clinical_note'])->toBeFalse()
+        ->and($required['awarded_supplier']['tender_awards.country_of_origin'])->toBeFalse()
+        ->and($required['existing_arrangement'])->toHaveKey('purchase_orders.po_number')
+        ->and($required['existing_arrangement'])->not->toHaveKey('tender_issue_explanation')
         ->and(RequestSections::hiddenFields($code))->not->toContain('variation_kind')
         ->and($required['item_tender'])->not->toHaveKey('quantity_requested')
         ->and($required['item_tender']['tender_reference'])->toBeTrue()
-        ->and($required['awarded_supplier'])->not->toHaveKey('tender_awards.country_of_origin')
         ->and($required['stock'])->not->toHaveKey('stock_expiries.item_name')
         ->and($required['stock']['quantity_on_hand'])->toBeTrue()
         ->and($required['stock']['average_monthly_consumption'])->toBeTrue()
@@ -97,8 +105,8 @@ it('discards the Change of Manufacturer sections when the kind changes to Price'
     expect(RequestSections::discardedAtSubmit(ProcurementTypeProfile::TENDER_VARIATION, null))
         ->toContain('variation_requested', 'variation_assessment', 'variation_recommendation')
         ->and(RequestSections::discardedAtSubmit(ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER, null))
-        ->toContain('existing_arrangement', 'quotation_comparison')
-        ->not->toContain('variation_requested');
+        ->toContain('quotation_comparison')
+        ->not->toContain('variation_requested', 'existing_arrangement');
 });
 
 /** Errors of an empty draft of $code, keyed by key (no DB: empty row lists). */
@@ -156,7 +164,10 @@ it('puts the template\'s seven considerations and the recommendation bubble on t
     expect($assessment)->toContain('Describe the assessment undertaken and address the relevant considerations below, as applicable:')
         ->and(substr_count($assessment, "'Whether ") + substr_count($assessment, "'Any other "))->toBe(7)
         ->and($recommendation)->toContain('State whether the requested variation is recommended, not recommended, or recommended subject to conditions. Provide reasons.')
-        ->and($recommendation)->toContain('Conditions, implementation date, document requirements, monitoring or limitations.');
+        ->and($recommendation)->toContain('Conditions, implementation date, document requirements, monitoring or limitations.')
+        // The note is read with its text box.
+        ->and($assessment)->toContain('describedById={infoId}')->toContain('<InfoPopover id={infoId}')
+        ->and($recommendation)->toContain('describedById={infoId}')->toContain('<InfoPopover id={infoId}');
 });
 
 it('keeps a submitted case\'s Subsequently Approved rows on record whatever the answer', function () {
@@ -171,4 +182,12 @@ it('keeps a submitted case\'s Subsequently Approved rows on record whatever the 
         ->and(RequestSections::shownOnRecord($tv, 'variation_details', false, false, false))->toBeFalse()
         // Other sections are as the form shows them.
         ->and(RequestSections::shownOnRecord($tv, 'quotation_comparison', false, false, true))->toBeTrue();
+});
+
+it('lists what was not saved in the order of the form code', function () {
+    $dropped = ['requisition.din' => 'DIN is too long.', 'variation_rows.0.supplier_name' => 'Supplier is too long.'];
+
+    expect(array_column(FormWording::notSaved($dropped), 'section'))->toBe(['item_tender', 'variation_details'])
+        ->and(array_column(FormWording::notSaved($dropped, ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER), 'section'))->toBe(['variation_details', 'item_tender'])
+        ->and(FormWording::notSaved($dropped, ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER)[0]['section_label'])->toBe('Subsequently Approved by MoH');
 });

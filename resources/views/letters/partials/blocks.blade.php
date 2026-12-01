@@ -1,4 +1,4 @@
-{{-- One section's blocks (App\Letters\RequestLetter::sections): paragraphs, tables, numbered lists and numbered subsections. --}}
+{{-- One section's blocks (App\Letters\RequestLetter::sections): paragraphs, tables, numbered and bulleted lists and numbered subsections. --}}
 @foreach ($blocks as $block)
     @switch($block['type'])
         @case('p')
@@ -10,6 +10,13 @@
                     <li>{{ $item }}</li>
                 @endforeach
             </ol>
+            @break
+        @case('bullets')
+            <ul class="bullets">
+                @foreach ($block['items'] as $item)
+                    <li>{{ $item }}</li>
+                @endforeach
+            </ul>
             @break
         @case('table')
             <table class="grid {{ $block['style'] }}">

@@ -61,23 +61,20 @@ final class RequestSections
      */
     private const ORDER_FOR = [
         ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER => [
-            'request_type', 'variation_details', 'item_tender', 'awarded_supplier', 'stock',
+            'request_type', 'variation_details', 'item_tender', 'awarded_supplier', 'existing_arrangement', 'stock',
             'variation_requested', 'variation_assessment', 'variation_recommendation', 'approval_sought',
             'additional_notes', 'documents',
         ],
     ];
 
     /**
-     * Kyle, 2026-11-30: section labels that differ on a form code. On the
-     * template, the award rows are the orders placed with awarded suppliers.
+     * Section labels that differ on a form code. Kyle, 2026-11-30: none at the
+     * moment; the Change of Manufacturer form shows the orders table again
+     * under its own name, so the award rows are "Awarded Supplier" there too.
      *
      * @var array<string, array<string, string>>
      */
-    private const LABELS_FOR = [
-        ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER => [
-            'awarded_supplier' => 'Orders Placed with Awarded Suppliers',
-        ],
-    ];
+    private const LABELS_FOR = [];
 
     /**
      * Kyle, 2026-11-30: the fields (and row columns, as "<section>.<column>", or
@@ -88,9 +85,11 @@ final class RequestSections
      */
     private const HIDDEN_FOR = [
         ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER => [
-            'quantity_requested', 'clinical_note', 'purpose_of_request', 'purpose_summary',
-            'tender_awards.country_of_origin', 'stock_expiries', 'no_stock_on_hand', 'quantity_on_order',
-            // In the sections the template leaves out (Orders Placed, Quotation Comparison).
+            // Kyle, 2026-11-30 (the PDF letter): Clinical Importance, the award's Country of
+            // Origin and the orders table are shown again; the letter prints them.
+            'quantity_requested', 'purpose_of_request', 'purpose_summary',
+            'stock_expiries', 'no_stock_on_hand', 'quantity_on_order',
+            // The orders section's notes and the section the template leaves out (Quotation Comparison).
             'tender_issue_explanation', 'outstanding_order_note',
             'rfq_audience', 'quoted_price_acceptable', 'price_note', 'basis_of_recommendation', 'rfq_number',
         ],

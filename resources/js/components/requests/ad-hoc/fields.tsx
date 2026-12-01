@@ -198,6 +198,8 @@ interface TextAreaFieldProps {
     srLabelSuffix?: string;
     /** Kyle, 2026-11-30: beside the label, outside it (an InfoPopover button). */
     labelAside?: ReactNode;
+    /** Kyle, 2026-11-30: the id of a note about the field (the labelAside InfoPopover's), read with it. */
+    describedById?: string;
 }
 
 export function TextAreaField({
@@ -214,6 +216,7 @@ export function TextAreaField({
     width,
     srLabelSuffix,
     labelAside,
+    describedById,
 }: TextAreaFieldProps) {
     const hintId = `${id}-hint`;
     const errorId = errorListId ?? `${id}-error`;
@@ -244,7 +247,7 @@ export function TextAreaField({
                 className={textareaClass(Boolean(error), rows < 3)}
                 aria-required={optional === false ? true : undefined}
                 aria-invalid={error ? true : undefined}
-                aria-describedby={describedBy(hint && hintId, error && errorId)}
+                aria-describedby={describedBy(hint && hintId, describedById, error && errorId)}
                 onChange={(e) => onChange(e.target.value)}
             />
             {hint && <FieldHint hintId={hintId}>{hint}</FieldHint>}

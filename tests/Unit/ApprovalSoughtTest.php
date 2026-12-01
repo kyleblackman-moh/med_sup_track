@@ -41,3 +41,17 @@ it('builds Approval Sought from the item and the requested variations', function
 it('says how to fill Approval Sought when there is no requested variation', function () {
     expect(RequestSummary::approvalSought(approvalCase([]))['empty'])->toBe('Add a requested variation to see it here.');
 });
+
+it('leaves out a row with no supplier and no variation, as the form does', function () {
+    $block = RequestSummary::approvalSought(approvalCase([
+        ['supplier_name' => '  ', 'variation_type' => null, 'proposed_detail' => null, 'applicable_po' => 'PO-1', 'effective_date' => null],
+        ['supplier_name' => 'Supplier D', 'variation_type' => null, 'proposed_detail' => null, 'applicable_po' => null, 'effective_date' => null],
+    ]));
+
+    expect($block['rows'])->toHaveCount(1)
+        ->and($block['rows'][0]['cells']['supplier_name'])->toBe('Supplier D');
+
+    expect(RequestSummary::approvalSought(approvalCase([
+        ['supplier_name' => null, 'variation_type' => null, 'proposed_detail' => ' ', 'applicable_po' => null, 'effective_date' => null],
+    ]))['empty'])->toBe('Add a requested variation to see it here.');
+});

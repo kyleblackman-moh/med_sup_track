@@ -24,6 +24,7 @@ const CONSIDERATIONS = [
  */
 export function VariationAssessmentSection({ api }: { api: FormApi }) {
     const max = api.config.max_lengths.variation_assessment;
+    const infoId = `${fieldId.requisition('variation_assessment')}-info`;
     const label = 'Assessment of the Proposed Variation';
 
     return (
@@ -32,8 +33,9 @@ export function VariationAssessmentSection({ api }: { api: FormApi }) {
                 width="full"
                 id={fieldId.requisition('variation_assessment')}
                 label={label}
+                describedById={infoId}
                 labelAside={
-                    <InfoPopover label={label}>
+                    <InfoPopover id={infoId} label={label}>
                         <p>{LEAD}</p>
                         <ul className="grid gap-1.5">
                             {CONSIDERATIONS.map((item) => (

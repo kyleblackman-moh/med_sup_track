@@ -257,15 +257,18 @@ export function ExistingArrangementSection({ api }: { api: FormApi }) {
                 </div>
             </GridRow>
 
-            <TextAreaField
-                width="full"
-                id={fieldId.requisition('tender_issue_explanation')}
-                label="Issues Affecting the Tender Qty"
-                optional={optional('tender_issue_explanation')}
-                value={text(api.state.requisition.tender_issue_explanation)}
-                onChange={(value) => api.setField('tender_issue_explanation', value)}
-                error={api.fieldError('tender_issue_explanation')}
-            />
+            {/* Kyle, 2026-11-30: hidden on the Change of Manufacturer form (absent from the server's map). */}
+            {optional('tender_issue_explanation') !== undefined && (
+                <TextAreaField
+                    width="full"
+                    id={fieldId.requisition('tender_issue_explanation')}
+                    label="Issues Affecting the Tender Qty"
+                    optional={optional('tender_issue_explanation')}
+                    value={text(api.state.requisition.tender_issue_explanation)}
+                    onChange={(value) => api.setField('tender_issue_explanation', value)}
+                    error={api.fieldError('tender_issue_explanation')}
+                />
+            )}
         </FieldGrid>
     );
 }

@@ -35,19 +35,22 @@ final class FormWording
      * What a draft save left out, in form order: each with its section's label
      * (for the summary "Section: message") and the message.
      *
+     * Kyle, 2026-11-30: in the order and with the labels of the form code
+     * (RequestSections::formCode); without one, the general form.
+     *
      * @param  array<string, string>  $dropped  key => message
      * @return list<array{key: string, section: string, section_label: string, message: string}>
      */
-    public static function notSaved(array $dropped): array
+    public static function notSaved(array $dropped, ?string $formCode = null): array
     {
-        $order = array_flip(RequestSections::ORDER);
+        $order = array_flip(array_values(array_unique([...($formCode === null ? [] : RequestSections::orderFor($formCode)), ...RequestSections::ORDER])));
         $items = [];
         foreach ($dropped as $key => $message) {
             $section = RequestSections::sectionOf($key) ?? 'item_tender';
             $items[] = [
                 'key' => $key,
                 'section' => $section,
-                'section_label' => RequestSections::LABELS[$section],
+                'section_label' => $formCode === null ? RequestSections::LABELS[$section] : RequestSections::label($formCode, $section),
                 'message' => $message,
             ];
         }

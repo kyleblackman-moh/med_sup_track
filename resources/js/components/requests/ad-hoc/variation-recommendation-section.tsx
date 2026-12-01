@@ -15,6 +15,7 @@ const RECOMMENDATION_NOTE =
  */
 export function VariationRecommendationSection({ api }: { api: FormApi }) {
     const max = api.config.max_lengths;
+    const infoId = `${fieldId.requisition('variation_recommendation')}-info`;
     const label = "NIPDEC's Recommendation";
 
     return (
@@ -23,8 +24,9 @@ export function VariationRecommendationSection({ api }: { api: FormApi }) {
                 width="full"
                 id={fieldId.requisition('variation_recommendation')}
                 label={label}
+                describedById={infoId}
                 labelAside={
-                    <InfoPopover label={label}>
+                    <InfoPopover id={infoId} label={label}>
                         <p>{RECOMMENDATION_NOTE}</p>
                     </InfoPopover>
                 }

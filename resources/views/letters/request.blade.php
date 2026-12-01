@@ -2,7 +2,8 @@
     The request letter PDF (App\Letters\RequestLetter). Rendered by dompdf, so
     plain CSS 2.1 and tables only: no flexbox, grid or web fonts. Every string
     comes built from RequestLetter::data(); this file only lays it out.
-    Kyle, 2026-11-27: numbered sections (letters/partials/blocks). The annex is
+    Kyle, 2026-11-27: numbered sections (letters/partials/blocks). Kyle, 2026-11-30:
+    the plain letter (Change of Manufacturer/Country of Origin) prints its body unnumbered. The annex is
     its own landscape document (letters/annex) unless $annexInline.
 --}}
 <!DOCTYPE html>
@@ -59,13 +60,20 @@
 
     <p class="subject">{{ $letter['subject'] }}</p>
 
-    @foreach ($letter['sections'] as $section)
-        <h2 class="section">{{ $section['number'] }}. {{ $section['title'] }}</h2>
-        @include('letters.partials.blocks', ['blocks' => $section['blocks']])
-    @endforeach
+    @if ($letter['plain'])
+        {{-- Kyle, 2026-11-30: Change of Manufacturer/Country of Origin: plain paragraphs, as the team's letter. --}}
+        @include('letters.partials.blocks', ['blocks' => $letter['body']])
+    @else
+        @foreach ($letter['sections'] as $section)
+            <h2 class="section">{{ $section['number'] }}. {{ $section['title'] }}</h2>
+            @include('letters.partials.blocks', ['blocks' => $section['blocks']])
+        @endforeach
+    @endif
 
     <div class="close">
-        <p>Submitted for your consideration and approval.</p>
+        @unless ($letter['plain'])
+            <p>Submitted for your consideration and approval.</p>
+        @endunless
         <p>Yours faithfully,</p>
         <p class="organisation">{{ $letter['close']['organisation'] }}</p>
         <div class="signature"></div>
@@ -79,7 +87,8 @@
     </div>
 
     {{-- The uploaded documents follow the letter as pages. Only one that could not be appended is listed. --}}
-    @if ($letter['attachments'] !== [])
+    {{-- The plain letter lists every document in its body ("Please find attached the following:"). --}}
+    @if ($letter['attachments'] !== [] && ! $letter['plain'])
         <div class="attach lines">
             <div>/Attach (not appended)</div>
             @foreach ($letter['attachments'] as $doc)

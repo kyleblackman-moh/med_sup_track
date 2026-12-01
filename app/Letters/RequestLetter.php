@@ -16,6 +16,7 @@ use App\Models\Document;
 use App\Models\ProcurementCase;
 use App\Models\ProcurementTypeDocument;
 use App\Models\User;
+use App\Submissions\ExpiryRisk;
 use App\Submissions\ProcurementTypeProfile as Types;
 use App\Submissions\RequestSections;
 use App\Support\Audit;
@@ -257,7 +258,11 @@ final class RequestLetter
             'recipient' => $this->recipient(),
             'salutation' => (string) config('procurement.letter.salutation'),
             'subject' => $this->subject(),
-            'sections' => $this->sections(),
+            // Kyle, 2026-11-30: Change of Manufacturer/Country of Origin prints as the team's
+            // letter does (the Bimatoprost PDF): plain paragraphs, no numbered sections.
+            'plain' => $this->isPlain(),
+            'sections' => $this->isPlain() ? [] : $this->sections(),
+            'body' => $this->isPlain() ? $this->plainBody() : [],
             'close' => [
                 'organisation' => Str::upper((string) $org?->name),
                 'name' => $this->text($signer?->name),
@@ -318,6 +323,244 @@ final class RequestLetter
             self::VARIATION => 'Re: Request for Variation of Tender'.$this->variationPhrase(' – ').' for '.$this->itemWithDin(' – '),
             default => 'Re: Request for the Approval of an Ad Hoc Purchase of '.$this->itemWithDin(' - '),
         };
+    }
+
+    /* ---- the plain letter (Change of Manufacturer/Country of Origin) ---- */
+
+    /**
+     * Kyle, 2026-11-30: the Bimatoprost letter, in the order the form is
+     * filled: the approval sought, the award, the orders (and, on a Yes, the
+     * approved tender excesses and the variation already approved), the
+     * clinical note, the stock, the supplier's request, the changes sought as
+     * bullets, and the documents attached. A part with nothing entered is
+     * left out. The assessment and NIPDEC's recommendation stay on the review.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function plainBody(): array
+    {
+        $phrase = $this->variationPhrase(' – ');
+
+        return [
+            $this->paragraph('Your approval is sought for the Request for Variation of Tender'.$phrase.' for '.$this->itemWithDin(' – ')),
+            ...$this->plainAwards(),
+            ...$this->plainOrders($this->case->purchaseOrders, 'Orders were placed with the awarded '
+                .($this->case->suppliersAwarded() > 1 ? 'suppliers' : 'supplier').'. The details are summarized in the table below:'),
+            ...($this->showsPreviousOrders() ? $this->plainOrders($this->case->previousOrders, $this->excessSentence($this->case->previousOrders)) : []),
+            ...$this->plainApprovedVariations(),
+            ...array_map(fn (string $p) => $this->paragraph($p), $this->paragraphs($this->req('clinical_note'))),
+            ...$this->plainStock(),
+            ...$this->plainRequest(),
+            ...$this->plainAttached(),
+        ];
+    }
+
+    /** "the 2023/2025 Tender", or "the tender" without a cycle. */
+    private function tenderName(): string
+    {
+        $start = $this->req('tender_cycle_start');
+        $end = $this->req('tender_cycle_end');
+
+        return $start !== null && $end !== null ? 'the '.$start->format('Y').'/'.$end->format('Y').' Tender' : 'the tender';
+    }
+
+    /** @return list<array<string, mixed>> The award sentence and table; none without an award row. */
+    private function plainAwards(): array
+    {
+        $awards = $this->case->tenderAwards->filter(fn (CaseTenderAward $a) => trim((string) $a->supplier_name) !== '')->values();
+        if ($awards->isEmpty()) {
+            return [];
+        }
+
+        return [
+            $this->paragraph('At '.$this->tenderName().', '.$this->item().' was awarded to '
+                .$this->counted($this->case->suppliersAwarded(), 'supplier', 'suppliers').'. The details of this award are summarized in the table below:'),
+            $this->awardTable($awards),
+        ];
+    }
+
+    /** @param  Collection<int, CaseTenderAward>  $awards */
+    private function awardTable(Collection $awards): array
+    {
+        return $this->table(
+            ['Supplier', 'Manufacturer (Country)', 'Brand', 'Quantity Awarded', '% Awarded', 'Unit Cost', 'Total Cost'],
+            $awards->map(fn (CaseTenderAward $a) => [
+                (string) $a->supplier_name,
+                $this->manufacturer($a->manufacturer, $a->country_of_origin),
+                $this->text($a->brand) ?? '',
+                $this->withUnit($a->quantity_awarded, $a->pack_size) ?? '',
+                $a->percentage_awarded === null ? '' : bcadd((string) $a->percentage_awarded, '0.5', 0).'%',
+                $this->unitCost($a->unit_cost, $a->pack_size) ?? '',
+                $a->total() === null ? '' : Display::money($a->total()),
+            ])->all(),
+        );
+    }
+
+    /**
+     * The sentence and the orders table, as the PDF prints it (PO#, Outstanding
+     * Quantity, Delivery Date: "Delivered" with its date, else the status).
+     * None without an order row.
+     *
+     * @param  Collection<int, CasePurchaseOrder>  $orders
+     * @return list<array<string, mixed>>
+     */
+    private function plainOrders(Collection $orders, string $sentence): array
+    {
+        if ($orders->isEmpty()) {
+            return [];
+        }
+
+        return [
+            $this->paragraph($sentence),
+            $this->table(
+                ['Supplier', 'PO#', 'Quantity Ordered', 'Date Ordered', 'Quantity Delivered', 'Outstanding Quantity', 'Delivery Date'],
+                $orders->map(function (CasePurchaseOrder $o) {
+                    $pack = $this->text($o->pack_size) ?? $this->text($o->award?->pack_size);
+                    $delivered = $o->delivery_state === DeliveryState::FULLY_DELIVERED
+                        ? trim('Delivered '.($o->delivery_date?->format('F j, Y') ?? ''))
+                        : $this->deliveryCell($o);
+
+                    return [
+                        $this->text($o->award?->supplier_name ?? $o->supplier_name) ?? '',
+                        $this->text($o->po_number) ?? '',
+                        $this->withUnit($o->quantity_ordered, $pack) ?? '',
+                        $o->ordered_on?->format('F j, Y') ?? '',
+                        $this->withUnit($o->quantity_delivered, $pack) ?? '',
+                        $this->withUnit($o->quantityOutstanding(), $pack) ?? '',
+                        $delivered ?? '',
+                    ];
+                })->all(),
+            ),
+        ];
+    }
+
+    /** @param  Collection<int, CasePurchaseOrder>  $orders */
+    private function excessSentence(Collection $orders): string
+    {
+        $n = $orders->count();
+
+        return 'To maintain a continuous supply of '.$this->item().' to the public health system, '
+            .$this->counted($n, 'tender excess', 'tender excesses').($n === 1 ? ' was' : ' were')
+            .' submitted to and subsequently approved by the Ministry of Health. The details are summarized in the table below:';
+    }
+
+    /**
+     * On a Yes: the variation the Ministry already approved this cycle (Subsequently
+     * Approved by MoH). Not in the Bimatoprost PDF; Kyle, 2026-11-30: printed so the
+     * letter carries what the form recorded.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function plainApprovedVariations(): array
+    {
+        $rows = $this->variationRows()->map(fn (CaseVariationRow $r) => [
+            $this->text($r->supplier_name) ?? '',
+            $this->text(implode(' – ', array_filter([$this->text($r->typeLabel()), $this->text($r->proposed_detail)]))) ?? '',
+            $this->variationEffective($r) ?? '',
+        ])->values()->all();
+
+        return $rows === [] ? [] : [
+            $this->paragraph('A variation of this tender was previously approved by the Ministry of Health. The details are summarized in the table below:'),
+            $this->table(['Supplier', 'Variation Approved', 'Effective Date / PO'], $rows),
+        ];
+    }
+
+    /**
+     * "At present, there are eight hundred and eighty-one (881) each in stock at
+     * Central Stores. The average monthly consumption is approximately two
+     * thousand five hundred (2,500) each. This will supply the system with an
+     * estimated ten (10) days stock."
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function plainStock(): array
+    {
+        $r = $this->case->requisition;
+        if ($r === null) {
+            return [];
+        }
+
+        $at = ($location = $this->text($r->stock_location)) === null ? '' : ' at '.$location;
+        $amc = $r->average_monthly_consumption === null ? null : $this->quantityWords((string) $r->average_monthly_consumption);
+        $sentences = [];
+
+        $position = $this->stockPosition();
+        if ($position === 'nil') {
+            $sentences[] = 'At present, there is nil stock of '.$this->item().$at.'.';
+        } elseif ($position === 'current') {
+            $sentences[] = 'At present, there are '.$this->quantityWords((string) $r->quantity_on_hand)." in stock{$at}.";
+        }
+        if ($amc !== null) {
+            $sentences[] = "The average monthly consumption is approximately {$amc}.";
+        }
+
+        // Days on Hand as the form works it out (ExpiryRisk), in whole days rounded down,
+        // as the Bimatoprost PDF prints 10.57 days as "ten (10) days".
+        $days = ExpiryRisk::compute(
+            $r->average_monthly_consumption === null ? null : (string) $r->average_monthly_consumption,
+            $r->quantity_on_hand === null ? null : (string) $r->quantity_on_hand,
+            collect(),
+            $this->now,
+        )['days_on_hand'];
+        if ($position === 'current' && $days !== null) {
+            $whole = bcadd($days, '0', 0);
+            $sentences[] = $whole === '0' ? 'This will supply the system with less than one day of stock.' : 'This will supply the system with an estimated '.NumberWords::withFigures($whole).' '.($whole === '1' ? 'day' : 'days').' stock.';
+        }
+
+        return $sentences === [] ? [] : [$this->paragraph(implode(' ', $sentences))];
+    }
+
+    /**
+     * "{supplier} by correspondence, submitted a request for {phrase} for {item}
+     * which was awarded at the 2023/2025 Tender." Then the changes sought, one
+     * bullet each: the variation type and the proposed detail as typed.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function plainRequest(): array
+    {
+        $rows = $this->requestedRows();
+        if ($rows->isEmpty()) {
+            return [];
+        }
+
+        $suppliers = $this->joinList($rows->map(fn (CaseVariationRow $r) => $this->text($r->supplier_name))->filter()
+            ->unique(fn (string $s) => mb_strtolower($s))->values()->all());
+        $phrase = $this->variationPhrase('', ' ');
+        $by = $suppliers === '' ? 'The supplier' : $suppliers;
+
+        return [
+            $this->paragraph("{$by} by correspondence, submitted a request for ".($phrase === '' ? 'a variation ' : $phrase)
+                .'for '.$this->item().' which was awarded at '.$this->tenderName().'.'),
+            $this->paragraph('Based on the variation request submitted by '.($suppliers === '' ? 'the supplier' : $suppliers)
+                .', approval for the following '.($rows->count() === 1 ? 'change' : 'changes').' is hereby sought:'),
+            $this->bullets($rows->map(fn (CaseVariationRow $r) => implode(' – ', array_filter([$this->text($r->typeLabel()), $this->text($r->proposed_detail)])))->all()),
+        ];
+    }
+
+    /**
+     * "Please find attached the following:" and one bullet per document (its
+     * category on this request type; the file name too where a category repeats).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function plainAttached(): array
+    {
+        $labels = $this->documentLabels();
+        $documents = $this->letterDocuments();
+        if ($documents->isEmpty()) {
+            return [];
+        }
+
+        $label = fn (Document $d) => $labels[$d->purpose->value] ?? Str::headline($d->purpose->value);
+        $counts = $documents->countBy($label);
+
+        return [
+            $this->paragraph('Please find attached the following:'),
+            $this->bullets($documents->map(fn (Document $d) => $counts[$label($d)] > 1
+                ? $label($d).' ('.$d->original_name.')'
+                : $label($d))->all()),
+        ];
     }
 
     /* ---- the numbered sections ---- */
@@ -618,14 +861,19 @@ final class RequestLetter
     /** 5 (Tender Variation): the variation details as entered. */
     private function variationRequested(): array
     {
-        $rows = $this->variationRows()->map(fn (CaseVariationRow $r) => [
+        $variations = $this->variationRows();
+        // Kyle, 2026-11-30: new rows have no existing detail; the column shows only for older rows that do.
+        $existing = $variations->contains(fn (CaseVariationRow $r) => $this->text($r->existing_detail) !== null);
+        $rows = $variations->map(fn (CaseVariationRow $r) => [
             $this->text($r->typeLabel()) ?? '',
-            $this->text($r->existing_detail) ?? '',
+            ...($existing ? [$this->text($r->existing_detail) ?? ''] : []),
             $this->text($r->proposed_detail) ?? '',
             $this->variationEffective($r) ?? '',
         ])->values()->all();
 
-        return $rows === [] ? [] : [$this->table(['Variation Type', 'Existing Approved Detail', 'Proposed Revised Detail', 'Effective Date'], $rows)];
+        $head = ['Variation Type', ...($existing ? ['Existing Approved Detail'] : []), 'Proposed Revised Detail', 'Effective Date'];
+
+        return $rows === [] ? [] : [$this->table($head, $rows)];
     }
 
     /** 6: the lead-in built from the stock, consumption and outstanding order note, then the Description / Details table. */
@@ -755,21 +1003,13 @@ final class RequestLetter
      */
     private function attachments(): array
     {
-        $labels = ProcurementTypeDocument::where('procurement_type_id', $this->case->procurement_type_id)
-            ->get(['purpose', 'label'])
-            ->mapWithKeys(fn (ProcurementTypeDocument $d) => [$d->purpose->value => $d->label]);
+        $labels = $this->documentLabels();
         $disk = Storage::disk('documents');
 
         $this->appended = [];
         $listed = [];
-        $documents = Document::withoutGlobalScopes()->current()
-            ->where('case_id', $this->case->getKey())
-            ->where('visibility', DocumentVisibility::EXTERNAL->value)
-            ->where('scan_status', ScanStatus::CLEAN->value)
-            ->orderBy('uploaded_at')->orderBy('id')
-            ->get();
 
-        foreach ($documents as $document) {
+        foreach ($this->letterDocuments() as $document) {
             $path = $disk->path((string) $document->storage_key);
             if (Qpdf::pages($path) > 0) {
                 $this->appended[] = $path;
@@ -783,6 +1023,26 @@ final class RequestLetter
         }
 
         return $listed;
+    }
+
+    /** @return Collection<int, Document> The vendor's current external clean documents, in upload order. */
+    private function letterDocuments(): Collection
+    {
+        return Document::withoutGlobalScopes()->current()
+            ->where('case_id', $this->case->getKey())
+            ->where('visibility', DocumentVisibility::EXTERNAL->value)
+            ->where('scan_status', ScanStatus::CLEAN->value)
+            ->orderBy('uploaded_at')->orderBy('id')
+            ->get();
+    }
+
+    /** @return array<string, string> Document purpose => its label on this request type. */
+    private function documentLabels(): array
+    {
+        return ProcurementTypeDocument::where('procurement_type_id', $this->case->procurement_type_id)
+            ->get(['purpose', 'label'])
+            ->mapWithKeys(fn (ProcurementTypeDocument $d) => [$d->purpose->value => $d->label])
+            ->all();
     }
 
     private function contact(): ?string
@@ -855,7 +1115,6 @@ final class RequestLetter
             : collect();
     }
 
-    /** "Change of Manufacturer and Country of Origin" from the variation rows' types, wrapped; empty without any. */
     /** Kyle, 2026-11-30: the old free-text effective detail, else the effective date and the applicable PO. */
     private function variationEffective(CaseVariationRow $r): ?string
     {
@@ -863,13 +1122,53 @@ final class RequestLetter
             ?? $this->text(implode(', ', array_filter([$r->effective_date?->format('F j, Y'), $r->applicable_po])));
     }
 
+    /**
+     * "Change of Manufacturer and Country of Origin" from the variation types
+     * (phraseRows), wrapped; empty without any. Types that all start "Change
+     * of" share it once.
+     */
     private function variationPhrase(string $before, string $after = ''): string
     {
-        $types = $this->variationRows()
+        $types = $this->phraseRows()
             ->map(fn (CaseVariationRow $r) => trim((string) $r->typeLabel()))
             ->filter()->unique(fn (string $t) => mb_strtolower($t))->values()->all();
 
-        return $types === [] ? '' : $before.$this->joinList($types).$after;
+        if ($types === []) {
+            return '';
+        }
+
+        $prefix = 'Change of ';
+        $shared = count($types) > 1 && collect($types)->every(fn (string $t) => Str::startsWith($t, $prefix) && mb_strlen($t) > mb_strlen($prefix));
+        $phrase = $shared
+            ? $prefix.$this->joinList(array_map(fn (string $t) => mb_substr($t, mb_strlen($prefix)), $types))
+            : $this->joinList($types);
+
+        return $before.$phrase.$after;
+    }
+
+    /**
+     * The rows the variation phrase is built from: on the Change of Manufacturer
+     * form the requested variations (Kyle, 2026-11-30), else the variation rows.
+     *
+     * @return Collection<int, CaseVariationRow>
+     */
+    private function phraseRows(): Collection
+    {
+        return $this->isPlain() ? $this->requestedRows() : $this->variationRows();
+    }
+
+    /** @return Collection<int, CaseVariationRow> Requested variations with a type or a detail. */
+    private function requestedRows(): Collection
+    {
+        return $this->case->requestedVariations
+            ->filter(fn (CaseVariationRow $r) => $this->text($r->typeLabel()) !== null || $this->text($r->proposed_detail) !== null)
+            ->values();
+    }
+
+    /** Kyle, 2026-11-30: the Change of Manufacturer/Country of Origin form prints the plain letter. */
+    private function isPlain(): bool
+    {
+        return RequestSections::caseFormCode($this->case) === Types::TENDER_VARIATION_MANUFACTURER;
     }
 
     /** @return Collection<int, CaseQuotation> */
@@ -1026,6 +1325,12 @@ final class RequestLetter
     private function table(array $head, array $rows, string $style = ''): array
     {
         return ['type' => 'table', 'head' => $head, 'rows' => $rows, 'style' => $style];
+    }
+
+    /** @param  list<string>  $items */
+    private function bullets(array $items): array
+    {
+        return ['type' => 'bullets', 'items' => array_values($items)];
     }
 
     private function subsection(string $title, array $blocks): array

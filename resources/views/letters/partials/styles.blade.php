@@ -5,6 +5,8 @@ h2.section, h3 { font-size: 12pt; font-weight: bold; margin: 14pt 0 8pt 0; page-
 h3 { margin-top: 10pt; }
 ol.numbered { margin: 0 0 11pt 0; padding-left: 22pt; }
 ol.numbered li { margin: 0 0 3pt 0; }
+ul.bullets { margin: 0 0 11pt 0; padding-left: 22pt; list-style-type: disc; }
+ul.bullets li { margin: 0 0 3pt 0; }
 table.grid { width: 100%; border-collapse: collapse; margin: 0 0 12pt 0; page-break-inside: auto; }
 table.grid th, table.grid td { border: 1pt solid #000; font-size: 10.5pt; line-height: 1.3; padding: 2pt 3pt; text-align: center; vertical-align: middle; }
 table.grid th { font-weight: bold; }

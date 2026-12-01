@@ -30,6 +30,7 @@ use App\Submissions\Exceptions\DraftNotEditable;
 use App\Submissions\ExpiryRisk;
 use App\Submissions\FormWording;
 use App\Submissions\ProcurementTypeProfile;
+use App\Submissions\RequestSections;
 use App\Submissions\RequisitionData;
 use App\Submissions\SaveRequisition;
 use App\Submissions\SubmissionReadiness;
@@ -322,7 +323,8 @@ class RequestController extends Controller
         }
 
         if ($adHocForm) {
-            $notSaved = FormWording::notSaved([...$dropped, ...$saved->dropped]);
+            // Kyle, 2026-11-30: in the order of the form as saved (the variation kind may just have changed).
+            $notSaved = FormWording::notSaved([...$dropped, ...$saved->dropped], RequestSections::caseFormCode($procurementCase->load('requisition')));
 
             // Autosave: no banner. The page attaches the new row ids by client_key. What was
             // left out comes back here, not as validation errors: the save itself succeeded.

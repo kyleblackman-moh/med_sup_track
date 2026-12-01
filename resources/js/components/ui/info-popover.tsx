@@ -5,11 +5,12 @@ import { useId, type CSSProperties, type ReactNode } from 'react';
  * Kyle, 2026-11-30: a small (i) button beside a field's label that opens a
  * note about the field (the Tender Variation template's guidance). A daisyUI
  * dropdown on the native popover API, anchored to the button: it opens on
- * click or Enter, and closes on Escape or a click outside.
+ * click or Enter, and closes on Escape or a click outside. Give it an id and
+ * name that id in the field's aria-describedby, so the note is read with the field.
  */
-export function InfoPopover({ label, children }: { label: string; children: ReactNode }) {
+export function InfoPopover({ id, label, children }: { id?: string; label: string; children: ReactNode }) {
     const raw = useId().replace(/[^a-zA-Z0-9_-]/g, '');
-    const popoverId = `info-${raw}`;
+    const popoverId = id ?? `info-${raw}`;
     const anchor = `--info-${raw}`;
 
     return (

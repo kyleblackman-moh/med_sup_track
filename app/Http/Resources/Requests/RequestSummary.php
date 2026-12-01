@@ -234,16 +234,22 @@ final class RequestSummary
         $rows = $case->requestedVariations->map(function (CaseVariationRow $v) use ($r) {
             $type = $v->typeLabel();
             $detail = trim((string) $v->proposed_detail);
+            $variation = implode(': ', array_filter([$type, $detail], fn ($part) => $part !== null && $part !== ''));
+
+            // Kyle, 2026-11-30: as the form does, a row with no supplier and no variation is left out.
+            if (trim((string) $v->supplier_name) === '' && $variation === '') {
+                return null;
+            }
 
             return [
                 'item_name' => Display::text($r?->item_description),
                 'din' => Display::text($r?->din),
                 'supplier_name' => Display::text($v->supplier_name),
-                'variation' => Display::text(implode(': ', array_filter([$type, $detail], fn ($part) => $part !== null && $part !== ''))),
+                'variation' => Display::text($variation),
                 'applicable_po' => Display::text($v->applicable_po),
                 'effective_date' => self::date($v->effective_date),
             ];
-        })->values()->all();
+        })->filter()->values()->all();
 
         $table = self::table('Approval Sought', 'Approval Row', [
             'item_name' => 'Item Name',

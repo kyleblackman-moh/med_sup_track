@@ -334,7 +334,9 @@ it('writes the Tender Variation letter (Bimatoprost) with Variation Requested', 
         ->toContain('<p>Bimatoprost Opth. is indicated for the following:</p>')
         ->toContain('<li>Bimatoprost is used for the reduction of elevated intraocular pressure')
         ->toContain('4. Variation Requested')
-        ->toContain('<th>Variation Type</th><th>Existing Approved Detail</th><th>Proposed Revised Detail</th><th>Effective Date</th>')
+        // Kyle, 2026-11-30: no row has an existing detail, so the column is left out.
+        ->toContain('<th>Variation Type</th><th>Proposed Revised Detail</th><th>Effective Date</th>')
+        ->not->toContain('Existing Approved Detail')
         ->toContain('5. Recommendation and Approval Requested')
         ->toContain('<p>Approval is requested for the following variation of tender:</p>')
         ->toContain('<td>Variation Type</td><td>Change of Manufacturer and Country of Origin</td>')
@@ -347,6 +349,93 @@ it('writes the Tender Variation letter (Bimatoprost) with Variation Requested', 
         ->not->toContain('at a total cost')->not->toContain('Recommended Supplier')->not->toContain('Quotation Comparison')
         // The answer is Yes, but a Tender Variation shows no Approved Tender Excesses table without rows.
         ->not->toContain('Approved Tender Excesses');
+});
+
+/** Kyle, 2026-11-30: the Bimatoprost PDF's case on the Change of Manufacturer/Country of Origin form. */
+function rlBimatoprostManufacturer(bool $previousRequest = false): array
+{
+    return rlCase('TENDER_VARIATION', [
+        'previous_request_in_cycle' => $previousRequest,
+        'variation_rows' => $previousRequest ? [[
+            'supplier_name' => 'Smith Robertson & Co. Ltd', 'correspondence_date' => '2025-01-10', 'variation_type' => 'BRAND',
+            'proposed_detail' => 'from Lumigan to Lumigan RC', 'effective_date' => '2025-02-01', 'applicable_po' => 'PO 077439',
+        ]] : [],
+        'requested_variations' => [
+            ['supplier_name' => 'Aventa Health Ltd', 'correspondence_date' => '2026-10-15', 'variation_type' => 'MANUFACTURER',
+                'proposed_detail' => 'from Allergan Inc. to AbbVie Ltd.', 'effective_date' => '2027-01-01', 'applicable_po' => 'PO 079209'],
+            ['supplier_name' => 'Aventa Health Ltd', 'correspondence_date' => '2026-10-15', 'variation_type' => 'COUNTRY_OF_ORIGIN',
+                'proposed_detail' => 'from United States to Ireland', 'effective_date' => '2027-01-01', 'applicable_po' => 'PO 079209'],
+        ],
+        'requisition' => [
+            'variation_kind' => 'MANUFACTURER_ORIGIN',
+            'item_description' => 'Bimatoprost Opth.', 'strength' => '0.01%/2.5ml', 'dosage_form' => 'Dro', 'din' => '90006473',
+            'unit_of_measure' => 'Each',
+            'clinical_note' => 'Bimatoprost is used for the reduction of elevated intraocular pressure in patients with open-angle glaucoma or ocular hypertension.',
+            'tender_reference' => 'NIPDEC Tender 2023/2025',
+            'tender_cycle_start' => '2023-10-01', 'tender_cycle_end' => '2025-09-30',
+            'stock_location' => 'Central Stores', 'quantity_on_hand' => '881', 'average_monthly_consumption' => '2500',
+            'variation_reason' => 'The manufacturing site moved.',
+            'variation_assessment' => 'Internal assessment text.',
+            'variation_recommendation' => 'Recommended.',
+        ],
+        'tender_awards' => [
+            ['supplier_name' => 'Aventa Health Ltd', 'manufacturer' => 'Allergan Inc.', 'country_of_origin' => 'United States', 'brand' => 'Lumigan', 'quantity_awarded' => '60000', 'unit_cost' => '95.00', 'percentage_awarded' => '100'],
+        ],
+    ], fn (array $ids) => [
+        'purchase_orders' => [
+            rlDelivered($ids[0], '076547', '7000', '2024-01-31', '2024-03-01'),
+            ['award_id' => $ids[0], 'po_number' => '079209', 'quantity_ordered' => '10000', 'ordered_on' => '2026-06-18', 'quantity_delivered' => '0', 'delivery_state' => 'OTHER', 'delivery_status' => 'Variation of tender in progress'],
+        ],
+    ]);
+}
+
+it('writes the Change of Manufacturer letter in the format of the Bimatoprost PDF', function () {
+    [$case] = rlBimatoprostManufacturer();
+    $html = rlHtml($case);
+    $order = [
+        'Your approval is sought for the Request for Variation of Tender – Change of Manufacturer and Country of Origin for Bimatoprost Opth. 0.01%/2.5ml Dro – DIN 90006473</p>',
+        'At the 2023/2025 Tender, Bimatoprost Opth. 0.01%/2.5ml Dro was awarded to one (1) supplier. The details of this award are summarized in the table below:',
+        '<td>Aventa Health Ltd</td><td>Allergan Inc. (United States)</td><td>Lumigan</td><td>60,000 each</td><td>100%</td><td>$95.00 each</td><td>$5,700,000.00</td>',
+        'Orders were placed with the awarded supplier. The details are summarized in the table below:',
+        '<th>Supplier</th><th>PO#</th><th>Quantity Ordered</th><th>Date Ordered</th><th>Quantity Delivered</th><th>Outstanding Quantity</th><th>Delivery Date</th>',
+        '<td>076547</td><td>7,000 each</td><td>January 31, 2024</td><td>7,000 each</td><td>0</td><td>Delivered March 1, 2024</td>',
+        '<td>Variation of tender in progress</td>',
+        '<p>Bimatoprost is used for the reduction of elevated intraocular pressure',
+        '<p>At present, there are eight hundred and eighty-one (881) each in stock at Central Stores. The average monthly consumption is approximately two thousand five hundred (2,500) each. This will supply the system with an estimated ten (10) days stock.</p>',
+        '<p>Aventa Health Ltd by correspondence, submitted a request for Change of Manufacturer and Country of Origin for Bimatoprost Opth. 0.01%/2.5ml Dro which was awarded at the 2023/2025 Tender.</p>',
+        '<p>Based on the variation request submitted by Aventa Health Ltd, approval for the following changes is hereby sought:</p>',
+        '<li>Change of Manufacturer – from Allergan Inc. to AbbVie Ltd.</li>',
+        '<li>Change of Country of Origin – from United States to Ireland</li>',
+        '<p>Please find attached the following:</p>',
+        'Yours faithfully,',
+    ];
+
+    $at = -1;
+    foreach ($order as $text) {
+        $next = mb_strpos($html, $text);
+        expect($next)->not->toBeFalse("Missing: {$text}")->toBeGreaterThan($at);
+        $at = $next;
+    }
+
+    expect($html)
+        ->toContain('Re: Request for Variation of Tender – Change of Manufacturer and Country of Origin for Bimatoprost Opth. 0.01%/2.5ml Dro – DIN 90006473')
+        ->toContain('<ul class="bullets">')
+        // Plain: no numbered sections, no closing line or /Attach list of the numbered letter.
+        ->not->toContain('<h2 class="section">')->not->toContain('Submitted for your consideration and approval.')
+        ->not->toContain('/Attach (not appended)')
+        // The assessment and the recommendation stay on the review.
+        ->not->toContain('Internal assessment text.')->not->toContain('The manufacturing site moved.')
+        ->not->toContain('previously approved by the Ministry of Health');
+});
+
+it('adds the variation already approved to the Change of Manufacturer letter on a Yes', function () {
+    [$case] = rlBimatoprostManufacturer(previousRequest: true);
+
+    expect(rlHtml($case))
+        ->toContain('A variation of this tender was previously approved by the Ministry of Health. The details are summarized in the table below:')
+        ->toContain('<td>Smith Robertson & Co. Ltd</td><td>Change of Brand – from Lumigan to Lumigan RC</td><td>February 1, 2025, PO 077439</td>')
+        // The phrase still comes from the variation requested now.
+        ->toContain('Re: Request for Variation of Tender – Change of Manufacturer and Country of Origin for');
 });
 
 it('watermarks a draft and dates it today', function () {
