@@ -70,7 +70,7 @@ export function ApprovalSoughtSection({ api }: { api: FormApi }) {
     }
 
     return (
-        <div className="border-base-300 rounded-box max-w-full overflow-x-auto border">
+        <div className="border-base-300 rounded-box overflow-x-auto border">
             <table className="table-sm table">
                 <caption className="sr-only">Approval Sought</caption>
                 <thead>
