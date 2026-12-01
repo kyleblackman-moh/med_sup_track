@@ -556,6 +556,21 @@ final class RequestSections
     }
 
     /**
+     * Whether a case's review, print and letter show a section. A draft follows
+     * the form (isVisible). A submitted case also keeps its Subsequently
+     * Approved by MoH rows on record whatever the answer: until 2026-11-30 they
+     * showed on every Tender Variation, so cases answered No (or never) may have them.
+     */
+    public static function shownOnRecord(string $code, string $section, ?bool $previousRequest, bool $draft, bool $hasRows): bool
+    {
+        if ($section === 'variation_details' && ! $draft && $hasRows) {
+            return in_array($section, self::orderFor($code), true);
+        }
+
+        return self::isVisible($code, $section, $previousRequest);
+    }
+
+    /**
      * Kyle, 2026-11-27: the Approved Tender Excesses table (in Existing Approved
      * Arrangement) shows for Tender Excess, and for any type when the
      * previous-request answer is Yes. Hidden rows stay in the draft and are

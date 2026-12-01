@@ -4,6 +4,7 @@ use App\Enums\AuditAction;
 use App\Enums\CaseStatus;
 use App\Enums\Role;
 use App\Enums\VariationRowKind;
+use App\Http\Resources\Requests\RequestSummary;
 use App\Models\CaseVariationRow;
 use App\Models\ProcurementCase;
 use App\Submissions\Exceptions\SubmissionNotReady;
@@ -411,4 +412,15 @@ it('saves requested rows apart from approved rows', function () {
     // Removing a requested row leaves the approved one alone.
     saveDraft($case, $vendor, ['requested_variations' => []]);
     expect(CaseVariationRow::withoutGlobalScopes()->where('case_id', $case->id)->pluck('kind')->map->value->all())->toBe(['APPROVED']);
+});
+
+it('keeps a submitted Tender Variation\'s approved rows on review and print when it was answered No before the change', function () {
+    [$case, $vendor] = readyWithAnswer('TENDER_VARIATION', true, [variationEntry()]);
+    app(SubmitCase::class)->handle($case, $vendor);
+    // Before 2026-11-30 a Tender Variation showed the rows whatever the answer.
+    DB::table('cases')->where('id', $case->id)->update(['previous_request_in_cycle' => false]);
+
+    $summary = RequestSummary::for(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id), $vendor, withDocuments: false);
+
+    expect(array_column($summary['sections'], 'key'))->toContain('variation_details');
 });

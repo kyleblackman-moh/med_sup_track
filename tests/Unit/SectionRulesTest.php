@@ -158,3 +158,17 @@ it('puts the template\'s seven considerations and the recommendation bubble on t
         ->and($recommendation)->toContain('State whether the requested variation is recommended, not recommended, or recommended subject to conditions. Provide reasons.')
         ->and($recommendation)->toContain('Conditions, implementation date, document requirements, monitoring or limitations.');
 });
+
+it('keeps a submitted case\'s Subsequently Approved rows on record whatever the answer', function () {
+    $tv = ProcurementTypeProfile::TENDER_VARIATION;
+
+    // A draft follows the form: a Yes only.
+    expect(RequestSections::shownOnRecord($tv, 'variation_details', false, true, true))->toBeFalse()
+        ->and(RequestSections::shownOnRecord($tv, 'variation_details', true, true, false))->toBeTrue()
+        // Submitted before 2026-11-30 (shown on every Tender Variation then): rows saved stay visible.
+        ->and(RequestSections::shownOnRecord($tv, 'variation_details', false, false, true))->toBeTrue()
+        ->and(RequestSections::shownOnRecord($tv, 'variation_details', null, false, true))->toBeTrue()
+        ->and(RequestSections::shownOnRecord($tv, 'variation_details', false, false, false))->toBeFalse()
+        // Other sections are as the form shows them.
+        ->and(RequestSections::shownOnRecord($tv, 'quotation_comparison', false, false, true))->toBeTrue();
+});

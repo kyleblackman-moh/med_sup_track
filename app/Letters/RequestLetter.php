@@ -847,7 +847,10 @@ final class RequestLetter
     /** Variation rows, only where the form shows them (Tender Variation). */
     private function variationRows(): Collection
     {
-        return RequestSections::isVisible(RequestSections::caseFormCode($this->case), 'variation_details', $this->case->previous_request_in_cycle)
+        return RequestSections::shownOnRecord(
+            RequestSections::caseFormCode($this->case), 'variation_details', $this->case->previous_request_in_cycle,
+            $this->isDraft(), $this->case->variationRows->isNotEmpty(),
+        )
             ? $this->case->variationRows
             : collect();
     }
