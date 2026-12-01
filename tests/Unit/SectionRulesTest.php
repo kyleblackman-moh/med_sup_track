@@ -52,11 +52,13 @@ it('limits Additional Notes to 2000 characters', function () {
 
 it('lays out Change of Manufacturer in the template order', function () {
     $code = RequestSections::formCode(ProcurementTypeProfile::TENDER_VARIATION, 'MANUFACTURER_ORIGIN');
-    $tail = ['awarded_supplier', 'existing_arrangement', 'stock', 'variation_requested', 'variation_assessment', 'variation_recommendation', 'approval_sought', 'additional_notes', 'documents'];
+    $head = ['request_type', 'item_tender', 'awarded_supplier', 'existing_arrangement', 'stock'];
+    $tail = ['variation_requested', 'variation_assessment', 'variation_recommendation', 'approval_sought', 'additional_notes', 'documents'];
 
+    // Kyle, 2026-12-01: Subsequently Approved by MoH sits just before Details of Variation Requested.
     expect($code)->toBe(ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER)
-        ->and(array_column(RequestSections::visible($code, true, null), 'key'))->toBe(['request_type', 'item_tender', ...$tail])
-        ->and(array_column(RequestSections::visible($code, true, true), 'key'))->toBe(['request_type', 'variation_details', 'item_tender', ...$tail]);
+        ->and(array_column(RequestSections::visible($code, true, null), 'key'))->toBe([...$head, ...$tail])
+        ->and(array_column(RequestSections::visible($code, true, true), 'key'))->toBe([...$head, 'variation_details', ...$tail]);
 });
 
 it('labels the award and orders sections as every other form does on Change of Manufacturer', function () {
@@ -193,8 +195,8 @@ it('lists what was not saved in the order of the form code', function () {
     $dropped = ['requisition.din' => 'DIN is too long.', 'variation_rows.0.supplier_name' => 'Supplier is too long.'];
 
     expect(array_column(FormWording::notSaved($dropped), 'section'))->toBe(['item_tender', 'variation_details'])
-        ->and(array_column(FormWording::notSaved($dropped, ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER), 'section'))->toBe(['variation_details', 'item_tender'])
-        ->and(FormWording::notSaved($dropped, ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER)[0]['section_label'])->toBe('Subsequently Approved by MoH');
+        ->and(array_column(FormWording::notSaved($dropped, ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER), 'section'))->toBe(['item_tender', 'variation_details'])
+        ->and(FormWording::notSaved($dropped, ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER)[1]['section_label'])->toBe('Subsequently Approved by MoH');
 });
 
 // Kyle, 2026-11-30: a requested variation's Existing Detail is what the award says.

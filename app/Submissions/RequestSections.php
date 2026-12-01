@@ -60,8 +60,9 @@ final class RequestSections
      * @var array<string, list<string>>
      */
     private const TEMPLATE_ORDER = [
-        'request_type', 'variation_details', 'item_tender', 'awarded_supplier', 'existing_arrangement', 'stock',
-        'variation_requested', 'variation_assessment', 'variation_recommendation', 'approval_sought',
+        // Kyle, 2026-12-01: the approved changes sit just before the change requested now.
+        'request_type', 'item_tender', 'awarded_supplier', 'existing_arrangement', 'stock',
+        'variation_details', 'variation_requested', 'variation_assessment', 'variation_recommendation', 'approval_sought',
         'additional_notes', 'documents',
     ];
 
