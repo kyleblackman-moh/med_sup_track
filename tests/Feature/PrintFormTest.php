@@ -92,7 +92,7 @@ it('carries every visible section in order, every value and the computed figures
     $print = pfProp($this->actingAs($vendor)->get(route('requests.print', $case))->assertOk());
     $text = pfText($print);
 
-    // 2026-11-25: Existing Approved Arrangement shows for every type, with its orders.
+    // 2026-11-25: Orders Placed with Awarded Suppliers shows for every type, with its orders.
     expect(array_column($print['sections'], 'key'))->toBe(['request_type', 'item_tender', 'awarded_supplier', 'existing_arrangement', 'stock', 'quotation_comparison', 'documents'])
         ->and(array_column($print['sections'], 'number'))->toBe([1, 2, 3, 4, 5, 6, 7])
         ->and($print['header'])->toMatchArray(['type' => $print['type_label'], 'printed_at' => '23 Nov 2026, 10:30 pm'])

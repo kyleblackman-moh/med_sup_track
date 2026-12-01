@@ -47,7 +47,7 @@ it('lists every section in form order, numbering only the visible ones', functio
     $form = formProp($this, $case, $vendor);
 
     // Kyle, 2026-11-29: Subsequently Approved by MoH shows when the answer is Yes, and always on a
-    // Tender Variation. Existing Approved Arrangement shows for every type.
+    // Tender Variation. Orders Placed with Awarded Suppliers shows for every type.
     $variation = $answer === true || $code === 'TENDER_VARIATION';
     $visible = [
         'request_type' => true, 'item_tender' => true, 'variation_details' => $variation, 'awarded_supplier' => true, 'existing_arrangement' => true,

@@ -297,7 +297,7 @@ final class RequisitionRules
             'tender_issue_explanation' => ['type' => 'text'],
             'tender_cycle_start' => ['type' => 'date'], // V2-1
             'tender_cycle_end' => ['type' => 'date'],   // V2-1; not before the start (checked at submit)
-            'quantity_on_order' => ['type' => 'qty'],   // V2-1: existing arrangement
+            'quantity_on_order' => ['type' => 'qty'],   // V2-1: orders placed with awarded suppliers
             'outstanding_order_note' => self::str(300), // Kyle, 2026-11-27: the letter's section 6 lead-in. Optional.
             // 3 Stock
             'stock_location' => self::str(200),

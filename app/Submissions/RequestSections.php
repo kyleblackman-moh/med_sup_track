@@ -50,7 +50,7 @@ final class RequestSections
         // Requested). Shown when the previous-request answer is Yes, and always on a Tender Variation.
         'variation_details' => 'Subsequently Approved by MoH',
         'awarded_supplier' => 'Awarded Supplier',
-        'existing_arrangement' => 'Existing Approved Arrangement',
+        'existing_arrangement' => 'Orders Placed with Awarded Suppliers',
         'stock' => 'Stock',
         'quotation_comparison' => 'Quotation Comparison',
         'documents' => 'Documents',
@@ -64,7 +64,7 @@ final class RequestSections
      * @var array<string, list<string>> section => the types that show it
      */
     public const SECTIONS_FOR_TYPES = [
-        // Kyle, 2026-11-25: Existing Approved Arrangement shows for every type again (as the spec).
+        // Kyle, 2026-11-25: Orders Placed with Awarded Suppliers shows for every type again (as the spec).
         // Kyle, 2026-11-27: the variation details always show (and are required) on a Tender Variation.
         // Kyle, 2026-11-29: and on any type when the previous-request answer is Yes (isVisible).
         'variation_details' => [ProcurementTypeProfile::TENDER_VARIATION],
@@ -72,7 +72,7 @@ final class RequestSections
 
     /**
      * Kyle, 2026-11-27: types that always show the Approved Tender Excesses
-     * table in Existing Approved Arrangement; every other type shows it when
+     * table in Orders Placed with Awarded Suppliers; every other type shows it when
      * the previous-request answer is Yes. Its rows are optional, like the
      * original tender orders.
      */
@@ -191,7 +191,7 @@ final class RequestSections
      * Slice V2-1c: the sections whose requirement depends on the type. Until a
      * type is chosen (NOT_SELECTED, or the old AD_HOC) they are never Complete
      * or Optional: not complete, with the note REQUEST_TYPE_NEEDED.
-     * Existing arrangement is optional for every type, but is held too so an
+     * Orders Placed with Awarded Suppliers is optional for every type, but is held too so an
      * empty unselected draft shows no section as done.
      */
     public const TYPE_DEPENDENT = [
@@ -212,7 +212,7 @@ final class RequestSections
         'previous_price' => [ProcurementTypeProfile::TENDER_EXCESS],
         // Kyle, 2026-11-29: what the variation changes, Tender Variation only.
         'variation_kind' => [ProcurementTypeProfile::TENDER_VARIATION],
-        // Kyle, 2026-11-25: tender_issue_explanation lives in Existing Approved Arrangement, which
+        // Kyle, 2026-11-25: tender_issue_explanation lives in Orders Placed with Awarded Suppliers, which
         // shows for every type again, so it is no longer limited.
     ];
 
@@ -294,7 +294,7 @@ final class RequestSections
      * chosen (V2-1c) nothing that depends on the type is optional.
      *
      * Two fields sit in a different section on the V2-2 screen than in
-     * SECTION_FIELDS: the tender issues text (under Existing arrangement) and
+     * SECTION_FIELDS: the tender issues text (under Orders Placed with Awarded Suppliers) and
      * the quantity on order (under Stock). Neither has a rule.
      *
      * @return array<string, array<string, bool>>
@@ -469,7 +469,7 @@ final class RequestSections
 
     /**
      * Whether the section holds anything the vendor entered, grouped as the
-     * form shows it (the tender issues text under Existing arrangement, the
+     * form shows it (the tender issues text under Orders Placed with Awarded Suppliers, the
      * quantity on order under Stock). Documents count current, clean files of
      * the type's purposes. Reads the case's relations (loaded or lazily).
      */
@@ -565,7 +565,7 @@ final class RequestSections
         self::checkRows('tender_awards', $rows['tender_awards'], $add);
         $this->awardQuantities($r, $rows['tender_awards'], $add);
 
-        // Existing arrangement (Tender Variation only, 2026-11-24): orders are optional; an order
+        // Orders Placed with Awarded Suppliers (Tender Variation only, 2026-11-24): orders are optional; an order
         // that exists must be complete and consistent. Hidden for other types: not checked.
         if (self::isVisible($code, 'existing_arrangement', $previousRequest)) {
             $today = now(self::LOCAL_TIMEZONE)->toDateString();

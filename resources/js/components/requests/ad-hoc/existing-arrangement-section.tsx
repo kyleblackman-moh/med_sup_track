@@ -10,7 +10,7 @@ import { fieldId } from './form-state';
 import { AddRowButton, RemoveRowButton, RowsNote } from './row-controls';
 
 /**
- * V2-2 section "Existing approved arrangement": the orders placed against the
+ * V2-2 section "Orders placed with awarded suppliers": the orders placed against the
  * awarded suppliers (each picks its supplier from the SAVED award rows, which
  * have an id), the server's quantity outstanding per order, and one text box
  * for issues affecting the tender quantity.

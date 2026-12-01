@@ -12,3 +12,7 @@ it('asks whether a request was previously made in this current tender cycle', fu
         ->and(file_get_contents(__DIR__.'/../../resources/js/components/requests/ad-hoc/request-type-section.tsx'))
         ->toContain("'Was a request previously made in this current tender cycle?'");
 });
+
+it('names the orders section Orders Placed with Awarded Suppliers', function () {
+    expect(RequestSections::LABELS['existing_arrangement'])->toBe('Orders Placed with Awarded Suppliers');
+});

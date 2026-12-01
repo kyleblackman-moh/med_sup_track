@@ -59,7 +59,7 @@ final class RequestFormView
             'display' => self::display($case, $risk),
             'expiry' => self::expiry($case, $risk),
             'issue_heading' => self::issueHeading($case, $report),
-            // Kyle, 2026-11-27: whether Existing Approved Arrangement shows the Approved Tender Excesses
+            // Kyle, 2026-11-27: whether Orders Placed with Awarded Suppliers shows the Approved Tender Excesses
             // table (Tender Excess, or a Yes to the previous-request question). The server decides.
             'shows_previous_orders' => RequestSections::showsPreviousOrders(
                 (string) $case->procurementType?->code,

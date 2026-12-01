@@ -618,7 +618,7 @@ The vendor's request letter is generated as a PDF from the saved application (`A
 | Opening sentence | Quantity requested, unit, item, DIN; Variation: variation types | All (wording per kind) |
 | Award sentence | Tender cycle start and end years; number of distinct awarded suppliers | All, when there are award rows |
 | Award table | Awarded Supplier rows: supplier, manufacturer (country of origin in brackets), brand, quantity awarded + pack size (the unit of measure when the row has none), % awarded (whole number), unit cost, total (quantity × unit cost) | All, when there are award rows |
-| Orders sentence and table | Existing Approved Arrangement rows: supplier (from the award row), PO number, quantity ordered (+ pack size), date ordered, quantity delivered, outstanding (ordered − delivered), Delivery Date cell = the delivery note when entered, else "Delivered" + delivery date when fully delivered, else the status label | All, when there are orders |
+| Orders sentence and table | Orders Placed with Awarded Suppliers rows: supplier (from the award row), PO number, quantity ordered (+ pack size), date ordered, quantity delivered, outstanding (ordered − delivered), Delivery Date cell = the delivery note when entered, else "Delivered" + delivery date when fully delivered, else the status label | All, when there are orders |
 | Issues paragraph | Issues affecting the tender quantity | All, when entered |
 | Clinical note | Clinical note | All |
 | Variation table | Details of Variation Requested: type, existing detail, proposed detail, effective date / application P.O. | Tender Variation (always shown and required on the form, whatever the previous-request answer) |

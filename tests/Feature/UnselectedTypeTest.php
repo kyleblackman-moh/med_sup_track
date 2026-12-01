@@ -267,7 +267,7 @@ it('never reports a type-dependent section as Complete or Optional on an empty u
     [$request, $screen] = sectionStates($this, $case, $vendor);
 
     $dependent = $request->only(RequestSections::TYPE_DEPENDENT);
-    // 2026-11-25: Existing Approved Arrangement shows for every type again.
+    // 2026-11-25: Orders Placed with Awarded Suppliers shows for every type again.
     expect($dependent->keys()->all())->toBe(['awarded_supplier', 'existing_arrangement', 'stock', 'quotation_comparison', 'documents']);
     foreach ($dependent as $key => $section) {
         expect($section['complete'])->toBeFalse($key)

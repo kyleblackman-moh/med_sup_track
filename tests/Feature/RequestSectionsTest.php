@@ -100,7 +100,7 @@ function withRequisition(array $payload, array $fields): array
 // 1. Visible sections ------------------------------------------------------------
 
 it('shows Subsequently Approved by MoH for a Yes or a Tender Variation, and Approved Tender Excesses for a Yes or a Tender Excess', function (string $code, ?bool $answer) {
-    // 2026-11-25: Existing Approved Arrangement shows for every type. Kyle, 2026-11-27: the
+    // 2026-11-25: Orders Placed with Awarded Suppliers shows for every type. Kyle, 2026-11-27: the
     // variation details are Tender Variation only (whatever the answer); for the other types a
     // Yes shows the Approved Tender Excesses table, which a Tender Excess always shows.
     // Kyle, 2026-11-29: Subsequently Approved by MoH shows on a Yes too, as it does on a Tender Variation.
@@ -421,7 +421,7 @@ it('refuses a draft that was submitted after it was loaded', function () {
  * (and nothing entered) is "optional", never complete.
  */
 const SECTION_STATES_WHEN_EMPTY = [
-    // 2026-11-25: Existing Approved Arrangement shows (optional) for every type; a Tender
+    // 2026-11-25: Orders Placed with Awarded Suppliers shows (optional) for every type; a Tender
     // Variation always shows its variation details, required.
     'AD_HOC_EMERGENCY' => [
         'request_type' => 'incomplete', 'item_tender' => 'incomplete', 'awarded_supplier' => 'optional',

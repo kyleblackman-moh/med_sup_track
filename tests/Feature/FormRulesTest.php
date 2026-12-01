@@ -179,7 +179,7 @@ it('still saves a draft with a quantity above the quantity requested', function 
     expect(DB::table('case_quotations')->where('case_id', $case->id)->where('quantity_offered', '9999')->exists())->toBeTrue();
 });
 
-// --- B. Existing approved arrangement --------------------------------------
+// --- B. Orders placed with awarded suppliers --------------------------------------
 
 it('refuses a date ordered after today and accepts today', function () {
     CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-11-23 15:00', 'UTC'));
@@ -306,8 +306,8 @@ it('no longer accepts the old delivery date and free-text status on the request 
         ->toThrow(ValidationException::class);
 });
 
-// Kyle, 2026-11-25: Existing Approved Arrangement (and its tender issues text) shows for every type again.
-it('shows Existing Approved Arrangement for every type', function (string $code) {
+// Kyle, 2026-11-25: Orders Placed with Awarded Suppliers (and its tender issues text) shows for every type again.
+it('shows Orders Placed with Awarded Suppliers for every type', function (string $code) {
     expect(in_array('existing_arrangement', array_column(RequestSections::visible($code, previousRequest: true), 'key'), true))->toBeTrue()
         ->and(RequestSections::hiddenFields($code))->not->toContain('tender_issue_explanation');
 })->with([...ProcurementTypeProfile::REQUEST_TYPES, 'NOT_SELECTED']);
