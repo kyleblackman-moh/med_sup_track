@@ -8,6 +8,7 @@ use App\Enums\DocumentVisibility;
 use App\Enums\ScanStatus;
 use App\Models\CasePurchaseOrder;
 use App\Models\CaseQuotation;
+use App\Models\CaseRequisition;
 use App\Models\CaseStockExpiry;
 use App\Models\CaseTenderAward;
 use App\Models\CaseVariationRow;
@@ -18,6 +19,7 @@ use App\Models\User;
 use App\Submissions\ExpiryRisk;
 use App\Submissions\ProcurementTypeProfile;
 use App\Submissions\RequestSections;
+use App\Submissions\VariationChecks;
 use App\Support\Decimal;
 use App\Support\Display;
 use BackedEnum;
@@ -107,8 +109,10 @@ final class RequestSummary
                         self::variationTable('Details of Variation Requested', 'Requested Variation Row', $case->requestedVariations),
                         self::fields(['Reason Provided by Supplier' => Display::text($case->requisition?->variation_reason)]),
                     ],
+                    // Kyle, 2026-11-30: each question, its answer and, where given, the explanation.
                     'variation_assessment' => [self::fields([
-                        'Assessment of the Proposed Variation' => Display::text($case->requisition?->variation_assessment),
+                        ...self::assessmentAnswers($case->requisition),
+                        'Overall Assessment' => Display::text($case->requisition?->variation_assessment),
                     ])],
                     'variation_recommendation' => [self::fields([
                         "NIPDEC's Recommendation" => Display::text($case->requisition?->variation_recommendation),
@@ -578,5 +582,24 @@ final class RequestSummary
         }
 
         return Display::text($value);
+    }
+
+    /**
+     * Kyle, 2026-11-30: "Question" => "Yes — the explanation" for each assessment question.
+     *
+     * @return array<string, string>
+     */
+    private static function assessmentAnswers(?CaseRequisition $r): array
+    {
+        $out = [];
+        foreach (VariationChecks::CHECKS as $key => $check) {
+            $answer = $r === null ? null : VariationChecks::answer($r, $key);
+            $note = $r === null ? '' : trim((string) $r->{VariationChecks::noteField($key)});
+            $out[$check['question']] = $answer === null
+                ? Display::text(null)
+                : $answer->label().($note === '' ? '' : ' — '.$note);
+        }
+
+        return $out;
     }
 }

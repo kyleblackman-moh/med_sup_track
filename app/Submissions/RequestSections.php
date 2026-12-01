@@ -59,12 +59,16 @@ final class RequestSections
      *
      * @var array<string, list<string>>
      */
+    private const TEMPLATE_ORDER = [
+        'request_type', 'variation_details', 'item_tender', 'awarded_supplier', 'existing_arrangement', 'stock',
+        'variation_requested', 'variation_assessment', 'variation_recommendation', 'approval_sought',
+        'additional_notes', 'documents',
+    ];
+
     private const ORDER_FOR = [
-        ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER => [
-            'request_type', 'variation_details', 'item_tender', 'awarded_supplier', 'existing_arrangement', 'stock',
-            'variation_requested', 'variation_assessment', 'variation_recommendation', 'approval_sought',
-            'additional_notes', 'documents',
-        ],
+        ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER => self::TEMPLATE_ORDER,
+        // Kyle, 2026-11-30: Change of Price follows the same template.
+        ProcurementTypeProfile::TENDER_VARIATION_PRICE => self::TEMPLATE_ORDER,
     ];
 
     /**
@@ -84,15 +88,18 @@ final class RequestSections
      * @var array<string, list<string>>
      */
     private const HIDDEN_FOR = [
-        ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER => [
-            // Kyle, 2026-11-30 (the PDF letter): Clinical Importance, the award's Country of
-            // Origin and the orders table are shown again; the letter prints them.
-            'quantity_requested', 'purpose_of_request', 'purpose_summary',
-            'stock_expiries', 'no_stock_on_hand', 'quantity_on_order',
-            // The orders section's notes and the section the template leaves out (Quotation Comparison).
-            'tender_issue_explanation', 'outstanding_order_note',
-            'rfq_audience', 'quoted_price_acceptable', 'price_note', 'basis_of_recommendation', 'rfq_number',
-        ],
+        ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER => self::TEMPLATE_HIDDEN,
+        ProcurementTypeProfile::TENDER_VARIATION_PRICE => self::TEMPLATE_HIDDEN,
+    ];
+
+    private const TEMPLATE_HIDDEN = [
+        // Kyle, 2026-11-30 (the PDF letter): Clinical Importance, the award's Country of
+        // Origin and the orders table are shown again; the letter prints them.
+        'quantity_requested', 'purpose_of_request', 'purpose_summary',
+        'stock_expiries', 'no_stock_on_hand', 'quantity_on_order',
+        // The orders section's notes and the section the template leaves out (Quotation Comparison).
+        'tender_issue_explanation', 'outstanding_order_note',
+        'rfq_audience', 'quoted_price_acceptable', 'price_note', 'basis_of_recommendation', 'rfq_number',
     ];
 
     /** Kyle, 2026-11-30: the hidden sections whose saved data SubmitCase can discard. */
@@ -133,10 +140,10 @@ final class RequestSections
         // answer is Yes, on every type (isVisible); no type shows it always. Kept here, empty, so a
         // No discards its rows at submit (discardedAtSubmit).
         'variation_details' => [],
-        'variation_requested' => [ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER],
-        'variation_assessment' => [ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER],
-        'variation_recommendation' => [ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER],
-        'approval_sought' => [ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER],
+        'variation_requested' => ProcurementTypeProfile::TEMPLATE_VARIATIONS,
+        'variation_assessment' => ProcurementTypeProfile::TEMPLATE_VARIATIONS,
+        'variation_recommendation' => ProcurementTypeProfile::TEMPLATE_VARIATIONS,
+        'approval_sought' => ProcurementTypeProfile::TEMPLATE_VARIATIONS,
     ];
 
     /**
@@ -167,6 +174,7 @@ final class RequestSections
         ProcurementTypeProfile::TENDER_VARIATION => ['contract_reference' => true, 'awarded_supplier' => true, 'stock' => false, 'quotations' => false],
         // Kyle, 2026-11-30: the template asks for the stock (Qty on Hand and Average Monthly Consumption).
         ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER => ['contract_reference' => true, 'awarded_supplier' => true, 'stock' => true, 'quotations' => false],
+        ProcurementTypeProfile::TENDER_VARIATION_PRICE => ['contract_reference' => true, 'awarded_supplier' => true, 'stock' => true, 'quotations' => false],
         // Kyle, 2026-11-29: interim, as Ad Hoc - Emergency, until the CMO's office confirms.
         ProcurementTypeProfile::SPECIAL_REQUEST => ['contract_reference' => false, 'awarded_supplier' => false, 'stock' => true, 'quotations' => true],
     ];
@@ -192,7 +200,7 @@ final class RequestSections
         ],
         // Kyle, 2026-11-30: the template's sections (filled in by their tasks).
         'variation_requested' => ['requested_variations', 'variation_reason'],
-        'variation_assessment' => ['variation_assessment'],
+        'variation_assessment' => ['variation_assessment', ...VariationChecks::FIELDS],
         'variation_recommendation' => ['variation_recommendation', 'variation_conditions'],
         'approval_sought' => [],
         'additional_notes' => ['additional_notes'],
@@ -248,8 +256,6 @@ final class RequestSections
     public const REQUESTED_VARIATION_NEEDED = 'Add at least one requested variation.';
 
     public const VARIATION_REASON_NEEDED = 'Enter the reason provided by the supplier.';
-
-    public const VARIATION_ASSESSMENT_NEEDED = 'Enter the assessment of the proposed variation.';
 
     public const VARIATION_RECOMMENDATION_NEEDED = "Enter NIPDEC's recommendation.";
 
@@ -307,7 +313,13 @@ final class RequestSections
         'MANUFACTURER' => 'manufacturer',
         'COUNTRY_OF_ORIGIN' => 'country_of_origin',
         'BRAND' => 'brand',
+        // Kyle, 2026-11-30: a price change starts from the awarded unit cost ("$80.00").
+        'PRICE_INCREASE' => 'unit_cost',
+        'PRICE_DECREASE' => 'unit_cost',
     ];
+
+    /** Kyle, 2026-11-30: a variation type that doesn't belong to the chosen variation kind. */
+    public const TYPE_NOT_FOR_KIND = 'Variation Type must be a :kind change.';
 
     public const EXISTING_NOT_AWARD = 'Existing Detail must match the award (:value).';
 
@@ -322,16 +334,28 @@ final class RequestSections
      *
      * @var array<string, list<string>> field => the types that show it
      */
+    /** Kyle, 2026-11-30: the assessment questions show where the assessment does. */
+    private const CHECK_FIELDS_FOR_TYPES = [
+        'assess_quality' => ProcurementTypeProfile::TEMPLATE_VARIATIONS, 'assess_quality_note' => ProcurementTypeProfile::TEMPLATE_VARIATIONS,
+        'assess_compliance' => ProcurementTypeProfile::TEMPLATE_VARIATIONS, 'assess_compliance_note' => ProcurementTypeProfile::TEMPLATE_VARIATIONS,
+        'assess_approvals' => ProcurementTypeProfile::TEMPLATE_VARIATIONS, 'assess_approvals_note' => ProcurementTypeProfile::TEMPLATE_VARIATIONS,
+        'assess_packaging' => ProcurementTypeProfile::TEMPLATE_VARIATIONS, 'assess_packaging_note' => ProcurementTypeProfile::TEMPLATE_VARIATIONS,
+        'assess_supply' => ProcurementTypeProfile::TEMPLATE_VARIATIONS, 'assess_supply_note' => ProcurementTypeProfile::TEMPLATE_VARIATIONS,
+        'assess_evaluation' => ProcurementTypeProfile::TEMPLATE_VARIATIONS, 'assess_evaluation_note' => ProcurementTypeProfile::TEMPLATE_VARIATIONS,
+        'assess_other' => ProcurementTypeProfile::TEMPLATE_VARIATIONS, 'assess_other_note' => ProcurementTypeProfile::TEMPLATE_VARIATIONS,
+    ];
+
     public const FIELDS_FOR_TYPES = [
         'tender_price' => [ProcurementTypeProfile::TENDER_EXCESS],
         'previous_price' => [ProcurementTypeProfile::TENDER_EXCESS],
         // Kyle, 2026-11-29: what the variation changes, Tender Variation only.
-        'variation_kind' => [ProcurementTypeProfile::TENDER_VARIATION, ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER],
+        'variation_kind' => [ProcurementTypeProfile::TENDER_VARIATION, ...ProcurementTypeProfile::TEMPLATE_VARIATIONS],
         // Kyle, 2026-11-30: the Tender Variation template's text boxes (Change of Manufacturer only).
-        'variation_reason' => [ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER],
-        'variation_assessment' => [ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER],
-        'variation_recommendation' => [ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER],
-        'variation_conditions' => [ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER],
+        'variation_reason' => ProcurementTypeProfile::TEMPLATE_VARIATIONS,
+        'variation_assessment' => ProcurementTypeProfile::TEMPLATE_VARIATIONS,
+        ...self::CHECK_FIELDS_FOR_TYPES,
+        'variation_recommendation' => ProcurementTypeProfile::TEMPLATE_VARIATIONS,
+        'variation_conditions' => ProcurementTypeProfile::TEMPLATE_VARIATIONS,
         // Kyle, 2026-11-25: tender_issue_explanation lives in Orders Placed with Awarded Suppliers, which
         // shows for every type again, so it is no longer limited.
     ];
@@ -428,9 +452,15 @@ final class RequestSections
     {
         $kind = $variationKind instanceof VariationKind ? $variationKind->value : $variationKind;
 
-        return $code === ProcurementTypeProfile::TENDER_VARIATION && $kind === VariationKind::MANUFACTURER_ORIGIN->value
-            ? ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER
-            : $code;
+        if ($code !== ProcurementTypeProfile::TENDER_VARIATION) {
+            return $code;
+        }
+
+        return match ($kind) {
+            VariationKind::MANUFACTURER_ORIGIN->value => ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER,
+            VariationKind::PRICE->value => ProcurementTypeProfile::TENDER_VARIATION_PRICE,
+            default => $code,
+        };
     }
 
     /** The form code of a case: its type and, for a Tender Variation, its variation kind. */
@@ -506,7 +536,7 @@ final class RequestSections
                 'quantity_on_order' => false,
                 // Kyle, 2026-11-24: typed; optional until the CMO's office says otherwise.
                 // Kyle, 2026-11-30: required on the Tender Variation template.
-                'quantity_on_hand' => $code === ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER,
+                'quantity_on_hand' => in_array($code, ProcurementTypeProfile::TEMPLATE_VARIATIONS, true),
                 ...$rows('stock_expiries', ['item_name', 'expiry_date']),
             ],
             'quotation_comparison' => [
@@ -523,7 +553,12 @@ final class RequestSections
             ],
             // Kyle, 2026-11-30: at least one complete row, and the supplier's reason.
             'variation_requested' => [...$rows('requested_variations', self::VARIATION_COLUMNS), 'variation_reason' => true],
-            'variation_assessment' => ['variation_assessment' => true],
+            // Kyle, 2026-11-30: every question answered; a note where the answer needs one; the overall text optional.
+            'variation_assessment' => [
+                'variation_assessment' => false,
+                'assess_quality' => true, 'assess_compliance' => true, 'assess_approvals' => true, 'assess_packaging' => true,
+                'assess_supply' => true, 'assess_evaluation' => true, 'assess_other' => true,
+            ],
             'variation_recommendation' => ['variation_recommendation' => true, 'variation_conditions' => false],
             'approval_sought' => [],
             'additional_notes' => ['additional_notes' => false], // Kyle, 2026-11-30
@@ -687,7 +722,7 @@ final class RequestSections
             ]),
             'variation_details' => $case->variationRows->isNotEmpty(),
             'variation_requested' => $case->requestedVariations->isNotEmpty() || $filled(['variation_reason']),
-            'variation_assessment' => $filled(['variation_assessment']),
+            'variation_assessment' => $filled(['variation_assessment', ...VariationChecks::FIELDS]),
             // Read-only: complete once a requested variation feeds it.
             'approval_sought' => $case->requestedVariations->isNotEmpty(),
             'variation_recommendation' => $filled(['variation_recommendation', 'variation_conditions']),
@@ -773,12 +808,21 @@ final class RequestSections
             }
             self::checkRows('requested_variations', $requested, $add);
             self::variations('requested_variations', $requested, $add, $rows['tender_awards']);
+            // Kyle, 2026-11-30: a Change of Price row is a price change; a Change of Manufacturer row is not.
+            $priceForm = $code === ProcurementTypeProfile::TENDER_VARIATION_PRICE;
+            foreach ($requested as $i => $v) {
+                $type = VariationChange::tryFrom((string) $v->variation_type);
+                if ($type !== null && $type !== VariationChange::OTHER && $type->isPrice() !== $priceForm) {
+                    $add("requested_variations.{$i}.variation_type", RequisitionMessages::rowLabel('requested_variations', (int) $i).': '
+                        .strtr(self::TYPE_NOT_FOR_KIND, [':kind' => $priceForm ? 'price' : 'manufacturer, country of origin or brand']));
+                }
+            }
             if (self::blank($r->variation_reason)) {
                 $add('requisition.variation_reason', self::VARIATION_REASON_NEEDED);
             }
         }
-        if (self::isVisible($code, 'variation_assessment', $previousRequest) && self::blank($r->variation_assessment)) {
-            $add('requisition.variation_assessment', self::VARIATION_ASSESSMENT_NEEDED);
+        if (self::isVisible($code, 'variation_assessment', $previousRequest)) {
+            VariationChecks::check($r, $add);
         }
         if (self::isVisible($code, 'variation_recommendation', $previousRequest) && self::blank($r->variation_recommendation)) {
             $add('requisition.variation_recommendation', self::VARIATION_RECOMMENDATION_NEEDED);
@@ -1019,8 +1063,7 @@ final class RequestSections
         foreach ($rows as $i => $v) {
             $label = RequisitionMessages::rowLabel($section, (int) $i).': ';
             $award = $awards === null ? null : self::awardDetail($v->variation_type, $v->supplier_name, $awards);
-            if ($award !== null && ! self::blank($v->existing_detail)
-                && mb_strtolower(trim((string) $v->existing_detail)) !== mb_strtolower($award)) {
+            if ($award !== null && ! self::blank($v->existing_detail) && ! self::sameDetail((string) $v->existing_detail, $award)) {
                 $add("{$section}.{$i}.existing_detail", $label.strtr(self::EXISTING_NOT_AWARD, [':value' => $award]));
             }
             if ($v->variation_type === VariationChange::OTHER->value && self::blank($v->variation_type_other)) {
@@ -1052,8 +1095,22 @@ final class RequestSections
         $award = $named->first(fn (Model $a) => mb_strtolower(trim((string) $a->supplier_name)) === $key)
             ?? ($named->count() === 1 ? $named->first() : null);
         $value = trim((string) $award?->{$column});
+        if ($value === '') {
+            return null;
+        }
 
-        return $value === '' ? null : $value;
+        return $column === 'unit_cost' ? Display::money($value) : $value;
+    }
+
+    /** Same text ignoring case and spaces; prices compare as amounts ("$80" = "$80.00"). */
+    private static function sameDetail(string $typed, string $award): bool
+    {
+        $amount = fn (string $s) => preg_replace('/[$,\s]/', '', $s);
+        if (is_numeric($amount($typed)) && is_numeric($amount($award))) {
+            return bccomp((string) $amount($typed), (string) $amount($award), 4) === 0;
+        }
+
+        return mb_strtolower(trim($typed)) === mb_strtolower(trim($award));
     }
 
     private static function checkRows(string $section, Collection $rows, callable $add): void

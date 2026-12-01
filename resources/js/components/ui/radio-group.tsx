@@ -93,7 +93,7 @@ interface RadioGroupProps {
     children?: ReactNode;
     /** Classes for the options' stack (for example two columns for a short list). */
     stackClassName?: string;
-    /** Kyle, 2026-11-30: short answers (Yes / No) side by side, two to a row. */
+    /** Kyle, 2026-11-30: short answers (Yes / No, or Yes / No / N/A) side by side on one row. */
     inline?: boolean;
 }
 
@@ -130,7 +130,7 @@ export function RadioGroup({
                 {legend}
             </legend>
             {intro}
-            <RadioStack className={cn(inline && 'grid grid-cols-2', stackClassName)}>
+            <RadioStack className={cn(inline && (options.length === 3 ? 'grid grid-cols-3' : 'grid grid-cols-2'), stackClassName)}>
                 {options.map((option, index) => (
                     <RadioOption
                         key={option.value}

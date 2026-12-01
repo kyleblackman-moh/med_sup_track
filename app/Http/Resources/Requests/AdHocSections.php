@@ -46,6 +46,10 @@ final class AdHocSections
             'tender_reference', 'tender_cycle_start', 'tender_cycle_end', 'tender_outcome', 'tender_issue_explanation',
             'tender_awards', 'purchase_orders', 'previous_orders', 'quantity_on_order', 'variation_rows', 'outstanding_order_note',
             'requested_variations', 'variation_reason', 'variation_assessment', 'variation_recommendation', 'variation_conditions', // Kyle, 2026-11-30
+            'assess_quality', 'assess_quality_note', 'assess_compliance', 'assess_compliance_note',
+            'assess_approvals', 'assess_approvals_note', 'assess_packaging', 'assess_packaging_note',
+            'assess_supply', 'assess_supply_note', 'assess_evaluation', 'assess_evaluation_note',
+            'assess_other', 'assess_other_note',
         ],
         'stock' => ['stock_location', 'average_monthly_consumption', 'quantity_on_hand', 'no_stock_on_hand', 'stock_expiries'],
         'quotations' => ['rfq_audience', 'quotations', 'quantity_to_purchase', 'basis_of_recommendation', 'rfq_number'],

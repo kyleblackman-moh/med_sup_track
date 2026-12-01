@@ -7,6 +7,7 @@ use App\Submissions\FormWording;
 use App\Submissions\ProcurementTypeProfile;
 use App\Submissions\RequestSections;
 use App\Submissions\RequisitionRules;
+use App\Submissions\VariationChecks;
 
 // Kyle, 2026-11-30: RequestSections rules that need no DB (plain codes and answers).
 
@@ -97,8 +98,11 @@ it('hides the fields the template leaves out', function () {
         ->and(RequestSections::requiredFields(ProcurementTypeProfile::TENDER_VARIATION)['item_tender'])->toHaveKey('quantity_requested');
 });
 
-it('keeps today\'s Tender Variation form for Change of Price and no kind', function () {
-    expect(RequestSections::formCode(ProcurementTypeProfile::TENDER_VARIATION, 'PRICE'))->toBe(ProcurementTypeProfile::TENDER_VARIATION)
+it('gives Change of Price the template form and keeps today\'s form with no kind', function () {
+    // Kyle, 2026-11-30: Change of Price follows the Tender Variation template, as Change of Manufacturer.
+    expect(RequestSections::formCode(ProcurementTypeProfile::TENDER_VARIATION, 'PRICE'))->toBe(ProcurementTypeProfile::TENDER_VARIATION_PRICE)
+        ->and(RequestSections::orderFor(ProcurementTypeProfile::TENDER_VARIATION_PRICE))->toBe(RequestSections::orderFor(ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER))
+        ->and(RequestSections::requiredFields(ProcurementTypeProfile::TENDER_VARIATION_PRICE)['stock']['quantity_on_hand'])->toBeTrue()
         ->and(RequestSections::formCode(ProcurementTypeProfile::TENDER_VARIATION, null))->toBe(ProcurementTypeProfile::TENDER_VARIATION)
         ->and(RequestSections::formCode(ProcurementTypeProfile::TENDER_EXCESS, 'MANUFACTURER_ORIGIN'))->toBe(ProcurementTypeProfile::TENDER_EXCESS);
 });
@@ -144,14 +148,17 @@ it('requires the assessment and the recommendation but not the conditions', func
     $required = RequestSections::requiredFields($code);
     $errors = sectionErrors($code);
 
-    expect($required['variation_assessment'])->toBe(['variation_assessment' => true])
+    // Kyle, 2026-11-30: the seven questions are required; the overall text is optional.
+    expect($required['variation_assessment'])->toMatchArray(['variation_assessment' => false, 'assess_quality' => true, 'assess_other' => true])
         ->and($required['variation_recommendation'])->toBe(['variation_recommendation' => true, 'variation_conditions' => false])
-        ->and($errors['requisition.variation_assessment'] ?? null)->toBe('Enter the assessment of the proposed variation.')
+        ->and($errors)->not->toHaveKey('requisition.variation_assessment')
+        ->and($errors['requisition.assess_quality'] ?? null)->toStartWith('Answer: Does the proposed change affect')
         ->and($errors['requisition.variation_recommendation'] ?? null)->toBe("Enter NIPDEC's recommendation.")
         ->and($errors)->not->toHaveKey('requisition.variation_conditions')
         ->and(RequestSections::sectionOf('requisition.variation_conditions'))->toBe('variation_recommendation')
-        ->and(sectionErrors($code, ['variation_assessment' => 'Checked.', 'variation_recommendation' => 'Recommended.']))
-        ->not->toHaveKeys(['requisition.variation_assessment', 'requisition.variation_recommendation'])
+        ->and(RequestSections::sectionOf('requisition.assess_supply_note'))->toBe('variation_assessment')
+        ->and(sectionErrors($code, [...allAnswered(), 'variation_recommendation' => 'Recommended.']))
+        ->not->toHaveKeys(['requisition.assess_quality', 'requisition.variation_recommendation'])
         ->and(sectionErrors(ProcurementTypeProfile::TENDER_VARIATION))->not->toHaveKeys(['requisition.variation_assessment', 'requisition.variation_recommendation']);
 
     foreach (['variation_assessment', 'variation_recommendation', 'variation_conditions'] as $field) {
@@ -159,16 +166,16 @@ it('requires the assessment and the recommendation but not the conditions', func
     }
 });
 
-it('puts the template\'s seven considerations and the recommendation bubble on the form', function () {
+it('puts the template\'s seven considerations as questions and the recommendation bubble on the form', function () {
     $assessment = file_get_contents(__DIR__.'/../../resources/js/components/requests/ad-hoc/variation-assessment-section.tsx');
     $recommendation = file_get_contents(__DIR__.'/../../resources/js/components/requests/ad-hoc/variation-recommendation-section.tsx');
 
-    expect($assessment)->toContain('Describe the assessment undertaken and address the relevant considerations below, as applicable:')
-        ->and(substr_count($assessment, "'Whether ") + substr_count($assessment, "'Any other "))->toBe(7)
+    expect(VariationChecks::CHECKS)->toHaveCount(7)
+        ->and(VariationChecks::FIELDS)->toHaveCount(14)
+        ->and($assessment)->toContain('api.config.assessment_checks.map')->toContain('row')
         ->and($recommendation)->toContain('State whether the requested variation is recommended, not recommended, or recommended subject to conditions. Provide reasons.')
         ->and($recommendation)->toContain('Conditions, implementation date, document requirements, monitoring or limitations.')
         // The note is read with its text box.
-        ->and($assessment)->toContain('describedById={infoId}')->toContain('<InfoPopover id={infoId}')
         ->and($recommendation)->toContain('describedById={infoId}')->toContain('<InfoPopover id={infoId}');
 });
 
@@ -223,4 +230,48 @@ it('requires the existing detail and checks it against the award', function () {
         ->and($errors(['existing_detail' => 'Pfizer'])['requested_variations.0.existing_detail'])
         ->toBe('Requested Variation Row 1: Existing Detail must match the award (Allergan Inc.).')
         ->and($errors(['existing_detail' => 'allergan inc.'])->keys())->not->toContain('requested_variations.0.existing_detail');
+});
+
+/** Kyle, 2026-11-30: every assessment question answered N/A. */
+function allAnswered(): array
+{
+    return collect(array_keys(VariationChecks::CHECKS))->mapWithKeys(fn (string $k) => [VariationChecks::answerField($k) => 'NA'])->all();
+}
+
+it('asks for an explanation only for the answer that needs one', function () {
+    $code = ProcurementTypeProfile::TENDER_VARIATION_PRICE;
+
+    // A Yes on "affects price or supply" and a No on "still compliant" need a note.
+    $errors = sectionErrors($code, [...allAnswered(), 'assess_supply' => 'YES', 'assess_compliance' => 'NO', 'assess_approvals' => 'YES']);
+    expect($errors)->toHaveKeys(['requisition.assess_supply_note', 'requisition.assess_compliance_note'])
+        ->not->toHaveKey('requisition.assess_approvals_note')
+        ->and($errors['requisition.assess_supply_note'])->toStartWith('Explain the Yes answer: Does the proposed change affect the price')
+        ->and(sectionErrors($code, [...allAnswered(), 'assess_supply' => 'YES', 'assess_supply_note' => 'Up 3.75% on freight.']))
+        ->not->toHaveKey('requisition.assess_supply_note')
+        // Not shown on today's form or on Tender Excess.
+        ->and(sectionErrors(ProcurementTypeProfile::TENDER_VARIATION))->not->toHaveKey('requisition.assess_quality')
+        ->and(RequisitionRules::requisitionFields(ProcurementTypeProfile::AD_HOC_EMERGENCY)['assess_quality_note'])->toMatchArray(['max' => 500]);
+});
+
+it('starts a price change from the awarded unit cost and keeps types to their kind', function () {
+    $awards = collect([new CaseTenderAward(['supplier_name' => 'Bryden Pi Ltd', 'unit_cost' => '80'])]);
+
+    expect(RequestSections::awardDetail('PRICE_INCREASE', 'Bryden Pi Ltd', $awards))->toBe('$80.00')
+        ->and(RequestSections::awardDetail('PRICE_DECREASE', 'bryden pi ltd ', $awards))->toBe('$80.00');
+
+    $row = fn (string $type, string $existing = '') => new CaseVariationRow([
+        'supplier_name' => 'Bryden Pi Ltd', 'variation_type' => $type, 'existing_detail' => $existing, 'proposed_detail' => '$83.00',
+    ]);
+    $errors = fn (string $code, CaseVariationRow $r) => collect((new RequestSections)->errors($code, new CaseRequisition(['variation_reason' => 'Freight.']), [
+        ...array_fill_keys(['quotations', 'purchase_orders', 'previous_orders', 'stock_expiries', 'variation_rows'], collect()),
+        'tender_awards' => $awards, 'requested_variations' => collect([$r]),
+    ], false))->pluck('message', 'key')->all();
+
+    // "$80" matches "$80.00": prices compare as amounts.
+    expect($errors(ProcurementTypeProfile::TENDER_VARIATION_PRICE, $row('PRICE_INCREASE', '$80')))->not->toHaveKey('requested_variations.0.existing_detail')
+        ->and($errors(ProcurementTypeProfile::TENDER_VARIATION_PRICE, $row('PRICE_INCREASE', '$79.00')))->toHaveKey('requested_variations.0.existing_detail')
+        ->and($errors(ProcurementTypeProfile::TENDER_VARIATION_PRICE, $row('MANUFACTURER'))['requested_variations.0.variation_type'] ?? null)
+        ->toBe('Requested Variation Row 1: Variation Type must be a price change.')
+        ->and($errors(ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER, $row('PRICE_INCREASE')))->toHaveKey('requested_variations.0.variation_type')
+        ->and($errors(ProcurementTypeProfile::TENDER_VARIATION_PRICE, $row('OTHER')))->not->toHaveKey('requested_variations.0.variation_type');
 });

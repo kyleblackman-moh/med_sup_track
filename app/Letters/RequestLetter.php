@@ -7,6 +7,7 @@ use App\Enums\CaseStatus;
 use App\Enums\DeliveryState;
 use App\Enums\DocumentVisibility;
 use App\Enums\ScanStatus;
+use App\Enums\VariationChange;
 use App\Models\CasePurchaseOrder;
 use App\Models\CaseQuotation;
 use App\Models\CaseStockExpiry;
@@ -529,14 +530,38 @@ final class RequestLetter
         $phrase = $this->variationPhrase('', ' ');
         $by = $suppliers === '' ? 'The supplier' : $suppliers;
 
+        // Kyle, 2026-11-30: a price change reads as the Bryden Pi letter: "... has informed NIPDEC by
+        // correspondence that there has been a price increase for X. This represents a price increase of 3.75%."
+        $prices = $rows->filter(fn (CaseVariationRow $r) => VariationChange::tryFrom((string) $r->variation_type)?->isPrice() === true);
+        $opening = $prices->count() === $rows->count()
+            ? $this->priceOpening($by, $prices->first())
+            : "{$by} by correspondence, submitted a request for ".($phrase === '' ? 'a variation ' : $phrase)
+                .'for '.$this->item().' which was awarded at '.$this->tenderName().'.';
+
         return [
-            $this->paragraph("{$by} by correspondence, submitted a request for ".($phrase === '' ? 'a variation ' : $phrase)
-                .'for '.$this->item().' which was awarded at '.$this->tenderName().'.'),
+            $this->paragraph($opening),
             $this->paragraph('Based on the variation request submitted by '.($suppliers === '' ? 'the supplier' : $suppliers)
                 .', approval for the following '.($rows->count() === 1 ? 'change' : 'changes').' is hereby sought:'),
             // Kyle, 2026-11-30: "Change of Manufacturer – from Allergan Inc. to AbbVie Ltd." (Existing and Proposed).
             $this->bullets($rows->map(fn (CaseVariationRow $r) => implode(' – ', array_filter([$this->text($r->typeLabel()), $r->changeText()])))->all()),
         ];
+    }
+
+    /** "Bryden Pi Ltd has informed NIPDEC by correspondence that there has been a price increase for X." and the percentage. */
+    private function priceOpening(string $by, CaseVariationRow $row): string
+    {
+        $change = mb_strtolower(VariationChange::from((string) $row->variation_type)->label());
+        $sentence = "{$by} has informed NIPDEC by correspondence that there has been a {$change} for {$this->item()}.";
+        $amount = fn (?string $s) => is_numeric($n = preg_replace('/[$,\s]/', '', (string) $s)) ? $n : null;
+        $from = $amount($row->existing_detail);
+        $to = $amount($row->proposed_detail);
+        if ($from === null || $to === null || bccomp($from, '0', 4) === 0) {
+            return $sentence;
+        }
+        $percent = bcmul(bcdiv(bcsub($to, $from, 6), $from, 8), '100', 4);
+        $shown = rtrim(rtrim(number_format(abs((float) $percent), 2, '.', ''), '0'), '.');
+
+        return "{$sentence} This represents a {$change} of {$shown}%.";
     }
 
     /**
@@ -1169,7 +1194,8 @@ final class RequestLetter
     /** Kyle, 2026-11-30: the Change of Manufacturer/Country of Origin form prints the plain letter. */
     private function isPlain(): bool
     {
-        return RequestSections::caseFormCode($this->case) === Types::TENDER_VARIATION_MANUFACTURER;
+        // Kyle, 2026-11-30: Change of Price too (the Bryden Pi / Baxter Dianeal letter).
+        return in_array(RequestSections::caseFormCode($this->case), Types::TEMPLATE_VARIATIONS, true);
     }
 
     /** @return Collection<int, CaseQuotation> */

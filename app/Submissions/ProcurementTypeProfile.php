@@ -33,6 +33,16 @@ final readonly class ProcurementTypeProfile
      */
     public const TENDER_VARIATION_MANUFACTURER = 'TENDER_VARIATION:MANUFACTURER_ORIGIN';
 
+    /**
+     * Kyle, 2026-11-30: not a type. The form code of a Tender Variation whose kind is
+     * Change of Price: the same template layout as Change of Manufacturer (the
+     * Bryden Pi / Baxter Dianeal letter).
+     */
+    public const TENDER_VARIATION_PRICE = 'TENDER_VARIATION:PRICE';
+
+    /** Kyle, 2026-11-30: the form codes that follow the Tender Variation template. */
+    public const TEMPLATE_VARIATIONS = [self::TENDER_VARIATION_MANUFACTURER, self::TENDER_VARIATION_PRICE];
+
     /** Kyle, 2026-11-29: offered next to Tender Variation. Interim rules (RequestSections) until the CMO's office confirms. */
     public const SPECIAL_REQUEST = 'SPECIAL_REQUEST';
 

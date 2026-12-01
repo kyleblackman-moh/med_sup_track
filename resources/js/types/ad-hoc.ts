@@ -39,7 +39,15 @@ export type AdHocDetail = Omit<RequestDetail, 'requisition'> & {
 
 export interface AdHocConfig {
     /** V2-3: no tender outcome; awards and orders never depend on it. */
-    options: { rfq_audience: OptionList; delivery_state: OptionList; variation_kind: OptionList; variation_type: OptionList };
+    options: {
+        rfq_audience: OptionList;
+        delivery_state: OptionList;
+        variation_kind: OptionList;
+        /** Kyle, 2026-11-30: is_price marks the Change of Price types. */
+        variation_type: (OptionList[number] & { is_price?: boolean })[];
+    };
+    /** Kyle, 2026-11-30: Assessment of the Proposed Variation's questions (VariationChecks). */
+    assessment_checks: { key: string; question: string; explain_on: 'YES' | 'NO' }[];
     row_caps: Record<ChildSection, number>;
     max_lengths: Record<string, number>;
     uploads: UploadRules;

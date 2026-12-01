@@ -268,13 +268,18 @@ interface RadioGroupFieldProps {
     width?: FieldWidth;
     /** Kyle, 2026-11-24: a short list side by side from sm (RFQ Sent To). */
     inline?: boolean;
+    /** Kyle, 2026-11-30: short answers (Yes / No / N/A) on one row at every width. */
+    row?: boolean;
+    /** Kyle, 2026-11-30: a question as the legend keeps sentence case. */
+    legendCase?: 'title' | 'sentence';
+    required?: boolean;
 }
 
 /**
  * A native radio group in a fieldset with a legend: the shared RadioGroup
  * (RADIO-1, options stacked). The first radio carries the id suffix "-0".
  */
-export function RadioGroupField({ id, legend, options, value, onChange, error, width, inline }: RadioGroupFieldProps) {
+export function RadioGroupField({ id, legend, options, value, onChange, error, width, inline, row, legendCase, required }: RadioGroupFieldProps) {
     const errorId = `${id}-error`;
 
     return (
@@ -289,6 +294,10 @@ export function RadioGroupField({ id, legend, options, value, onChange, error, w
             describedBy={error ? errorId : undefined}
             className={span(width)}
             stackClassName={inline ? 'grid grid-cols-1 sm:grid-cols-2' : undefined}
+            inline={row}
+            legendCase={legendCase}
+            required={required}
+            tabIndex={-1}
         >
             <FieldError id={errorId} message={error} />
         </RadioGroup>

@@ -30,7 +30,23 @@ const columns: EntryColumn[] = [
 type VariationRows = Extract<ChildSection, 'variation_rows' | 'requested_variations'>;
 
 /** The award column each variation type changes (RequestSections::AWARD_COLUMN_FOR_TYPE). */
-const AWARD_COLUMN: Record<string, string> = { MANUFACTURER: 'manufacturer', COUNTRY_OF_ORIGIN: 'country_of_origin', BRAND: 'brand' };
+const AWARD_COLUMN: Record<string, string> = {
+    MANUFACTURER: 'manufacturer',
+    COUNTRY_OF_ORIGIN: 'country_of_origin',
+    BRAND: 'brand',
+    // Kyle, 2026-11-30: a price change starts from the awarded unit cost ("$80.00").
+    PRICE_INCREASE: 'unit_cost',
+    PRICE_DECREASE: 'unit_cost',
+};
+
+/** "80" or "80.0000" → "$80.00", as the server's Display::money. */
+function priceText(value: string): string | null {
+    const amount = Number(value.replace(/[$,\s]/g, ''));
+    if (value.trim() === '' || !Number.isFinite(amount)) return null;
+    const [whole, cents] = amount.toFixed(2).split('.');
+
+    return `$${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${cents}`;
+}
 
 /**
  * Kyle, 2026-11-30: what the award says now for a variation type, as the server
@@ -44,6 +60,7 @@ export function awardDetail(type: string, supplier: string, awards: LocalRow[]):
     const key = supplier.trim().toLowerCase();
     const award = named.find((a) => text(a.values.supplier_name).trim().toLowerCase() === key) ?? (named.length === 1 ? named[0] : undefined);
     const value = award ? text(award.values[column]).trim() : '';
+    if (column === 'unit_cost') return priceText(value);
 
     return value || null;
 }
@@ -59,6 +76,8 @@ interface VariationTableProps {
     rowWord: string;
     /** Kyle, 2026-11-30: Existing Detail comes from the award table (Details of Variation Requested). */
     fromAward?: boolean;
+    /** Kyle, 2026-11-30: offer only price types (true) or only the others (false); undefined offers all. */
+    priceTypes?: boolean;
 }
 
 /**
@@ -70,7 +89,10 @@ interface VariationTableProps {
  * server), and its X goes back to the list. Rows are saved by the autosave on
  * their row id.
  */
-export function VariationTable({ api, rowsKey, sectionKey, caption, rowWord, fromAward = false }: VariationTableProps) {
+export function VariationTable({ api, rowsKey, sectionKey, caption, rowWord, fromAward = false, priceTypes }: VariationTableProps) {
+    const typeOptions = api.config.options.variation_type.filter(
+        (option) => priceTypes === undefined || option.value === 'OTHER' || Boolean(option.is_price) === priceTypes,
+    );
     const rows = api.state.rows[rowsKey];
     const awards = api.state.rows.tender_awards;
     const derived = (row: (typeof rows)[number]) =>
@@ -226,7 +248,7 @@ export function VariationTable({ api, rowsKey, sectionKey, caption, rowWord, fro
                                         }}
                                     >
                                         <option value="">Type…</option>
-                                        {api.config.options.variation_type.map((option) => (
+                                        {typeOptions.map((option) => (
                                             <option key={option.value} value={option.value}>
                                                 {option.label}
                                             </option>

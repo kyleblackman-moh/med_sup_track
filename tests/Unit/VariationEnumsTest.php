@@ -10,7 +10,7 @@ use App\Submissions\RequisitionRules;
 
 it('lists the variation types in the agreed order', function () {
     expect(array_map(fn (VariationChange $c) => $c->label(), VariationChange::cases()))
-        ->toBe(['Change of Manufacturer', 'Change of Country of Origin', 'Change of Brand', 'Other']);
+        ->toBe(['Change of Manufacturer', 'Change of Country of Origin', 'Change of Brand', 'Price Increase', 'Price Decrease', 'Other']);
 });
 
 it('keeps Subsequently Approved and Details of Variation Requested rows apart by kind', function () {

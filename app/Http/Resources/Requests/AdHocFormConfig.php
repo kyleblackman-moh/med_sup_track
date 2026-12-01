@@ -8,6 +8,7 @@ use App\Enums\VariationChange;
 use App\Enums\VariationKind;
 use App\Submissions\FormWording;
 use App\Submissions\RequisitionRules;
+use App\Submissions\VariationChecks;
 
 /**
  * What the AD_HOC form (slice F2) needs to lay itself out: option labels, row
@@ -27,7 +28,8 @@ final class AdHocFormConfig
                 ],
                 // Kyle, 2026-11-30: the Variation Type list of both variation tables.
                 'variation_type' => array_map(
-                    fn (VariationChange $c) => ['value' => $c->value, 'label' => $c->label()],
+                    // Kyle, 2026-11-30: is_price lets the requested table offer only the kind's types.
+                    fn (VariationChange $c) => ['value' => $c->value, 'label' => $c->label(), 'is_price' => $c->isPrice()],
                     VariationChange::cases(),
                 ),
                 // Kyle, 2026-11-29: the Tender Variation buttons.
@@ -41,12 +43,19 @@ final class AdHocFormConfig
                     DeliveryState::cases(),
                 ),
             ],
+            // Kyle, 2026-11-30: the assessment questions, in order (VariationChecks).
+            'assessment_checks' => array_map(
+                fn (string $key, array $c) => ['key' => $key, 'question' => $c['question'], 'explain_on' => $c['explain_on']],
+                array_keys(VariationChecks::CHECKS),
+                VariationChecks::CHECKS,
+            ),
             'row_caps' => RequisitionRules::ROW_CAPS,
             'max_lengths' => [
                 'clinical_note' => 2000,
                 'additional_notes' => 2000, // Kyle, 2026-11-30
                 'variation_reason' => 2000, // Kyle, 2026-11-30
                 'variation_assessment' => 2000,
+                'assessment_note' => VariationChecks::NOTE_MAX,
                 'variation_recommendation' => 2000,
                 'variation_conditions' => 2000,
                 'price_note' => 1000,

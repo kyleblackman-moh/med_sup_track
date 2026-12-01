@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\AssessmentAnswer;
 use App\Enums\NeedClassification;
 use App\Enums\RfqAudience;
 use App\Enums\TenderOutcome;
@@ -68,6 +69,11 @@ class CaseRequisition extends Model
         'variation_assessment',
         'variation_recommendation',
         'variation_conditions',
+        // Kyle, 2026-11-30: the assessment questions (App\Submissions\VariationChecks).
+        'assess_quality', 'assess_quality_note', 'assess_compliance', 'assess_compliance_note',
+        'assess_approvals', 'assess_approvals_note', 'assess_packaging', 'assess_packaging_note',
+        'assess_supply', 'assess_supply_note', 'assess_evaluation', 'assess_evaluation_note',
+        'assess_other', 'assess_other_note',
         'basis_of_recommendation',
         'rfq_number',
         'variation_kind', // Kyle, 2026-11-29: Tender Variation only
@@ -89,6 +95,13 @@ class CaseRequisition extends Model
             'tender_outcome' => TenderOutcome::class,
             'rfq_audience' => RfqAudience::class,
             'variation_kind' => VariationKind::class,
+            'assess_quality' => AssessmentAnswer::class,
+            'assess_compliance' => AssessmentAnswer::class,
+            'assess_approvals' => AssessmentAnswer::class,
+            'assess_packaging' => AssessmentAnswer::class,
+            'assess_supply' => AssessmentAnswer::class,
+            'assess_evaluation' => AssessmentAnswer::class,
+            'assess_other' => AssessmentAnswer::class,
             'quantity_requested' => 'decimal:2',
             'average_monthly_consumption' => 'decimal:2',
             'central_stores_stock' => 'decimal:2',

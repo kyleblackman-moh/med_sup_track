@@ -67,7 +67,15 @@ final class RequisitionMessages
         'outstanding_order_note' => 'Outstanding Order Note',
         'additional_notes' => 'Additional Notes',
         'variation_reason' => 'Reason Provided by Supplier', // Kyle, 2026-11-30
-        'variation_assessment' => 'Assessment of the Proposed Variation',
+        'variation_assessment' => 'Overall Assessment',
+        // Kyle, 2026-11-30: the assessment questions (VariationChecks).
+        'assess_quality' => 'Affects Quality or Use', 'assess_quality_note' => 'Explanation',
+        'assess_compliance' => 'Remains Compliant', 'assess_compliance_note' => 'Explanation',
+        'assess_approvals' => 'Has Approvals / Registrations', 'assess_approvals_note' => 'Explanation',
+        'assess_packaging' => 'Affects Packaging or Storage', 'assess_packaging_note' => 'Explanation',
+        'assess_supply' => 'Affects Price or Supply', 'assess_supply_note' => 'Explanation',
+        'assess_evaluation' => 'Samples or Evaluation', 'assess_evaluation_note' => 'Explanation',
+        'assess_other' => 'Other Considerations', 'assess_other_note' => 'Explanation',
         'variation_recommendation' => "NIPDEC's Recommendation",
         'variation_conditions' => 'Proposed Conditions / Controls',
         'basis_of_recommendation' => 'Basis of Recommendation',

@@ -5,7 +5,7 @@ import { VariationTable } from './variation-section';
 
 /**
  * Kyle, 2026-11-30: section "Details of Variation Requested" of the Tender
- * Variation template (Change of Manufacturer/Country of Origin only): the
+ * Variation template (Change of Manufacturer/Country of Origin and Change of Price): the
  * variation the supplier asks for now, in the same table as Subsequently
  * Approved by MoH, then the supplier's reason. The server requires one complete
  * row and the reason (RequestSections).
@@ -23,6 +23,8 @@ export function VariationRequestedSection({ api }: { api: FormApi }) {
                     caption="Details of Variation Requested"
                     rowWord="Requested Variation Row"
                     fromAward
+                    // Kyle, 2026-11-30: Change of Price offers the price types; Change of Manufacturer the others.
+                    priceTypes={text(api.state.requisition.variation_kind) === 'PRICE'}
                 />
             </GridRow>
             <TextAreaField
