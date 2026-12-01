@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\CaseStatus;
 use App\Enums\OrderKind;
 use App\Enums\TrackStatus;
+use App\Enums\VariationRowKind;
 use App\Models\Scopes\VisibleToUserScope;
 use App\Support\Decimal;
 use App\Support\QuotationPrice;
@@ -184,10 +185,20 @@ class ProcurementCase extends Model
     }
 
     /** Tender Variation details (slice V2-1); at most one row. */
-    /** V2-5: Subsequently Approved by MoH, in saved order (as the award rows). */
+    /** V2-5: Subsequently Approved by MoH (kind APPROVED, Kyle, 2026-11-30), in saved order (as the award rows). */
     public function variationRows(): HasMany
     {
-        return $this->hasMany(CaseVariationRow::class, 'case_id')->orderBy('sort_order')->orderBy('id');
+        return $this->hasMany(CaseVariationRow::class, 'case_id')
+            ->where('kind', VariationRowKind::APPROVED->value)
+            ->orderBy('sort_order')->orderBy('id');
+    }
+
+    /** Kyle, 2026-11-30: Details of Variation Requested (kind REQUESTED), in saved order. */
+    public function requestedVariations(): HasMany
+    {
+        return $this->hasMany(CaseVariationRow::class, 'case_id')
+            ->where('kind', VariationRowKind::REQUESTED->value)
+            ->orderBy('sort_order')->orderBy('id');
     }
 
     /*

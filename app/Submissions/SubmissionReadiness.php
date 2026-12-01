@@ -6,6 +6,7 @@ use App\Enums\OrderKind;
 use App\Enums\ProcurementCategory;
 use App\Enums\ScanStatus;
 use App\Enums\TechnicalStatus;
+use App\Enums\VariationRowKind;
 use App\Models\CasePurchaseOrder;
 use App\Models\CaseQuotation;
 use App\Models\CaseRequisition;
@@ -55,7 +56,11 @@ final class SubmissionReadiness
             'purchase_orders' => $this->rows(CasePurchaseOrder::class, $caseId, OrderKind::ORIGINAL_TENDER),
             'previous_orders' => $this->rows(CasePurchaseOrder::class, $caseId, OrderKind::PREVIOUS_REQUEST),
             'stock_expiries' => CaseStockExpiry::withoutGlobalScopes()->where('case_id', $caseId)->orderBy('expiry_date')->orderBy('id')->get(),
-            'variation_rows' => $this->rows(CaseVariationRow::class, $caseId), // V2-5
+            // V2-5; Kyle, 2026-11-30: the two variation tables, by kind.
+            'variation_rows' => CaseVariationRow::withoutGlobalScopes()->where('case_id', $caseId)
+                ->where('kind', VariationRowKind::APPROVED->value)->orderBy('sort_order')->orderBy('id')->get()->values(),
+            'requested_variations' => CaseVariationRow::withoutGlobalScopes()->where('case_id', $caseId)
+                ->where('kind', VariationRowKind::REQUESTED->value)->orderBy('sort_order')->orderBy('id')->get()->values(),
         ];
 
         if ($profile->isAdHocForm()) {

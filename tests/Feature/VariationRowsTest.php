@@ -3,6 +3,7 @@
 use App\Enums\AuditAction;
 use App\Enums\CaseStatus;
 use App\Enums\Role;
+use App\Enums\VariationRowKind;
 use App\Models\CaseVariationRow;
 use App\Models\ProcurementCase;
 use App\Submissions\Exceptions\SubmissionNotReady;
@@ -319,4 +320,17 @@ it('renders the variation table like the supplier table', function () {
     expect(file_get_contents(resource_path('js/components/requests/ad-hoc/form-state.ts')))
         ->toContain("'variation_rows'")
         ->toContain('rows[section] = saved.length > 0 ? saved : [newRow(section)];');
+});
+
+// Kyle, 2026-11-30: one table, two kinds. The letter and Subsequently Approved read APPROVED rows only.
+it('keeps requested variation rows out of Subsequently Approved and the letter', function () {
+    [$case] = readyWithAnswer('TENDER_VARIATION', true, [variationEntry()]);
+    (new CaseVariationRow)->forceFill([
+        'case_id' => $case->id, 'kind' => 'REQUESTED', 'sort_order' => 0, 'supplier_name' => 'Requested only',
+    ])->save();
+    $fresh = ProcurementCase::withoutGlobalScopes()->findOrFail($case->id);
+
+    expect($fresh->variationRows)->toHaveCount(1)
+        ->and($fresh->variationRows->first()->kind)->toBe(VariationRowKind::APPROVED)
+        ->and($fresh->requestedVariations->pluck('supplier_name')->all())->toBe(['Requested only']);
 });

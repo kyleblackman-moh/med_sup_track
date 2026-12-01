@@ -7,6 +7,7 @@ use App\Enums\CaseStatus;
 use App\Enums\OrderKind;
 use App\Enums\Permission;
 use App\Enums\TechnicalStatus;
+use App\Enums\VariationRowKind;
 use App\Models\CasePurchaseOrder;
 use App\Models\CaseQuotation;
 use App\Models\CaseRequisition;
@@ -52,6 +53,8 @@ final class SaveRequisition
         'stock_expiries' => [CaseStockExpiry::class, false],
         // V2-5: Subsequently Approved by MoH, saved exactly like the award rows.
         'variation_rows' => [CaseVariationRow::class, true],
+        // Kyle, 2026-11-30: Details of Variation Requested, the same table (kind REQUESTED).
+        'requested_variations' => [CaseVariationRow::class, true],
     ];
 
     /**
@@ -185,13 +188,28 @@ final class SaveRequisition
         return RequisitionRules::isBlankRow($values);
     }
 
+    /** The [column, value] that marks a row as belonging to $section's share of a shared table; null when the table is its own. */
+    private static function kindColumn(string $section): ?array
+    {
+        if (($order = OrderKind::forSection($section)) !== null) {
+            return ['order_kind', $order->value];
+        }
+        if (($variation = VariationRowKind::forSection($section)) !== null) {
+            return ['kind', $variation->value];
+        }
+
+        return null;
+    }
+
     /** @param  array<string, string>  $dropped  (lenient) key => message of what was left out */
     private function saveSection(string $caseId, string $section, string $model, bool $hasSortOrder, array $rows, array &$idMap, bool $lenient = false, array &$dropped = []): array
     {
         // Kyle, 2026-11-27: the two order sections share a table; each owns the rows of its kind.
+        // Kyle, 2026-11-30: so do the two variation sections (case_variation_rows.kind).
         $kind = OrderKind::forSection($section);
+        $owner = self::kindColumn($section);
         $existing = $model::withoutGlobalScopes()->where('case_id', $caseId)
-            ->when($kind !== null, fn ($q) => $q->where('order_kind', $kind->value))
+            ->when($owner !== null, fn ($q) => $q->where(...$owner))
             ->get()->keyBy(fn (Model $m) => (int) $m->getKey());
         $awardIds = $kind !== null
             ? CaseTenderAward::withoutGlobalScopes()->where('case_id', $caseId)->pluck('id')->map(fn ($id) => (int) $id)->all()
@@ -222,7 +240,7 @@ final class SaveRequisition
                 unset($values['award_id']);
             }
 
-            $row = $id !== null ? $existing->get($id) : (new $model)->forceFill(['case_id' => $caseId, ...($kind !== null ? ['order_kind' => $kind] : [])]);
+            $row = $id !== null ? $existing->get($id) : (new $model)->forceFill(['case_id' => $caseId, ...($owner !== null ? [$owner[0] => $owner[1]] : [])]);
             $row->fill($values);
 
             // Judged on the row as it would be saved (an id-only row keeps its values):

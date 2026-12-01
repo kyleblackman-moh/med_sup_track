@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\VariationRowKind;
 use App\Models\Concerns\BelongsToCase;
 use Illuminate\Database\Eloquent\Model;
 
@@ -20,13 +21,23 @@ class CaseVariationRow extends Model
         'variation_type',
         'existing_detail',
         'proposed_detail',
-        'effective_detail', // "Effective Date / Application P.O.", free text (max 100)
+        'effective_detail', // "Effective Date / Application P.O.", free text (max 100); rows before 2026-11-30 only
+        // Kyle, 2026-11-30: the template's columns, for both kinds (kind is set by the save, never filled).
+        'supplier_name',
+        'correspondence_date',
+        'variation_type_other',
+        'effective_date',
+        'applicable_po',
+        'remarks',
     ];
 
     protected function casts(): array
     {
         return [
             'sort_order' => 'integer',
+            'kind' => VariationRowKind::class,
+            'correspondence_date' => 'date',
+            'effective_date' => 'date',
         ];
     }
 }

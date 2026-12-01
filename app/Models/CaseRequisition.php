@@ -63,6 +63,11 @@ class CaseRequisition extends Model
         'purpose_summary',
         'outstanding_order_note',
         'additional_notes', // Kyle, 2026-11-30
+        // Kyle, 2026-11-30: Tender Variation, Change of Manufacturer/Country of Origin.
+        'variation_reason',
+        'variation_assessment',
+        'variation_recommendation',
+        'variation_conditions',
         'basis_of_recommendation',
         'rfq_number',
         'variation_kind', // Kyle, 2026-11-29: Tender Variation only
