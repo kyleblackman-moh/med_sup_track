@@ -121,7 +121,7 @@ final class RequisitionMessages
     {
         $messages = [
             'requisition.array' => 'The request '.self::ROW_RELOAD,
-            'previous_request_in_cycle.boolean' => 'Answer Yes or No: was a request previously made for this drug in this current tender cycle?',
+            'previous_request_in_cycle.boolean' => 'Answer Yes or No: was a request previously made in this current tender cycle?',
             'previous_request_in_cycle.missing' => 'This question is not part of this request type.',
         ];
 

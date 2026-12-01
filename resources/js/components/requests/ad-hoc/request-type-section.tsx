@@ -8,7 +8,7 @@ import { fieldId } from './form-state';
 import { TypeCards } from './type-cards';
 
 /** The question, in sentence case (V2-5 decision 3). */
-export const PREVIOUS_REQUEST_QUESTION = 'Was a request previously made for this drug in this current tender cycle?';
+export const PREVIOUS_REQUEST_QUESTION = 'Was a request previously made in this current tender cycle?';
 
 /** Id of the question's fieldset (the jump-link target of its readiness issue). */
 export const PREVIOUS_REQUEST_ID = 'f-previous_request_in_cycle';

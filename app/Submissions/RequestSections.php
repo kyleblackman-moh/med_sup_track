@@ -173,7 +173,7 @@ final class RequestSections
     public const REQUEST_TYPE_NEEDED = 'Choose a request type';
 
     /** V2-5: the previous-request question (every type) must be answered to submit. */
-    public const PREVIOUS_REQUEST_NEEDED = 'Answer whether a request was previously made for this drug in this tender cycle.';
+    public const PREVIOUS_REQUEST_NEEDED = 'Answer whether a request was previously made in this tender cycle.';
 
     /** Kyle, 2026-11-29: a Tender Variation names what changes. */
     public const VARIATION_KIND_NEEDED = 'Choose Change of Price or Change of Manufacturer/Country of Origin.';

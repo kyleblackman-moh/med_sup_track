@@ -1,0 +1,14 @@
+<?php
+
+use App\Submissions\RequestSections;
+
+// Kyle, 2026-11-30: wording on every request type. Reads constants and sources: no DB.
+
+it('asks whether a request was previously made in this current tender cycle', function () {
+    expect(RequestSections::PREVIOUS_REQUEST_NEEDED)->toBe('Answer whether a request was previously made in this tender cycle.')
+        ->and(file_get_contents(__DIR__.'/../../app/Submissions/RequisitionMessages.php'))
+        ->toContain("'Answer Yes or No: was a request previously made in this current tender cycle?'")
+        ->not->toContain('for this drug')
+        ->and(file_get_contents(__DIR__.'/../../resources/js/components/requests/ad-hoc/request-type-section.tsx'))
+        ->toContain("'Was a request previously made in this current tender cycle?'");
+});

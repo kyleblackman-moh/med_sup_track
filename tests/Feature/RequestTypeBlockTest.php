@@ -16,7 +16,7 @@ use Illuminate\Validation\ValidationException;
 use Spatie\Permission\PermissionRegistrar;
 
 // V2-5 step 3: section 1 "Request Type" holds the type cards, the tender cycle
-// and the question "Was a request previously made for this drug in this current
+// and the question "Was a request previously made in this current
 // tender cycle?" (cases.previous_request_in_cycle, null = unanswered).
 // DatabaseTransactions only.
 
@@ -153,7 +153,7 @@ it('renders section 1 with the type cards, then the cycle dates and the question
         ->toContain('width="lg"')
         ->toContain("field('tender_cycle_start')")
         ->toContain("field('tender_cycle_end')")
-        ->toContain("'Was a request previously made for this drug in this current tender cycle?'")
+        ->toContain("'Was a request previously made in this current tender cycle?'")
         // RADIO-1: the question is the shared RadioGroup (a fieldset, its legend, the answers stacked).
         ->toContain('<RadioGroup')
         ->toContain('legend={PREVIOUS_REQUEST_QUESTION}')
@@ -178,3 +178,4 @@ it('gives the progress strip equal columns whose labels wrap, for up to 8 sectio
         ->and($strip)->toContain('break-words')
         ->and($strip)->not->toContain('truncate');
 });
+
