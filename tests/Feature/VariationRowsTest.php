@@ -393,3 +393,22 @@ it('checks a Change of Manufacturer draft by the template, not the quantity requ
         ->and($keys)->toContain('requisition.quantity_on_hand')
         ->and(collect($keys)->filter(fn ($k) => str_starts_with($k, 'quotations'))->all())->toBe([]);
 });
+
+it('saves requested rows apart from approved rows', function () {
+    [$case, $vendor] = newDraft('TENDER_VARIATION');
+    saveDraft($case, $vendor, [
+        'requisition' => ['variation_kind' => 'MANUFACTURER_ORIGIN', 'variation_reason' => 'The plant closed.'],
+        'previous_request_in_cycle' => true,
+        'variation_rows' => [variationEntry()],
+        'requested_variations' => [variationEntry(['supplier_name' => 'Supplier E']), variationEntry(['variation_type' => 'BRAND'])],
+    ]);
+    $fresh = ProcurementCase::withoutGlobalScopes()->findOrFail($case->id);
+
+    expect($fresh->variationRows->pluck('supplier_name')->all())->toBe(['Supplier D'])
+        ->and($fresh->requestedVariations->pluck('supplier_name')->all())->toBe(['Supplier E', 'Supplier D'])
+        ->and($fresh->requisition->variation_reason)->toBe('The plant closed.');
+
+    // Removing a requested row leaves the approved one alone.
+    saveDraft($case, $vendor, ['requested_variations' => []]);
+    expect(CaseVariationRow::withoutGlobalScopes()->where('case_id', $case->id)->pluck('kind')->map->value->all())->toBe(['APPROVED']);
+});

@@ -192,7 +192,7 @@ final class RequestSections
             'basis_of_recommendation', 'rfq_number', // Kyle, 2026-11-27
         ],
         // Kyle, 2026-11-30: the template's sections (filled in by their tasks).
-        'variation_requested' => [],
+        'variation_requested' => ['requested_variations', 'variation_reason'],
         'variation_assessment' => [],
         'variation_recommendation' => [],
         'approval_sought' => [],
@@ -244,6 +244,11 @@ final class RequestSections
 
     /** V2-5: when the answer is Yes, at least one complete variation row. */
     public const VARIATION_ROW_NEEDED = 'Add at least one variation.';
+
+    /** Kyle, 2026-11-30: Change of Manufacturer needs at least one complete requested variation. */
+    public const REQUESTED_VARIATION_NEEDED = 'Add at least one requested variation.';
+
+    public const VARIATION_REASON_NEEDED = 'Enter the reason provided by the supplier.';
 
     public const REQUEST_TYPE_NEEDED = 'Choose a request type';
 
@@ -499,7 +504,8 @@ final class RequestSections
                 'basis_of_recommendation' => false, // Kyle, 2026-11-27
                 'rfq_number' => false,
             ],
-            'variation_requested' => [],
+            // Kyle, 2026-11-30: at least one complete row, and the supplier's reason.
+            'variation_requested' => [...$rows('requested_variations', self::VARIATION_COLUMNS), 'variation_reason' => true],
             'variation_assessment' => [],
             'variation_recommendation' => [],
             'approval_sought' => [],
@@ -648,6 +654,7 @@ final class RequestSections
                 'clinical_note', 'tender_reference', 'purpose_of_request', 'purpose_summary',
             ]),
             'variation_details' => $case->variationRows->isNotEmpty(),
+            'variation_requested' => $case->requestedVariations->isNotEmpty() || $filled(['variation_reason']),
             'awarded_supplier' => $case->tenderAwards->isNotEmpty(),
             'existing_arrangement' => $case->purchaseOrders->isNotEmpty() || $case->previousOrders->isNotEmpty()
                 || $filled(['tender_issue_explanation', 'outstanding_order_note']),
@@ -687,7 +694,7 @@ final class RequestSections
      * Content errors for a draft of $code (documents are checked by
      * SubmissionReadiness from the type's document configuration).
      *
-     * @param  array{quotations: Collection<int, CaseQuotation>, tender_awards: Collection<int, Model>, purchase_orders: Collection<int, Model>, stock_expiries: Collection<int, Model>, variation_rows: Collection<int, Model>}  $rows
+     * @param  array{quotations: Collection<int, CaseQuotation>, tender_awards: Collection<int, Model>, purchase_orders: Collection<int, Model>, stock_expiries: Collection<int, Model>, variation_rows: Collection<int, Model>, requested_variations?: Collection<int, Model>}  $rows
      * @return list<array{key: string, message: string}>
      */
     public function errors(string $code, CaseRequisition $r, array $rows, ?bool $previousRequest = null): array
@@ -720,6 +727,19 @@ final class RequestSections
             }
             self::checkRows('variation_rows', $rows['variation_rows'], $add);
             self::variations('variation_rows', $rows['variation_rows'], $add);
+        }
+
+        // Kyle, 2026-11-30: Details of Variation Requested (Change of Manufacturer only).
+        if (self::isVisible($code, 'variation_requested', $previousRequest)) {
+            $requested = $rows['requested_variations'] ?? collect();
+            if ($requested->isEmpty()) {
+                $add('requested_variations', self::REQUESTED_VARIATION_NEEDED);
+            }
+            self::checkRows('requested_variations', $requested, $add);
+            self::variations('requested_variations', $requested, $add);
+            if (self::blank($r->variation_reason)) {
+                $add('requisition.variation_reason', self::VARIATION_REASON_NEEDED);
+            }
         }
 
         // Awarded supplier: at least one complete row when required; every saved row complete.

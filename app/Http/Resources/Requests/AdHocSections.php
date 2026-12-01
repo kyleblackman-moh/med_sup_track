@@ -45,6 +45,7 @@ final class AdHocSections
         'tender' => [
             'tender_reference', 'tender_cycle_start', 'tender_cycle_end', 'tender_outcome', 'tender_issue_explanation',
             'tender_awards', 'purchase_orders', 'previous_orders', 'quantity_on_order', 'variation_rows', 'outstanding_order_note',
+            'requested_variations', 'variation_reason', // Kyle, 2026-11-30
         ],
         'stock' => ['stock_location', 'average_monthly_consumption', 'quantity_on_hand', 'no_stock_on_hand', 'stock_expiries'],
         'quotations' => ['rfq_audience', 'quotations', 'quantity_to_purchase', 'basis_of_recommendation', 'rfq_number'],

@@ -3,7 +3,7 @@
 
 import { type DocumentGroup, type OptionList, type RequestDetail, type Row, type UploadRules } from './requests';
 
-export type ChildSection = 'tender_awards' | 'purchase_orders' | 'stock_expiries' | 'quotations' | 'variation_rows';
+export type ChildSection = 'tender_awards' | 'purchase_orders' | 'stock_expiries' | 'quotations' | 'variation_rows' | 'requested_variations';
 
 export interface SectionIssue {
     /** Readiness key, for example "tender_awards.0.unit_cost". */
@@ -33,6 +33,8 @@ export type AdHocDetail = Omit<RequestDetail, 'requisition'> & {
     previous_request_in_cycle: boolean | null;
     /** V2-5: Subsequently Approved by MoH, in saved order. */
     variation_rows: Row[];
+    /** Kyle, 2026-11-30: Details of Variation Requested (Change of Manufacturer), in saved order. */
+    requested_variations: Row[];
 };
 
 export interface AdHocConfig {

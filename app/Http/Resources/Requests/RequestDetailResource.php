@@ -161,6 +161,10 @@ class RequestDetailResource extends JsonResource
             'variation_rows' => $adHoc
                 ? $case->variationRows->map(fn (CaseVariationRow $v) => self::row($v, 'variation_rows', $code))->values()->all()
                 : [],
+            // Kyle, 2026-11-30: Details of Variation Requested (request form only), in saved order.
+            'requested_variations' => $adHoc
+                ? $case->requestedVariations->map(fn (CaseVariationRow $v) => self::row($v, 'requested_variations', $code))->values()->all()
+                : [],
             'totals' => self::totals($case),
             'figures' => $adHoc ? self::adHocFigures($case) : null,
         ];

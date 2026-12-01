@@ -36,6 +36,7 @@ final class RequisitionMessages
         'previous_orders' => 'Approved Tender Excesses', // Kyle, 2026-11-27
         'stock_expiries' => 'Stock Items', // Kyle, 2026-11-26
         'variation_rows' => 'Subsequently Approved by MoH', // Kyle, 2026-11-29: throughout
+        'requested_variations' => 'Details of Variation Requested', // Kyle, 2026-11-30
     ];
 
     /** Request field labels, as the form shows them. Anything not listed is named from its key (label()). */
@@ -65,6 +66,7 @@ final class RequisitionMessages
         'purpose_summary' => 'Purpose Summary',
         'outstanding_order_note' => 'Outstanding Order Note',
         'additional_notes' => 'Additional Notes',
+        'variation_reason' => 'Reason Provided by Supplier', // Kyle, 2026-11-30
         'basis_of_recommendation' => 'Basis of Recommendation',
         'rfq_number' => 'RFQ Number',
     ];

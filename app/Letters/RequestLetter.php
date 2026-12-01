@@ -129,6 +129,7 @@ final class RequestLetter
             'requisition' => $own, 'tenderAwards' => $own,
             'purchaseOrders' => $own, 'purchaseOrders.award', 'previousOrders' => $own, 'previousOrders.award',
             'quotations' => $own, 'stockExpiries' => $own, 'variationRows' => $own,
+            'requestedVariations' => $own, // Kyle, 2026-11-30: never printed; loaded so nothing lazy-loads it
         ]);
         $kind = self::KINDS[$case->procurementType?->code] ?? null;
 

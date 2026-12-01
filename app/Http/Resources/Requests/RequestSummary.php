@@ -66,7 +66,7 @@ final class RequestSummary
     /** @return array{type_label: string, sections: list<array{key: string, number: int, label: string, blocks: list<array<string, mixed>>}>}|null */
     public static function for(ProcurementCase $case, User $viewer, bool $forStaff = false, bool $withDocuments = true, bool $forPrint = false): ?array
     {
-        $case->loadMissing(['procurementType', 'requisition', 'variationRows', 'quotations', 'tenderAwards', 'purchaseOrders', 'previousOrders', 'stockExpiries']);
+        $case->loadMissing(['procurementType', 'requisition', 'variationRows', 'quotations', 'tenderAwards', 'purchaseOrders', 'previousOrders', 'stockExpiries', 'requestedVariations']);
         $code = (string) $case->procurementType?->code;
 
         if (! ProcurementTypeProfile::for($code)->isAdHocForm()) {
@@ -94,7 +94,11 @@ final class RequestSummary
                     'stock' => self::stock($case),
                     'quotation_comparison' => self::quotations($case),
                     // Kyle, 2026-11-30: the Tender Variation template's sections.
-                    'variation_requested', 'variation_assessment', 'variation_recommendation', 'approval_sought' => [],
+                    'variation_requested' => [
+                        self::variationTable('Details of Variation Requested', 'Requested Variation Row', $case->requestedVariations),
+                        self::fields(['Reason Provided by Supplier' => Display::text($case->requisition?->variation_reason)]),
+                    ],
+                    'variation_assessment', 'variation_recommendation', 'approval_sought' => [],
                     'additional_notes' => [self::fields(['Additional Notes' => Display::text($case->requisition?->additional_notes)])],
                     'documents' => self::documents($case, $viewer, $forStaff, $forPrint),
                 },

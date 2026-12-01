@@ -26,7 +26,14 @@ export interface FormState {
     previousRequest: boolean | null;
 }
 
-export const CHILD_SECTIONS: ChildSection[] = ['tender_awards', 'purchase_orders', 'stock_expiries', 'quotations', 'variation_rows'];
+export const CHILD_SECTIONS: ChildSection[] = [
+    'tender_awards',
+    'purchase_orders',
+    'stock_expiries',
+    'quotations',
+    'variation_rows',
+    'requested_variations',
+];
 
 /** Request fields, in form order. Booleans stay booleans; the rest are text. */
 export const REQUISITION_FIELDS = [
@@ -56,7 +63,21 @@ export const REQUISITION_FIELDS = [
     'variation_kind',
     // Kyle, 2026-11-30: every type.
     'additional_notes',
+    // Kyle, 2026-11-30: Change of Manufacturer only (the server says whether it shows).
+    'variation_reason',
 ] as const;
+
+/** Kyle, 2026-11-30: both variation tables' columns (the template's). */
+const VARIATION_COLUMNS: Record<string, Value> = {
+    supplier_name: '',
+    correspondence_date: '',
+    variation_type: '',
+    variation_type_other: '',
+    proposed_detail: '',
+    effective_date: '',
+    applicable_po: '',
+    remarks: '',
+};
 
 /** Row columns per section, in table order, with the value a new row starts with. */
 export const ROW_COLUMNS: Record<ChildSection, Record<string, Value>> = {
@@ -103,16 +124,9 @@ export const ROW_COLUMNS: Record<ChildSection, Record<string, Value>> = {
     },
     // V2-5: Subsequently Approved by MoH.
     // Kyle, 2026-11-30: the template's columns.
-    variation_rows: {
-        supplier_name: '',
-        correspondence_date: '',
-        variation_type: '',
-        variation_type_other: '',
-        proposed_detail: '',
-        effective_date: '',
-        applicable_po: '',
-        remarks: '',
-    },
+    variation_rows: VARIATION_COLUMNS,
+    // Kyle, 2026-11-30: Details of Variation Requested, the same columns.
+    requested_variations: VARIATION_COLUMNS,
 };
 
 let counter = 0;

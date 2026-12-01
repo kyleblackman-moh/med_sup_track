@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\CaseRequisition;
 use App\Submissions\ProcurementTypeProfile;
 use App\Submissions\RequestSections;
 use App\Submissions\RequisitionRules;
@@ -98,4 +99,32 @@ it('discards the Change of Manufacturer sections when the kind changes to Price'
         ->and(RequestSections::discardedAtSubmit(ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER, null))
         ->toContain('existing_arrangement', 'quotation_comparison')
         ->not->toContain('variation_requested');
+});
+
+/** Errors of an empty draft of $code, keyed by key (no DB: empty row lists). */
+function sectionErrors(string $code, array $fields = []): array
+{
+    $rows = array_fill_keys(['quotations', 'tender_awards', 'purchase_orders', 'previous_orders', 'stock_expiries', 'variation_rows', 'requested_variations'], collect());
+
+    return collect((new RequestSections)->errors($code, new CaseRequisition($fields), $rows, false))->pluck('message', 'key')->all();
+}
+
+it('needs a requested variation and the supplier\'s reason on Change of Manufacturer', function () {
+    $errors = sectionErrors(ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER);
+
+    expect($errors['requested_variations'] ?? null)->toBe(RequestSections::REQUESTED_VARIATION_NEEDED)
+        ->and($errors['requisition.variation_reason'] ?? null)->toBe('Enter the reason provided by the supplier.')
+        ->and(RequestSections::sectionOf('requested_variations.0.supplier_name'))->toBe('variation_requested')
+        ->and(RequestSections::sectionOf('requisition.variation_reason'))->toBe('variation_requested')
+        ->and(RequestSections::requiredFields(ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER)['variation_requested'])->toMatchArray([
+            'requested_variations.supplier_name' => true, 'requested_variations.remarks' => false, 'variation_reason' => true,
+        ])
+        // Change of Price never asks for them.
+        ->and(sectionErrors(ProcurementTypeProfile::TENDER_VARIATION))->not->toHaveKeys(['requested_variations', 'requisition.variation_reason']);
+});
+
+it('accepts the requested variation rows and a 2000-character reason on the request form', function () {
+    expect(RequisitionRules::FORM_SECTIONS)->toContain('requested_variations')
+        ->and(RequisitionRules::ROW_CAPS['requested_variations'])->toBe(20)
+        ->and(RequisitionRules::requisitionFields(ProcurementTypeProfile::AD_HOC_EMERGENCY)['variation_reason'])->toBe(['type' => 'text', 'max' => 2000]);
 });

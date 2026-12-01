@@ -45,6 +45,7 @@ final class AdHocFormConfig
             'max_lengths' => [
                 'clinical_note' => 2000,
                 'additional_notes' => 2000, // Kyle, 2026-11-30
+                'variation_reason' => 2000, // Kyle, 2026-11-30
                 'price_note' => 1000,
                 'reason_accepted_excluded' => 500,
                 'lead_time_days' => 50, // Kyle, 2026-11-29: free text
