@@ -54,6 +54,8 @@ export const REQUISITION_FIELDS = [
     'price_note',
     // Kyle, 2026-11-29: Tender Variation only (the server says whether it shows).
     'variation_kind',
+    // Kyle, 2026-11-30: every type.
+    'additional_notes',
 ] as const;
 
 /** Row columns per section, in table order, with the value a new row starts with. */

@@ -101,6 +101,7 @@ export type FormSectionKey =
     | 'existing_arrangement'
     | 'stock'
     | 'quotation_comparison'
+    | 'additional_notes'
     | 'documents';
 
 export type FormSectionState = 'complete' | 'incomplete' | 'optional' | 'blocked';

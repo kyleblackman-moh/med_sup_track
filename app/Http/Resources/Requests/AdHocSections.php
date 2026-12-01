@@ -49,7 +49,8 @@ final class AdHocSections
         'stock' => ['stock_location', 'average_monthly_consumption', 'no_stock_on_hand', 'stock_expiries'],
         'quotations' => ['rfq_audience', 'quotations', 'quantity_to_purchase', 'basis_of_recommendation', 'rfq_number'],
         'price' => ['tender_price', 'previous_price', 'quoted_price_acceptable', 'price_note'],
-        'documents' => ['documents'],
+        // Kyle, 2026-11-30: Additional Notes sits beside Documents on the old screen.
+        'documents' => ['documents', 'additional_notes'],
     ];
 
     /** The current screen's sections => the request form sections (RequestSections) each holds. */
@@ -59,7 +60,7 @@ final class AdHocSections
         'stock' => ['stock'],
         'quotations' => ['quotation_comparison'],
         'price' => ['quotation_comparison'],
-        'documents' => ['documents'],
+        'documents' => ['documents', 'additional_notes'],
     ];
 
     /** @return list<array{key: string, label: string, optional: bool, complete: bool, summary: string, issues: list<array<string, mixed>>}> */

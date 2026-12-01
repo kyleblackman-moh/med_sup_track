@@ -299,6 +299,8 @@ final class RequisitionRules
             'tender_cycle_end' => ['type' => 'date'],   // V2-1; not before the start (checked at submit)
             'quantity_on_order' => ['type' => 'qty'],   // V2-1: orders placed with awarded suppliers
             'outstanding_order_note' => self::str(300), // Kyle, 2026-11-27: the letter's section 6 lead-in. Optional.
+            // Kyle, 2026-11-30: Additional Notes, every type. Optional.
+            'additional_notes' => ['type' => 'text', 'max' => 2000],
             // 3 Stock
             'stock_location' => self::str(200),
             'average_monthly_consumption' => ['type' => 'qty'],

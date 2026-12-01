@@ -93,8 +93,8 @@ it('carries every visible section in order, every value and the computed figures
     $text = pfText($print);
 
     // 2026-11-25: Orders Placed with Awarded Suppliers shows for every type, with its orders.
-    expect(array_column($print['sections'], 'key'))->toBe(['request_type', 'item_tender', 'awarded_supplier', 'existing_arrangement', 'stock', 'quotation_comparison', 'documents'])
-        ->and(array_column($print['sections'], 'number'))->toBe([1, 2, 3, 4, 5, 6, 7])
+    expect(array_column($print['sections'], 'key'))->toBe(['request_type', 'item_tender', 'awarded_supplier', 'existing_arrangement', 'stock', 'quotation_comparison', 'additional_notes', 'documents'])
+        ->and(array_column($print['sections'], 'number'))->toBe([1, 2, 3, 4, 5, 6, 7, 8])
         ->and($print['header'])->toMatchArray(['type' => $print['type_label'], 'printed_at' => '23 Nov 2026, 10:30 pm'])
         // Values as filled.
         ->and($text)->toContain('Infant feeding tube, size 6Fr')->toContain('Supplier D')->toContain('PO-1001')

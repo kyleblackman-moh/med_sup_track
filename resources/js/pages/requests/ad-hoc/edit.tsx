@@ -1,4 +1,5 @@
 import { PageContent } from '@/components/page-header';
+import { AdditionalNotesSection } from '@/components/requests/ad-hoc/additional-notes-section';
 import { AwardedSupplierSection } from '@/components/requests/ad-hoc/awarded-supplier-section';
 import { ExistingArrangementSection } from '@/components/requests/ad-hoc/existing-arrangement-section';
 import { errorLookups, type FormApi } from '@/components/requests/ad-hoc/form-api';
@@ -309,6 +310,7 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
         existing_arrangement: <ExistingArrangementSection api={api} />,
         stock: <StockSection api={api} />,
         quotation_comparison: <QuotationSection api={api} />,
+        additional_notes: <AdditionalNotesSection api={api} />,
         documents: (
             <div
                 id={fieldId.table('documents')}

@@ -92,6 +92,7 @@ final class RequestSummary
                     'existing_arrangement' => self::orders($case),
                     'stock' => self::stock($case),
                     'quotation_comparison' => self::quotations($case),
+                    'additional_notes' => [self::fields(['Additional Notes' => Display::text($case->requisition?->additional_notes)])],
                     'documents' => self::documents($case, $viewer, $forStaff, $forPrint),
                 },
             ];

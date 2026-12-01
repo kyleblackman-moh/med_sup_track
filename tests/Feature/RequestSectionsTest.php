@@ -108,7 +108,7 @@ it('shows Subsequently Approved by MoH for a Yes only, and Approved Tender Exces
     $previousOrders = $answer === true || $code === 'TENDER_EXCESS';
     $expected = array_values(array_filter([
         'request_type', 'item_tender', $variation ? 'variation_details' : null, 'awarded_supplier',
-        'existing_arrangement', 'stock', 'quotation_comparison', 'documents',
+        'existing_arrangement', 'stock', 'quotation_comparison', 'additional_notes', 'documents',
     ]));
     $discarded = [...($variation ? [] : ['variation_details']), ...($previousOrders ? [] : ['previous_orders'])];
 
@@ -425,28 +425,28 @@ const SECTION_STATES_WHEN_EMPTY = [
     // 2026-11-30: unanswered, no type shows Subsequently Approved by MoH.
     'AD_HOC_EMERGENCY' => [
         'request_type' => 'incomplete', 'item_tender' => 'incomplete', 'awarded_supplier' => 'optional',
-        'existing_arrangement' => 'optional', 'stock' => 'incomplete', 'quotation_comparison' => 'incomplete', 'documents' => 'incomplete',
+        'existing_arrangement' => 'optional', 'stock' => 'incomplete', 'quotation_comparison' => 'incomplete', 'additional_notes' => 'optional', 'documents' => 'incomplete',
     ],
     'AD_HOC_TENDER_UNABLE' => [
         'request_type' => 'incomplete', 'item_tender' => 'incomplete', 'awarded_supplier' => 'incomplete',
-        'existing_arrangement' => 'optional', 'stock' => 'incomplete', 'quotation_comparison' => 'incomplete', 'documents' => 'incomplete',
+        'existing_arrangement' => 'optional', 'stock' => 'incomplete', 'quotation_comparison' => 'incomplete', 'additional_notes' => 'optional', 'documents' => 'incomplete',
     ],
     'AD_HOC_NOT_AWARDED' => [
         'request_type' => 'incomplete', 'item_tender' => 'incomplete', 'awarded_supplier' => 'optional',
-        'existing_arrangement' => 'optional', 'stock' => 'incomplete', 'quotation_comparison' => 'incomplete', 'documents' => 'incomplete',
+        'existing_arrangement' => 'optional', 'stock' => 'incomplete', 'quotation_comparison' => 'incomplete', 'additional_notes' => 'optional', 'documents' => 'incomplete',
     ],
     'TENDER_EXCESS' => [
         'request_type' => 'incomplete', 'item_tender' => 'incomplete', 'awarded_supplier' => 'incomplete',
-        'existing_arrangement' => 'optional', 'stock' => 'incomplete', 'quotation_comparison' => 'incomplete', 'documents' => 'optional',
+        'existing_arrangement' => 'optional', 'stock' => 'incomplete', 'quotation_comparison' => 'incomplete', 'additional_notes' => 'optional', 'documents' => 'optional',
     ],
     'TENDER_VARIATION' => [
         'request_type' => 'incomplete', 'item_tender' => 'incomplete', 'awarded_supplier' => 'incomplete',
-        'existing_arrangement' => 'optional', 'stock' => 'optional', 'quotation_comparison' => 'optional',
+        'existing_arrangement' => 'optional', 'stock' => 'optional', 'quotation_comparison' => 'optional', 'additional_notes' => 'optional',
         'documents' => 'optional',
     ],
     'SPECIAL_REQUEST' => [
         'request_type' => 'incomplete', 'item_tender' => 'incomplete', 'awarded_supplier' => 'optional',
-        'existing_arrangement' => 'optional', 'stock' => 'incomplete', 'quotation_comparison' => 'incomplete', 'documents' => 'incomplete',
+        'existing_arrangement' => 'optional', 'stock' => 'incomplete', 'quotation_comparison' => 'incomplete', 'additional_notes' => 'optional', 'documents' => 'incomplete',
     ],
 ];
 

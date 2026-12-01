@@ -63,6 +63,7 @@ final class RequisitionMessages
         'purpose_of_request' => 'Purpose of Request',
         'purpose_summary' => 'Purpose Summary',
         'outstanding_order_note' => 'Outstanding Order Note',
+        'additional_notes' => 'Additional Notes',
         'basis_of_recommendation' => 'Basis of Recommendation',
         'rfq_number' => 'RFQ Number',
     ];

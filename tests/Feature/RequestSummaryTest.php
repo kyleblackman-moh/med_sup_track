@@ -82,7 +82,7 @@ it('lists the type\'s visible sections in form order, numbered among the visible
         ->and(array_column($summary['sections'], 'label'))->toBe(array_column($visible, 'label'))
         ->and(array_column($summary['sections'], 'number'))->toBe(range(1, count($visible)))
         // 2026-11-25: Orders Placed with Awarded Suppliers shows for every type; variation details on a Tender Variation.
-        ->and(count($visible))->toBe($code === 'TENDER_VARIATION' ? 8 : 7)
+        ->and(count($visible))->toBe($code === 'TENDER_VARIATION' ? 9 : 8) // Kyle, 2026-11-30: + Additional Notes
         ->and($summary['sections'][0]['key'])->toBe('request_type')
         ->and($summary['type_label'])->toBe(procurementTypeByCode($code)->name);
 })->with(ProcurementTypeProfile::REQUEST_TYPES);
@@ -457,4 +457,12 @@ it('never adds a "%" sign to a value in React', function () {
     }
 
     expect($hits)->toBe([]);
+});
+
+// Kyle, 2026-11-30: Additional Notes on every type, saved by the form and shown in the summary.
+it('saves Additional Notes and shows them in the summary', function () {
+    [$case, $vendor] = summaryDraft('AD_HOC_EMERGENCY');
+    saveDraft($case, $vendor, ['requisition' => ['additional_notes' => 'Supplier called on 28 Nov.']]);
+
+    expect(summaryFields(summaryOf($case, $vendor), 'additional_notes'))->toBe(['Additional Notes' => 'Supplier called on 28 Nov.']);
 });

@@ -62,6 +62,7 @@ class CaseRequisition extends Model
         'purpose_of_request',
         'purpose_summary',
         'outstanding_order_note',
+        'additional_notes', // Kyle, 2026-11-30
         'basis_of_recommendation',
         'rfq_number',
         'variation_kind', // Kyle, 2026-11-29: Tender Variation only

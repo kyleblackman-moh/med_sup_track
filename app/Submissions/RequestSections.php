@@ -40,6 +40,8 @@ final class RequestSections
         'existing_arrangement',
         'stock',
         'quotation_comparison',
+        // Kyle, 2026-11-30: one optional text box on every type, just before Documents.
+        'additional_notes',
         'documents',
     ];
 
@@ -53,6 +55,7 @@ final class RequestSections
         'existing_arrangement' => 'Orders Placed with Awarded Suppliers',
         'stock' => 'Stock',
         'quotation_comparison' => 'Quotation Comparison',
+        'additional_notes' => 'Additional Notes',
         'documents' => 'Documents',
     ];
 
@@ -120,6 +123,7 @@ final class RequestSections
             'tender_price', 'previous_price', 'quoted_price_acceptable', 'price_note',
             'basis_of_recommendation', 'rfq_number', // Kyle, 2026-11-27
         ],
+        'additional_notes' => ['additional_notes'],
         'documents' => ['documents'],
     ];
 
@@ -364,6 +368,7 @@ final class RequestSections
                 'basis_of_recommendation' => false, // Kyle, 2026-11-27
                 'rfq_number' => false,
             ],
+            'additional_notes' => ['additional_notes' => false], // Kyle, 2026-11-30
             'documents' => [],
         ];
     }
@@ -440,6 +445,7 @@ final class RequestSections
             'existing_arrangement' => true, // orders are always optional
             'stock' => ! ($requires['stock'] ?? false),
             'quotation_comparison' => ! ($requires['quotations'] ?? false),
+            'additional_notes' => true, // Kyle, 2026-11-30: never required
             'documents' => ! $documentsRequired, // per type (procurement_type_documents); shown either way
         };
     }
@@ -498,6 +504,7 @@ final class RequestSections
                 'rfq_audience', 'tender_price', 'previous_price', 'quoted_price_acceptable', 'price_note',
                 'basis_of_recommendation', 'rfq_number',
             ]),
+            'additional_notes' => $filled(['additional_notes']),
             'documents' => Document::withoutGlobalScopes()->current()
                 ->where('case_id', $case->getKey())
                 ->where('scan_status', ScanStatus::CLEAN)

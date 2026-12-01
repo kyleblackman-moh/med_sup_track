@@ -51,7 +51,7 @@ it('lists every section in form order, numbering only the visible ones', functio
     $variation = $answer === true;
     $visible = [
         'request_type' => true, 'item_tender' => true, 'variation_details' => $variation, 'awarded_supplier' => true, 'existing_arrangement' => true,
-        'stock' => true, 'quotation_comparison' => true, 'documents' => true,
+        'stock' => true, 'quotation_comparison' => true, 'additional_notes' => true, 'documents' => true,
     ];
     $n = 0;
     $numbers = [];
@@ -99,6 +99,7 @@ it('gives an empty draft incomplete required sections and optional ones per type
         'existing_arrangement' => 'optional',
         'stock' => 'optional',
         'quotation_comparison' => 'optional',
+        'additional_notes' => 'optional', // Kyle, 2026-11-30
         'documents' => 'optional', // a Tender Variation requires no file, and none is attached
     ])->and(collect($sections)->pluck('note')->filter()->all())->toBe([]);
 });
