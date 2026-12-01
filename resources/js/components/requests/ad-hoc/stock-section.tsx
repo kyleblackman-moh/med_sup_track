@@ -61,7 +61,7 @@ export function StockSection({ api }: { api: FormApi }) {
             />
             <TextField
                 {...field('average_monthly_consumption')}
-                width="xs"
+                width="sm"
                 label="Average Monthly Consumption"
                 inputMode="decimal"
                 hint="Enter 0 if the item has not been used."
