@@ -43,3 +43,59 @@ it('shows an optional Additional Notes section just before Documents on every ty
 it('limits Additional Notes to 2000 characters', function () {
     expect(RequisitionRules::requisitionFields(ProcurementTypeProfile::AD_HOC_EMERGENCY)['additional_notes'])->toBe(['type' => 'text', 'max' => 2000]);
 });
+
+// Kyle, 2026-11-30: Tender Variation with Change of Manufacturer/Country of Origin follows the template.
+
+it('lays out Change of Manufacturer in the template order', function () {
+    $code = RequestSections::formCode(ProcurementTypeProfile::TENDER_VARIATION, 'MANUFACTURER_ORIGIN');
+    $tail = ['awarded_supplier', 'stock', 'variation_requested', 'variation_assessment', 'variation_recommendation', 'approval_sought', 'additional_notes', 'documents'];
+
+    expect($code)->toBe(ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER)
+        ->and(array_column(RequestSections::visible($code, true, null), 'key'))->toBe(['request_type', 'item_tender', ...$tail])
+        ->and(array_column(RequestSections::visible($code, true, true), 'key'))->toBe(['request_type', 'variation_details', 'item_tender', ...$tail]);
+});
+
+it('labels the award table Orders Placed with Awarded Suppliers on Change of Manufacturer', function () {
+    $labels = collect(RequestSections::visible(ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER))->pluck('label', 'key');
+
+    expect($labels['awarded_supplier'])->toBe('Orders Placed with Awarded Suppliers')
+        ->and($labels['variation_requested'])->toBe('Details of Variation Requested')
+        ->and($labels['variation_assessment'])->toBe('Assessment of the Proposed Variation')
+        ->and($labels['variation_recommendation'])->toBe('Technical Evaluation and Recommendation')
+        ->and($labels['approval_sought'])->toBe('Approval Sought')
+        ->and(collect(RequestSections::visible(ProcurementTypeProfile::TENDER_VARIATION))->pluck('label', 'key')['awarded_supplier'])->toBe('Awarded Supplier');
+});
+
+it('hides the fields the template leaves out', function () {
+    $code = ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER;
+    $required = RequestSections::requiredFields($code);
+
+    expect(RequestSections::hiddenFields($code))->toContain(
+        'quantity_requested', 'clinical_note', 'purpose_of_request', 'purpose_summary',
+        'tender_awards.country_of_origin', 'stock_expiries', 'no_stock_on_hand',
+    )
+        ->and(RequestSections::hiddenFields($code))->not->toContain('variation_kind')
+        ->and($required['item_tender'])->not->toHaveKey('quantity_requested')
+        ->and($required['item_tender']['tender_reference'])->toBeTrue()
+        ->and($required['awarded_supplier'])->not->toHaveKey('tender_awards.country_of_origin')
+        ->and($required['stock'])->not->toHaveKey('stock_expiries.item_name')
+        ->and($required['stock']['quantity_on_hand'])->toBeTrue()
+        ->and($required['stock']['average_monthly_consumption'])->toBeTrue()
+        ->and($required['stock']['stock_location'])->toBeFalse()
+        // Today's Tender Variation is unchanged.
+        ->and(RequestSections::requiredFields(ProcurementTypeProfile::TENDER_VARIATION)['item_tender'])->toHaveKey('quantity_requested');
+});
+
+it('keeps today\'s Tender Variation form for Change of Price and no kind', function () {
+    expect(RequestSections::formCode(ProcurementTypeProfile::TENDER_VARIATION, 'PRICE'))->toBe(ProcurementTypeProfile::TENDER_VARIATION)
+        ->and(RequestSections::formCode(ProcurementTypeProfile::TENDER_VARIATION, null))->toBe(ProcurementTypeProfile::TENDER_VARIATION)
+        ->and(RequestSections::formCode(ProcurementTypeProfile::TENDER_EXCESS, 'MANUFACTURER_ORIGIN'))->toBe(ProcurementTypeProfile::TENDER_EXCESS);
+});
+
+it('discards the Change of Manufacturer sections when the kind changes to Price', function () {
+    expect(RequestSections::discardedAtSubmit(ProcurementTypeProfile::TENDER_VARIATION, null))
+        ->toContain('variation_requested', 'variation_assessment', 'variation_recommendation')
+        ->and(RequestSections::discardedAtSubmit(ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER, null))
+        ->toContain('existing_arrangement', 'quotation_comparison')
+        ->not->toContain('variation_requested');
+});

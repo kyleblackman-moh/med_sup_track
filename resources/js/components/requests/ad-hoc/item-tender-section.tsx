@@ -15,6 +15,9 @@ export function ItemTenderSection({ api }: { api: FormApi }) {
         error: api.fieldError(name),
         optional: api.optional('item_tender', name),
     });
+    // Kyle, 2026-11-30: the server leaves a field out of the section's map where the form hides it
+    // (the Tender Variation template has no quantity requested or clinical importance).
+    const shown = (name: string) => api.optional('item_tender', name) !== undefined;
 
     // V2-2b order: DIN, Item description, Strength / Dosage form, Quantity requested,
     // Unit of measure, Contract reference / Clinical importance. FORM-COMPACT-1: one
@@ -26,7 +29,7 @@ export function ItemTenderSection({ api }: { api: FormApi }) {
             <TextField {...field('strength')} width="sm" label="Strength" maxLength={100} />
             <TextField {...field('dosage_form')} width="sm" label="Dosage Form" maxLength={100} />
             {/* Kyle, 2026-11-26: a plain number field, no hint (the server still takes 2 decimal places). */}
-            <TextField {...field('quantity_requested')} width="xs" label="Qty Requested" inputMode="decimal" />
+            {shown('quantity_requested') && <TextField {...field('quantity_requested')} width="xs" label="Qty Requested" inputMode="decimal" />}
             <TextField
                 {...field('unit_of_measure')}
                 width="sm"
@@ -37,13 +40,15 @@ export function ItemTenderSection({ api }: { api: FormApi }) {
             {/* V2-5: the tender cycle moved to section 1, Request Type. */}
             <TextField {...field('tender_reference')} width="sm" label="Contract Reference" maxLength={120} hint="For example TENDER-2026-14." />
 
-            <TextAreaField
-                {...field('clinical_note')}
-                width="full"
-                label="Clinical Importance (Purpose of Drugs)"
-                maxLength={api.config.max_lengths.clinical_note}
-                hint={`Why the item is needed and what it is used for. Up to ${api.config.max_lengths.clinical_note} characters.`}
-            />
+            {shown('clinical_note') && (
+                <TextAreaField
+                    {...field('clinical_note')}
+                    width="full"
+                    label="Clinical Importance (Purpose of Drugs)"
+                    maxLength={api.config.max_lengths.clinical_note}
+                    hint={`Why the item is needed and what it is used for. Up to ${api.config.max_lengths.clinical_note} characters.`}
+                />
+            )}
         </FieldGrid>
     );
 }

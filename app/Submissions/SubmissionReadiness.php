@@ -66,7 +66,9 @@ final class SubmissionReadiness
         if ($profile->isAdHocForm()) {
             // Slice V2-1: the request form's rules per type (RequestSections). An old
             // AD_HOC draft is told to choose one of the five types first.
-            $this->errors = $this->sections->errors($type->code, $requisition, $rows, self::previousRequest($case));
+            // Kyle, 2026-11-30: by the form code (a Change of Manufacturer Tender Variation has its own layout).
+            $code = RequestSections::formCode($type->code, $requisition->variation_kind);
+            $this->errors = $this->sections->errors($code, $requisition, $rows, self::previousRequest($case));
 
             foreach ($rows['quotations'] as $i => $q) {
                 if ($q->technical_status !== TechnicalStatus::PENDING) {

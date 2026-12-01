@@ -366,3 +366,30 @@ it('keeps requested variation rows out of Subsequently Approved and the letter',
         ->and($fresh->variationRows->first()->kind)->toBe(VariationRowKind::APPROVED)
         ->and($fresh->requestedVariations->pluck('supplier_name')->all())->toBe(['Requested only']);
 });
+
+// Kyle, 2026-11-30: Change of Manufacturer/Country of Origin follows the Tender Variation template.
+
+it('discards the requested variation rows at submit when the kind changes to Change of Price', function () {
+    [$case, $vendor] = readyWithAnswer('TENDER_VARIATION', false, []);
+    saveDraft($case, $vendor, ['requisition' => ['variation_kind' => 'PRICE']]);
+    (new CaseVariationRow)->forceFill([
+        'case_id' => $case->id, 'kind' => 'REQUESTED', 'sort_order' => 0, 'supplier_name' => 'Left over',
+    ])->save();
+
+    app(SubmitCase::class)->handle(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id), $vendor);
+
+    $audit = DB::table('audit_logs')->where('case_id', $case->id)->where('action', AuditAction::CaseDraftRowsDiscarded->value)->sole();
+    expect(variationRowsOf($case))->toBe([])
+        ->and(json_decode($audit->metadata, true))->toBe(['reason' => 'section_hidden', 'counts' => ['variation_requested' => 1]]);
+});
+
+it('checks a Change of Manufacturer draft by the template, not the quantity requested or quotations', function () {
+    [$case, $vendor] = readyWithAnswer('TENDER_VARIATION', false, []);
+    saveDraft($case, $vendor, ['requisition' => ['variation_kind' => 'MANUFACTURER_ORIGIN', 'quantity_requested' => null, 'quantity_on_hand' => null]]);
+
+    $keys = array_column(app(SubmissionReadiness::class)->evaluate(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id))->errors, 'key');
+
+    expect($keys)->not->toContain('requisition.quantity_requested')
+        ->and($keys)->toContain('requisition.quantity_on_hand')
+        ->and(collect($keys)->filter(fn ($k) => str_starts_with($k, 'quotations'))->all())->toBe([]);
+});

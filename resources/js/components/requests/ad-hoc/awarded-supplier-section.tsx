@@ -26,11 +26,13 @@ export function AwardedSupplierSection({ api }: { api: FormApi }) {
     const cap = api.config.row_caps.tender_awards;
     const tableError = api.tableError('tender_awards');
 
+    // Kyle, 2026-11-30: the Tender Variation template has no Country of Origin (left out of the server's map).
+    const country = optional('country_of_origin') !== undefined;
     const columns: EntryColumn[] = [
         { key: 'supplier_name', label: 'Supplier' },
         { key: 'manufacturer', label: 'Manufacturer' },
         { key: 'brand', label: 'Brand' },
-        { key: 'country_of_origin', label: 'Country of Origin' },
+        ...(country ? [{ key: 'country_of_origin', label: 'Country of Origin' }] : []),
         { key: 'quantity_awarded', label: 'Qty Awarded', width: 'num' },
         { key: 'unit_cost', label: 'Unit Cost', width: 'xs' },
         { key: 'percentage_awarded', label: '% Awarded', width: 'num' },
@@ -112,7 +114,7 @@ export function AwardedSupplierSection({ api }: { api: FormApi }) {
                             {input('supplier_name', 'text', 200)}
                             {input('manufacturer', 'text', 200)}
                             {input('brand', 'text', 200)}
-                            {input('country_of_origin', 'text', 100)}
+                            {country && input('country_of_origin', 'text', 100)}
                             {input('quantity_awarded', 'decimal')}
                             {input('unit_cost', 'decimal')}
                             {input('percentage_awarded', 'decimal')}

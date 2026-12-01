@@ -9,7 +9,10 @@ use App\Enums\Permission;
 use App\Enums\VariationRowKind;
 use App\Models\CaseAssignment;
 use App\Models\CasePurchaseOrder;
+use App\Models\CaseQuotation;
 use App\Models\CaseRequisition;
+use App\Models\CaseStockExpiry;
+use App\Models\CaseTenderAward;
 use App\Models\CaseTransition;
 use App\Models\CaseVariationRow;
 use App\Models\ProcurementCase;
@@ -99,13 +102,14 @@ final class SubmitCase
      */
     private function discardHiddenSections(ProcurementCase $case, User $actor): void
     {
-        $code = (string) $case->procurementType()->value('code');
-        if (! ProcurementTypeProfile::for($code)->isAdHocForm()) {
+        $type = (string) $case->procurementType()->value('code');
+        if (! ProcurementTypeProfile::for($type)->isAdHocForm()) {
             return;
         }
 
-        // Kyle, 2026-11-23: "no stock on hand" follows the batch total, checked again under the lock.
-        StockOnHand::sync($case->getKey());
+        // Kyle, 2026-11-30: the form code (a Change of Manufacturer Tender Variation has its own layout).
+        $requisition = CaseRequisition::withoutGlobalScopes()->where('case_id', $case->getKey())->first();
+        $code = RequestSections::formCode($type, $requisition?->variation_kind);
 
         $counts = [];
         foreach (RequestSections::discardedAtSubmit($code, SubmissionReadiness::previousRequest($case)) as $section) {
@@ -115,10 +119,33 @@ final class SubmitCase
                 // Kyle, 2026-11-27: the Approved Tender Excesses rows while that table is hidden.
                 RequestSections::PREVIOUS_ORDERS => CasePurchaseOrder::withoutGlobalScopes()->where('case_id', $case->getKey())
                     ->where('order_kind', OrderKind::PREVIOUS_REQUEST->value)->delete(),
+                // Kyle, 2026-11-30: the sections the Tender Variation template leaves out, and its own
+                // sections on any other form (its text boxes are hidden fields, cleared below).
+                'existing_arrangement' => CasePurchaseOrder::withoutGlobalScopes()->where('case_id', $case->getKey())->delete(),
+                'quotation_comparison' => CaseQuotation::withoutGlobalScopes()->where('case_id', $case->getKey())->delete(),
+                'variation_requested' => CaseVariationRow::withoutGlobalScopes()->where('case_id', $case->getKey())
+                    ->where('kind', VariationRowKind::REQUESTED->value)->delete(),
+                'variation_assessment', 'variation_recommendation' => 0,
             };
         }
 
-        if (array_sum($counts) > 0) {
+        // Kyle, 2026-11-30: hidden row sections and row columns (the template's).
+        $hidden = RequestSections::hiddenFields($code);
+        if (in_array('stock_expiries', $hidden, true)) {
+            $counts['stock_expiries'] = CaseStockExpiry::withoutGlobalScopes()->where('case_id', $case->getKey())->delete();
+        }
+        if (in_array('tender_awards.country_of_origin', $hidden, true)) {
+            CaseTenderAward::withoutGlobalScopes()->where('case_id', $case->getKey())
+                ->whereNotNull('country_of_origin')->update(['country_of_origin' => null]);
+        }
+
+        // Kyle, 2026-11-23: "no stock on hand" follows the batch total, checked again under the lock
+        // (after any hidden stock items are discarded).
+        StockOnHand::sync($case->getKey());
+
+        // Kyle, 2026-11-30: the audit names only the sections that lost rows (counts, never text).
+        $counts = array_filter($counts);
+        if ($counts !== []) {
             Audit::record(
                 AuditAction::CaseDraftRowsDiscarded,
                 ['type' => 'case', 'id' => $case->getKey()],
@@ -130,10 +157,12 @@ final class SubmitCase
 
         // Kyle, 2026-11-23: request fields this type hides (the tender and previous price
         // outside Tender Excess) are cleared. The audit names the fields, never their values.
-        $requisition = CaseRequisition::withoutGlobalScopes()->where('case_id', $case->getKey())->first();
+        $requisition?->refresh();
+        // Not row sections or columns (above), nor no_stock_on_hand (never null: StockOnHand sets it).
         $cleared = $requisition === null ? [] : array_values(array_filter(
-            RequestSections::hiddenFields($code),
-            fn (string $field) => $requisition->getAttribute($field) !== null,
+            $hidden,
+            fn (string $field) => ! str_contains($field, '.') && ! in_array($field, ['stock_expiries', 'no_stock_on_hand'], true)
+                && $requisition->getAttribute($field) !== null,
         ));
 
         if ($cleared !== []) {

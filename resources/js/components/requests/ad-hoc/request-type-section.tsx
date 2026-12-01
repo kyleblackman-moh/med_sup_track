@@ -64,7 +64,7 @@ export function RequestTypeSection({ api, typeChoice, showVariationHiddenNote }:
                     legend="Variation Requested"
                     options={api.config.options.variation_kind}
                     value={text(api.state.requisition.variation_kind) || null}
-                    onChange={(next) => api.setField('variation_kind', next)}
+                    onChange={api.setVariationKind}
                     describedBy={kindError ? kindErrorId : undefined}
                     required={variationKind === false}
                     tabIndex={-1}

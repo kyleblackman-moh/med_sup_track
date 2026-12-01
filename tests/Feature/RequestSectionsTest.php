@@ -110,7 +110,12 @@ it('shows Subsequently Approved by MoH for a Yes only, and Approved Tender Exces
         'request_type', 'item_tender', $variation ? 'variation_details' : null, 'awarded_supplier',
         'existing_arrangement', 'stock', 'quotation_comparison', 'additional_notes', 'documents',
     ]));
-    $discarded = [...($variation ? [] : ['variation_details']), ...($previousOrders ? [] : ['previous_orders'])];
+    // Kyle, 2026-11-30: the Tender Variation template's sections are hidden (and discarded) on these forms.
+    $discarded = [
+        ...($variation ? [] : ['variation_details']),
+        'variation_requested', 'variation_assessment', 'variation_recommendation',
+        ...($previousOrders ? [] : ['previous_orders']),
+    ];
 
     expect(array_column(RequestSections::visible($code, true, $answer), 'key'))->toBe($expected)
         ->and(RequestSections::discardedAtSubmit($code, $answer))->toBe($discarded)

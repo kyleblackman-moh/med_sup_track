@@ -49,6 +49,8 @@ export function StockSection({ api }: { api: FormApi }) {
         { key: 'note', label: 'Note', width: 'sm' },
     ];
     const inputColumns = columns.filter((column) => column.key !== 'note');
+    // Kyle, 2026-11-30: the Tender Variation template's stock has no items list (left out of the server's map).
+    const showItems = optional('stock_expiries.item_name') !== undefined;
 
     return (
         <FieldGrid>
@@ -71,7 +73,7 @@ export function StockSection({ api }: { api: FormApi }) {
             <dl className="contents">
                 <Figure width="xs" label="Days on Hand" value={form.expiry.days_on_hand} />
             </dl>
-            {
+            {showItems && (
                 <GridRow>
                     <div id={fieldId.table('stock_expiries')} tabIndex={-1} className="grid gap-2 outline-none">
                         <TableError message={tableError || undefined} />
@@ -141,20 +143,22 @@ export function StockSection({ api }: { api: FormApi }) {
                         </EntryTable>
                     </div>
                 </GridRow>
-            }
+            )}
 
-            <GridRow>
-                <FieldGrid as="dl">
-                    <Figure width="xs" label="No Stock on Hand" value={onHand.trim() === '' ? '—' : noStock ? 'Yes' : 'No'} />
-                </FieldGrid>
-                {noStock && (
-                    <p role="status" className="mt-3 flex items-center gap-2 text-sm">
-                        <span className="badge badge-soft badge-warning badge-sm capitalize">No stock on hand</span>
-                    </p>
-                )}
-            </GridRow>
+            {showItems && (
+                <GridRow>
+                    <FieldGrid as="dl">
+                        <Figure width="xs" label="No Stock on Hand" value={onHand.trim() === '' ? '—' : noStock ? 'Yes' : 'No'} />
+                    </FieldGrid>
+                    {noStock && (
+                        <p role="status" className="mt-3 flex items-center gap-2 text-sm">
+                            <span className="badge badge-soft badge-warning badge-sm capitalize">No stock on hand</span>
+                        </p>
+                    )}
+                </GridRow>
+            )}
 
-            <ExpiryBanner expiry={form.expiry} />
+            {showItems && <ExpiryBanner expiry={form.expiry} />}
         </FieldGrid>
     );
 }

@@ -26,6 +26,13 @@ final readonly class ProcurementTypeProfile
 
     public const TENDER_VARIATION = 'TENDER_VARIATION';
 
+    /**
+     * Kyle, 2026-11-30: not a type. The form code of a Tender Variation whose kind is
+     * Change of Manufacturer/Country of Origin (RequestSections::formCode): it follows the
+     * Word template's layout. for() and the database keep the plain TENDER_VARIATION.
+     */
+    public const TENDER_VARIATION_MANUFACTURER = 'TENDER_VARIATION:MANUFACTURER_ORIGIN';
+
     /** Kyle, 2026-11-29: offered next to Tender Variation. Interim rules (RequestSections) until the CMO's office confirms. */
     public const SPECIAL_REQUEST = 'SPECIAL_REQUEST';
 

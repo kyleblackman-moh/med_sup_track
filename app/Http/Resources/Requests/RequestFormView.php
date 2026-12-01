@@ -62,7 +62,7 @@ final class RequestFormView
             // Kyle, 2026-11-27: whether Orders Placed with Awarded Suppliers shows the Approved Tender Excesses
             // table (Tender Excess, or a Yes to the previous-request question). The server decides.
             'shows_previous_orders' => RequestSections::showsPreviousOrders(
-                (string) $case->procurementType?->code,
+                RequestSections::caseFormCode($case),
                 $case->previous_request_in_cycle,
             ),
         ];
@@ -87,15 +87,19 @@ final class RequestFormView
     public static function sections(ProcurementCase $case, ReadinessReport $report): array
     {
         $visible = collect(AdHocSections::requestSections($case, $report))->keyBy('key');
-        $required = RequestSections::requiredFields((string) $case->procurementType?->code);
+        // Kyle, 2026-11-30: the form code's order (a Change of Manufacturer Tender Variation has its
+        // own), then every other section, hidden, so the form always gets each key once.
+        $code = RequestSections::caseFormCode($case);
+        $required = RequestSections::requiredFields($code);
+        $order = array_values(array_unique([...RequestSections::orderFor($code), ...RequestSections::ORDER]));
 
         $sections = [];
         $number = 0;
-        foreach (RequestSections::ORDER as $key) {
+        foreach ($order as $key) {
             $section = $visible->get($key);
             $sections[] = [
                 'key' => $key,
-                'label' => RequestSections::LABELS[$key],
+                'label' => RequestSections::label($code, $key),
                 'number' => $section === null ? null : ++$number,
                 'visible' => $section !== null,
                 // Hidden: nothing in it is required. Else the one rule (RequestSections::state).

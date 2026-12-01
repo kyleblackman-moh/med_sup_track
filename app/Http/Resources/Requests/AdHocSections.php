@@ -46,7 +46,7 @@ final class AdHocSections
             'tender_reference', 'tender_cycle_start', 'tender_cycle_end', 'tender_outcome', 'tender_issue_explanation',
             'tender_awards', 'purchase_orders', 'previous_orders', 'quantity_on_order', 'variation_rows', 'outstanding_order_note',
         ],
-        'stock' => ['stock_location', 'average_monthly_consumption', 'no_stock_on_hand', 'stock_expiries'],
+        'stock' => ['stock_location', 'average_monthly_consumption', 'quantity_on_hand', 'no_stock_on_hand', 'stock_expiries'],
         'quotations' => ['rfq_audience', 'quotations', 'quantity_to_purchase', 'basis_of_recommendation', 'rfq_number'],
         'price' => ['tender_price', 'previous_price', 'quoted_price_acceptable', 'price_note'],
         // Kyle, 2026-11-30: Additional Notes sits beside Documents on the old screen.
@@ -115,7 +115,7 @@ final class AdHocSections
     public static function requestSections(ProcurementCase $case, ReadinessReport $report): array
     {
         $visible = RequestSections::visible(
-            (string) $case->procurementType?->code,
+            RequestSections::caseFormCode($case),
             RequestSections::documentsRequired($case->procurement_type_id),
             $case->previous_request_in_cycle,
         );

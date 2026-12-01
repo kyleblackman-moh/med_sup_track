@@ -205,6 +205,11 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
             // Immediate: without it the save waited out the 5-second gap after the last autosave.
             window.setTimeout(() => void autosave.flush({ immediate: true }), 0);
         },
+        setVariationKind: (value) => {
+            update((current) => ({ ...current, requisition: { ...current.requisition, variation_kind: value } }));
+            // Kyle, 2026-11-30: save now, so the server lays the form out for the kind straight away.
+            window.setTimeout(() => void autosave.flush({ immediate: true }), 0);
+        },
         setCell: (section, rowKey, name, value) =>
             updateRows(section, (rows) => rows.map((row) => (row.key === rowKey ? { ...row, values: { ...row.values, [name]: value } } : row))),
         addRow,

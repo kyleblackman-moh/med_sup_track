@@ -74,7 +74,8 @@ final class RequestSummary
         }
 
         $sections = [];
-        foreach (RequestSections::visible($code, true, $case->previous_request_in_cycle) as $i => $section) {
+        // Kyle, 2026-11-30: the form code (a Change of Manufacturer Tender Variation has its own layout).
+        foreach (RequestSections::visible(RequestSections::caseFormCode($case), true, $case->previous_request_in_cycle) as $i => $section) {
             // The number is the section's place among ALL visible sections, so leaving
             // Documents out never renumbers the others.
             if (! $withDocuments && $section['key'] === 'documents') {
@@ -92,6 +93,8 @@ final class RequestSummary
                     'existing_arrangement' => self::orders($case),
                     'stock' => self::stock($case),
                     'quotation_comparison' => self::quotations($case),
+                    // Kyle, 2026-11-30: the Tender Variation template's sections.
+                    'variation_requested', 'variation_assessment', 'variation_recommendation', 'approval_sought' => [],
                     'additional_notes' => [self::fields(['Additional Notes' => Display::text($case->requisition?->additional_notes)])],
                     'documents' => self::documents($case, $viewer, $forStaff, $forPrint),
                 },
@@ -109,7 +112,7 @@ final class RequestSummary
         return [self::fields([
             'Request Type' => (string) $case->procurementType?->name,
             // Kyle, 2026-11-29: what a Tender Variation changes (only where the type shows it).
-            ...(in_array('variation_kind', RequestSections::hiddenFields((string) $case->procurementType?->code), true)
+            ...(in_array('variation_kind', self::hidden($case), true)
                 ? [] : ['Variation Requested' => self::enumLabel($r?->variation_kind)]),
             'Tender Cycle Start' => self::date($r?->tender_cycle_start),
             'Tender Cycle End' => self::date($r?->tender_cycle_end),
@@ -117,24 +120,40 @@ final class RequestSummary
         ])];
     }
 
+    /**
+     * Kyle, 2026-11-30: the request fields, row columns and row sections the
+     * case's form does not show (RequestSections::hiddenFields).
+     *
+     * @return list<string>
+     */
+    private static function hidden(ProcurementCase $case): array
+    {
+        return RequestSections::hiddenFields(RequestSections::caseFormCode($case));
+    }
+
     private static function itemTender(ProcurementCase $case): array
     {
         $r = $case->requisition;
         $unit = self::unit($case);
+        $hidden = self::hidden($case);
 
-        return [self::fields([
-            'DIN' => Display::text($r?->din),
-            'Item Name' => Display::text($r?->item_description),
-            'Strength' => Display::text($r?->strength),
-            'Dosage Form' => Display::text($r?->dosage_form),
-            'Qty Requested' => self::withUnit(Display::quantity($r?->quantity_requested), $unit),
-            'Unit of Measure' => Display::text($r?->unit_of_measure),
-            'Contract Reference' => Display::text($r?->tender_reference),
-            'Clinical Importance (Purpose of Drugs)' => Display::text($r?->clinical_note),
+        // field => [label, value]; Kyle, 2026-11-30: a field the form hides is left out.
+        $fields = [
+            'din' => ['DIN', Display::text($r?->din)],
+            'item_description' => ['Item Name', Display::text($r?->item_description)],
+            'strength' => ['Strength', Display::text($r?->strength)],
+            'dosage_form' => ['Dosage Form', Display::text($r?->dosage_form)],
+            'quantity_requested' => ['Qty Requested', self::withUnit(Display::quantity($r?->quantity_requested), $unit)],
+            'unit_of_measure' => ['Unit of Measure', Display::text($r?->unit_of_measure)],
+            'tender_reference' => ['Contract Reference', Display::text($r?->tender_reference)],
+            'clinical_note' => ['Clinical Importance (Purpose of Drugs)', Display::text($r?->clinical_note)],
             // Kyle, 2026-11-27: printed by the request letter.
-            'Purpose of Request' => Display::text($r?->purpose_of_request),
-            'Purpose Summary' => Display::text($r?->purpose_summary),
-        ])];
+            'purpose_of_request' => ['Purpose of Request', Display::text($r?->purpose_of_request)],
+            'purpose_summary' => ['Purpose Summary', Display::text($r?->purpose_summary)],
+        ];
+        $shown = array_diff_key($fields, array_flip($hidden));
+
+        return [self::fields(array_column($shown, 1, 0))];
     }
 
     /**
@@ -184,12 +203,14 @@ final class RequestSummary
     private static function awards(ProcurementCase $case): array
     {
         $totals = $case->tenderAwards->map(fn (CaseTenderAward $a) => $a->total())->filter(fn ($t) => $t !== null);
+        // Kyle, 2026-11-30: the Tender Variation template has no Country of Origin column.
+        $country = ! in_array('tender_awards.country_of_origin', self::hidden($case), true);
 
         $table = self::table('Awarded Suppliers', 'Supplier Row', [
             'supplier_name' => 'Supplier',
             'manufacturer' => 'Manufacturer',
             'brand' => 'Brand',
-            'country_of_origin' => 'Country of Origin',
+            ...($country ? ['country_of_origin' => 'Country of Origin'] : []),
             'quantity_awarded' => 'Qty Awarded',
             'unit_cost' => 'Unit Cost',
             'percentage' => '% awarded',
@@ -198,7 +219,7 @@ final class RequestSummary
             'supplier_name' => Display::text($a->supplier_name),
             'manufacturer' => Display::text($a->manufacturer),
             'brand' => Display::text($a->brand),
-            'country_of_origin' => Display::text($a->country_of_origin),
+            ...($country ? ['country_of_origin' => Display::text($a->country_of_origin)] : []),
             'quantity_awarded' => Display::quantity($a->quantity_awarded),
             'unit_cost' => Display::price($a->unit_cost),
             'percentage' => Display::percent($a->percentage_awarded), // typed by the vendor (2026-11-24)
@@ -277,6 +298,17 @@ final class RequestSummary
         $unit = self::unit($case);
         $noStock = (bool) $r?->no_stock_on_hand;
         $risk = ExpiryRisk::for($case); // today for a DRAFT, the submission date after submit
+
+        // Kyle, 2026-11-30: the Tender Variation template's stock is Location, Qty on Hand,
+        // Average Monthly Consumption and Days on Hand only (no stock items).
+        if (in_array('stock_expiries', self::hidden($case), true)) {
+            return [self::fields([
+                'Location' => Display::text($r?->stock_location),
+                'Qty on Hand' => Display::quantity($case->quantityOnHand()),
+                'Average Monthly Consumption' => Display::quantity($r?->average_monthly_consumption),
+                'Days on Hand' => $risk['days_on_hand'] ?? Display::EMPTY,
+            ])];
+        }
 
         $blocks = [self::fields([
             'Location' => Display::text($r?->stock_location),
@@ -380,7 +412,7 @@ final class RequestSummary
         // The optional price comparison, only once something is entered in it (as on the form).
         // 2026-11-23: the tender and previous price only where the type shows them (Tender Excess).
         // Kyle, 2026-11-26: no "Quoted Price Is Acceptable" (the form no longer asks it).
-        $prices = $r !== null && ! in_array('tender_price', RequestSections::hiddenFields((string) $case->procurementType?->code), true);
+        $prices = $r !== null && ! in_array('tender_price', self::hidden($case), true);
         if ($r !== null && (($prices && ($r->tender_price !== null || $r->previous_price !== null)) || filled($r->price_note))) {
             $blocks[] = self::fields([
                 ...($prices ? [

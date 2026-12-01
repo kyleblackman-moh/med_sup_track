@@ -11,6 +11,8 @@ export interface FormApi {
     setField: (name: string, value: Value) => void;
     /** V2-5: answers the previous-request question (saved by the autosave). */
     setPreviousRequest: (value: boolean) => void;
+    /** Kyle, 2026-11-30: chooses the variation kind and saves now (Change of Manufacturer has its own layout). */
+    setVariationKind: (value: string) => void;
     setCell: (section: ChildSection, rowKey: string, name: string, value: Value) => void;
     addRow: (section: ChildSection) => void;
     removeRow: (section: ChildSection, rowKey: string) => void;
