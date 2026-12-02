@@ -572,7 +572,7 @@ it('renders a draft of each request type on the new page, never the old one', fu
             ->missing('readiness')
             ->has('sections', 6)
             // V2-3: the config no longer carries the tender outcome (awards never depend on it).
-            ->where('config.options.rfq_audience.0.label', 'Prequalified Suppliers')
+            ->where('config.options.rfq_audience.0.label', 'All Registered Suppliers (i.e. with NIPDEC and OPR)')
             ->missing('config.options.tender_outcome')
             ->missing('config.not_awarded')
             ->where('hardcopy_notice', RequestReceipt::HARDCOPY_NOTICE)

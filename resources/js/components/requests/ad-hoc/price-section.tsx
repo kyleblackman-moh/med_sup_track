@@ -33,7 +33,7 @@ export function PriceSection({ api }: { api: FormApi }) {
             <TextAreaField
                 width="full"
                 id={fieldId.requisition('price_note')}
-                label="Note on the Price"
+                label="Notes on Bid"
                 optional
                 maxLength={config.max_lengths.price_note}
                 value={text(state.requisition.price_note)}

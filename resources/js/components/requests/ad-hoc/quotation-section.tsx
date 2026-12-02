@@ -4,7 +4,7 @@ import { QuotationTotals } from '@/components/ui/quotation-totals';
 import { money, quotationPrice } from '@/lib/quotation-price';
 import { type ReactNode } from 'react';
 import { collectRowErrors, EntryInlineCheck } from './entry-fields';
-import { FieldGrid, FieldHint, GridRow, inputClass, RadioGroupField, TableError, TextAreaField } from './fields';
+import { FieldGrid, FieldHint, GridRow, inputClass, TableError, TextAreaField } from './fields';
 import { text, type FormApi } from './form-api';
 import { fieldId } from './form-state';
 import { PriceSection } from './price-section';
@@ -26,41 +26,48 @@ import { AddRowButton, RemoveRowButton, RowsNote } from './row-controls';
  * save sends it so). The recommended quotation asks for its Reason for
  * Justification under its totals, required by the server.
  *
- * Kyle, 2026-11-29: Lead Time is free text ("2-3 weeks"); a VAT tick beside
- * Recommended, and VAT is worked out only when it is ticked.
+ * Kyle, 2026-11-29: Lead Time is free text ("2-3 weeks").
+ *
+ * Kyle, 2026-12-02: VAT is typed as a percentage on each quotation (VAT %; the
+ * tick is gone): VAT = Subtotal x VAT % / 100, none when blank. Country of
+ * Manufacture beside Country of Origin. The RFQ always goes to all registered
+ * suppliers, so it is a fixed line, not a choice.
  */
 const SHEET_LINES: { key: string; label: string; span: number }[][] = [
     [
         { key: 'quantity_offered', label: 'Qty', span: 1 },
         { key: 'unit_price', label: 'Unit Price', span: 1 },
+        { key: 'vat_rate', label: 'VAT %', span: 1 },
         { key: 'quantity_available_now', label: 'Ex Stock', span: 1 },
         { key: 'lead_time_days', label: 'Lead Time', span: 1 },
         { key: 'brand', label: 'Brand', span: 1 },
         { key: 'manufacturer', label: 'Manufacturer', span: 1 },
         { key: 'country_of_origin', label: 'Country of Origin', span: 1 },
+        { key: 'country_of_manufacture', label: 'Country of Manufacture', span: 1 },
     ],
-    [{ key: 'remarks', label: 'Remarks', span: 7 }],
+    [{ key: 'remarks', label: 'Remarks', span: 9 }],
 ];
 
 /**
  * Kyle, 2026-11-25: the four number columns are narrow and fixed (Lead Time the narrowest);
  * Brand, Manufacturer and Country of Origin share the rest. Remarks has the whole second line.
  */
-const SHEET_COLUMNS = ['7rem', '8rem', '7rem', '6rem', undefined, undefined, undefined];
+const SHEET_COLUMNS = ['7rem', '8rem', '5rem', '7rem', '6rem', undefined, undefined, undefined, undefined];
 
 /** Every message of an entry in one list under it, in the order the block shows the fields. */
 const ERROR_ORDER = [
     'id',
     'supplier_name',
     'is_recommended',
-    'charges_vat',
     'quantity_offered',
     'unit_price',
+    'vat_rate',
     'quantity_available_now',
     'lead_time_days',
     'brand',
     'manufacturer',
     'country_of_origin',
+    'country_of_manufacture',
     'remarks',
     'reason_accepted_excluded',
 ];
@@ -73,7 +80,7 @@ const ERROR_ORDER = [
  * server requires one recommended quotation and its justification.
  */
 export function QuotationSection({ api }: { api: FormApi }) {
-    const { state, config, form } = api;
+    const { state, config } = api;
     const rows = state.rows.quotations;
     const optional = (name: string) => api.optional('quotation_comparison', name);
     const cap = config.row_caps.quotations;
@@ -81,16 +88,13 @@ export function QuotationSection({ api }: { api: FormApi }) {
 
     return (
         <FieldGrid>
-            <RadioGroupField
-                width="lg"
-                inline
-                id={fieldId.requisition('rfq_audience')}
-                legend={'RFQ Sent To'}
-                options={config.options.rfq_audience}
-                value={text(state.requisition.rfq_audience)}
-                onChange={(value) => api.setField('rfq_audience', value)}
-                error={api.fieldError('rfq_audience')}
-            />
+            {/* Kyle, 2026-12-02: one audience only, so a fixed line (the server records it). */}
+            <GridRow>
+                <dl className="flex flex-wrap gap-x-2 text-sm">
+                    <dt className="font-semibold capitalize">RFQ Sent To:</dt>
+                    <dd>{config.options.rfq_audience[0]?.label}</dd>
+                </dl>
+            </GridRow>
 
             <GridRow>
                 <div id={fieldId.table('quotations')} tabIndex={-1} className="grid gap-2 outline-none">
@@ -130,23 +134,20 @@ export function QuotationSection({ api }: { api: FormApi }) {
                                 );
                             };
                             const recommended = row.values.is_recommended === true;
-                            const chargesVat = row.values.charges_vat === true;
                             const supplier = text(row.values.supplier_name).trim();
-                            // Live as the vendor types: the server's rule and rate (quotation-price.ts, form.display.vat_rate).
-                            const price = quotationPrice(
-                                text(row.values.quantity_offered),
-                                text(row.values.unit_price),
-                                form.display.vat_rate,
-                                chargesVat,
-                            );
+                            // Live as the vendor types: the server's rule (quotation-price.ts), at the VAT % typed.
+                            const vatPercent = text(row.values.vat_rate).trim();
+                            const price = quotationPrice(text(row.values.quantity_offered), text(row.values.unit_price), vatPercent);
                             const cells: Record<string, ReactNode> = {
                                 quantity_offered: input('quantity_offered', 'decimal'),
                                 unit_price: input('unit_price', 'decimal'),
+                                vat_rate: input('vat_rate', 'decimal'),
                                 quantity_available_now: input('quantity_available_now', 'decimal'),
                                 lead_time_days: input('lead_time_days', 'text', config.max_lengths.lead_time_days),
                                 brand: input('brand', 'text', 200),
                                 manufacturer: input('manufacturer', 'text', 200),
                                 country_of_origin: input('country_of_origin', 'text', 100),
+                                country_of_manufacture: input('country_of_manufacture', 'text', 100),
                                 remarks: input('remarks', 'text', 255),
                             };
 
@@ -196,14 +197,6 @@ export function QuotationSection({ api }: { api: FormApi }) {
                                                 checked={recommended}
                                                 onChange={() => api.chooseRecommended(row.key)}
                                             />
-                                            <EntryInlineCheck
-                                                id={id('charges_vat')}
-                                                label="VAT"
-                                                rowLabel={rowLabel}
-                                                type="checkbox"
-                                                checked={chargesVat}
-                                                onChange={(checked) => api.setCell('quotations', row.key, 'charges_vat', checked)}
-                                            />
                                         </div>
                                     }
                                     remove={
@@ -222,7 +215,7 @@ export function QuotationSection({ api }: { api: FormApi }) {
                                     )}
                                     below={
                                         <>
-                                            <QuotationTotals label={rowLabel} price={price} chargesVat={chargesVat} />
+                                            <QuotationTotals label={rowLabel} price={price} chargesVat={vatPercent !== ''} />
                                             {
                                                 // Kyle, 2026-11-26: only for the recommended quotation; no space otherwise.
                                                 recommended && (

@@ -91,6 +91,8 @@ export const ROW_COLUMNS: Record<ChildSection, Record<string, Value>> = {
         manufacturer: '',
         brand: '',
         country_of_origin: '',
+        // Kyle, 2026-12-02: beside Country of Origin (they can differ).
+        country_of_manufacture: '',
         quantity_awarded: '',
         unit_cost: '',
         // Kyle, 2026-11-24: typed (was the server's figure).
@@ -109,13 +111,12 @@ export const ROW_COLUMNS: Record<ChildSection, Record<string, Value>> = {
         delivery_date: '',
         delivery_note: '',
     },
-    // Kyle, 2026-11-26: a stock item is its drug name and expiry date (the quantity on hand is one typed field).
-    stock_expiries: { item_name: '', expiry_date: '' },
+    // Kyle, 2026-11-26: a stock item is its drug name and expiry date. Kyle, 2026-12-02: with its
+    // batch number and the quantity expiring on that date.
+    stock_expiries: { item_name: '', batch_number: '', expiry_date: '', quantity: '' },
     quotations: {
         considered: true,
         is_recommended: false,
-        // Kyle, 2026-11-29: VAT only when ticked.
-        charges_vat: false,
         supplier_name: '',
         quantity_offered: '',
         unit_price: '',
@@ -124,6 +125,9 @@ export const ROW_COLUMNS: Record<ChildSection, Record<string, Value>> = {
         brand: '',
         manufacturer: '',
         country_of_origin: '',
+        country_of_manufacture: '', // Kyle, 2026-12-02
+        // Kyle, 2026-12-02: the VAT % NIPDEC types (was a VAT tick at a fixed rate).
+        vat_rate: '',
         remarks: '',
         reason_accepted_excluded: '',
     },

@@ -35,7 +35,7 @@ export function ItemTenderSection({ api }: { api: FormApi }) {
                 width="sm"
                 label="Unit of Measure"
                 maxLength={32}
-                hint="The unit the quantity is counted in, for example: each, box of 100, vial."
+                hint="The smallest unit of issue, for example: tablet, vial, each."
             />
             {/* V2-5: the tender cycle moved to section 1, Request Type. */}
             <TextField {...field('tender_reference')} width="sm" label="Contract Reference" maxLength={120} hint="For example TENDER-2026-14." />

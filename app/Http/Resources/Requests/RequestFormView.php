@@ -14,7 +14,6 @@ use App\Submissions\RequestSections;
 use App\Submissions\RequisitionMessages;
 use App\Support\Decimal;
 use App\Support\Display;
-use App\Support\QuotationPrice;
 
 /**
  * Slice V2-2: the "form" prop of the request form. Additive; nothing here
@@ -126,8 +125,6 @@ final class RequestFormView
                 ? Display::EMPTY
                 : Display::money($awardTotals->reduce(fn (string $sum, string $t) => Decimal::add($sum, $t), '0')),
             'total_cost' => Display::money($case->totalCost()),
-            // 2026-11-23: the form's live Subtotal / VAT / Total use this rate (QuotationPrice; never hard-coded in React).
-            'vat_rate' => QuotationPrice::vatRate(),
             // V2-3: the price comparison's changes, with the sign added here (never in React).
             'price_change_vs_tender' => Display::percent($case->priceChangePercent($case->requisition?->tender_price)),
             'price_change_vs_previous' => Display::percent($case->priceChangePercent($case->requisition?->previous_price)),
@@ -157,6 +154,8 @@ final class RequestFormView
                 'stock_expiries' => $case->stockExpiries->map(fn (CaseStockExpiry $b) => [
                     'id' => $b->getKey(),
                     'expiry_date' => Display::date($b->expiry_date),
+                    // Kyle, 2026-12-02: the days left before it expires (from today for a draft).
+                    'days_remaining' => Display::daysRemaining(ExpiryRisk::daysRemaining($b->expiry_date, ExpiryRisk::referenceDate($case))),
                     'note' => match ($risk['expiry_warnings'][(int) $b->getKey()]['state'] ?? null) {
                         ExpiryRisk::AT_RISK => self::MAY_EXPIRE,
                         ExpiryRisk::EXPIRED => self::EXPIRED_NOTE,

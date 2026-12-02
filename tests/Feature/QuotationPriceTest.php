@@ -16,7 +16,7 @@ use Spatie\Permission\PermissionRegistrar;
 // computed by the server and live by the form with the same rounding (half-up
 // to 2 dp on Subtotal and on VAT; Total = their sum). DatabaseTransactions only.
 
-/** quantity, unit price => subtotal, VAT, total at the configured 12.5%. */
+/** quantity, unit price => subtotal, VAT, total at a typed VAT of 12.5%. */
 const QP_CASES = [
     'three at 0.33' => ['3', '0.33', '0.99', '0.12', '1.11'],
     'seven at 19.99' => ['7', '19.99', '139.93', '17.49', '157.42'],
@@ -41,13 +41,14 @@ afterEach(function () {
     app(PermissionRegistrar::class)->forgetCachedPermissions();
 });
 
-it('reads the VAT rate from config as a string', function () {
-    expect(config('procurement.vat_rate'))->toBe('0.125')
-        ->and(QuotationPrice::compute('1', '100', '0.2'))->toBe(['subtotal' => '100.00', 'vat' => '20.00', 'total' => '120.00']);
+it('charges the VAT % typed on the quotation', function () {
+    // Kyle, 2026-12-02: NIPDEC types the VAT as a percentage on each quotation.
+    expect(QuotationPrice::compute('1', '100', '20'))->toBe(['subtotal' => '100.00', 'vat' => '20.00', 'total' => '120.00'])
+        ->and(QuotationPrice::compute('1', '100', '12.75'))->toBe(['subtotal' => '100.00', 'vat' => '12.75', 'total' => '112.75']);
 });
 
 it('computes subtotal, VAT and total with half-up rounding', function (string $qty, string $price, string $subtotal, string $vat, string $total) {
-    expect(QuotationPrice::compute($qty, $price))->toBe(['subtotal' => $subtotal, 'vat' => $vat, 'total' => $total]);
+    expect(QuotationPrice::compute($qty, $price, '12.5'))->toBe(['subtotal' => $subtotal, 'vat' => $vat, 'total' => $total]);
 })->with(QP_CASES);
 
 it('computes nothing until both quantity and unit price are entered', function () {
@@ -62,27 +63,27 @@ it('gives the form the same figures as the server (the TypeScript helper, run wi
 
     $file = 'file:///'.str_replace('\\', '/', resource_path('js/lib/quotation-price.ts'));
     $inputs = json_encode(array_map(fn (array $c) => [$c[0], $c[1]], array_values(QP_CASES)));
-    $script = "import { quotationPrice } from '{$file}'; console.log(JSON.stringify({$inputs}.map(([q, p]) => quotationPrice(q, p, '0.125'))));";
+    $script = "import { quotationPrice } from '{$file}'; console.log(JSON.stringify({$inputs}.map(([q, p]) => quotationPrice(q, p, '12.5'))));";
 
     $run = Process::run(['node', '--experimental-strip-types', '--no-warnings', '--input-type=module', '-e', $script]);
     expect($run->successful())->toBeTrue($run->errorOutput());
 
     $ui = json_decode(trim($run->output()), true);
     foreach (array_values(QP_CASES) as $i => [$qty, $price]) {
-        expect($ui[$i])->toBe(QuotationPrice::compute($qty, $price));
+        expect($ui[$i])->toBe(QuotationPrice::compute($qty, $price, '12.5'));
     }
 });
 
-it('charges no VAT when the quotation does not charge it, on the server and in the form', function () {
-    // Kyle, 2026-11-29: VAT only when the quotation's VAT box is ticked.
-    expect(QuotationPrice::compute('2800', '1.5975', '0.125', chargesVat: false))
+it('charges no VAT without a VAT %, on the server and in the form', function () {
+    // Kyle, 2026-12-02: a blank VAT % charges none.
+    expect(QuotationPrice::compute('2800', '1.5975', null))
         ->toBe(['subtotal' => '4473.00', 'vat' => '0.00', 'total' => '4473.00']);
 
     if (Process::run(['node', '--version'])->failed()) {
         $this->markTestSkipped('Node is not available.');
     }
     $file = 'file:///'.str_replace('\\', '/', resource_path('js/lib/quotation-price.ts'));
-    $script = "import { quotationPrice } from '{$file}'; console.log(JSON.stringify(quotationPrice('2800', '1.5975', '0.125', false)));";
+    $script = "import { quotationPrice } from '{$file}'; console.log(JSON.stringify(quotationPrice('2800', '1.5975', null)));";
     $run = Process::run(['node', '--experimental-strip-types', '--no-warnings', '--input-type=module', '-e', $script]);
 
     expect($run->successful())->toBeTrue($run->errorOutput())
@@ -104,7 +105,7 @@ it('computes each saved row and the total cost from the recommended row', functi
         ->and($case->totalCost())->toBe('5032.13');
 });
 
-it('sends the row figures, the total cost and the VAT rate to the form', function () {
+it('sends the row figures and the total cost to the form', function () {
     [$case, $vendor] = newDraft();
     actAs($vendor);
     saveDraft($case, $vendor, adHocPayload());
@@ -114,7 +115,7 @@ it('sends the row figures, the total cost and the VAT rate to the form', functio
     $rows = collect($display['rows']['quotations'])->keyBy('id');
     $recommended = $case->quotations->firstWhere('is_recommended', true);
 
-    expect($display['vat_rate'])->toBe('0.125')
+    expect($display)->not->toHaveKey('vat_rate')
         ->and($display['total_cost'])->toBe('$5,032.13')
         ->and($rows[$recommended->id])->toBe(['id' => $recommended->id, 'subtotal' => '$4,473.00', 'vat' => '$559.13', 'total_price' => '$5,032.13']);
 });

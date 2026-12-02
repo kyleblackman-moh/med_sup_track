@@ -369,7 +369,7 @@ it('refuses the old No stock on hand tick from the form', function () {
         ->toThrow(ValidationException::class);
 });
 
-it('needs an expiry date on every batch, and no batch quantity', function () {
+it('needs an expiry date and a quantity on every stock item', function () {
     [$case] = frDraft(mutate: function ($p) {
         $p['stock_expiries'] = [['quantity' => '10', 'expiry_date' => null], ['expiry_date' => '2027-06-30']];
 
@@ -380,7 +380,9 @@ it('needs an expiry date on every batch, and no batch quantity', function () {
         ->toHaveKey('stock_expiries.0.expiry_date', 'Item 1: Expiry Date is required.')
         // Kyle, 2026-11-26: each stock item names its drug.
         ->toHaveKey('stock_expiries.1.item_name', 'Item 2: Drug Name is required.')
-        ->not->toHaveKey('stock_expiries.1.quantity');
+        // Kyle, 2026-12-02: the quantity expiring on that date is back, and required.
+        ->toHaveKey('stock_expiries.1.quantity', 'Item 2: Qty is required.')
+        ->not->toHaveKey('stock_expiries.0.quantity');
 });
 
 it('leaves the quantity on hand optional for now', function () {

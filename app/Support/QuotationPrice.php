@@ -6,26 +6,28 @@ namespace App\Support;
  * Kyle, 2026-11-23: a request form quotation row's computed money, never typed:
  *
  *   Subtotal    = Quantity x Unit Price, rounded half-up to 2 dp
- *   VAT         = Subtotal x VAT rate, rounded half-up to 2 dp
+ *   VAT         = Subtotal x VAT % / 100, rounded half-up to 2 dp
  *   Total Price = Subtotal + VAT (the two rounded parts, so a row always sums exactly)
  *
- * Exact decimal strings (bcmath, see Decimal); never floats. The VAT rate is
- * config('procurement.vat_rate'). Kyle, 2026-11-29: VAT is charged only when the
- * quotation's VAT box is ticked; otherwise VAT is 0.00 and the total is the subtotal.
+ * Exact decimal strings (bcmath, see Decimal); never floats. Kyle, 2026-12-02: NIPDEC
+ * types the VAT % on each quotation (case_quotations.vat_rate, "12.50"); without one,
+ * VAT is 0.00 and the total is the subtotal. (Was: a VAT tick at the configured rate.)
  * The form computes the same figures live
  * (resources/js/lib/quotation-price.ts, kept in step by QuotationPriceTest).
  */
 final class QuotationPrice
 {
     /** @return array{subtotal: string, vat: string, total: string}|null null without both quantity and unit price */
-    public static function compute(?string $quantity, ?string $unitPrice, ?string $vatRate = null, bool $chargesVat = true): ?array
+    public static function compute(?string $quantity, ?string $unitPrice, ?string $vatPercent = null): ?array
     {
         if ($quantity === null || $unitPrice === null || ! is_numeric($quantity) || ! is_numeric($unitPrice)) {
             return null;
         }
 
         $subtotal = Decimal::round2(Decimal::mul($quantity, $unitPrice));
-        $vat = $chargesVat ? Decimal::round2(Decimal::mul($subtotal, $vatRate ?? self::vatRate())) : '0.00';
+        $vat = $vatPercent === null || ! is_numeric($vatPercent)
+            ? '0.00'
+            : Decimal::round2(Decimal::div(Decimal::mul($subtotal, $vatPercent), '100'));
 
         return ['subtotal' => $subtotal, 'vat' => $vat, 'total' => Decimal::round2(Decimal::add($subtotal, $vat))];
     }
@@ -43,11 +45,5 @@ final class QuotationPrice
         }
 
         return Decimal::round2(Decimal::div(Decimal::mul(Decimal::sub($quoted, $reference), '100'), $reference));
-    }
-
-    /** The configured rate as a decimal string, for example "0.125". */
-    public static function vatRate(): string
-    {
-        return (string) config('procurement.vat_rate');
     }
 }

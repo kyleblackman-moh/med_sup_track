@@ -3,10 +3,10 @@
 return [
 
     /*
-    | VAT rate on the request form's quotation rows (Kyle, 2026-11-23), as a
-    | decimal fraction: 0.125 = 12.5%. A string, so money is never computed
-    | with floats (App\Support\QuotationPrice). Sent to the form, which uses
-    | the same rounding for its live figures.
+    | VAT rate the request form's VAT tick charged (Kyle, 2026-11-23), as a
+    | decimal fraction: 0.125 = 12.5%. Kyle, 2026-12-02: VAT is now typed per
+    | quotation as a percentage; this is read only by the 2026_12_02 migration,
+    | which gives ticked quotations this rate so their totals do not change.
     */
     'vat_rate' => '0.125',
 

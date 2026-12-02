@@ -12,8 +12,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * One supplier quotation. Excluded quotations are kept. Totals are computed,
- * never stored. The old types' VAT rate is per-row data (vat_rate); the
- * request form's rows use config('procurement.vat_rate') (QuotationPrice).
+ * never stored. The VAT rate is per-row data (vat_rate, a percentage):
+ * Kyle, 2026-12-02, typed on the request form too (QuotationPrice).
  */
 class CaseQuotation extends Model
 {
@@ -56,6 +56,7 @@ class CaseQuotation extends Model
         // Slice V2-1.
         'ex_stock',
         'country_of_origin',
+        'country_of_manufacture', // Kyle, 2026-12-02
         'remarks',
         // Kyle, 2026-11-29: whether VAT is charged on this quotation.
         'charges_vat',
@@ -126,7 +127,7 @@ class CaseQuotation extends Model
         return $this->price()['subtotal'] ?? null;
     }
 
-    /** The row's VAT at config('procurement.vat_rate'), on the rounded subtotal; 0.00 when VAT is not charged. */
+    /** The row's VAT at its typed VAT % (vat_rate), on the rounded subtotal; 0.00 without one. */
     public function vatAmount(): ?string
     {
         return $this->price()['vat'] ?? null;
@@ -141,7 +142,8 @@ class CaseQuotation extends Model
     /** @return array{subtotal: string, vat: string, total: string}|null */
     private function price(): ?array
     {
-        return QuotationPrice::compute($this->quantity_offered, $this->unit_price, chargesVat: (bool) $this->charges_vat);
+        // Kyle, 2026-12-02: the VAT % typed on the quotation (the old tick, charges_vat, is no longer read).
+        return QuotationPrice::compute($this->quantity_offered, $this->unit_price, $this->vat_rate === null ? null : (string) $this->vat_rate);
     }
 
     private function lineTotal(?string $quantity): ?string

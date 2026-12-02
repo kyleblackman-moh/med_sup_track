@@ -238,6 +238,7 @@ final class RequestSections
         'stock_expiries' => ['Stock item', [
             'item_name' => 'enter the drug name',
             'expiry_date' => 'enter the expiry date',
+            'quantity' => 'enter the quantity', // Kyle, 2026-12-02: the quantity expiring on that date
         ]],
         'quotations' => ['Quotation', [
             'supplier_name' => 'enter the supplier',
@@ -514,7 +515,7 @@ final class RequestSections
             ],
             // V2-5: shown only when the answer is Yes; every column of an entered row is required.
             'variation_details' => $rows('variation_rows', self::VARIATION_COLUMNS),
-            'awarded_supplier' => $rows('tender_awards', ['supplier_name', 'manufacturer', 'brand', 'country_of_origin', 'quantity_awarded', 'unit_cost', 'percentage_awarded']),
+            'awarded_supplier' => $rows('tender_awards', ['supplier_name', 'manufacturer', 'brand', 'country_of_origin', 'country_of_manufacture', 'quantity_awarded', 'unit_cost', 'percentage_awarded']),
             'existing_arrangement' => [
                 // The delivery date is required unless the status is Not delivered (false here: conditional).
                 // The Other status's description is required for Other only (false here: conditional).
@@ -531,11 +532,11 @@ final class RequestSections
                 // Kyle, 2026-11-24: typed; optional until the CMO's office says otherwise.
                 // Kyle, 2026-11-30: required on the Tender Variation template.
                 'quantity_on_hand' => in_array($code, ProcurementTypeProfile::TEMPLATE_VARIATIONS, true),
-                ...$rows('stock_expiries', ['item_name', 'expiry_date']),
+                ...$rows('stock_expiries', ['item_name', 'batch_number', 'expiry_date', 'quantity']),
             ],
             'quotation_comparison' => [
                 'rfq_audience' => false,
-                ...$rows('quotations', ['supplier_name', 'quantity_offered', 'unit_price', 'quantity_available_now', 'lead_time_days', 'brand', 'manufacturer', 'country_of_origin', 'remarks']),
+                ...$rows('quotations', ['supplier_name', 'quantity_offered', 'unit_price', 'vat_rate', 'quantity_available_now', 'lead_time_days', 'brand', 'manufacturer', 'country_of_origin', 'country_of_manufacture', 'remarks']),
                 // Kyle, 2026-11-26: the Reason for Justification, asked on the recommended quotation only, and then required.
                 'quotations.reason_accepted_excluded' => true,
                 // Kyle, 2026-11-24: Quantity to Purchase is no longer on the form.

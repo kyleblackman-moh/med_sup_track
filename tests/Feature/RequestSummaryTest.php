@@ -276,7 +276,7 @@ it('computes and formats every figure on the server', function () {
         ])
         ->and(array_column(summaryTable($summary, 'stock', 'Stock Items')['columns'], 'label'))->toBe(['Drug Name', 'Expiry Date'])
         ->and(summaryFields($summary, 'quotation_comparison'))->toMatchArray([
-            'RFQ Sent To' => 'Prequalified Suppliers',
+            'RFQ Sent To' => 'All Registered Suppliers (i.e. with NIPDEC and OPR)',
             'No. of Quotations' => '2',
             'Quotations Considered' => '2',
             'Recommended Quotation' => 'Supplier D',
@@ -306,7 +306,7 @@ it('words the expiry warning from the submission date once submitted', function 
     $expiry = $submitted->addDays(10); // expired today, 10 days ahead on the submission date
     saveDraft($case, $vendor, [
         'requisition' => ['average_monthly_consumption' => '30', 'quantity_on_hand' => '100'],
-        'stock_expiries' => [['item_name' => 'Tube', 'expiry_date' => $expiry->toDateString()]],
+        'stock_expiries' => [['item_name' => 'Tube', 'quantity' => '100', 'expiry_date' => $expiry->toDateString()]], // Kyle, 2026-12-02: a quantity is required
     ]);
 
     // A DRAFT is measured from today: the batch has expired.

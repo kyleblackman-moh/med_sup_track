@@ -10,7 +10,7 @@ function itemTenderSource(): string
 
 it('describes the unit of measure under its field', function () {
     expect(itemTenderSource())
-        ->toMatch('/label="Unit of Measure"\s+maxLength=\{32\}\s+hint="The unit the quantity is counted in, for example: each, box of 100, vial\."/');
+        ->toMatch('/label="Unit of Measure"\s+maxLength=\{32\}\s+hint="The smallest unit of issue, for example: tablet, vial, each\."/'); // Kyle, 2026-12-02
 });
 
 it('leaves Qty Requested a plain number field with no hint (Kyle, 2026-11-26)', function () {

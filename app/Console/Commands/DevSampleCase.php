@@ -281,7 +281,7 @@ class DevSampleCase extends Command
             'unit_price' => $price,
             'quantity_offered' => '2800', // not above the quantity requested (2026-11-23)
             'lead_time_days' => '30', // Kyle, 2026-11-29: free text; a number reads as days
-            'charges_vat' => true,
+            'vat_rate' => '12.5', // Kyle, 2026-12-02: the VAT % typed per quotation
             'considered' => true,
             'is_recommended' => false,
             ...$extra,

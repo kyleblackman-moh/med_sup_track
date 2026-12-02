@@ -6,6 +6,7 @@ use App\Enums\AuditAction;
 use App\Enums\CaseStatus;
 use App\Enums\OrderKind;
 use App\Enums\Permission;
+use App\Enums\RfqAudience;
 use App\Enums\VariationRowKind;
 use App\Models\CaseAssignment;
 use App\Models\CasePurchaseOrder;
@@ -164,6 +165,14 @@ final class SubmitCase
             fn (string $field) => ! str_contains($field, '.') && ! in_array($field, ['stock_expiries', 'no_stock_on_hand'], true)
                 && $requisition->getAttribute($field) !== null,
         ));
+
+        // Kyle, 2026-12-02: the RFQ always goes to all registered suppliers; recorded at submit
+        // where the form shows the quotations (no audit: it is not the vendor's answer).
+        if ($requisition !== null && ! in_array('rfq_audience', $hidden, true)
+            && RequestSections::isVisible($code, 'quotation_comparison', SubmissionReadiness::previousRequest($case))
+            && $requisition->rfq_audience !== RfqAudience::ALL_REGISTERED) {
+            $requisition->forceFill(['rfq_audience' => RfqAudience::ALL_REGISTERED])->save();
+        }
 
         if ($cleared !== []) {
             $requisition->forceFill(array_fill_keys($cleared, null))->save();

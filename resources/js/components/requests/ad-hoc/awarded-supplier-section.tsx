@@ -18,7 +18,9 @@ import { AddRowButton, RemoveRowButton, RowsNote } from './row-controls';
  * 88rem; narrower, each entry wraps). The foot reads "TOTAL:" and
  * "TOTAL AWARD:" in capitals, and asks the vendor to check the % Awarded when
  * the entered percentages do not add up to 100%. A prompt only: the server
- * does not require 100%.
+ * does not require 100%. Kyle, 2026-12-02: under 100% the prompt is orange
+ * (warning), over 100% red (error); still a prompt only. Country of
+ * Manufacture beside Country of Origin (they can differ).
  */
 export function AwardedSupplierSection({ api }: { api: FormApi }) {
     const rows = api.state.rows.tender_awards;
@@ -33,6 +35,7 @@ export function AwardedSupplierSection({ api }: { api: FormApi }) {
         { key: 'manufacturer', label: 'Manufacturer' },
         { key: 'brand', label: 'Brand' },
         ...(country ? [{ key: 'country_of_origin', label: 'Country of Origin' }] : []),
+        { key: 'country_of_manufacture', label: 'Country of Manufacture' },
         { key: 'quantity_awarded', label: 'Qty Awarded', width: 'num' },
         { key: 'unit_cost', label: 'Unit Cost', width: 'xs' },
         { key: 'percentage_awarded', label: '% Awarded', width: 'num' },
@@ -43,6 +46,8 @@ export function AwardedSupplierSection({ api }: { api: FormApi }) {
     // Live, as the vendor types: null until some % Awarded is entered.
     const awarded = sumPercent(rows.map((row) => text(row.values.percentage_awarded)));
     const awardedText = awarded === null ? '—' : `${awarded.replace(/\.00$/, '')}%`;
+    // The exact sum as a decimal string; over 100 is the red prompt.
+    const over = awarded !== null && Number(awarded) > 100;
 
     return (
         <div id={fieldId.table('tender_awards')} tabIndex={-1} className="grid gap-2 outline-none">
@@ -50,7 +55,7 @@ export function AwardedSupplierSection({ api }: { api: FormApi }) {
             <EntryTable
                 caption="Awarded Suppliers"
                 columns={columns}
-                breakpoint="65rem"
+                breakpoint="72rem"
                 narrowRowLabel
                 empty={rows.length === 0 && <RowsNote>No awarded supplier yet.</RowsNote>}
                 foot={
@@ -67,8 +72,14 @@ export function AwardedSupplierSection({ api }: { api: FormApi }) {
                                 </div>
                             </dl>
                             {awarded !== null && awarded !== '100.00' && (
-                                <div role="status" className="alert alert-warning alert-soft py-2 text-sm">
-                                    <span>The % Awarded adds up to {awardedText}, not 100%. Check the % Awarded for each supplier.</span>
+                                <div
+                                    role="status"
+                                    className={over ? 'alert alert-soft alert-error py-2 text-sm' : 'alert alert-soft alert-warning py-2 text-sm'}
+                                >
+                                    <span>
+                                        The % Awarded adds up to {awardedText}, {over ? 'more than' : 'not'} 100%. Check the % Awarded for each
+                                        supplier.
+                                    </span>
                                 </div>
                             )}
                         </div>
@@ -115,6 +126,7 @@ export function AwardedSupplierSection({ api }: { api: FormApi }) {
                             {input('manufacturer', 'text', 200)}
                             {input('brand', 'text', 200)}
                             {country && input('country_of_origin', 'text', 100)}
+                            {input('country_of_manufacture', 'text', 100)}
                             {input('quantity_awarded', 'decimal')}
                             {input('unit_cost', 'decimal')}
                             {input('percentage_awarded', 'decimal')}

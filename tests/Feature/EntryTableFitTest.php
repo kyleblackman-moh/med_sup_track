@@ -62,9 +62,9 @@ it('switches each table to one line only where every column fits at its minimum'
         ->and(oneLineWidth($source))->toBeLessThanOrEqual($breakpointPx, "{$file}: needs ".oneLineWidth($source)."px, breaks at {$breakpointPx}px");
 })->with([
     // Kyle, 2026-11-26: each on one line from a 65rem card (8px gaps).
-    'awarded suppliers' => ['awarded-supplier-section.tsx', 65],
+    'awarded suppliers' => ['awarded-supplier-section.tsx', 72], // Kyle, 2026-12-02: + Country of Manufacture
     'orders' => ['existing-arrangement-section.tsx', 65],
-    'stock items' => ['stock-section.tsx', 45], // Kyle, 2026-11-26: Drug Name, Expiry Date, Note
+    'stock items' => ['stock-section.tsx', 65], // Kyle, 2026-12-02: + Batch Number, Qty, Days to Expiry
     'variations' => ['variation-section.tsx', 72], // Kyle, 2026-11-30: the template's columns and Existing Detail
 ]);
 
@@ -79,15 +79,16 @@ it('lays each quotation out as a supplier block of two table lines over its tota
     // Kyle, 2026-11-25: one line of seven (narrow fixed number columns, Lead Time the narrowest;
     // Brand, Manufacturer, Country of Origin share the rest), then Remarks across the whole line.
     expect($keys)->toBe([
-        ['quantity_offered', 'unit_price', 'quantity_available_now', 'lead_time_days', 'brand', 'manufacturer', 'country_of_origin'],
+        // Kyle, 2026-12-02: + VAT % after Unit Price, + Country of Manufacture at the end.
+        ['quantity_offered', 'unit_price', 'vat_rate', 'quantity_available_now', 'lead_time_days', 'brand', 'manufacturer', 'country_of_origin', 'country_of_manufacture'],
         ['remarks'],
     ])
-        ->and($source)->toContain("[{ key: 'remarks', label: 'Remarks', span: 7 }],")
-        ->and($source)->toContain("const SHEET_COLUMNS = ['7rem', '8rem', '7rem', '6rem', undefined, undefined, undefined];")
+        ->and($source)->toContain("[{ key: 'remarks', label: 'Remarks', span: 9 }],")
+        ->and($source)->toContain("const SHEET_COLUMNS = ['7rem', '8rem', '5rem', '7rem', '6rem', undefined, undefined, undefined, undefined];")
         ->and($source)->toContain('columns={SHEET_COLUMNS}')
         ->and($source)->not->toContain("key: 'total_price'")
-        // Kyle, 2026-11-29: VAT only when the quotation's VAT box is ticked; then the total is "Incl. VAT".
-        ->and($source)->toMatch('/below=\{\s*<>\s*<QuotationTotals label=\{rowLabel\} price=\{price\} chargesVat=\{chargesVat\} \/>/')
+        // Kyle, 2026-12-02: VAT only when a VAT % is typed on the quotation; then the total is "Incl. VAT".
+        ->and($source)->toMatch("/below=\\{\\s*<>\\s*<QuotationTotals label=\\{rowLabel\\} price=\\{price\\} chargesVat=\\{vatPercent !== ''\\} \\/>/")
         ->and(file_get_contents(resource_path('js/components/ui/quotation-totals.tsx')))->toContain("{chargesVat ? 'Total Price Incl. VAT' : 'Total Price'}")
         ->and($source)->toContain("input('lead_time_days', 'text', config.max_lengths.lead_time_days)")
         ->and($source)->toContain("import { money, quotationPrice } from '@/lib/quotation-price';")
@@ -163,7 +164,7 @@ it('gives the awarded suppliers TOTAL and TOTAL AWARD in capitals, and a prompt 
         ->and($source)->toContain('<dt>Total:</dt>')
         ->and($source)->toContain('<dt>Total Award:</dt>')
         ->and($source)->toContain('const awarded = sumPercent(rows.map((row) => text(row.values.percentage_awarded)));')
-        ->and($source)->toMatch("/\\{awarded !== null && awarded !== '100\\.00' && \\(\\s*<div role=\"status\" className=\"alert alert-warning alert-soft/");
+        ->and($source)->toMatch("/\\{awarded !== null && awarded !== '100\\.00' && \\(\\s*<div\\s+role=\"status\"\\s+className=\\{over \\? 'alert alert-soft alert-error py-2 text-sm' : 'alert alert-soft alert-warning py-2 text-sm'\\}/");
 });
 
 it('turns the delivery status into a text box for Other, and clears it for any other status', function () {

@@ -15,6 +15,7 @@ class CaseStockExpiry extends Model
         'quantity',
         'expiry_date',
         'item_name', // Kyle, 2026-11-26: the drug the row is for
+        'batch_number', // Kyle, 2026-12-02
     ];
 
     protected function casts(): array

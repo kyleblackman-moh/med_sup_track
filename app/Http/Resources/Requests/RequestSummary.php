@@ -5,6 +5,7 @@ namespace App\Http\Resources\Requests;
 use App\Enums\CaseStatus;
 use App\Enums\DeliveryState;
 use App\Enums\DocumentVisibility;
+use App\Enums\RfqAudience;
 use App\Enums\ScanStatus;
 use App\Models\CasePurchaseOrder;
 use App\Models\CaseQuotation;
@@ -264,6 +265,23 @@ final class RequestSummary
         return [...$table, 'empty' => $rows === [] ? self::APPROVAL_SOUGHT_EMPTY : null];
     }
 
+    /**
+     * Kyle, 2026-12-02: the stock items' quantities should add up to the quantity
+     * on hand. The sentence when they do not; null when they do, or when there is
+     * nothing to compare. A prompt only.
+     */
+    public static function listedMismatch(ProcurementCase $case): ?string
+    {
+        $listed = ExpiryRisk::listedQuantity($case->stockExpiries);
+        $onHand = $case->quantityOnHand();
+
+        if ($listed === null || $onHand === null || Decimal::compare($listed, $onHand) === 0) {
+            return null;
+        }
+
+        return 'The quantities listed add up to '.Display::quantity($listed).', but the Qty on Hand is '.Display::quantity($onHand).'.';
+    }
+
     private static function awards(ProcurementCase $case): array
     {
         $totals = $case->tenderAwards->map(fn (CaseTenderAward $a) => $a->total())->filter(fn ($t) => $t !== null);
@@ -275,6 +293,7 @@ final class RequestSummary
             'manufacturer' => 'Manufacturer',
             'brand' => 'Brand',
             ...($country ? ['country_of_origin' => 'Country of Origin'] : []),
+            'country_of_manufacture' => 'Country of Manufacture', // Kyle, 2026-12-02
             'quantity_awarded' => 'Qty Awarded',
             'unit_cost' => 'Unit Cost',
             'percentage' => '% awarded',
@@ -284,6 +303,7 @@ final class RequestSummary
             'manufacturer' => Display::text($a->manufacturer),
             'brand' => Display::text($a->brand),
             ...($country ? ['country_of_origin' => Display::text($a->country_of_origin)] : []),
+            'country_of_manufacture' => Display::text($a->country_of_manufacture),
             'quantity_awarded' => Display::quantity($a->quantity_awarded),
             'unit_cost' => Display::price($a->unit_cost),
             'percentage' => Display::percent($a->percentage_awarded), // typed by the vendor (2026-11-24)
@@ -390,14 +410,26 @@ final class RequestSummary
         }
 
         if (! $noStock) {
+            $today = ExpiryRisk::referenceDate($case);
             $blocks[] = self::table('Stock Items', 'Item', [
-                // Kyle, 2026-11-26: a stock item is its drug name and expiry date (the quantity on hand is typed above).
+                // Kyle, 2026-11-26: a stock item is its drug name and expiry date. Kyle, 2026-12-02:
+                // with its batch number, the quantity expiring and the days left before it expires.
                 'item_name' => 'Drug Name',
+                'batch_number' => 'Batch Number',
                 'expiry_date' => 'Expiry Date',
+                'quantity' => 'Qty',
+                'days_remaining' => 'Days to Expiry',
             ], $case->stockExpiries->map(fn (CaseStockExpiry $b) => [
                 'item_name' => Display::text($b->item_name),
+                'batch_number' => Display::text($b->batch_number),
                 'expiry_date' => self::date($b->expiry_date),
+                'quantity' => Display::quantity($b->quantity),
+                'days_remaining' => Display::daysRemaining(ExpiryRisk::daysRemaining($b->expiry_date, $today)),
             ])->values()->all());
+
+            if (($mismatch = self::listedMismatch($case)) !== null) {
+                $blocks[] = ['type' => 'warning', 'title' => 'The stock items do not add up to the Qty on Hand', 'lines' => [$mismatch]];
+            }
         }
 
         $lines = [];
@@ -423,7 +455,8 @@ final class RequestSummary
         $blocks = [
             self::fields([
                 'RFQ Number' => Display::text($r?->rfq_number), // Kyle, 2026-11-27
-                'RFQ Sent To' => self::enumLabel($r?->rfq_audience),
+                // Kyle, 2026-12-02: the request form's RFQ always goes to every registered supplier.
+                'RFQ Sent To' => self::enumLabel($r?->rfq_audience ?? RfqAudience::ALL_REGISTERED),
                 'No. of Quotations' => (string) $case->quotationsReceived(),
                 'Quotations Considered' => (string) $case->quotationsConsidered(),
                 'Recommended Quotation' => Display::text($recommended?->supplier_name),
@@ -440,7 +473,7 @@ final class RequestSummary
                 'unit_price' => 'Unit Price',
                 // 2026-11-23: computed, in the form's column order.
                 'subtotal' => 'Subtotal',
-                'charges_vat' => 'VAT Charged',
+                'vat_rate' => 'VAT %', // Kyle, 2026-12-02: typed (was the VAT Charged tick)
                 'vat' => 'VAT',
                 'total_price' => 'Total Price Incl. VAT',
                 'ex_stock' => 'Ex Stock',
@@ -448,6 +481,7 @@ final class RequestSummary
                 'brand' => 'Brand',
                 'manufacturer' => 'Manufacturer',
                 'country_of_origin' => 'Country of Origin',
+                'country_of_manufacture' => 'Country of Manufacture',
                 'remarks' => 'Remarks',
                 'reason' => 'Reason for Justification',
             ], $case->quotations->map(fn (CaseQuotation $q) => [
@@ -456,7 +490,7 @@ final class RequestSummary
                 'quantity_offered' => Display::quantity($q->quantity_offered),
                 'unit_price' => Display::price($q->unit_price),
                 'subtotal' => Display::money($q->subtotal()),
-                'charges_vat' => Display::yesNo((bool) $q->charges_vat),
+                'vat_rate' => Display::percent($q->vat_rate === null ? null : (string) $q->vat_rate),
                 'vat' => Display::money($q->vatAmount()),
                 'total_price' => Display::money($q->totalPrice()),
                 // 2026-11-24: a quantity; a row saved before then shows its old yes/no.
@@ -467,6 +501,7 @@ final class RequestSummary
                 'brand' => Display::text($q->brand),
                 'manufacturer' => Display::text($q->manufacturer),
                 'country_of_origin' => Display::text($q->country_of_origin),
+                'country_of_manufacture' => Display::text($q->country_of_manufacture),
                 'remarks' => Display::text($q->remarks),
                 // The recommended quotation's justification (a row saved before 2026-11-26 as not considered keeps its reason in the letter).
                 'reason' => $q->is_recommended ? Display::text($q->reason_accepted_excluded) : Display::EMPTY,
@@ -485,7 +520,7 @@ final class RequestSummary
                     'Change Against Tender Price' => Display::percent($case->priceChangePercent($r->tender_price)),
                     'Change Against Previous Price' => Display::percent($case->priceChangePercent($r->previous_price)),
                 ] : []),
-                'Note on the Price' => Display::text($r->price_note),
+                'Notes on Bid' => Display::text($r->price_note), // Kyle, 2026-12-02
             ]);
         }
 

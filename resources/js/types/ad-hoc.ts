@@ -139,8 +139,6 @@ export interface FormDisplay {
     awards_total: string;
     /** The recommended quotation(s)' Total Price, VAT included (server formatted). */
     total_cost: string;
-    /** The VAT rate for the live Subtotal / VAT / Total Price ("0.125"); never hard-coded in React. */
-    vat_rate: string;
     /** V2-3: "12.50%", or a dash. */
     price_change_vs_tender: string;
     price_change_vs_previous: string;
@@ -149,7 +147,8 @@ export interface FormDisplay {
         purchase_orders: { id: number; quantity_outstanding: string }[];
         quotations: { id: number; subtotal: string; vat: string; total_price: string }[];
         /** Kyle, 2026-11-26: "May expire before usage" or "Expired" at the end of the row, else null. */
-        stock_expiries: { id: number; expiry_date: string; note: string | null }[];
+        /** Kyle, 2026-12-02: days_remaining is "45 days", "Expires today" or "Expired". */
+        stock_expiries: { id: number; expiry_date: string; days_remaining: string; note: string | null }[];
     };
 }
 

@@ -58,7 +58,7 @@ final class RequisitionMessages
         'variation_kind' => 'Variation Requested',
         'quantity_to_purchase' => 'Qty to Purchase',
         'quoted_price_acceptable' => 'Quoted Price Is Acceptable',
-        'price_note' => 'Note on the Price',
+        'price_note' => 'Notes on Bid', // Kyle, 2026-12-02 (was Note on the Price)
         'rha_stock' => 'RHA Stock',
         'rfq_date' => 'RFQ Date',
         // Kyle, 2026-11-27: printed by the request letter.
@@ -81,16 +81,17 @@ final class RequisitionMessages
             'quantity_offered' => 'Qty',
             'unit_price' => 'Unit Price',
             'lead_time_days' => 'Lead Time',
-            'charges_vat' => 'VAT',
             'quantity_available_now' => 'Ex Stock',
             'is_recommended' => 'Recommended',
             'reason_accepted_excluded' => 'Reason for Justification', // Kyle, 2026-11-26: on the recommended quotation
-            'vat_rate' => 'VAT Rate',
+            'vat_rate' => 'VAT %', // Kyle, 2026-12-02: typed per quotation
+            'country_of_manufacture' => 'Country of Manufacture',
         ],
         'tender_awards' => [
             'supplier_name' => 'Supplier',
             'percentage_awarded' => '% Awarded', // 2026-11-24: typed
             'quantity_awarded' => 'Qty Awarded', // 2026-11-25: "Qty" throughout the vendor form
+            'country_of_manufacture' => 'Country of Manufacture', // Kyle, 2026-12-02
         ],
         'purchase_orders' => [
             'award_id' => 'Supplier',
@@ -104,7 +105,7 @@ final class RequisitionMessages
             'quantity_ordered' => 'Qty Ordered',
             'quantity_delivered' => 'Qty Delivered',
         ],
-        'stock_expiries' => ['item_name' => 'Drug Name', 'expiry_date' => 'Expiry Date'],
+        'stock_expiries' => ['item_name' => 'Drug Name', 'expiry_date' => 'Expiry Date', 'quantity' => 'Qty', 'batch_number' => 'Batch Number'],
         // Kyle, 2026-11-30: the template's columns (Details of Variation Requested has the same).
         'variation_rows' => [
             'supplier_name' => 'Supplier Name',

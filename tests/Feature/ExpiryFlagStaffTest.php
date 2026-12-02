@@ -37,7 +37,7 @@ function flaggedCase(string $quantity, int $days): ProcurementCase
     $today = CarbonImmutable::now('America/Port_of_Spain')->startOfDay();
     saveDraft($case, $vendor, [
         'requisition' => ['average_monthly_consumption' => '30', 'quantity_on_hand' => $quantity],
-        'stock_expiries' => [['item_name' => 'Tube', 'expiry_date' => $today->addDays($days)->toDateString()]],
+        'stock_expiries' => [['item_name' => 'Tube', 'quantity' => $quantity, 'expiry_date' => $today->addDays($days)->toDateString()]], // Kyle, 2026-12-02
     ]);
     app(SubmitCase::class)->handle(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id), $vendor);
 

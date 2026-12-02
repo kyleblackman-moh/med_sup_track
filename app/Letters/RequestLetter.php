@@ -6,6 +6,7 @@ use App\Enums\AuditAction;
 use App\Enums\CaseStatus;
 use App\Enums\DeliveryState;
 use App\Enums\DocumentVisibility;
+use App\Enums\RfqAudience;
 use App\Enums\ScanStatus;
 use App\Enums\VariationChange;
 use App\Models\CasePurchaseOrder;
@@ -842,11 +843,12 @@ final class RequestLetter
             return [];
         }
 
-        $audience = $this->req('rfq_audience');
+        // Kyle, 2026-12-02: the request form's RFQ always goes to every registered supplier.
+        $audience = $this->req('rfq_audience') ?? RfqAudience::ALL_REGISTERED;
         $n = $received->count();
         $blocks = [$this->paragraph(
             'Given the current stock position, a Request for Quotations (RFQ) was issued'
-            .($audience === null ? '' : ' to '.mb_strtolower($audience->label()))
+            .' to '.$audience->phrase()
             .' to provide the system with stock. '
             .Str::ucfirst($this->counted($n, 'quotation', 'quotations')).($n === 1 ? ' was' : ' were')
             .' received, with the details presented in the attached comparison sheet.'

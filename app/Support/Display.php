@@ -84,6 +84,18 @@ final class Display
         return $value === null || ! is_numeric($value) ? self::EMPTY : Decimal::round2($value).'%';
     }
 
+    /** Kyle, 2026-12-02: days left before an expiry date: "45 days", "1 day", "Expires today", "Expired". */
+    public static function daysRemaining(?int $days): string
+    {
+        return match (true) {
+            $days === null => self::EMPTY,
+            $days < 0 => 'Expired',
+            $days === 0 => 'Expires today',
+            $days === 1 => '1 day',
+            default => number_format($days).' days',
+        };
+    }
+
     /** A non-negative day count to the nearest whole day ("13"). */
     public static function wholeDays(string $value): string
     {

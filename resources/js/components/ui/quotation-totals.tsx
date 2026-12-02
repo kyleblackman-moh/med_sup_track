@@ -5,7 +5,7 @@ import { money, type QuotationPrice } from '@/lib/quotation-price';
  * invoice: Subtotal, VAT, then Total Price Incl. VAT. A dash until the
  * quantity and unit price are both entered. Presentational only.
  */
-/** Kyle, 2026-11-29: without VAT charged, VAT reads 0.00 and the total is "Total Price". */
+/** Kyle, 2026-11-29: without VAT charged (Kyle, 2026-12-02: no VAT % typed), VAT reads 0.00 and the total is "Total Price". */
 export function QuotationTotals({ label, price, chargesVat = true }: { label: string; price: QuotationPrice | null; chargesVat?: boolean }) {
     const figure = (amount: string | undefined) => (amount === undefined ? '—' : money(amount));
 

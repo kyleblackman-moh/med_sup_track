@@ -1,4 +1,5 @@
 import { EntryRow, EntryTable, type EntryColumn } from '@/components/ui/entry-table';
+import { sumPercent } from '@/lib/quotation-price';
 import { type FormExpiry } from '@/types/ad-hoc';
 import { TriangleAlert } from 'lucide-react';
 import { collectRowErrors, EntryInput, EntryValue } from './entry-fields';
@@ -24,6 +25,10 @@ const isZero = (value: string) => /^\s*0*(\.0*)?\s*$/.test(value) && /\d/.test(v
  * - Each stock item row is its drug name and expiry date (a narrow fixed
  *   date column), with "May expire before usage" at the end of the row when
  *   the server finds that item at risk. Items, not batches: "Item 1", "Add Item".
+ * Kyle, 2026-12-02: each row also has its batch number and the quantity
+ * expiring on that date, and shows the days left before it expires (the
+ * server's, after a save). The quantities should add up to the Qty on Hand: a
+ * prompt when they do not, never an error.
  * The expiry warning never blocks a submit.
  */
 export function StockSection({ api }: { api: FormApi }) {
@@ -45,10 +50,18 @@ export function StockSection({ api }: { api: FormApi }) {
 
     const columns: EntryColumn[] = [
         { key: 'item_name', label: 'Drug Name' },
+        { key: 'batch_number', label: 'Batch Number', width: 'sm' },
         { key: 'expiry_date', label: 'Expiry Date', width: 'date' },
+        { key: 'quantity', label: 'Qty', width: 'num' },
+        { key: 'days_remaining', label: 'Days to Expiry', width: 'value' },
         { key: 'note', label: 'Note', width: 'sm' },
     ];
-    const inputColumns = columns.filter((column) => column.key !== 'note');
+    const inputColumns = columns.filter((column) => column.key !== 'note' && column.key !== 'days_remaining');
+    // Live, exact to 2 dp: the listed quantities against the Qty on Hand (both null until entered).
+    const listed = sumPercent(rows.map((row) => text(row.values.quantity)));
+    const onHandTotal = sumPercent([onHand]);
+    const mismatch = listed !== null && onHandTotal !== null && listed !== onHandTotal;
+    const plain = (value: string) => value.replace(/\.00$/, '').replace(/\B(?=(\d{3})+(?!\d))/g, ',');
     // Kyle, 2026-11-30: the Tender Variation template's stock has no items list (left out of the server's map).
     const showItems = optional('stock_expiries.item_name') !== undefined;
 
@@ -79,7 +92,7 @@ export function StockSection({ api }: { api: FormApi }) {
                         <TableError message={tableError || undefined} />
                         <EntryTable
                             caption="Stock Items"
-                            breakpoint="45rem"
+                            breakpoint="65rem"
                             columns={columns}
                             rowHeading="Item"
                             empty={rows.length === 0 && <RowsNote>No items yet.</RowsNote>}
@@ -89,7 +102,8 @@ export function StockSection({ api }: { api: FormApi }) {
                         >
                             {rows.map((row, index) => {
                                 const rowLabel = `Item ${index + 1}`;
-                                const note = rowDisplay(form.display.rows.stock_expiries, row.id)?.note ?? null;
+                                const shown = rowDisplay(form.display.rows.stock_expiries, row.id);
+                                const note = shown?.note ?? null;
                                 // FORM-ERR-1 (A): every message of the row in one list under it, in column order.
                                 const errorsId = fieldId.rowErrors('stock_expiries', row.key);
                                 const errors = collectRowErrors(['id', ...inputColumns.map((c) => c.key)], (name) =>
@@ -115,8 +129,8 @@ export function StockSection({ api }: { api: FormApi }) {
                                                 id={fieldId.cell('stock_expiries', row.key, column.key)}
                                                 label={column.label}
                                                 rowLabel={rowLabel}
-                                                kind={column.key === 'expiry_date' ? 'date' : 'text'}
-                                                maxLength={column.key === 'item_name' ? 200 : undefined}
+                                                kind={column.key === 'expiry_date' ? 'date' : column.key === 'quantity' ? 'decimal' : 'text'}
+                                                maxLength={column.key === 'item_name' ? 200 : column.key === 'batch_number' ? 64 : undefined}
                                                 width={column.width}
                                                 value={text(row.values[column.key])}
                                                 onChange={(value) => api.setCell('stock_expiries', row.key, column.key, value)}
@@ -125,6 +139,7 @@ export function StockSection({ api }: { api: FormApi }) {
                                                 required={optional(`stock_expiries.${column.key}`) === false}
                                             />
                                         ))}
+                                        <EntryValue label="Days to Expiry" rowLabel={rowLabel} value={shown?.days_remaining ?? '—'} />
                                         <EntryValue
                                             label="Note"
                                             rowLabel={rowLabel}
@@ -141,6 +156,14 @@ export function StockSection({ api }: { api: FormApi }) {
                                 );
                             })}
                         </EntryTable>
+                        {mismatch && (
+                            <div role="status" className="alert alert-warning alert-soft py-2 text-sm">
+                                <span>
+                                    The quantities listed add up to {plain(listed)}, but the Qty on Hand is {plain(onHandTotal)}. They should be
+                                    equal.
+                                </span>
+                            </div>
+                        )}
                     </div>
                 </GridRow>
             )}

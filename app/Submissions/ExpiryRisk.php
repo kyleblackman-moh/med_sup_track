@@ -45,6 +45,34 @@ final class ExpiryRisk
     /**
      * @return array{days_on_hand: string|null, expiry_warnings: array<int, array{state: string, days_until_expiry: int, cover_days: string}>}
      */
+    /**
+     * Kyle, 2026-12-02: the days left before an expiry date, counted from $today
+     * (referenceDate: today for a draft, the submission date after submit).
+     * Negative once it has passed; null without a date.
+     */
+    public static function daysRemaining(?CarbonInterface $expiry, CarbonInterface $today): ?int
+    {
+        if ($expiry === null) {
+            return null;
+        }
+
+        return (int) CarbonImmutable::parse($today->toDateString())->diffInDays(CarbonImmutable::parse($expiry->toDateString()), false);
+    }
+
+    /**
+     * Kyle, 2026-12-02: the stock items' quantities added up (2 dp), or null when
+     * none has a quantity. The form and the review compare it with the quantity
+     * on hand (a prompt, never an error).
+     *
+     * @param  Collection<int, CaseStockExpiry>  $items
+     */
+    public static function listedQuantity(Collection $items): ?string
+    {
+        $quantities = $items->map(fn (CaseStockExpiry $e) => $e->quantity)->filter(fn ($q) => $q !== null);
+
+        return $quantities->isEmpty() ? null : Decimal::round2($quantities->reduce(fn (string $sum, $q) => Decimal::add($sum, (string) $q), '0'));
+    }
+
     public static function for(ProcurementCase $case): array
     {
         $requisition = $case->requisition;

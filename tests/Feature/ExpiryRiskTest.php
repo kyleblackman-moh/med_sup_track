@@ -154,7 +154,7 @@ it('uses today for a draft and the submission date once submitted', function () 
     $this->travelTo(CarbonImmutable::parse('2026-11-17 12:00', 'America/Port_of_Spain'));
     [$case, $vendor] = readyDraft();
     // 500 a month: 300 units = 18 days of cover; expires in 20 days.
-    saveDraft($case, $vendor, ['requisition' => ['quantity_on_hand' => '300'], 'stock_expiries' => [['expiry_date' => '2026-12-07']]]);
+    saveDraft($case, $vendor, ['requisition' => ['quantity_on_hand' => '300'], 'stock_expiries' => [['item_name' => 'Tube', 'quantity' => '300', 'expiry_date' => '2026-12-07']]]);
     $case = ProcurementCase::withoutGlobalScopes()->findOrFail($case->id);
 
     expect(ExpiryRisk::for($case)['expiry_warnings'])->toBe([]);
@@ -186,8 +186,8 @@ it('reports the risk as readiness warnings and never blocks the submit', functio
     [$case, $vendor] = readyDraft();
     $today = CarbonImmutable::now('America/Port_of_Spain');
     saveDraft($case, $vendor, ['requisition' => ['quantity_on_hand' => '350'], 'stock_expiries' => [
-        ['expiry_date' => $today->subDay()->toDateString()],   // expired
-        ['expiry_date' => $today->addDays(5)->toDateString()], // 21 days on hand in all, 5 left
+        ['item_name' => 'Tube', 'quantity' => '50', 'expiry_date' => $today->subDay()->toDateString()],   // expired
+        ['item_name' => 'Tube', 'quantity' => '300', 'expiry_date' => $today->addDays(5)->toDateString()], // 21 days on hand in all, 5 left
     ]]);
     $case = ProcurementCase::withoutGlobalScopes()->findOrFail($case->id);
 
@@ -206,7 +206,7 @@ it('reports the risk as readiness warnings and never blocks the submit', functio
 it('returns days on hand and the warnings with the save result and on both pages', function () {
     [$case, $vendor] = readyDraft();
     $today = CarbonImmutable::now('America/Port_of_Spain');
-    $payload = ['requisition' => ['quantity_on_hand' => '300'], 'stock_expiries' => [['expiry_date' => $today->addDays(5)->toDateString()]]];
+    $payload = ['requisition' => ['quantity_on_hand' => '300'], 'stock_expiries' => [['item_name' => 'Tube', 'quantity' => '300', 'expiry_date' => $today->addDays(5)->toDateString()]]];
 
     $saved = app(SaveRequisition::class)->handle($case, $vendor, RequisitionData::validate($payload, $case->procurementType));
     $batchId = (int) CaseStockExpiry::withoutGlobalScopes()->where('case_id', $case->id)->value('id');

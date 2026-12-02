@@ -4,12 +4,12 @@
  * it by tests/Feature/QuotationPriceTest.php:
  *
  *   Subtotal    = Quantity x Unit Price, rounded half-up to 2 dp
- *   VAT         = Subtotal x VAT rate, rounded half-up to 2 dp
+ *   VAT         = Subtotal x VAT % / 100, rounded half-up to 2 dp
  *   Total Price = Subtotal + VAT
  *
- * Exact integer arithmetic (BigInt), never floats. The VAT rate comes from the
- * server (config procurement.vat_rate), never from here. No imports, so the
- * test can run this file with Node directly.
+ * Exact integer arithmetic (BigInt), never floats. Kyle, 2026-12-02: the VAT % is
+ * typed on each quotation; without one, VAT is 0.00. No imports, so the test can
+ * run this file with Node directly.
  */
 
 export type QuotationPrice = { subtotal: string; vat: string; total: string };
@@ -45,24 +45,24 @@ function format(cents: bigint): string {
 }
 
 /**
- * Null until both quantity and unit price are numbers (and the rate is valid).
- * Kyle, 2026-11-29: VAT only when the quotation's VAT box is ticked (chargesVat); else 0.00.
+ * Null until both quantity and unit price are numbers. A VAT % that is blank or
+ * not a number charges no VAT (the server reports a bad one).
  */
 export function quotationPrice(
     quantity: string | null | undefined,
     unitPrice: string | null | undefined,
-    vatRate: string,
-    chargesVat = true,
+    vatPercent?: string | null,
 ): QuotationPrice | null {
     const qty = parse(quantity);
     const price = parse(unitPrice);
-    const rate = parse(vatRate);
-    if (qty === null || price === null || rate === null) {
+    if (qty === null || price === null) {
         return null;
     }
+    const rate = parse(vatPercent);
 
     const subtotal = toCents({ units: qty.units * price.units, scale: qty.scale + price.scale });
-    const vat = chargesVat ? toCents({ units: subtotal * rate.units, scale: 2 + rate.scale }) : 0n;
+    // Cents x percent / 100: the percent's own decimals plus 2 more for "per cent".
+    const vat = rate === null ? 0n : toCents({ units: subtotal * rate.units, scale: 2 + rate.scale + 2 });
 
     return { subtotal: format(subtotal), vat: format(vat), total: format(subtotal + vat) };
 }

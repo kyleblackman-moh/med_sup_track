@@ -21,9 +21,9 @@ final class AdHocFormConfig
         return [
             // V2-3: no tender outcome options; awards and orders never depend on the outcome.
             'options' => [
+                // Kyle, 2026-12-02: one audience only; the form shows it as a fixed line.
                 'rfq_audience' => [
                     ['value' => RfqAudience::ALL_REGISTERED->value, 'label' => RfqAudience::ALL_REGISTERED->label()],
-                    ['value' => RfqAudience::SPECIFIED->value, 'label' => RfqAudience::SPECIFIED->label()],
                 ],
                 // Kyle, 2026-11-30: the Variation Type list of both variation tables.
                 'variation_type' => array_map(

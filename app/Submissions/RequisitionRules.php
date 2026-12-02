@@ -400,8 +400,9 @@ final class RequisitionRules
                 // Kyle, 2026-11-29: free text ("2-3 weeks"), in the lead_time_days column.
                 'lead_time_days' => self::str(50),
                 'considered' => ['type' => 'bool', 'default' => true],
-                // Kyle, 2026-11-29: VAT is charged only when ticked.
-                'charges_vat' => ['type' => 'bool', 'default' => true],
+                // Kyle, 2026-12-02: the VAT % NIPDEC types (0 to 100, up to 2 decimals); blank charges
+                // none. The VAT tick (charges_vat) is no longer accepted; its column is kept.
+                'vat_rate' => ['type' => 'rate'],
                 'reason_accepted_excluded' => self::str(500),
                 'is_recommended' => ['type' => 'bool', 'default' => true],
                 // Kyle, 2026-11-24: Ex Stock is the quantity available from stock, a number, kept in
@@ -409,6 +410,7 @@ final class RequisitionRules
                 // (dropped fields keep their columns) and no longer written by the request form.
                 'quantity_available_now' => ['type' => 'qty'],
                 'country_of_origin' => self::str(100),
+                'country_of_manufacture' => self::str(100), // Kyle, 2026-12-02
                 'remarks' => self::str(255),
             ],
             'tender_awards' => [
@@ -419,6 +421,7 @@ final class RequisitionRules
                 'quantity_awarded' => ['type' => 'qty'],
                 'unit_cost' => ['type' => 'price'],
                 'country_of_origin' => self::str(100), // V2-1
+                'country_of_manufacture' => self::str(100), // Kyle, 2026-12-02: beside Country of Origin
                 // Kyle, 2026-11-24: typed, optional; 0 to 100 with up to 2 decimals.
                 'percentage_awarded' => ['type' => 'rate'],
                 // Kyle, 2026-11-26: the form no longer asks for a pack size; still accepted, never required.
@@ -444,11 +447,12 @@ final class RequisitionRules
             ],
             'stock_expiries' => [
                 'id' => $id,
-                // Kyle, 2026-11-24: the quantity on hand is typed (requisition.quantity_on_hand); a
-                // batch is its expiry date. Still accepted so the current screen saves; never read.
+                // Kyle, 2026-12-02: the quantity expiring on that date, and its batch number, are
+                // back on the form; the quantities should add up to the quantity on hand (a prompt).
                 'quantity' => ['type' => 'qty'],
                 'expiry_date' => ['type' => 'date'],
                 'item_name' => self::str(200), // Kyle, 2026-11-26: the drug the row is for
+                'batch_number' => self::str(64),
             ],
             // V2-5: Subsequently Approved by MoH. Kyle, 2026-11-30: the template's columns, the
             // same for Details of Variation Requested. The old existing_detail and
