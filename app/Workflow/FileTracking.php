@@ -278,6 +278,35 @@ final class FileTracking
     }
 
     /**
+     * Kyle, 2026-12-03: the stays of one case, one per status it entered
+     * (drafts left out), oldest first: the status, its unit (UNIT_OF; null for
+     * closed, withdrawn and rejected), when it was entered and when it was
+     * left (null: the case is still there). Plain [status, time] pairs, so a
+     * caller may build them from models or from rows; units() and
+     * App\Analytics\UnitDwell both read them.
+     *
+     * @param  list<array{0: CaseStatus, 1: CarbonInterface|null}>  $moves  oldest first
+     * @return list<array{status: CaseStatus, unit: string|null, entered: CarbonImmutable, left: CarbonImmutable|null}>
+     */
+    public static function stays(array $moves): array
+    {
+        $moves = array_values(array_filter($moves, fn (array $m) => $m[0] !== CaseStatus::DRAFT && $m[1] !== null));
+
+        $stays = [];
+        foreach ($moves as $i => [$status, $at]) {
+            $next = $moves[$i + 1] ?? null;
+            $stays[] = [
+                'status' => $status,
+                'unit' => self::unitOf($status),
+                'entered' => self::utc($at),
+                'left' => $next === null ? null : self::utc($next[1]),
+            ];
+        }
+
+        return $stays;
+    }
+
+    /**
      * Kyle, 2026-11-24: where the file is and how long it spent at each unit,
      * from case_transitions (the open stage runs to now). For the dashboard
      * board and the case page's File Tracking tab.
@@ -294,18 +323,17 @@ final class FileTracking
     public static function units(Collection $transitions, ?CarbonImmutable $now = null): array
     {
         $now ??= CarbonImmutable::now('UTC');
-        $transitions = $transitions->filter(fn (CaseTransition $t) => $t->to_status !== CaseStatus::DRAFT)->values();
+        $moves = $transitions->map(fn (CaseTransition $t) => [$t->to_status, $t->created_at])->values()->all();
 
         $seconds = array_fill_keys(array_keys(self::UNITS), 0);
         $visited = array_fill_keys(array_keys(self::UNITS), false);
         $runUnit = null;
         $runStart = null;
 
-        foreach ($transitions as $i => $t) {
-            $unit = self::unitOf($t->to_status);
-            $entered = self::utc($t->created_at);
-            $next = $transitions->get($i + 1);
-            $left = $next === null ? $now : self::utc($next->created_at);
+        foreach (self::stays($moves) as $stay) {
+            $unit = $stay['unit'];
+            $entered = $stay['entered'];
+            $left = $stay['left'] ?? $now;
 
             if ($unit !== null) {
                 $seconds[$unit] += self::seconds($entered, $left);

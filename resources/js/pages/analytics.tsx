@@ -1,5 +1,6 @@
 import { DonutCard } from '@/components/analytics/donut-card';
 import { OutcomesCard, WeeklyTrendCard, type OutcomeSeries, type WeeklySeries } from '@/components/analytics/trend-charts';
+import { UnitDwellSection, type DwellFilters, type RequestType, type UnitDwellData } from '@/components/analytics/unit-dwell';
 import { KpiBand, type DashboardStat } from '@/components/dashboard/kpi-band';
 import { RISE } from '@/components/dashboard/motion';
 import { type GateTrackerData, type PipelineStage } from '@/components/dashboard/pipeline-panels';
@@ -18,6 +19,10 @@ interface Props {
     gateTracker: GateTrackerData | null;
     /** Twelve weeks of received and granted, and the closing outcomes per month. */
     charts: { weekly: WeeklySeries; outcomes: OutcomeSeries };
+    /** Kyle, 2026-12-03: Time With Each Unit (UnitDwell), for the filters below. */
+    unitDwell: UnitDwellData;
+    dwellFilters: DwellFilters;
+    requestTypes: RequestType[];
 }
 
 /**
@@ -29,8 +34,8 @@ interface Props {
  * its key line opens the case list at that stage. The weekly chart shows the
  * last 4, 8 or 12 weeks; the legends hide or show a series.
  */
-export default function Analytics({ stats, pipeline, charts }: Props) {
-    const { can } = usePage<SharedData>().props;
+export default function Analytics({ stats, pipeline, charts, unitDwell, dwellFilters, requestTypes }: Props) {
+    const { can, errors } = usePage<SharedData & { errors: Record<string, string> }>().props;
     const breadcrumbs: BreadcrumbItem[] = [{ title: 'Analytics', href: route('analytics') }];
     const casesHref = can?.cases ? route('cases.index') : null;
 
@@ -42,7 +47,7 @@ export default function Analytics({ stats, pipeline, charts }: Props) {
                     className={RISE[0]}
                     titleClassName="capitalize"
                     title="Analytics"
-                    subtitle="Case volumes, outcomes and the gate for every open case. Times are Port of Spain."
+                    subtitle="Case volumes, outcomes and the time files spend with each unit. Times are Port of Spain."
                 />
 
                 {stats && stats.length > 0 && (
@@ -76,6 +81,10 @@ export default function Analytics({ stats, pipeline, charts }: Props) {
                         />
                     </div>
                 )}
+
+                <div className={RISE[5]}>
+                    <UnitDwellSection dwell={unitDwell} filters={dwellFilters} requestTypes={requestTypes} errors={errors ?? {}} />
+                </div>
             </div>
         </AppLayout>
     );
