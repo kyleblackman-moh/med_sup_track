@@ -735,6 +735,8 @@ All metrics derive from `case_transitions` and `queries` timestamps; no extra ca
 - The dashboard is a **configurable widget layout per role**; the same widgets with different filters serve Technocrat, CAB, Legal and PS home screens.
 - Delegation applies: an acting officer inherits the queue.
 
+**Time With Each Unit [Decided 2026-12-03, Kyle, Group G: PS Analytics].** A section of the Analytics page (route `analytics`: CMO and PS Office, `analytics.view`), computed on the server only by `App\Analytics\UnitDwell`. It shows a bar chart of the average days per case with each unit (CMO's Office, Technocrats, CAB, Legal Unit, PS Office, vendor-held queries), longest first, with the median beside it; KPI tiles for the slowest unit, the average days from submission to decision and the cases counted; and the 10 longest single stays (reference, item description, unit, days). Filters are query-string values, validated on the server and applied with an Inertia partial reload: submitted from and to (Port of Spain dates) and request type (procurement type). Days are calendar days in Port of Spain. Where the days come from: the CMO's Office, Legal and the PS Office use status stays from `case_transitions` (`FileTracking::stays`). Technocrats and CAB use their `case_assignments` rows (purpose technical or funding, whatever the user_id, so whole-unit rows count), and overlapping rows are joined. Vendor-held time runs from when a query raised to a vendor reaches the vendor (raised, or forwarded by the CMO) until the vendor's first reply, the close or the cancellation. A decision is the first move to Non-Objection Granted or Rejected (Final). No SLA colours.
+
 ---
 
 ## 13. Security architecture

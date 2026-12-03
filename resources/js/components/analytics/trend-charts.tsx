@@ -6,7 +6,7 @@ import { ArrowRight, ChartColumn, TrendingUp } from 'lucide-react';
 import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 
 /** ApexCharts touches `window` on import: load it on the client only, after mount. */
-const ApexChart = lazy(() => import('react-apexcharts'));
+export const ApexChart = lazy(() => import('react-apexcharts'));
 
 /** AnalyticsCharts::weekly: twelve week labels and a count per week. */
 export interface WeeklySeries {
@@ -26,7 +26,7 @@ export interface OutcomeSeries {
 const sum = (values: number[]) => values.reduce((total, v) => total + v, 0);
 
 /** A daisyUI theme colour as the browser resolved it (charts draw SVG attributes, which cannot take var()). */
-function token(name: string): string {
+export function token(name: string): string {
     try {
         const value = getComputedStyle(document.documentElement).getPropertyValue(`--color-${name}`).trim();
         return value || `var(--color-${name})`;
@@ -36,7 +36,7 @@ function token(name: string): string {
 }
 
 /** Shared chart options: theme colours read at runtime, no toolbar, quiet grid, motion only when allowed. */
-function baseOptions(): ApexOptions {
+export function baseOptions(): ApexOptions {
     return {
         chart: {
             toolbar: { show: false },
@@ -55,7 +55,7 @@ function baseOptions(): ApexOptions {
 }
 
 /** The chart slot: a shape-matched skeleton on the server and while ApexCharts loads, then the chart. */
-function ChartSlot({ label, height, children }: { label: string; height: string; children: () => ReactNode }) {
+export function ChartSlot({ label, height, children }: { label: string; height: string; children: () => ReactNode }) {
     const mounted = useMounted();
     const skeleton = <div className={height === 'tall' ? 'skeleton h-72 w-full' : 'skeleton h-64 w-full'} />;
 
@@ -67,7 +67,7 @@ function ChartSlot({ label, height, children }: { label: string; height: string;
 }
 
 /** The numbers behind a chart, for screen readers (the chart itself is one image). */
-function DataTableSummary({ caption, headers, rows }: { caption: string; headers: string[]; rows: (string | number)[][] }) {
+export function DataTableSummary({ caption, headers, rows }: { caption: string; headers: string[]; rows: (string | number)[][] }) {
     return (
         <div className="sr-only overflow-x-auto">
             <table>
