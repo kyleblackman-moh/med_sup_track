@@ -66,6 +66,7 @@ export function GateTracker({ gate }: { gate: GateState | null }) {
                                                 {r.outcome ?? 'No outcome yet'}
                                                 {r.recorded_at && ` on ${formatDateTime(r.recorded_at)}`}
                                             </span>
+                                            {r.vote_number && <p className="text-base-content/70 mt-0.5">Vote #: {r.vote_number}</p>}
                                             {r.reason && <p className="text-base-content/70 mt-0.5 whitespace-pre-line">Reason: {r.reason}</p>}
                                         </li>
                                     ))}
@@ -85,6 +86,7 @@ export function GateTracker({ gate }: { gate: GateState | null }) {
                                                     {h.by && ` · ${h.by}`}
                                                     {h.at && ` on ${formatDateTime(h.at)}`}
                                                 </span>
+                                                {h.vote_number && <p className="text-base-content/70 mt-0.5">Vote #: {h.vote_number}</p>}
                                                 {h.reason && <p className="text-base-content/70 mt-0.5 whitespace-pre-line">Reason: {h.reason}</p>}
                                             </li>
                                         ))}

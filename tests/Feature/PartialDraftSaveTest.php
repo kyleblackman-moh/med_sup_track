@@ -83,7 +83,7 @@ it('creates a new row with one bad cell, leaving that cell empty', function () {
 
     $row = CaseQuotation::withoutGlobalScopes()->where('case_id', $case->id)->sole();
     expect($row->supplier_name)->toBe('Acme Pharma')
-        ->and($row->quantity_offered)->toBe('10.00')
+        ->and($row->quantity_offered)->toBeNull() // Kyle, 2026-12-02: the Qty Requested (none yet), not the typed 10
         ->and($row->unit_price)->toBeNull()
         ->and($saved['id_map']->k1 ?? $saved['id_map']['k1'])->toBe((int) $row->id)
         ->and(collect($saved['not_saved'])->pluck('key')->all())->toBe(['quotations.0.unit_price'])

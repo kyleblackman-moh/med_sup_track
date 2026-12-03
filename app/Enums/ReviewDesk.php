@@ -75,6 +75,20 @@ enum ReviewDesk: string
         };
     }
 
+    /**
+     * Every value a reviewer may send: the choices above, plus (funding) both
+     * positive boxes ticked together (Kyle, 2026-12-02).
+     *
+     * @return list<ReviewOutcome>
+     */
+    public function recordable(): array
+    {
+        return match ($this) {
+            self::Technical => $this->outcomes(),
+            self::Funding => [...$this->outcomes(), ReviewOutcome::FundsAndVerified],
+        };
+    }
+
     /** The negative outcome (needs a reason). */
     public function negativeOutcome(): ReviewOutcome
     {

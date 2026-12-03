@@ -71,20 +71,16 @@ function frErrors(ProcurementCase $case): array
 
 // --- A. Quantity limits (Quotation comparison) -----------------------------
 
-it('refuses a quotation row whose quantity is above the quantity requested', function () {
+// Kyle, 2026-12-02: every quotation's Qty is the Qty Requested; a typed one is replaced on save.
+it('copies the quantity requested onto every quotation row', function () {
     [$case] = frDraft(mutate: function ($p) {
         $p['quotations'][1]['quantity_offered'] = '2801';
 
         return $p;
     });
 
-    expect(frErrors($case))->toHaveKey('quotations.1.quantity_offered', 'Quotation Row 2: Quantity cannot be more than the quantity requested (2,800).');
-});
-
-it('accepts a quotation row quantity equal to the quantity requested', function () {
-    [$case] = frDraft(); // the fixture offers exactly 2800
-
-    expect(frErrors($case))->not->toHaveKey('quotations.0.quantity_offered')->not->toHaveKey('quotations.1.quantity_offered');
+    expect(DB::table('case_quotations')->where('case_id', $case->id)->pluck('quantity_offered')->map(fn ($q) => (string) (int) $q)->unique()->values()->all())->toBe(['2800'])
+        ->and(frErrors($case))->not->toHaveKey('quotations.0.quantity_offered')->not->toHaveKey('quotations.1.quantity_offered');
 });
 
 // Kyle, 2026-11-24: Qty to Purchase left the form; it is never checked now.
@@ -169,14 +165,11 @@ it('refuses a % awarded outside 0 to 100 or with more than 2 decimals', function
     }))->toThrow(ValidationException::class, '% Awarded');
 })->with(['above 100' => '100.01', 'three decimals' => '12.345', 'negative' => '-1']);
 
-it('still saves a draft with a quantity above the quantity requested', function () {
-    [$case] = frDraft(mutate: function ($p) {
-        $p['quotations'][1]['quantity_offered'] = '9999';
+it('follows a change to the quantity requested on the next save', function () {
+    [$case, $vendor] = frDraft();
+    saveDraft($case, $vendor, ['requisition' => ['quantity_requested' => '1500']]);
 
-        return $p;
-    });
-
-    expect(DB::table('case_quotations')->where('case_id', $case->id)->where('quantity_offered', '9999')->exists())->toBeTrue();
+    expect(DB::table('case_quotations')->where('case_id', $case->id)->pluck('quantity_offered')->map(fn ($q) => (string) (int) $q)->unique()->values()->all())->toBe(['1500']);
 });
 
 // --- B. Orders placed with awarded suppliers --------------------------------------

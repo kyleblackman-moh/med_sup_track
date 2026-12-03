@@ -492,6 +492,7 @@ final class StaffCaseDetail
                     'outcome' => $r['latest']?->outcome->label(),
                     'recorded_at' => $r['latest']?->created_at?->copy()->utc()->toIso8601ZuluString(),
                     'reason' => $r['latest'] !== null && ! $r['latest']->outcome->isPositive() ? $r['latest']->reason : null,
+                    'vote_number' => $r['latest']?->vote_number, // Kyle, 2026-12-02 (staff-only DTO)
                 ])->values()->all(),
                 // Backlog, 2026-11-25: every outcome recorded on this desk, oldest first (the CAB status history).
                 'history' => self::trackHistory($case, $desk),
@@ -530,7 +531,7 @@ final class StaffCaseDetail
      * history). Staff-only DTO: the reason of a negative outcome is included,
      * as on the reviewer rows.
      *
-     * @return list<array{outcome: string, by: string|null, at: string|null, reason: string|null}>
+     * @return list<array{outcome: string, by: string|null, at: string|null, reason: string|null, vote_number: string|null}>
      */
     private static function trackHistory(ProcurementCase $case, ReviewDesk $desk): array
     {
@@ -546,6 +547,7 @@ final class StaffCaseDetail
                 'by' => $e->actor?->name,
                 'at' => $e->created_at?->copy()->utc()->toIso8601ZuluString(),
                 'reason' => $e->outcome->isPositive() ? null : $e->reason,
+                'vote_number' => $e->vote_number,
             ])
             ->values()
             ->all();
@@ -575,6 +577,7 @@ final class StaffCaseDetail
                 'track' => $desk->value,
                 'label' => $desk->label(),
                 // Kyle, 2026-11-24: funding has three (two positive, Virement Required last).
+                // Kyle, 2026-12-02: the two positive ones are tick boxes; both ticked is sent as funds_and_verified.
                 'outcomes' => array_map(
                     fn (ReviewOutcome $o) => ['value' => $o->value, 'label' => $o->label(), 'positive' => $o->isPositive()],
                     $desk->outcomes(),
@@ -583,6 +586,7 @@ final class StaffCaseDetail
                     'outcome' => $latest->outcome->value,
                     'label' => $latest->outcome->label(),
                     'reason' => $latest->reason,
+                    'vote_number' => $latest->vote_number,
                     'recorded_at' => $latest->created_at?->copy()->utc()->toIso8601ZuluString(),
                 ],
             ];

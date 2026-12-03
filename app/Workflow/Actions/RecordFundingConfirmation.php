@@ -11,8 +11,8 @@ final class RecordFundingConfirmation
 {
     public function __construct(private readonly RecordReviewOutcome $record) {}
 
-    public function handle(ProcurementCase $case, User $actor, string $outcome, ?string $reason = null): ProcurementCase
+    public function handle(ProcurementCase $case, User $actor, string $outcome, ?string $reason = null, ?string $voteNumber = null): ProcurementCase
     {
-        return $this->record->handle(ReviewDesk::Funding, $case, $actor, $outcome, $reason);
+        return $this->record->handle(ReviewDesk::Funding, $case, $actor, $outcome, $reason, $voteNumber);
     }
 }

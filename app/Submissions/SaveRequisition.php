@@ -129,6 +129,8 @@ final class SaveRequisition
             if (ProcurementTypeProfile::for((string) $locked->procurementType()->value('code'))->isAdHocForm()) {
                 StockOnHand::sync($caseId);
             }
+            // Kyle, 2026-12-02: each quotation's Qty is the Qty Requested.
+            QuotationQuantity::sync($locked);
 
             $locked->touch();
 

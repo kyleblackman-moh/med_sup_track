@@ -222,9 +222,10 @@ it('writes the Ad Hoc letter (Rivaroxaban) in the new section order', function (
     $html = rlHtml($case);
 
     $headings = [
-        '1. Purpose of Request', '2. Current Stock Position', '3. Procurement Background',
+        // Kyle, 2026-12-02: Clinical Importance and Current Stock Position swapped (2 and 4).
+        '1. Purpose of Request', '2. Clinical Importance of Rivaroxaban', '3. Procurement Background',
         '3.1 Original Tender Awards (2023–2025)', '3.2 Purchase Orders Issued Under the Original Tender',
-        '3.3 Approved Tender Excesses and Delivery Status', '4. Clinical Importance of Rivaroxaban',
+        '3.3 Approved Tender Excesses and Delivery Status', '4. Current Stock Position',
         '5. Request for Quotations and Evaluation', '6. Recommendation and Approval Requested',
     ];
     $at = array_map(fn (string $h) => strpos($html, $h), $headings);
@@ -232,7 +233,7 @@ it('writes the Ad Hoc letter (Rivaroxaban) in the new section order', function (
     expect($at)->toBe(collect($at)->sort()->values()->all()); // in this order
 
     expect($html)
-        ->toContain('October 21, 2026')->toContain('Dear Dr. St. Bernard,')
+        ->toContain('October 21, 2026')->toContain('Dear CMO,')->not->toContain('St. Bernard') // Kyle, 2026-12-02: no name
         ->toContain('Re: Request for the Approval of an Ad Hoc Purchase of Rivaroxaban 20mg Tablet - DIN 90008557')
         // 1
         ->toContain('<p>The National Insurance Property Development Company Limited (NIPDEC) seeks the Ministry of Health’s approval for the ad hoc purchase of twenty-nine thousand nine hundred and eighty-eight (29,988) tablets of Rivaroxaban 20mg Tablet (DIN 90008557) from Pharmtech Caribbean Ltd at a total cost of $359,856.00.</p>')
@@ -241,7 +242,7 @@ it('writes the Ad Hoc letter (Rivaroxaban) in the new section order', function (
         ->toContain('At present, there is nil stock of Rivaroxaban 20mg Tablet at Central Stores, with an average monthly consumption of approximately 10,417 tablets.')
         // 3.1, with the pack sizes
         ->toContain('Under the 2023–2025 tender, Rivaroxaban 20mg Tablet was awarded to two (2) suppliers. The details are outlined below.')
-        ->toContain('<td>Smith Robertson & Co. Ltd</td><td>Bayer AG (Germany)</td><td>Xarelto 20mg Tab</td><td>6,250 boxes of 28 tablets</td><td>70%</td><td>$368.20 per box of 28 tablets</td><td>$2,301,250.00</td>')
+        ->toContain('<td>Smith Robertson & Co. Ltd</td><td>Bayer AG (Germany)</td><td></td><td>Xarelto 20mg Tab</td><td>6,250 boxes of 28 tablets</td><td>70%</td><td>$368.20 per box of 28 tablets</td><td>$2,301,250.00</td>')
         ->toContain('<td>2,500 boxes of 30 tablets</td><td>30%</td><td>$65.23 per box of 30 tablets</td><td>$163,075.00</td>')
         // 3.2: every original order delivered
         ->toContain('Purchase orders were subsequently issued to the awarded suppliers. All quantities ordered under the original tender were delivered, as detailed below.')
@@ -330,8 +331,9 @@ it('writes the Tender Variation letter (Bimatoprost) with Variation Requested', 
     expect($html)
         ->toContain('Re: Request for Variation of Tender – Change of Manufacturer and Country of Origin for Bimatoprost Opth. 0.01%/2.5ml Dro – DIN 90006473')
         ->toContain('seeks the Ministry of Health’s approval for a variation of tender (Change of Manufacturer and Country of Origin) of sixty thousand (60,000) each of Bimatoprost Opth. 0.01%/2.5ml Dro (DIN 90006473).</p>')
-        // No stock entered: Current Stock Position is left out, so Background is section 2.
-        ->toContain('2. Procurement Background')->toContain('2.1 Original Tender Awards (2023–2025)')->toContain('2.2 Purchase Orders Issued Under the Original Tender')
+        // No stock entered: Current Stock Position is left out. Clinical Importance is 2, Background 3.
+        ->toContain('2. Clinical Importance of Bimatoprost')
+        ->toContain('3. Procurement Background')->toContain('3.1 Original Tender Awards (2023–2025)')->toContain('3.2 Purchase Orders Issued Under the Original Tender')
         ->toContain('<p>Bimatoprost Opth. is indicated for the following:</p>')
         ->toContain('<li>Bimatoprost is used for the reduction of elevated intraocular pressure')
         ->toContain('4. Variation Requested')
@@ -394,7 +396,7 @@ it('writes the Change of Manufacturer letter in the format of the Bimatoprost PD
     $order = [
         'Your approval is sought for the Request for Variation of Tender – Change of Manufacturer and Country of Origin for Bimatoprost Opth. 0.01%/2.5ml Dro – DIN 90006473</p>',
         'At the 2023/2025 Tender, Bimatoprost Opth. 0.01%/2.5ml Dro was awarded to one (1) supplier. The details of this award are summarized in the table below:',
-        '<td>Aventa Health Ltd</td><td>Allergan Inc. (United States)</td><td>Lumigan</td><td>60,000 each</td><td>100%</td><td>$95.00 each</td><td>$5,700,000.00</td>',
+        '<td>Aventa Health Ltd</td><td>Allergan Inc. (United States)</td><td></td><td>Lumigan</td><td>60,000 each</td><td>100%</td><td>$95.00 each</td><td>$5,700,000.00</td>',
         'Orders were placed with the awarded supplier. The details are summarized in the table below:',
         '<th>Supplier</th><th>PO#</th><th>Quantity Ordered</th><th>Date Ordered</th><th>Quantity Delivered</th><th>Outstanding Quantity</th><th>Delivery Date</th>',
         '<td>076547</td><td>7,000 each</td><td>January 31, 2024</td><td>7,000 each</td><td>0</td><td>Delivered March 1, 2024</td>',

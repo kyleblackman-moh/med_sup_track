@@ -246,7 +246,7 @@ it('needs every saved row complete, whatever the type', function (string $code, 
     // Kyle, 2026-11-26: a stock item needs its drug name and expiry date.
     'a partly filled stock item' => [fn ($p) => [...$p, 'stock_expiries' => [['quantity' => '5']]], ['stock_expiries.0.item_name', 'stock_expiries.0.expiry_date']],
     'a partly filled quotation' => [fn ($p) => [...$p, 'quotations' => [...$p['quotations'], ['manufacturer' => 'Generic Manufacturer']]],
-        ['quotations.2.supplier_name', 'quotations.2.unit_price', 'quotations.2.quantity_offered']],
+        ['quotations.2.supplier_name', 'quotations.2.unit_price']], // Kyle, 2026-12-02: the Qty is the Qty Requested
     // Kyle, 2026-11-26: the recommended quotation needs its Reason for Justification; no reason is asked for any other.
     'recommended without a justification' => [fn ($p) => [...$p, 'quotations' => [adHocQuoteRow('Supplier C', '1.40', ['considered' => false]), adHocQuoteRow('Supplier D', '1.5975', ['is_recommended' => true])]],
         ['quotations.1.reason_accepted_excluded']],

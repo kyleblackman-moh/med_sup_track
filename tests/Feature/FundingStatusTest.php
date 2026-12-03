@@ -178,3 +178,42 @@ it('shows the three statuses on the CAB officer\'s review form', function () {
         ['value' => 'not_confirmed', 'label' => 'Virement Required', 'positive' => false],
     ]);
 });
+
+// Kyle, 2026-12-02: the two positive statuses are tick boxes (one or both), and an optional Vote #.
+it('confirms funding with both boxes ticked and keeps the Vote # on the row, out of the audit', function () {
+    [$case, $cab] = fsCase();
+
+    $this->actingAs($cab)->post(route('cases.funding', $case), ['outcome' => 'funds_and_verified', 'vote_number' => ' 07-123 '])
+        ->assertSessionHasNoErrors();
+
+    $event = DB::table('case_track_events')->where('case_id', $case->id)->sole();
+    $audit = DB::table('audit_logs')->where('case_id', $case->id)->where('action', AuditAction::CaseFundingRecorded->value)->orderByDesc('id')->first();
+
+    expect(DB::table('cases')->where('id', $case->id)->value('funding_track'))->toBe('CONFIRMED')
+        ->and($event->outcome)->toBe('funds_and_verified')
+        ->and($event->vote_number)->toBe('07-123')
+        ->and((string) $audit->metadata)->toContain('"vote_number_given":true')->not->toContain('07-123')
+        ->and(ReviewOutcome::FundsAndVerified->label())->toBe('Availability of Funds; Verified by Accounts');
+});
+
+it('shows the Vote # to staff on the case and the review form', function () {
+    [$case, $cab] = fsCase();
+    app(RecordFundingConfirmation::class)->handle($case, $cab, 'confirmed', null, 'V-9');
+
+    $props = pageProps($this->actingAs($cab)->get(route('cases.show', $case))->assertOk());
+    $funding = collect($props['gate']['rows'])->firstWhere('key', 'funding');
+
+    expect($funding['reviewers'][0]['vote_number'])->toBe('V-9')
+        ->and($funding['history'][0]['vote_number'])->toBe('V-9')
+        ->and(collect($props['review_forms'])->firstWhere('track', 'funding')['current']['vote_number'])->toBe('V-9');
+});
+
+it('leaves the Vote # optional and caps it at 50 characters', function () {
+    [$case, $cab] = fsCase();
+
+    $this->actingAs($cab)->post(route('cases.funding', $case), ['outcome' => 'confirmed', 'vote_number' => str_repeat('9', 51)])
+        ->assertSessionHasErrors('vote_number');
+    $this->actingAs($cab)->post(route('cases.funding', $case), ['outcome' => 'confirmed'])->assertSessionHasNoErrors();
+
+    expect(DB::table('case_track_events')->where('case_id', $case->id)->value('vote_number'))->toBeNull();
+});

@@ -243,7 +243,7 @@ final class RequestSections
         'quotations' => ['Quotation', [
             'supplier_name' => 'enter the supplier',
             'unit_price' => 'enter the unit price',
-            'quantity_offered' => 'enter the quantity offered',
+            // Kyle, 2026-12-02: no Qty here: it is the Qty Requested, copied by QuotationQuantity.
         ]],
         // V2-5: a variation row's columns are required once the row is entered. Kyle, 2026-11-30:
         // the template's columns (Remarks optional; Other's description: variations()).
@@ -1002,6 +1002,7 @@ final class RequestSections
         }
 
         // Kyle, 2026-11-23: no quotation row may be above the quantity requested.
+        // (2026-12-02: each row's Qty is now the Qty Requested itself, so this only guards old data.)
         // (2026-11-24: Quantity to Purchase left the form, and its checks. Award rows
         // have the same limit since 2026-11-24, see awardQuantities.)
         $requested = $r->quantity_requested;

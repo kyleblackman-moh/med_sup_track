@@ -309,8 +309,8 @@ final class RequestLetter
     {
         $r = (array) config('procurement.letter.recipient');
 
+        // Kyle, 2026-12-02: the post only, no person's name.
         return array_values(array_filter([
-            $r['name'] ?? null,
             $r['title'] ?? null,
             $r['ministry'] ?? null,
             ...((array) ($r['address_lines'] ?? [])),
@@ -385,10 +385,11 @@ final class RequestLetter
     private function awardTable(Collection $awards): array
     {
         return $this->table(
-            ['Supplier', 'Manufacturer (Country)', 'Brand', 'Quantity Awarded', '% Awarded', 'Unit Cost', 'Total Cost'],
+            ['Supplier', 'Manufacturer (Country of Origin)', 'Country of Manufacture', 'Brand', 'Quantity Awarded', '% Awarded', 'Unit Cost', 'Total Cost'],
             $awards->map(fn (CaseTenderAward $a) => [
                 (string) $a->supplier_name,
                 $this->manufacturer($a->manufacturer, $a->country_of_origin),
+                $this->text($a->country_of_manufacture) ?? '', // Kyle, 2026-12-02
                 $this->text($a->brand) ?? '',
                 $this->withUnit($a->quantity_awarded, $a->pack_size) ?? '',
                 $a->percentage_awarded === null ? '' : bcadd((string) $a->percentage_awarded, '0.5', 0).'%',
@@ -602,10 +603,11 @@ final class RequestLetter
     private function sections(): array
     {
         $built = [
+            // Kyle, 2026-12-02: Clinical Importance second, Current Stock Position fourth (swapped).
             ['Purpose of Request', $this->purpose()],
-            ['Current Stock Position', $this->stock()],
-            ['Procurement Background', $this->background()],
             ['Clinical Importance of '.$this->shortItem(), $this->clinical()],
+            ['Procurement Background', $this->background()],
+            ['Current Stock Position', $this->stock()],
             $this->kind === self::VARIATION
                 ? ['Variation Requested', $this->variationRequested()]
                 : ['Request for Quotations and Evaluation', $this->rfq()],
@@ -749,10 +751,11 @@ final class RequestLetter
                 $this->paragraph('Under the '.($years === null ? 'original' : $years).' tender, '.$this->item().' was awarded to '
                     .$this->counted($n, 'supplier', 'suppliers').'. The details are outlined below.'),
                 $this->table(
-                    ['Supplier', 'Manufacturer (Country)', 'Brand', 'Quantity Awarded', '% Awarded', 'Unit Cost', 'Total Cost'],
+                    ['Supplier', 'Manufacturer (Country of Origin)', 'Country of Manufacture', 'Brand', 'Quantity Awarded', '% Awarded', 'Unit Cost', 'Total Cost'],
                     $awards->map(fn (CaseTenderAward $a) => [
                         (string) $a->supplier_name,
                         $this->manufacturer($a->manufacturer, $a->country_of_origin),
+                        $this->text($a->country_of_manufacture) ?? '', // Kyle, 2026-12-02
                         $this->text($a->brand) ?? '',
                         $this->withUnit($a->quantity_awarded, $a->pack_size) ?? '',
                         $a->percentage_awarded === null ? '' : bcadd((string) $a->percentage_awarded, '0.5', 0).'%',
@@ -1006,6 +1009,7 @@ final class RequestLetter
                     $this->text($q->brand) ?? '',
                     $this->text($q->manufacturer) ?? '',
                     $this->text($q->country_of_origin) ?? '',
+                    $this->text($q->country_of_manufacture) ?? '', // Kyle, 2026-12-02
                     $this->text($q->remarks) ?? '',
                 ],
             ])->values()->all(),

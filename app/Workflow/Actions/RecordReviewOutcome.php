@@ -38,15 +38,24 @@ final class RecordReviewOutcome
 
     public const REASON_MAX = 500;
 
+    /** Kyle, 2026-12-02: the CAB officer's optional Vote #. */
+    public const VOTE_NUMBER_MAX = 50;
+
     /** @throws ValidationException|AuthorizationException */
-    public function handle(ReviewDesk $desk, ProcurementCase $case, User $actor, string $outcome, ?string $reason): ProcurementCase
+    public function handle(ReviewDesk $desk, ProcurementCase $case, User $actor, string $outcome, ?string $reason, ?string $voteNumber = null): ProcurementCase
     {
+        // Kyle, 2026-12-02: a Vote # is kept on funding rows only.
+        $voteNumber = $desk === ReviewDesk::Funding && $voteNumber !== null && trim($voteNumber) !== '' ? trim($voteNumber) : null;
+        if ($voteNumber !== null && mb_strlen($voteNumber) > self::VOTE_NUMBER_MAX) {
+            throw ValidationException::withMessages(['vote_number' => 'The Vote # can be at most '.self::VOTE_NUMBER_MAX.' characters.']);
+        }
+
         $gate = Gate::forUser($actor);
         $gate->authorize('view', $case);
 
         [$chosen, $reason] = $this->validInput($desk, $outcome, $reason);
 
-        return DB::transaction(function () use ($desk, $case, $actor, $gate, $chosen, $reason) {
+        return DB::transaction(function () use ($desk, $case, $actor, $gate, $chosen, $reason, $voteNumber) {
             $locked = ProcurementCase::withoutGlobalScopes()->whereKey($case->getKey())->lockForUpdate()->firstOrFail();
 
             $gate->authorize('act', [$locked, $desk->permission()->value]);
@@ -69,6 +78,7 @@ final class RecordReviewOutcome
                 'track' => $desk,
                 'outcome' => $chosen,
                 'reason' => $reason,
+                'vote_number' => $voteNumber,
                 'actor_id' => $actor->getKey(),
                 'created_at' => CarbonImmutable::now('UTC'),
             ]);
@@ -92,6 +102,8 @@ final class RecordReviewOutcome
                     'reason_given' => $reason !== null,
                     'reason_id' => $reason !== null ? (int) $event->getKey() : null,
                     'event_id' => (int) $event->getKey(),
+                    // Kyle, 2026-12-02: funding only; a flag, never the Vote # typed.
+                    ...($desk === ReviewDesk::Funding ? ['vote_number_given' => $voteNumber !== null] : []),
                 ],
                 $actor,
             );

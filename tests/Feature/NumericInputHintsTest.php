@@ -15,7 +15,7 @@ it('gives every number-like request field a numeric keyboard hint', function (st
     // Kyle, 2026-11-25: both prices are lines of the comparison table (priceLine), one decimal input.
     'Tender Price' => ['price-section.tsx', "/const priceLine = .*?<input\\s+id=\\{id\\}\\s+inputMode=\"decimal\".*?priceLine\\('tender_price'/s"],
     'Previous Price' => ['price-section.tsx', "/const priceLine = .*?<input\\s+id=\\{id\\}\\s+inputMode=\"decimal\".*?priceLine\\('previous_price'/s"],
-    'Quotation Quantity' => ['quotation-section.tsx', "/input\\('quantity_offered', 'decimal'\\)/"],
+    'Quotation Quantity' => ['quotation-section.tsx', '/readOnly\\s+value=\\{requested\\}/'], // Kyle, 2026-12-02: the Qty Requested, read-only
     'Quotation Unit Price' => ['quotation-section.tsx', "/input\\('unit_price', 'decimal'\\)/"],
     'Quotation Ex Stock' => ['quotation-section.tsx', "/input\\('quantity_available_now', 'decimal'\\)/"],
     'Qty Awarded' => ['awarded-supplier-section.tsx', "/input\\('quantity_awarded', 'decimal'\\)/"],

@@ -13,9 +13,9 @@ it('describes the unit of measure under its field', function () {
         ->toMatch('/label="Unit of Measure"\s+maxLength=\{32\}\s+hint="The smallest unit of issue, for example: tablet, vial, each\."/'); // Kyle, 2026-12-02
 });
 
-it('leaves Qty Requested a plain number field with no hint (Kyle, 2026-11-26)', function () {
+it('gives Qty Requested a number field and the boxes example (Kyle, 2026-12-02)', function () {
     expect(itemTenderSource())
-        ->toContain('<TextField {...field(\'quantity_requested\')} width="xs" label="Qty Requested" inputMode="decimal" />')
+        ->toContain('hint="The total quantity required, in the unit of measure (e.g. 20 boxes of xx)."')
         ->not->toContain('2800.50');
 });
 

@@ -2,6 +2,7 @@ import { EntrySheet } from '@/components/ui/entry-sheet';
 import { RowErrorList } from '@/components/ui/entry-table';
 import { QuotationTotals } from '@/components/ui/quotation-totals';
 import { money, quotationPrice } from '@/lib/quotation-price';
+import { cn } from '@/lib/utils';
 import { type ReactNode } from 'react';
 import { collectRowErrors, EntryInlineCheck } from './entry-fields';
 import { FieldGrid, FieldHint, GridRow, inputClass, TableError, TextAreaField } from './fields';
@@ -85,6 +86,8 @@ export function QuotationSection({ api }: { api: FormApi }) {
     const optional = (name: string) => api.optional('quotation_comparison', name);
     const cap = config.row_caps.quotations;
     const tableError = [api.tableError('quotations'), api.tableError('quotations.recommended')].filter(Boolean).join(' ');
+    const requested = text(state.requisition.quantity_requested).trim();
+    const qtyHintId = 'quotations-qty-hint';
 
     return (
         <FieldGrid>
@@ -99,6 +102,7 @@ export function QuotationSection({ api }: { api: FormApi }) {
             <GridRow>
                 <div id={fieldId.table('quotations')} tabIndex={-1} className="grid gap-2 outline-none">
                     <FieldHint>One block per supplier. Choose the recommended quotation and give the reason for recommending it.</FieldHint>
+                    <FieldHint hintId={qtyHintId}>Each quotation&apos;s Qty is the Qty Requested in Item and Tender Details.</FieldHint>
                     <TableError message={tableError || undefined} />
                     <div role="group" aria-label="Quotations Received" className="grid gap-3">
                         {rows.length === 0 && (
@@ -137,9 +141,21 @@ export function QuotationSection({ api }: { api: FormApi }) {
                             const supplier = text(row.values.supplier_name).trim();
                             // Live as the vendor types: the server's rule (quotation-price.ts), at the VAT % typed.
                             const vatPercent = text(row.values.vat_rate).trim();
-                            const price = quotationPrice(text(row.values.quantity_offered), text(row.values.unit_price), vatPercent);
+                            // Kyle, 2026-12-02: the Qty is the Qty Requested (the server copies it on save), not typed.
+                            const price = quotationPrice(requested, text(row.values.unit_price), vatPercent);
                             const cells: Record<string, ReactNode> = {
-                                quantity_offered: input('quantity_offered', 'decimal'),
+                                quantity_offered: (
+                                    <input
+                                        id={id('quantity_offered')}
+                                        type="text"
+                                        readOnly
+                                        value={requested}
+                                        placeholder="Qty Requested"
+                                        className={cn(inputClass(false), 'bg-base-200 tabular-nums')}
+                                        aria-label={`${labelOf('quantity_offered')}, ${rowLabel}`}
+                                        aria-describedby={qtyHintId}
+                                    />
+                                ),
                                 unit_price: input('unit_price', 'decimal'),
                                 vat_rate: input('vat_rate', 'decimal'),
                                 quantity_available_now: input('quantity_available_now', 'decimal'),

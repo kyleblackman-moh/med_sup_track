@@ -118,13 +118,16 @@ class StaffCaseActionController extends Controller
     /** A CAB officer records Availability of Funds | Verified by Accounts | Virement Required (Kyle, 2026-11-24). */
     public function funding(Request $request, ProcurementCase $procurementCase, RecordFundingConfirmation $record): RedirectResponse
     {
+        // Kyle, 2026-12-02: one or both positive boxes (both is its own value), and an optional Vote #.
         $validated = $this->outcomeInput(
             $request,
-            array_map(fn (ReviewOutcome $o) => $o->value, ReviewDesk::Funding->outcomes()),
+            array_map(fn (ReviewOutcome $o) => $o->value, ReviewDesk::Funding->recordable()),
             ReviewDesk::Funding->negativeOutcome()->value,
+            ['vote_number' => ['nullable', 'string', 'max:'.RecordReviewOutcome::VOTE_NUMBER_MAX]],
+            ['vote_number.max' => 'The Vote # can be at most '.RecordReviewOutcome::VOTE_NUMBER_MAX.' characters.'],
         );
 
-        $record->handle($procurementCase, $request->user(), $validated['outcome'], $validated['reason'] ?? null);
+        $record->handle($procurementCase, $request->user(), $validated['outcome'], $validated['reason'] ?? null, $validated['vote_number'] ?? null);
 
         // Kyle, 2026-11-26: their part is done, so back to To Do (the task has left it).
         return redirect()->route('dashboard')->with('success', 'Funding outcome recorded for '.($procurementCase->reference_no ?? 'the case').'.');
@@ -394,9 +397,11 @@ class StaffCaseActionController extends Controller
 
     /**
      * @param  list<string>  $outcomes
-     * @return array{outcome: string, reason?: string|null}
+     * @param  array<string, list<string>>  $extraRules  more fields for one desk (funding: vote_number)
+     * @param  array<string, string>  $extraMessages
+     * @return array{outcome: string, reason?: string|null, vote_number?: string|null}
      */
-    private function outcomeInput(Request $request, array $outcomes, string $negative): array
+    private function outcomeInput(Request $request, array $outcomes, string $negative, array $extraRules = [], array $extraMessages = []): array
     {
         $min = RecordReviewOutcome::REASON_MIN;
         $max = RecordReviewOutcome::REASON_MAX;
@@ -405,7 +410,9 @@ class StaffCaseActionController extends Controller
             'outcome' => ['required', 'string', 'in:'.implode(',', $outcomes)],
             // The 10-character minimum applies to negative outcomes only; RecordReviewOutcome checks it.
             'reason' => ['nullable', 'string', "max:{$max}", "required_if:outcome,{$negative}"],
+            ...$extraRules,
         ], [
+            ...$extraMessages,
             'outcome.required' => 'Choose an outcome.',
             'outcome.in' => 'Choose an outcome.',
             'reason.required_if' => "Give a reason of {$min} to {$max} characters.",

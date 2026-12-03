@@ -12,6 +12,11 @@ namespace App\Enums;
  *   confirmed            Availability of Funds   funding confirmed
  *   verified_by_accounts Verified by Accounts    funding confirmed
  *   not_confirmed        Virement Required       not confirmed; reason required (internal)
+ *
+ * Kyle, 2026-12-02: Availability of Funds and Verified by Accounts are tick boxes;
+ * the officer may tick both. Both ticked is stored as one more value (the outcome
+ * column is one string of at most 20 characters):
+ *   funds_and_verified   Availability of Funds; Verified by Accounts   funding confirmed
  */
 enum ReviewOutcome: string
 {
@@ -19,20 +24,21 @@ enum ReviewOutcome: string
     case NotFavourable = 'not_favourable';
     case Confirmed = 'confirmed';
     case VerifiedByAccounts = 'verified_by_accounts';
+    case FundsAndVerified = 'funds_and_verified';
     case NotConfirmed = 'not_confirmed';
 
     public function desk(): ReviewDesk
     {
         return match ($this) {
             self::Favourable, self::NotFavourable => ReviewDesk::Technical,
-            self::Confirmed, self::VerifiedByAccounts, self::NotConfirmed => ReviewDesk::Funding,
+            self::Confirmed, self::VerifiedByAccounts, self::FundsAndVerified, self::NotConfirmed => ReviewDesk::Funding,
         };
     }
 
     /** Positive outcomes complete the track; a negative one needs a reason. */
     public function isPositive(): bool
     {
-        return in_array($this, [self::Favourable, self::Confirmed, self::VerifiedByAccounts], true);
+        return in_array($this, [self::Favourable, self::Confirmed, self::VerifiedByAccounts, self::FundsAndVerified], true);
     }
 
     public function label(): string
@@ -42,6 +48,7 @@ enum ReviewOutcome: string
             self::NotFavourable => 'Not favourable',
             self::Confirmed => 'Availability of Funds',
             self::VerifiedByAccounts => 'Verified by Accounts',
+            self::FundsAndVerified => 'Availability of Funds; Verified by Accounts',
             self::NotConfirmed => 'Virement Required',
         };
     }

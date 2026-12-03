@@ -16,14 +16,14 @@ return [
     | sign-off and footer come from the vendor's organisation record.
     */
     'letter' => [
+        // Kyle, 2026-12-02: no name in the address, and "Dear CMO," (the post, not the person).
         'recipient' => [
-            'name' => env('LETTER_RECIPIENT_NAME', 'Dr. Jeanine St. Bernard'),
             'title' => env('LETTER_RECIPIENT_TITLE', 'Chief Medical Officer (Ag)'),
             'ministry' => 'Ministry of Health',
             'address_lines' => ['4-6 Queen\'s Park East'],
             'city' => 'Port of Spain',
         ],
-        'salutation' => env('LETTER_SALUTATION', 'Dear Dr. St. Bernard,'),
+        'salutation' => env('LETTER_SALUTATION', 'Dear CMO,'),
 
         // letter | a4
         'paper' => env('LETTER_PAPER', 'letter'),

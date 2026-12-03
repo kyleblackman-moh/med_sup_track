@@ -186,6 +186,8 @@ export interface GateReviewer {
     recorded_at: string | null;
     /** Only for a negative outcome (staff only). */
     reason: string | null;
+    /** Kyle, 2026-12-02: the CAB officer's Vote # (funding only, staff only). */
+    vote_number: string | null;
 }
 
 /** One recorded outcome on a review desk (insert-only history, oldest first). */
@@ -195,6 +197,7 @@ export interface GateHistoryEntry {
     at: string | null;
     /** Only for a negative outcome (staff only). */
     reason: string | null;
+    vote_number: string | null;
 }
 
 export interface GateRow {
@@ -221,7 +224,7 @@ export interface ReviewForm {
     track: 'technical' | 'funding';
     label: string;
     outcomes: { value: string; label: string; positive: boolean }[];
-    current: { outcome: string; label: string; reason: string | null; recorded_at: string | null } | null;
+    current: { outcome: string; label: string; reason: string | null; vote_number: string | null; recorded_at: string | null } | null;
 }
 
 export interface StaffDocument {

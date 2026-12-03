@@ -27,15 +27,58 @@ function formatDateTime(iso: string | null): string {
  * (Availability of Funds, Verified by Accounts, Virement Required). The Reason
  * field is shown, required and sent only for the negative one (Virement
  * Required); the positive ones have no reason or note.
+ *
+ * Kyle, 2026-12-02: Availability of Funds and Verified by Accounts are tick
+ * boxes (one or both); Virement Required is a third box that clears them (and
+ * they clear it). Both positive boxes ticked are sent as funds_and_verified.
+ * An optional Vote # goes with any funding status.
  */
+const BOTH_POSITIVE = 'funds_and_verified';
+
+/** The boxes ticked for a funding outcome value. */
+function fundingTicks(outcome: string, positives: string[], negative: string | undefined): string[] {
+    if (outcome === BOTH_POSITIVE) {
+        return positives;
+    }
+
+    return outcome !== '' && (positives.includes(outcome) || outcome === negative) ? [outcome] : [];
+}
+
+/** The outcome value for a set of ticked boxes ('' for none). */
+function fundingOutcome(ticks: string[], positives: string[], negative: string | undefined): string {
+    if (negative !== undefined && ticks.includes(negative)) {
+        return negative;
+    }
+    const ticked = positives.filter((p) => ticks.includes(p));
+
+    return ticked.length === positives.length && ticked.length > 1 ? BOTH_POSITIVE : (ticked[0] ?? '');
+}
 export function ReviewOutcomeForm({ caseId, form: def }: { caseId: string; form: ReviewForm }) {
-    const form = useForm({ outcome: def.current?.outcome ?? '', reason: def.current?.reason ?? '' });
+    const form = useForm({ outcome: def.current?.outcome ?? '', reason: def.current?.reason ?? '', vote_number: def.current?.vote_number ?? '' });
     const errors = form.errors as Record<string, string>;
     const [editing, setEditing] = useState(def.current === null);
     const [confirming, setConfirming] = useState(false);
-    const chosen = def.outcomes.find((o) => o.value === form.data.outcome);
-    const negative = chosen?.positive === false;
     const funding = def.track === 'funding';
+    const positives = def.outcomes.filter((o) => o.positive).map((o) => o.value);
+    const negativeValue = def.outcomes.find((o) => !o.positive)?.value;
+    const ticks = fundingTicks(form.data.outcome, positives, negativeValue);
+    const chosenLabel =
+        form.data.outcome === BOTH_POSITIVE
+            ? def.outcomes
+                  .filter((o) => o.positive)
+                  .map((o) => o.label)
+                  .join('; ')
+            : (def.outcomes.find((o) => o.value === form.data.outcome)?.label ?? '');
+    const negative = form.data.outcome !== '' && form.data.outcome === negativeValue;
+    const voteNumber = form.data.vote_number.trim();
+    const toggle = (value: string, checked: boolean) => {
+        const next = checked
+            ? value === negativeValue
+                ? [value]
+                : [...ticks.filter((t) => t !== negativeValue), value]
+            : ticks.filter((t) => t !== value);
+        form.setData('outcome', fundingOutcome(next, positives, negativeValue));
+    };
     // Funding: a reason only for Virement Required. Technical keeps its optional note.
     const showReason = !funding || negative;
     const choiceLabel = funding ? 'Status' : 'Outcome';
@@ -48,7 +91,7 @@ export function ReviewOutcomeForm({ caseId, form: def }: { caseId: string; form:
     };
 
     const record = () => {
-        form.transform((data) => ({ ...data, reason: showReason ? data.reason : '' }));
+        form.transform((data) => ({ ...data, reason: showReason ? data.reason : '', vote_number: funding ? data.vote_number : '' }));
         form.post(route(def.track === 'technical' ? 'cases.technical' : 'cases.funding', caseId), {
             preserveScroll: true,
             preserveState: 'errors',
@@ -58,7 +101,7 @@ export function ReviewOutcomeForm({ caseId, form: def }: { caseId: string; form:
     };
 
     const keepCurrent = () => {
-        form.setData({ outcome: def.current?.outcome ?? '', reason: def.current?.reason ?? '' });
+        form.setData({ outcome: def.current?.outcome ?? '', reason: def.current?.reason ?? '', vote_number: def.current?.vote_number ?? '' });
         form.clearErrors();
         setEditing(false);
     };
@@ -78,6 +121,7 @@ export function ReviewOutcomeForm({ caseId, form: def }: { caseId: string; form:
                 <ActionFacts
                     items={[
                         [choiceLabel, def.current.label],
+                        ...(def.current.vote_number ? ([['Vote #', def.current.vote_number]] as [string, string][]) : []),
                         ...(def.current.reason ? ([['Reason or Note', def.current.reason]] as [string, string][]) : []),
                         ['Recorded', formatDateTime(def.current.recorded_at)],
                     ]}
@@ -105,18 +149,69 @@ export function ReviewOutcomeForm({ caseId, form: def }: { caseId: string; form:
                 </>
             }
         >
-            <RadioGroup
-                name={`${id}-outcome`}
-                legend={funding ? 'CAB Status' : 'Outcome'}
-                required={funding}
-                options={def.outcomes}
-                value={form.data.outcome}
-                onChange={(value) => form.setData('outcome', value)}
-                optionId={(o) => `${id}-${o.value}`}
-                describedBy={`${id}-outcome-error`}
-            >
-                <InputError id={`${id}-outcome-error`} message={errors.outcome} />
-            </RadioGroup>
+            {funding ? (
+                <fieldset className="fieldset min-w-0 gap-2 py-0" aria-describedby={`${id}-outcome-hint ${id}-outcome-error`}>
+                    <legend className="fieldset-legend pt-0 text-sm capitalize">CAB Status</legend>
+                    <p id={`${id}-outcome-hint`} className="label whitespace-normal">
+                        Tick one or both of the first two. Virement Required is on its own.
+                    </p>
+                    <div className="flex min-w-0 flex-col gap-2">
+                        {def.outcomes.map((o) => (
+                            <label
+                                key={o.value}
+                                htmlFor={`${id}-${o.value}`}
+                                className="border-base-300 rounded-field text-base-content hover:border-base-content/30 has-[:checked]:border-primary has-[:checked]:bg-primary/5 flex min-h-11 w-full min-w-0 cursor-pointer items-start gap-3 border px-3 py-2.5 text-sm transition-colors duration-150 motion-reduce:transition-none md:min-h-10"
+                            >
+                                <input
+                                    type="checkbox"
+                                    id={`${id}-${o.value}`}
+                                    aria-label={o.label}
+                                    className="checkbox checkbox-sm mt-px shrink-0"
+                                    checked={ticks.includes(o.value)}
+                                    onChange={(e) => toggle(o.value, e.target.checked)}
+                                />
+                                <span className="font-medium break-words">{o.label}</span>
+                            </label>
+                        ))}
+                    </div>
+                    <InputError id={`${id}-outcome-error`} message={errors.outcome} />
+                </fieldset>
+            ) : (
+                <RadioGroup
+                    name={`${id}-outcome`}
+                    legend="Outcome"
+                    options={def.outcomes}
+                    value={form.data.outcome}
+                    onChange={(value) => form.setData('outcome', value)}
+                    optionId={(o) => `${id}-${o.value}`}
+                    describedBy={`${id}-outcome-error`}
+                >
+                    <InputError id={`${id}-outcome-error`} message={errors.outcome} />
+                </RadioGroup>
+            )}
+
+            {funding && (
+                <fieldset className="fieldset py-0">
+                    <label className="label text-base-content text-sm font-medium capitalize" htmlFor={`${id}-vote-number`}>
+                        Vote #
+                    </label>
+                    <input
+                        id={`${id}-vote-number`}
+                        aria-label="Vote #"
+                        type="text"
+                        maxLength={50}
+                        className="input input-sm w-full max-w-xs"
+                        value={form.data.vote_number}
+                        onChange={(e) => form.setData('vote_number', e.target.value)}
+                        aria-invalid={errors.vote_number ? true : undefined}
+                        aria-describedby={`${id}-vote-number-hint ${id}-vote-number-error`}
+                    />
+                    <p id={`${id}-vote-number-hint`} className="label whitespace-normal">
+                        Optional. Up to 50 characters.
+                    </p>
+                    <InputError id={`${id}-vote-number-error`} message={errors.vote_number} />
+                </fieldset>
+            )}
 
             {showReason && (
                 <fieldset className="fieldset py-0">
@@ -153,7 +248,8 @@ export function ReviewOutcomeForm({ caseId, form: def }: { caseId: string; form:
                     <ActionFacts
                         items={[
                             ['Review', def.label],
-                            [choiceLabel, chosen?.label ?? ''],
+                            [choiceLabel, chosenLabel],
+                            ...(funding ? ([['Vote #', voteNumber === '' ? 'None' : voteNumber]] as [string, string][]) : []),
                             ...(showReason ? ([[negative ? 'Reason' : 'Note', reason === '' ? 'None' : reason]] as [string, string][]) : []),
                         ]}
                     />
