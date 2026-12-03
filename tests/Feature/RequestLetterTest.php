@@ -222,11 +222,11 @@ it('writes the Ad Hoc letter (Rivaroxaban) in the new section order', function (
     $html = rlHtml($case);
 
     $headings = [
-        // Kyle, 2026-12-02: Clinical Importance and Current Stock Position swapped (2 and 4).
-        '1. Purpose of Request', '2. Clinical Importance of Rivaroxaban', '3. Procurement Background',
+        // Kyle, 2026-12-03: the new order.
+        '1. Purpose of Request', '2. Request for Quotations and Evaluation', '3. Procurement Background',
         '3.1 Original Tender Awards (2023–2025)', '3.2 Purchase Orders Issued Under the Original Tender',
         '3.3 Approved Tender Excesses and Delivery Status', '4. Current Stock Position',
-        '5. Request for Quotations and Evaluation', '6. Recommendation and Approval Requested',
+        '5. Clinical Importance of Rivaroxaban', '6. Recommendation and Approval Requested',
     ];
     $at = array_map(fn (string $h) => strpos($html, $h), $headings);
     expect($at)->not->toContain(false);
@@ -318,9 +318,9 @@ it('writes the Tender Excess letter (Chlorpromazine)', function () {
         ->toContain('In light of the current stock position at Central Stores and the average monthly consumption of approximately 70,000 each, approval is requested for the following purchase in excess of tender:')
         ->toContain('<td>Purpose</td><td>Continuity of supply until the next tender</td>')
         ->toContain('| Pharmaceutical Division |') // the footer's fallback while the submitter has no division
-        // No clinical note: section 4 is left out and the rest close up.
+        // No clinical note: Clinical Importance (5) is left out and Recommendation closes up.
         ->not->toContain('Clinical Importance')
-        ->toContain('4. Request for Quotations and Evaluation')->toContain('5. Recommendation and Approval Requested')
+        ->toContain('2. Request for Quotations and Evaluation')->toContain('4. Current Stock Position')->toContain('5. Recommendation and Approval Requested')
         ->not->toContain('Variation Requested');
 });
 
@@ -331,12 +331,13 @@ it('writes the Tender Variation letter (Bimatoprost) with Variation Requested', 
     expect($html)
         ->toContain('Re: Request for Variation of Tender – Change of Manufacturer and Country of Origin for Bimatoprost Opth. 0.01%/2.5ml Dro – DIN 90006473')
         ->toContain('seeks the Ministry of Health’s approval for a variation of tender (Change of Manufacturer and Country of Origin) of sixty thousand (60,000) each of Bimatoprost Opth. 0.01%/2.5ml Dro (DIN 90006473).</p>')
-        // No stock entered: Current Stock Position is left out. Clinical Importance is 2, Background 3.
-        ->toContain('2. Clinical Importance of Bimatoprost')
+        // No stock entered: Current Stock Position is left out. Variation Requested is 2,
+        // Background 3, Clinical Importance 4 (Kyle, 2026-12-03).
+        ->toContain('2. Variation Requested')
+        ->toContain('4. Clinical Importance of Bimatoprost')
         ->toContain('3. Procurement Background')->toContain('3.1 Original Tender Awards (2023–2025)')->toContain('3.2 Purchase Orders Issued Under the Original Tender')
         ->toContain('<p>Bimatoprost Opth. is indicated for the following:</p>')
         ->toContain('<li>Bimatoprost is used for the reduction of elevated intraocular pressure')
-        ->toContain('4. Variation Requested')
         // Kyle, 2026-11-30: Existing and Proposed.
         ->toContain('<th>Variation Type</th><th>Existing Approved Detail</th><th>Proposed Revised Detail</th><th>Effective Date</th>')
         ->toContain('<td>Existing Approved Detail</td><td>Allergan Inc. (United States)</td>')

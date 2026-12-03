@@ -603,14 +603,16 @@ final class RequestLetter
     private function sections(): array
     {
         $built = [
-            // Kyle, 2026-12-02: Clinical Importance second, Current Stock Position fourth (swapped).
+            // Kyle, 2026-12-03 (replaces 2026-12-02): Purpose, RFQ and Evaluation (a
+            // variation's Variation Requested), Procurement Background, Current Stock
+            // Position, Clinical Importance, Recommendation. Numbers follow what is shown.
             ['Purpose of Request', $this->purpose()],
-            ['Clinical Importance of '.$this->shortItem(), $this->clinical()],
-            ['Procurement Background', $this->background()],
-            ['Current Stock Position', $this->stock()],
             $this->kind === self::VARIATION
                 ? ['Variation Requested', $this->variationRequested()]
                 : ['Request for Quotations and Evaluation', $this->rfq()],
+            ['Procurement Background', $this->background()],
+            ['Current Stock Position', $this->stock()],
+            ['Clinical Importance of '.$this->shortItem(), $this->clinical()],
             ['Recommendation and Approval Requested', $this->recommendation()],
         ];
 
@@ -660,7 +662,7 @@ final class RequestLetter
         ];
     }
 
-    /** 2: nil stock, or the quantity in stock with its expiry table; the consumption either way. */
+    /** 4: nil stock, or the quantity in stock with its expiry table; the consumption either way. */
     private function stock(): array
     {
         $r = $this->case->requisition;
@@ -820,7 +822,7 @@ final class RequestLetter
         return $o->delivery_state?->label() ?? $this->text($o->delivery_status);
     }
 
-    /** 4: "{item} is indicated for the following:" and the clinical note, one numbered item per line. */
+    /** 5: "{item} is indicated for the following:" and the clinical note, one numbered item per line. */
     private function clinical(): array
     {
         $lines = array_values(array_filter(array_map(
@@ -838,7 +840,7 @@ final class RequestLetter
         ];
     }
 
-    /** 5 (Ad Hoc, Tender Excess): the RFQ, the quotations not considered and the recommendation. Needs a quotation. */
+    /** 2 (Ad Hoc, Tender Excess): the RFQ, the quotations not considered and the recommendation. Needs a quotation. */
     private function rfq(): array
     {
         $received = $this->receivedQuotations();
@@ -889,7 +891,7 @@ final class RequestLetter
         return $blocks;
     }
 
-    /** 5 (Tender Variation): the variation details as entered. */
+    /** 2 (Tender Variation): the variation details as entered. */
     private function variationRequested(): array
     {
         $variations = $this->variationRows();
@@ -1229,7 +1231,7 @@ final class RequestLetter
         return implode(' ', array_filter($parts, fn (string $p) => $p !== ''));
     }
 
-    /** The item name alone ("Rivaroxaban"), for section 4. */
+    /** The item name alone ("Rivaroxaban"), for section 5. */
     private function shortItem(): string
     {
         return trim((string) $this->req('item_description'));

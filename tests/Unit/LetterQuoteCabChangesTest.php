@@ -30,7 +30,9 @@ it('addresses the letter to the CMO by post, not by name, in the new order', fun
 
     expect($config)->toContain("'salutation' => env('LETTER_SALUTATION', 'Dear CMO,')")->not->toContain('LETTER_RECIPIENT_NAME')
         ->and($letter)->not->toContain("\$r['name']")
-        ->and(strpos($letter, "['Clinical Importance of '"))->toBeLessThan(strpos($letter, "['Current Stock Position'"))
+        // Kyle, 2026-12-03: RFQ second, Clinical Importance fifth.
+        ->and(strpos($letter, "['Request for Quotations and Evaluation'"))->toBeLessThan(strpos($letter, "['Procurement Background'"))
+        ->and(strpos($letter, "['Clinical Importance of '"))->toBeGreaterThan(strpos($letter, "['Current Stock Position'"))
         ->and(substr_count($letter, "'Country of Manufacture', 'Brand'"))->toBe(2)
         ->and($root('resources/views/letters/partials/annex.blade.php'))->toContain("'Country of Origin', 'Country of Manufacture', 'Remarks'");
 });
