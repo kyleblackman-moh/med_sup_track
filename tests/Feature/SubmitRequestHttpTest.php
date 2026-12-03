@@ -36,11 +36,12 @@ it('submits from the show page and redirects with the reference', function () {
 
     $reference = caseRow($case->id)->reference_no;
     $response->assertRedirect("/requests/{$case->id}")->assertSessionHas('success', fn ($m) => str_contains($m, $reference));
-    expect(caseRow($case->id)->status)->toBe('SUBMITTED');
+    // Kyle, 2026-12-03 (Group D1): intake is automatic, so the case is at CMO_INTAKE ("Under review" to the vendor).
+    expect(caseRow($case->id)->status)->toBe('CMO_INTAKE');
 
     $this->actingAs($vendor)->get("/requests/{$case->id}")->assertInertia(fn (Assert $page) => $page
         ->component('requests/show')
-        ->where('case.status_label', 'Submitted')
+        ->where('case.status_label', 'Under review')
         ->where('case.reference_no', $reference)
         ->where('can.submit', false)
         ->where('readiness', null));
@@ -88,7 +89,7 @@ it('creates one reference for a double POST', function () {
         ->assertSessionMissing('error');
 
     expect(caseRow($case->id)->reference_no)->toBe($reference)
-        ->and(DB::table('case_transitions')->where('case_id', $case->id)->count())->toBe(1)
+        ->and(DB::table('case_transitions')->where('case_id', $case->id)->count())->toBe(2) // T1 and the automatic T2
         ->and(DB::table('case_assignments')->where('case_id', $case->id)->whereNull('user_id')->count())->toBe(1);
 });
 
@@ -128,7 +129,7 @@ it('shows the reference on the index once submitted and nothing for drafts', fun
     $rows = collect($props['requests']['data'])->keyBy('id');
 
     expect($rows[$submitted->id]['reference_no'])->toBe(caseRow($submitted->id)->reference_no)
-        ->and($rows[$submitted->id]['status_label'])->toBe('Submitted')
+        ->and($rows[$submitted->id]['status_label'])->toBe('Under review') // at CMO_INTAKE at once (2026-12-03)
         ->and($rows[$draft->id]['reference_no'])->toBeNull();
     expectVendorSafe($props);
 });

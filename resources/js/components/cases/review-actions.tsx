@@ -3,7 +3,7 @@ import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { RadioGroup } from '@/components/ui/radio-group';
-import { type ReviewForm } from '@/types/cases';
+import { type FundingTicks, type ReviewForm } from '@/types/cases';
 import { useForm } from '@inertiajs/react';
 import { CircleCheck, ClipboardCheck } from 'lucide-react';
 import { FormEvent, useState } from 'react';
@@ -23,62 +23,39 @@ function formatDateTime(iso: string | null): string {
  * recorded the form becomes a summary with "Change Outcome". There is no draft:
  * recording is the save, and it can be changed while the case is in review.
  *
- * CAB funding (Kyle, 2026-11-24): the three statuses come from the server
- * (Availability of Funds, Verified by Accounts, Virement Required). The Reason
- * field is shown, required and sent only for the negative one (Virement
- * Required); the positive ones have no reason or note.
- *
- * Kyle, 2026-12-02: Availability of Funds and Verified by Accounts are tick
- * boxes (one or both); Virement Required is a third box that clears them (and
- * they clear it). Both positive boxes ticked are sent as funds_and_verified.
- * An optional Vote # goes with any funding status.
+ * CAB funding (Kyle, 2026-12-03, Group E): "Record Funding Confirmation", three
+ * tick boxes in any combination (Availability of Funds, Verified by Accounts,
+ * Virement Required). The Reason is required when Virement Required is ticked.
+ * Funding is confirmed only with the first two ticked and Virement Required not
+ * (the server decides). An optional Vote # goes with any status.
  */
-const BOTH_POSITIVE = 'funds_and_verified';
+const FUNDING_BOXES: { key: keyof FundingTicks; label: string }[] = [
+    { key: 'funds_available', label: 'Availability of Funds' },
+    { key: 'verified_by_accounts', label: 'Verified by Accounts' },
+    { key: 'virement_required', label: 'Virement Required' },
+];
 
-/** The boxes ticked for a funding outcome value. */
-function fundingTicks(outcome: string, positives: string[], negative: string | undefined): string[] {
-    if (outcome === BOTH_POSITIVE) {
-        return positives;
-    }
+const NO_TICKS: FundingTicks = { funds_available: false, verified_by_accounts: false, virement_required: false };
 
-    return outcome !== '' && (positives.includes(outcome) || outcome === negative) ? [outcome] : [];
-}
-
-/** The outcome value for a set of ticked boxes ('' for none). */
-function fundingOutcome(ticks: string[], positives: string[], negative: string | undefined): string {
-    if (negative !== undefined && ticks.includes(negative)) {
-        return negative;
-    }
-    const ticked = positives.filter((p) => ticks.includes(p));
-
-    return ticked.length === positives.length && ticked.length > 1 ? BOTH_POSITIVE : (ticked[0] ?? '');
-}
 export function ReviewOutcomeForm({ caseId, form: def }: { caseId: string; form: ReviewForm }) {
-    const form = useForm({ outcome: def.current?.outcome ?? '', reason: def.current?.reason ?? '', vote_number: def.current?.vote_number ?? '' });
+    const initial = {
+        outcome: def.current?.outcome ?? '',
+        ...(def.current?.ticks ?? NO_TICKS),
+        reason: def.current?.reason ?? '',
+        vote_number: def.current?.vote_number ?? '',
+    };
+    const form = useForm(initial);
     const errors = form.errors as Record<string, string>;
     const [editing, setEditing] = useState(def.current === null);
     const [confirming, setConfirming] = useState(false);
     const funding = def.track === 'funding';
-    const positives = def.outcomes.filter((o) => o.positive).map((o) => o.value);
-    const negativeValue = def.outcomes.find((o) => !o.positive)?.value;
-    const ticks = fundingTicks(form.data.outcome, positives, negativeValue);
-    const chosenLabel =
-        form.data.outcome === BOTH_POSITIVE
-            ? def.outcomes
-                  .filter((o) => o.positive)
-                  .map((o) => o.label)
-                  .join('; ')
-            : (def.outcomes.find((o) => o.value === form.data.outcome)?.label ?? '');
-    const negative = form.data.outcome !== '' && form.data.outcome === negativeValue;
+    const ticked = FUNDING_BOXES.filter((b) => form.data[b.key]);
+    const chosenLabel = funding ? ticked.map((b) => b.label).join('; ') : (def.outcomes.find((o) => o.value === form.data.outcome)?.label ?? '');
+    const negative = funding
+        ? form.data.virement_required
+        : form.data.outcome !== '' && def.outcomes.some((o) => o.value === form.data.outcome && !o.positive);
+    const chosen = funding ? ticked.length > 0 : form.data.outcome !== '';
     const voteNumber = form.data.vote_number.trim();
-    const toggle = (value: string, checked: boolean) => {
-        const next = checked
-            ? value === negativeValue
-                ? [value]
-                : [...ticks.filter((t) => t !== negativeValue), value]
-            : ticks.filter((t) => t !== value);
-        form.setData('outcome', fundingOutcome(next, positives, negativeValue));
-    };
     // Funding: a reason only for Virement Required. Technical keeps its optional note.
     const showReason = !funding || negative;
     const choiceLabel = funding ? 'Status' : 'Outcome';
@@ -91,7 +68,17 @@ export function ReviewOutcomeForm({ caseId, form: def }: { caseId: string; form:
     };
 
     const record = () => {
-        form.transform((data) => ({ ...data, reason: showReason ? data.reason : '', vote_number: funding ? data.vote_number : '' }));
+        form.transform((data) =>
+            funding
+                ? {
+                      funds_available: data.funds_available,
+                      verified_by_accounts: data.verified_by_accounts,
+                      virement_required: data.virement_required,
+                      reason: showReason ? data.reason : '',
+                      vote_number: data.vote_number,
+                  }
+                : { outcome: data.outcome, reason: data.reason },
+        );
         form.post(route(def.track === 'technical' ? 'cases.technical' : 'cases.funding', caseId), {
             preserveScroll: true,
             preserveState: 'errors',
@@ -101,7 +88,7 @@ export function ReviewOutcomeForm({ caseId, form: def }: { caseId: string; form:
     };
 
     const keepCurrent = () => {
-        form.setData({ outcome: def.current?.outcome ?? '', reason: def.current?.reason ?? '', vote_number: def.current?.vote_number ?? '' });
+        form.setData(initial);
         form.clearErrors();
         setEditing(false);
     };
@@ -111,7 +98,7 @@ export function ReviewOutcomeForm({ caseId, form: def }: { caseId: string; form:
             <ActionPanel
                 title={`Your ${def.label.toLowerCase()} is recorded`}
                 icon={CircleCheck}
-                description="Nothing else is needed from you on this case for now. You can change the outcome until the case is marked ready for file."
+                description="Nothing else is needed from you on this case for now. You can change the outcome until the file number is created."
                 actions={
                     <Button type="button" variant="outline" size="sm" className="active:scale-[0.97]" onClick={() => setEditing(true)}>
                         {funding ? 'Change Status' : 'Change Outcome'}
@@ -132,7 +119,7 @@ export function ReviewOutcomeForm({ caseId, form: def }: { caseId: string; form:
 
     return (
         <ActionPanel
-            title={`Your ${def.label.toLowerCase()}`}
+            title={funding ? 'Record Funding Confirmation' : `Your ${def.label.toLowerCase()}`}
             icon={ClipboardCheck}
             description={def.current ? undefined : funding ? 'You have not recorded a funding status yet.' : 'You have not recorded an outcome yet.'}
             onSubmit={review}
@@ -143,7 +130,7 @@ export function ReviewOutcomeForm({ caseId, form: def }: { caseId: string; form:
                             {funding ? 'Keep Current Status' : 'Keep Current Outcome'}
                         </Button>
                     )}
-                    <Button type="submit" size="sm" className="active:scale-[0.97]" disabled={form.processing || form.data.outcome === ''}>
+                    <Button type="submit" size="sm" className="active:scale-[0.97]" disabled={form.processing || !chosen}>
                         {funding ? 'Record Status' : 'Record Outcome'}
                     </Button>
                 </>
@@ -153,24 +140,23 @@ export function ReviewOutcomeForm({ caseId, form: def }: { caseId: string; form:
                 <fieldset className="fieldset min-w-0 gap-2 py-0" aria-describedby={`${id}-outcome-hint ${id}-outcome-error`}>
                     <legend className="fieldset-legend pt-0 text-sm capitalize">CAB Status</legend>
                     <p id={`${id}-outcome-hint`} className="label whitespace-normal">
-                        Tick one or both of the first two. Virement Required is on its own.
+                        Tick every box that applies. Funding is confirmed with the first two ticked and no virement.
                     </p>
                     <div className="flex min-w-0 flex-col gap-2">
-                        {def.outcomes.map((o) => (
+                        {FUNDING_BOXES.map((box) => (
                             <label
-                                key={o.value}
-                                htmlFor={`${id}-${o.value}`}
+                                key={box.key}
+                                htmlFor={`${id}-${box.key}`}
                                 className="border-base-300 rounded-field text-base-content hover:border-base-content/30 has-[:checked]:border-primary has-[:checked]:bg-primary/5 flex min-h-11 w-full min-w-0 cursor-pointer items-start gap-3 border px-3 py-2.5 text-sm transition-colors duration-150 motion-reduce:transition-none md:min-h-10"
                             >
                                 <input
                                     type="checkbox"
-                                    id={`${id}-${o.value}`}
-                                    aria-label={o.label}
+                                    id={`${id}-${box.key}`}
                                     className="checkbox checkbox-sm mt-px shrink-0"
-                                    checked={ticks.includes(o.value)}
-                                    onChange={(e) => toggle(o.value, e.target.checked)}
+                                    checked={form.data[box.key]}
+                                    onChange={(e) => form.setData(box.key, e.target.checked)}
                                 />
-                                <span className="font-medium break-words">{o.label}</span>
+                                <span className="font-medium break-words">{box.label}</span>
                             </label>
                         ))}
                     </div>
@@ -253,7 +239,7 @@ export function ReviewOutcomeForm({ caseId, form: def }: { caseId: string; form:
                             ...(showReason ? ([[negative ? 'Reason' : 'Note', reason === '' ? 'None' : reason]] as [string, string][]) : []),
                         ]}
                     />
-                    <p className="text-base-content/70 text-sm">You can change it until the case is marked ready for file.</p>
+                    <p className="text-base-content/70 text-sm">You can change it until the file number is created.</p>
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={() => setConfirming(false)} disabled={form.processing}>
                             Go Back

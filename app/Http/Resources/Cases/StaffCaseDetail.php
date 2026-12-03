@@ -24,14 +24,14 @@ use App\Queries\QueryView;
 use App\Submissions\ExpiryRisk;
 use App\Support\Display;
 use App\Workflow\Actions\EndCase;
-use App\Workflow\Actions\MarkReadyForFile;
+use App\Workflow\Actions\PrepareFile;
 use App\Workflow\Actions\RecordHardcopy;
 use App\Workflow\Actions\RecordLegalDecision;
 use App\Workflow\Actions\RecordPsDecision;
 use App\Workflow\Actions\RouteReturnedCase;
 use App\Workflow\Actions\SendToLegal;
-use App\Workflow\EligibleReviewers;
 use App\Workflow\FileTracking;
+use App\Workflow\FundingTicks;
 use App\Workflow\NextStep;
 use App\Workflow\StageWording;
 use App\Workflow\TrackCalculator;
@@ -64,7 +64,10 @@ final class StaffCaseDetail
         $reviewForms = self::reviewForms($case, $user);
 
         // Slice 10c: the same checks PrepareFile, SendToLegal and RecordLegalDecision run.
-        $canPrepare = $case->status === CaseStatus::READY_FOR_FILE
+        // Kyle, 2026-12-03 (Group D2): Create File Number shows once the gate passes (In review)
+        // or on a case already Ready for file.
+        $canPrepare = ($case->status === CaseStatus::READY_FOR_FILE
+                || ($case->status === CaseStatus::IN_REVIEW && TransitionRules::gateMissing($case) === []))
             && Gate::forUser($user)->allows('act', [$case, Permission::FilePrepare->value]);
         $canSendToLegal = $case->status === CaseStatus::FILE_PREPARED
             && Gate::forUser($user)->allows('act', [$case, Permission::FilePrepare->value]);
@@ -96,9 +99,8 @@ final class StaffCaseDetail
             // Slice 10e: the case's existing file number when it has one (a second round), else the config prefix.
             // NEXT-STEP-1: the Next Step card (staff only; the vendor DTOs never carry it).
             'next_step' => NextStep::for($case, $user),
-            'file_no_default' => $canPrepare ? (filled($case->file_no) ? (string) $case->file_no : (string) config('cases.file_no_prefix', '')) : null,
-            // Slice 10c: eligible Legal officers (id and name), only for a user who may send to Legal.
-            'legal_officers' => $canSendToLegal ? app(EligibleReviewers::class)->legal() : null,
+            // Kyle, 2026-12-03: the next running number in the series (PrepareFile::suggest), editable.
+            'file_no_default' => $canPrepare ? (filled($case->file_no) ? (string) $case->file_no : PrepareFile::suggest()) : null,
             'legal_form' => $canDecide ? [
                 'decisions' => array_map(fn (string $d) => [
                     'value' => $d,
@@ -139,11 +141,13 @@ final class StaffCaseDetail
             'funding_summary' => $user->can(ReviewDesk::Funding->permission()->value) ? self::fundingSummary($case) : null,
             // Kyle, 2026-11-23: stock may expire before use (advisory; ExpiryRisk::flag). Null when nothing to flag.
             'expiry_flag' => ExpiryRisk::flag($case),
-            'timeline' => self::timeline($case),
+            // Kyle, 2026-12-03 (Group E): History and Where Is The File are not sent to
+            // Technocrats, CAB or Legal (case.history.view, tracking.view), so the page has nothing to show.
+            'timeline' => $user->can(Permission::CaseHistoryView->value) ? self::timeline($case) : null,
             // Kyle, 2026-11-24: the Where Is The File tab: where the file is, days per unit and every stage visit.
             // Kyle, 2026-11-26: "Where Is The File" adds the lanes (FileTracking::path).
             // Kyle, 2026-11-26: a Technocrat, CAB or Legal officer sees the times of their own part only (ViewerScope).
-            'tracking' => (function () use ($case, $user) {
+            'tracking' => ! $user->can(Permission::TrackingView->value) ? null : (function () use ($case, $user) {
                 $stages = FileTracking::timeline($case);
 
                 return FileTracking::forViewer([
@@ -152,15 +156,10 @@ final class StaffCaseDetail
                     'path' => FileTracking::path($case, $stages),
                 ], ViewerScope::lanes($user));
             })(),
-            'assignments' => self::assignments($case),
+            'assignments' => $user->can(Permission::CaseHistoryView->value) ? self::assignments($case) : [],
             'gate' => self::gate($case),
             // Slice 10b: the outcome forms this user may use (empty for everyone else).
             'review_forms' => $reviewForms,
-            // Slice 10a: eligible reviewers, only for a user who may send this case for review.
-            'reviewers' => $canForward ? [
-                ReviewDesk::Technical->field() => app(EligibleReviewers::class)->for(ReviewDesk::Technical),
-                ReviewDesk::Funding->field() => app(EligibleReviewers::class)->for(ReviewDesk::Funding),
-            ] : null,
             // OVERNIGHT-2 (D2): the queries this user may see, and the routes they may raise one on.
             'queries' => QueryView::forStaff($case, $user),
             // A page prop named "can" replaces the shared one, so the shared
@@ -170,16 +169,14 @@ final class StaffCaseDetail
                 'cases' => Gate::forUser($user)->allows('viewStaffCases', ProcurementCase::class),
                 'download_documents' => $user->can(Permission::DocumentDownload->value),
                 // Slice 9b actions: the same policy checks the services run.
-                'intake' => $case->status === CaseStatus::SUBMITTED
-                    && Gate::forUser($user)->allows('act', [$case, Permission::CaseIntake->value]),
+                // (Kyle, 2026-12-03: intake is automatic on submit; there is no intake action.)
                 'record_hardcopy' => in_array($case->status, RecordHardcopy::STATUSES, true)
                     && Gate::forUser($user)->allows('act', [$case, Permission::HardcopyConfirm->value]),
                 // Slice 10a: the same check ForwardForReview runs.
                 'forward_for_review' => $canForward,
-                // Slice 10b: the same checks RecordReviewOutcome and MarkReadyForFile run.
+                // Slice 10b: the same checks RecordReviewOutcome runs.
                 'record_review' => $reviewForms !== [],
-                'mark_ready_for_file' => $case->status === CaseStatus::IN_REVIEW
-                    && Gate::forUser($user)->allows('act', [$case, Permission::FilePrepare->value]),
+                // Kyle, 2026-12-03: Create File Number (Mark Ready for File is gone).
                 'prepare_file' => $canPrepare,
                 'send_to_legal' => $canSendToLegal,
                 'record_legal_decision' => $canDecide,
@@ -244,7 +241,6 @@ final class StaffCaseDetail
             'case' => [...StaffCaseSummary::fields($case), 'item_description' => null, 'category' => null, 'file_no' => null],
             'next_step' => null,
             'file_no_default' => null,
-            'legal_officers' => null,
             'legal_form' => null,
             'returned' => null,
             'ps_form' => null,
@@ -258,20 +254,19 @@ final class StaffCaseDetail
             'documents' => [],
             'summary' => null,
             'funding_summary' => null,
-            'timeline' => [],
+            'timeline' => null,
             'tracking' => null,
             'assignments' => [],
             'gate' => null,
             'review_forms' => [],
-            'reviewers' => null,
             'ended' => null,
             'queries' => QueryView::forStaff($case, $user),
             'can' => [
                 'requests' => $user->can(Permission::CaseSubmit->value),
                 'cases' => Gate::forUser($user)->allows('viewStaffCases', ProcurementCase::class),
                 ...array_fill_keys([
-                    'download_documents', 'intake', 'record_hardcopy', 'forward_for_review', 'record_review',
-                    'mark_ready_for_file', 'prepare_file', 'send_to_legal', 'record_legal_decision',
+                    'download_documents', 'record_hardcopy', 'forward_for_review', 'record_review',
+                    'prepare_file', 'send_to_legal', 'record_legal_decision',
                     'record_ps_decision', 'route_onward', 'issue_letter', 'close_case',
                     'withdraw', 'reject_final',
                 ], false),
@@ -364,7 +359,7 @@ final class StaffCaseDetail
             RouteReturnedCase::TECHNOCRATS => [
                 'value' => $d,
                 'label' => StageWording::ROUTE_DESTINATIONS[$d],
-                'consequence' => 'The case returns to In review. The technical review restarts with the Technocrats you choose; funding and hardcopy stay as recorded.',
+                'consequence' => 'The case returns to In review. The technical review restarts with everyone in the Technocrats unit; funding and hardcopy stay as recorded.',
                 'available' => true,
             ],
             RouteReturnedCase::LEGAL => [
@@ -372,7 +367,7 @@ final class StaffCaseDetail
                 'label' => StageWording::ROUTE_DESTINATIONS[$d],
                 'consequence' => $legalNames === []
                     ? RouteReturnedCase::NO_LEGAL_OFFICER.'.'
-                    : 'The case goes back to With Legal, to the Legal officer'.(count($legalNames) > 1 ? 's' : '').' already assigned: '.implode(', ', $legalNames).'.',
+                    : 'The case goes back to With Legal, to the Legal Unit.',
                 'available' => $legalNames !== [],
             ],
             RouteReturnedCase::PS => [
@@ -396,11 +391,6 @@ final class StaffCaseDetail
             'destinations' => $options,
             'suggested' => $suggested,
             'suggested_line' => $suggestedLabel !== null ? "Suggested: {$suggestedLabel}" : null,
-            'technocrats' => in_array(RouteReturnedCase::TECHNOCRATS, $destinations, true)
-                ? app(EligibleReviewers::class)->for(ReviewDesk::Technical)
-                : [],
-            'reviewers_min' => RouteReturnedCase::REVIEWERS_MIN,
-            'reviewers_max' => RouteReturnedCase::REVIEWERS_MAX,
             'note_min' => RouteReturnedCase::NOTE_MIN,
             'note_max' => RouteReturnedCase::NOTE_MAX,
             'timeline' => array_slice(array_reverse(self::timeline($case)), 0, 8),
@@ -489,9 +479,9 @@ final class StaffCaseDetail
                 'state' => $track instanceof TrackStatus ? $track->label() : 'Not started',
                 'reviewers' => TrackCalculator::reviewers($case, $desk)->map(fn (array $r) => [
                     'name' => $r['assignment']->user?->name,
-                    'outcome' => $r['latest']?->outcome->label(),
+                    'outcome' => $r['latest']?->label(),
                     'recorded_at' => $r['latest']?->created_at?->copy()->utc()->toIso8601ZuluString(),
-                    'reason' => $r['latest'] !== null && ! $r['latest']->outcome->isPositive() ? $r['latest']->reason : null,
+                    'reason' => $r['latest'] !== null && $r['latest']->outcome->isNegative() ? $r['latest']->reason : null,
                     'vote_number' => $r['latest']?->vote_number, // Kyle, 2026-12-02 (staff-only DTO)
                 ])->values()->all(),
                 // Backlog, 2026-11-25: every outcome recorded on this desk, oldest first (the CAB status history).
@@ -521,7 +511,7 @@ final class StaffCaseDetail
         return [
             'rows' => $rows,
             'open' => $inReview && $missing === [],
-            'missing' => $inReview ? MarkReadyForFile::messages($missing) : [],
+            'missing' => $inReview ? PrepareFile::gateMessages($missing) : [],
         ];
     }
 
@@ -543,10 +533,10 @@ final class StaffCaseDetail
             ->orderBy('id')
             ->get()
             ->map(fn (CaseTrackEvent $e) => [
-                'outcome' => $e->outcome->label(),
+                'outcome' => $e->label(),
                 'by' => $e->actor?->name,
                 'at' => $e->created_at?->copy()->utc()->toIso8601ZuluString(),
-                'reason' => $e->outcome->isPositive() ? null : $e->reason,
+                'reason' => $e->outcome->isNegative() ? $e->reason : null,
                 'vote_number' => $e->vote_number,
             ])
             ->values()
@@ -576,15 +566,16 @@ final class StaffCaseDetail
             $forms[] = [
                 'track' => $desk->value,
                 'label' => $desk->label(),
-                // Kyle, 2026-11-24: funding has three (two positive, Virement Required last).
-                // Kyle, 2026-12-02: the two positive ones are tick boxes; both ticked is sent as funds_and_verified.
-                'outcomes' => array_map(
+                // Kyle, 2026-12-03 (Group E): funding is three tick boxes in any combination
+                // (FundingTicks); the form sends funds_available, verified_by_accounts, virement_required.
+                'outcomes' => $desk === ReviewDesk::Funding ? [] : array_map(
                     fn (ReviewOutcome $o) => ['value' => $o->value, 'label' => $o->label(), 'positive' => $o->isPositive()],
                     $desk->outcomes(),
                 ),
                 'current' => $latest === null ? null : [
                     'outcome' => $latest->outcome->value,
-                    'label' => $latest->outcome->label(),
+                    'label' => $latest->label(),
+                    'ticks' => $desk === ReviewDesk::Funding ? FundingTicks::fromEvent($latest)->toArray() : null,
                     'reason' => $latest->reason,
                     'vote_number' => $latest->vote_number,
                     'recorded_at' => $latest->created_at?->copy()->utc()->toIso8601ZuluString(),

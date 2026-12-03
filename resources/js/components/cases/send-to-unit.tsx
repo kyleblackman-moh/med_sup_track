@@ -2,7 +2,7 @@ import { actionTextareaClass } from '@/components/cases/action-panel';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { type ActionConfirm, type EligibleReviewers, type ReviewerOption } from '@/types/cases';
+import { type ActionConfirm } from '@/types/cases';
 import { useForm } from '@inertiajs/react';
 import { FormEvent } from 'react';
 
@@ -11,46 +11,30 @@ const LABEL = 'label text-base-content text-sm font-medium capitalize';
 
 interface Props {
     caseId: string;
-    reviewers: EligibleReviewers;
+    /** The action's route: cases.forward (Technocrats and CAB) or cases.legal.send (Legal Unit). */
+    routeName: 'cases.forward' | 'cases.legal.send';
+    /** The server's error key for the step as a whole ("forward", "send_to_legal"). */
+    errorKey: string;
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    /** NEXT-STEP-1: the server's title, what happens and the confirm button (naming the destination). */
+    /** NEXT-STEP-1: the server's title, what happens and the confirm button ("Send to Legal Unit"). */
     confirm: ActionConfirm;
 }
 
-/** First error for a field or any of its items (technocrats, technocrats.0, ...). */
-function fieldError(errors: Record<string, string>, field: string): string | undefined {
-    return errors[field] ?? Object.entries(errors).find(([key]) => key.startsWith(`${field}.`))?.[1];
-}
-
-/** Kyle, 2026-11-26: who receives it, read-only (no choosing: it goes to both desks). */
-function Recipients({ legend, options, error }: { legend: string; options: ReviewerOption[]; error?: string }) {
-    return (
-        <div className="grid gap-1 text-sm">
-            <p className="font-medium capitalize">{legend}</p>
-            {options.length === 0 ? (
-                <p className="text-warning">No one can take this yet. Ask ICT to give an officer the role.</p>
-            ) : (
-                <p className="text-base-content/70">{options.map((o) => o.name).join(', ')}</p>
-            )}
-            <InputError message={error} />
-        </div>
-    );
-}
-
 /**
- * Send for review (slice 10a, T3), opened from the Next Step card. The dialog
- * is the confirmation: it names the case (drug, DIN and reference), the
- * destination and what happens, in the server's words. Kyle, 2026-11-26: no
- * reviewer choice; the server assigns every eligible Technocrat and CAB officer.
+ * Kyle, 2026-12-03 (Group C): a case is sent to a UNIT, never to a named officer,
+ * so there is nobody to choose. Opened from the Next Step card; the dialog is
+ * the confirmation (the server's words name the unit and what happens) with an
+ * optional instruction. Used for Send to Technocrats and CAB and Send to Legal Unit.
  */
-export function ForwardForReview({ caseId, reviewers, open, onOpenChange: setOpen, confirm }: Props) {
+export function SendToUnit({ caseId, routeName, errorKey, open, onOpenChange: setOpen, confirm }: Props) {
     const form = useForm<{ instruction: string }>({ instruction: '' });
     const errors = form.errors as Record<string, string>;
+    const id = `${errorKey}-instruction`;
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
-        form.post(route('cases.forward', caseId), {
+        form.post(route(routeName, caseId), {
             preserveScroll: true,
             onSuccess: () => {
                 form.reset();
@@ -68,32 +52,28 @@ export function ForwardForReview({ caseId, reviewers, open, onOpenChange: setOpe
                         <DialogDescription>{confirm.body}</DialogDescription>
                     </DialogHeader>
 
-                    <div className="border-base-300 rounded-box grid gap-3 border p-3 sm:grid-cols-2">
-                        <Recipients legend="Technocrats" options={reviewers.technocrats} error={fieldError(errors, 'technocrats')} />
-                        <Recipients legend="CAB Officers" options={reviewers.cab_officers} error={fieldError(errors, 'cab_officers')} />
-                    </div>
-
                     <fieldset className="fieldset py-0">
-                        <label className={LABEL} htmlFor="forward-instruction">
+                        <label className={LABEL} htmlFor={id}>
                             Instruction
                         </label>
                         <textarea
-                            id="forward-instruction"
+                            id={id}
+                            aria-label="Instruction"
                             rows={3}
                             maxLength={500}
                             className={actionTextareaClass}
                             value={form.data.instruction}
                             onChange={(e) => form.setData('instruction', e.target.value)}
                             aria-invalid={errors.instruction ? true : undefined}
-                            aria-describedby="forward-instruction-hint forward-instruction-error"
+                            aria-describedby={`${id}-hint ${id}-error`}
                         />
-                        <p id="forward-instruction-hint" className="label whitespace-normal">
-                            Up to 500 characters. Shown to staff in the case timeline.
+                        <p id={`${id}-hint`} className="label whitespace-normal">
+                            Optional. Up to 500 characters. Shown to staff in the case timeline.
                         </p>
-                        <InputError id="forward-instruction-error" message={errors.instruction} />
+                        <InputError id={`${id}-error`} message={errors.instruction} />
                     </fieldset>
 
-                    <InputError message={errors.forward} />
+                    <InputError message={errors[errorKey] ?? errors.technocrats ?? errors.cab_officers ?? errors.route} />
 
                     <DialogFooter className="gap-2">
                         <Button type="button" variant="ghost" onClick={() => setOpen(false)} disabled={form.processing}>

@@ -1,33 +1,35 @@
 import { ActionPanel } from '@/components/cases/action-panel';
 import { HardcopyRecordForm } from '@/components/cases/case-actions';
-import { ForwardForReview } from '@/components/cases/forward-for-review';
-import { LegalDecisionForm, PrepareFileForm, SendToLegal } from '@/components/cases/legal-actions';
+import { LegalDecisionForm, PrepareFileForm } from '@/components/cases/legal-actions';
 import { IssueLetterForm } from '@/components/cases/letter-actions';
 import { PsDecisionForm } from '@/components/cases/ps-actions';
 import { ReviewOutcomeForm } from '@/components/cases/review-actions';
+import { SendToUnit } from '@/components/cases/send-to-unit';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
-    type EligibleReviewers,
     type LegalForm,
     type NextStepAction,
     type NextStepItem,
     type NextStepView,
     type PsForm,
-    type ReviewerOption,
     type ReviewForm,
     type RouteDestination,
 } from '@/types/cases';
-import { Link, useForm } from '@inertiajs/react';
-import { Circle, CircleCheck, FileDown, Info, MessagesSquare, QrCode, Signpost } from 'lucide-react';
+import { useForm } from '@inertiajs/react';
+import { Circle, CircleCheck, FileDown, Info, MessagesSquare, Signpost } from 'lucide-react';
 import { useState } from 'react';
 
 /** Actions that post with no input: the card's own confirmation dialog, then the route. */
 const SIMPLE_ROUTES: Record<string, string> = {
-    intake: 'cases.intake',
-    mark_ready_for_file: 'cases.ready',
     close_case: 'cases.close',
+};
+
+/** Kyle, 2026-12-03 (Group C): steps that send the case to a unit (no one to choose). */
+const UNIT_ROUTES: Record<string, { route: 'cases.forward' | 'cases.legal.send'; errorKey: string }> = {
+    forward_for_review: { route: 'cases.forward', errorKey: 'forward' },
+    send_to_legal: { route: 'cases.legal.send', errorKey: 'send_to_legal' },
 };
 
 /** Actions whose form opens inside the card (each has its own confirmation step). */
@@ -39,9 +41,7 @@ interface Props {
     reference: string | null;
     organisation: string | null;
     next: NextStepView;
-    reviewers: EligibleReviewers | null;
     fileNoDefault: string | null;
-    legalOfficers: ReviewerOption[] | null;
     legalForm: LegalForm | null;
     psForm: PsForm | null;
     reviewForms: ReviewForm[];
@@ -67,10 +67,7 @@ function ChecklistRow({ item }: { item: NextStepItem }) {
                     <span className="font-medium">{item.label}</span>
                     <span className="text-base-content/70"> · {item.state}</span>
                 </p>
-                <p className="text-base-content/70">
-                    Held by {item.holder}
-                    {item.people.length > 0 && `: ${item.people.join(', ')}`}
-                </p>
+                <p className="text-base-content/70">Held by {item.holder}</p>
             </div>
         </li>
     );
@@ -117,20 +114,20 @@ function ConfirmAction({
 }
 
 /**
- * NEXT-STEP-1: where the file is, who holds it, what happens next, what is
- * missing, and the actions this user may take now, at the top of the staff
- * case page's action column on every tab (ActionPanel, buttons in its footer). Every word comes from the server's NextStep DTO;
- * this only renders it. A user without the permission sees the holder and the
+ * NEXT-STEP-1: what happens next, what is missing, and the actions this user
+ * may take now, at the top of the staff case page's action column on every tab
+ * (ActionPanel, buttons in its footer). Every word comes from the server's
+ * NextStep DTO; this only renders it. A user without the permission sees the
  * instruction but no button. Disabled actions stay visible with their reason.
+ * Kyle, 2026-12-03 (D5): no "Where this file is" block; Export PDF sits right
+ * beside the primary action. The cover sheet is gone (D6).
  */
 export function NextStepCard({
     caseId,
     reference,
     organisation,
     next,
-    reviewers,
     fileNoDefault,
-    legalOfficers,
     legalForm,
     psForm,
     reviewForms,
@@ -138,15 +135,17 @@ export function NextStepCard({
     onRoute,
     onOpenQueries,
 }: Props) {
-    // Kyle, 2026-11-26: ?next=<action> (Prepare File sends ?next=send_to_legal) opens that step's dialog at once.
+    // Kyle, 2026-11-26: ?next=<action> opens that step's dialog at once.
     const [dialog, setDialog] = useState<string | null>(() => {
         const wanted = new URLSearchParams(window.location.search).get('next');
         return wanted !== null && next.actions.some((a) => a.key === wanted && a.enabled) ? wanted : null;
     });
     const [expanded, setExpanded] = useState<string | null>(null);
 
-    // Buttons at the end of the panel: secondary first, the primary step last.
-    const ordered = [...next.actions.filter((a) => !a.primary), ...next.actions.filter((a) => a.primary)];
+    // Buttons at the end of the panel: secondary first, then Export PDF, the primary step last.
+    const secondary = next.actions.filter((a) => !a.primary);
+    const primary = next.actions.filter((a) => a.primary);
+    const ordered = [...secondary, ...primary];
     const expandedAction = next.actions.find((a) => a.key === expanded) ?? null;
     const reasons = ordered.filter((a) => a.disabled_reason);
     const hardcopyForms = next.checklist.filter((item) => item.hardcopy_form);
@@ -176,7 +175,10 @@ export function NextStepCard({
     };
 
     const open = (action: NextStepAction) => {
-        if (action.route !== null) {
+        if (action.key === 'raise_vendor_query') {
+            // Kyle, 2026-12-03 (D3): the query is written on the Queries tab.
+            onOpenQueries();
+        } else if (action.route !== null) {
             onRoute?.(action.route);
         } else if (INLINE.includes(action.key)) {
             setExpanded(expanded === action.key ? null : action.key);
@@ -190,42 +192,29 @@ export function NextStepCard({
             <ActionPanel
                 title="Next Step"
                 icon={Signpost}
-                description={
-                    <>
-                        <span>Where This File Is: </span>
-                        <span className="text-base-content font-medium">{next.stage}</span>
-                        {next.holder && (
-                            <>
-                                <span> · Held by </span>
-                                <span className="text-base-content font-medium">{next.holder}</span>
-                                {next.assigned.length > 0 && <span className="text-base-content"> ({next.assigned.join(', ')})</span>}
-                            </>
-                        )}
-                        {next.since_label && (
-                            <>
-                                <span> · Since </span>
-                                <time dateTime={next.since ?? undefined} className="text-base-content tabular-nums">
-                                    {next.since_label}
-                                </time>
-                            </>
-                        )}
-                    </>
-                }
                 actions={
                     <>
+                        {secondary.map((action) => (
+                            <Button
+                                key={action.key}
+                                type="button"
+                                size="sm"
+                                variant={action.primary ? 'default' : 'outline'}
+                                className="active:scale-[0.97]"
+                                disabled={!action.enabled}
+                                aria-expanded={INLINE.includes(action.key) ? expanded === action.key : undefined}
+                                aria-describedby={action.disabled_reason ? `next-step-${action.key}-reason` : undefined}
+                                onClick={() => open(action)}
+                            >
+                                {action.label}
+                            </Button>
+                        ))}
                         {/* Backlog, 2026-11-25: the request letter, for anyone who can see the case (the route checks it). */}
                         <a href={route('cases.letter', caseId)} className="btn btn-outline btn-sm" download>
                             <FileDown className="size-4" aria-hidden="true" />
                             Export PDF
                         </a>
-                        {/* FR-03: the printable hardcopy cover sheet (QR of the reference); every case past draft has a reference. */}
-                        {reference && (
-                            <Link href={route('cases.cover-sheet', caseId)} className="btn btn-outline btn-sm">
-                                <QrCode className="size-4" aria-hidden="true" />
-                                Cover Sheet
-                            </Link>
-                        )}
-                        {ordered.map((action) => (
+                        {primary.map((action) => (
                             <Button
                                 key={action.key}
                                 type="button"
@@ -272,33 +261,19 @@ export function NextStepCard({
                         />
                     ))}
 
-                {next.actions.map((action) => {
-                    if (action.key === 'forward_for_review' && reviewers) {
-                        return (
-                            <ForwardForReview
-                                key={action.key}
-                                caseId={caseId}
-                                reviewers={reviewers}
-                                open={dialog === action.key}
-                                onOpenChange={(o) => setDialog(o ? action.key : null)}
-                                confirm={action.confirm}
-                            />
-                        );
-                    }
-                    if (action.key === 'send_to_legal' && legalOfficers) {
-                        return (
-                            <SendToLegal
-                                key={action.key}
-                                caseId={caseId}
-                                officers={legalOfficers}
-                                open={dialog === action.key}
-                                onOpenChange={(o) => setDialog(o ? action.key : null)}
-                                confirm={action.confirm}
-                            />
-                        );
-                    }
-                    return null;
-                })}
+                {next.actions
+                    .filter((a) => a.key in UNIT_ROUTES)
+                    .map((action) => (
+                        <SendToUnit
+                            key={action.key}
+                            caseId={caseId}
+                            routeName={UNIT_ROUTES[action.key].route}
+                            errorKey={UNIT_ROUTES[action.key].errorKey}
+                            open={dialog === action.key}
+                            onOpenChange={(o) => setDialog(o ? action.key : null)}
+                            confirm={action.confirm}
+                        />
+                    ))}
             </ActionPanel>
 
             {/* The checklist's Date Received form, as its own panel. */}

@@ -88,7 +88,7 @@ final class QueryView
             'raised_by' => $query->raisedBy?->name,
             'raised_on' => self::day($query->created_at),
             'waiting_on' => self::waitingOn($case, $query),
-            // The CMO's desk reading a query it takes no part in (for example a direct Technocrat to vendor query).
+            // The CMO's desk reading a query it takes no part in (an older direct query).
             'read_only' => $side === null,
             'can_reply' => QueryAccess::canReply($user, $case, $query),
             // D4: the same predicates the Next Step card and the work queue use.
@@ -220,7 +220,7 @@ final class QueryView
         return [
             'from' => $raiser !== null ? "{$raiser} ({$fromOffice})" : $fromOffice,
             'to' => $named !== null ? "{$named} ({$toOffice})" : $toOffice,
-            'route' => $fromOffice.' to '.$toOffice.($query->via_cmo ? ' via the '.StageWording::CMO_OFFICE : ', direct'),
+            'route' => $fromOffice.' to '.$toOffice.QueryWording::via((bool) $query->via_cmo, $query->raised_by_role, $query->raised_to_role, ' '),
             'via_cmo' => (bool) $query->via_cmo,
             'holder' => match ($query->status) {
                 QueryStatus::AWAITING_FORWARD => StageWording::CMO_OFFICE,

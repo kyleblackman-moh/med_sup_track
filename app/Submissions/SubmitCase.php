@@ -91,6 +91,12 @@ final class SubmitCase
 
             $this->assignToRegistryPool($locked, $actor);
 
+            // Kyle, 2026-12-03 (Group D1): straight on to CMO intake, as the system (T2),
+            // in the same transaction. The registry pool row stays active: the CMO's
+            // Office records the hardcopy and sends the file on. The CMO is told by
+            // CaseSubmitted (T1).
+            $this->transitions->transition($locked->refresh(), CaseStatus::CMO_INTAKE, $actor, system: true);
+
             return SubmitResult::submitted($locked->refresh());
         });
     }

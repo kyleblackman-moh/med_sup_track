@@ -14,7 +14,9 @@ use Illuminate\Support\Facades\DB;
  * changes nothing; a row an administrator switched off stays off.
  *
  * A reply travels by the reverse of the route its query came by; on a via-CMO
- * route the CMO forwards each message both ways. Role names here are data
+ * route the CMO forwards each message both ways. Kyle, 2026-12-03 (D4): every
+ * route goes via the CMO (no direct Technocrat-vendor messages); a message the
+ * CMO's desk writes, or one addressed to it, needs no forward (QueryService). Role names here are data
  * (the query_routes table is read by role), never permission checks.
  */
 class QueryRouteSeeder extends Seeder
@@ -23,20 +25,22 @@ class QueryRouteSeeder extends Seeder
     public static function routes(): array
     {
         return [
-            ['from' => Role::Technocrat, 'to' => Role::VendorApplicant, 'via_cmo' => false, 'type' => QueryType::TECHNICAL,
-                'description' => 'Technocrat to the vendor, direct. The CMO is told and can read it.'],
+            ['from' => Role::Technocrat, 'to' => Role::VendorApplicant, 'via_cmo' => true, 'type' => QueryType::TECHNICAL,
+                'description' => 'Technocrat to the vendor, via the CMO.'],
             ['from' => Role::LegalOfficer, 'to' => Role::Technocrat, 'via_cmo' => true, 'type' => QueryType::LEGAL,
                 'description' => 'Legal to the Technocrats, via the CMO.'],
             ['from' => Role::PsOffice, 'to' => Role::Technocrat, 'via_cmo' => true, 'type' => QueryType::PS_TECHNICAL,
                 'description' => 'PS to the Technocrats (technical), via the CMO.'],
             ['from' => Role::PsOffice, 'to' => Role::LegalOfficer, 'via_cmo' => true, 'type' => QueryType::PS_LEGAL,
                 'description' => 'PS to Legal (legal-related), via the CMO.'],
-            ['from' => Role::Technocrat, 'to' => Role::Cmo, 'via_cmo' => false, 'type' => QueryType::TECHNICAL,
+            ['from' => Role::Technocrat, 'to' => Role::Cmo, 'via_cmo' => true, 'type' => QueryType::TECHNICAL,
                 'description' => 'Technocrat to the CMO, resolved internally.'],
-            ['from' => Role::Cmo, 'to' => Role::LegalOfficer, 'via_cmo' => false, 'type' => QueryType::LEGAL,
+            ['from' => Role::Cmo, 'to' => Role::LegalOfficer, 'via_cmo' => true, 'type' => QueryType::LEGAL,
                 'description' => 'The CMO forwards a query to Legal.'],
-            ['from' => Role::Cmo, 'to' => Role::Technocrat, 'via_cmo' => false, 'type' => QueryType::TECHNICAL,
+            ['from' => Role::Cmo, 'to' => Role::Technocrat, 'via_cmo' => true, 'type' => QueryType::TECHNICAL,
                 'description' => 'Rejections go to the CMO team, which sends them on to the Technocrats.'],
+            ['from' => Role::Cmo, 'to' => Role::VendorApplicant, 'via_cmo' => true, 'type' => QueryType::TECHNICAL,
+                'description' => 'The CMO to the vendor.'],
         ];
     }
 

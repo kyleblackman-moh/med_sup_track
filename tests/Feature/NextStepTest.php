@@ -12,6 +12,7 @@ use App\Workflow\Actions\SendToLegal;
 use App\Workflow\NextStep;
 use App\Workflow\StageWording;
 use Carbon\CarbonImmutable;
+use Database\Seeders\QueryRouteSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
@@ -24,6 +25,8 @@ use Spatie\Permission\PermissionRegistrar;
 beforeEach(function () {
     app(PermissionRegistrar::class)->forgetCachedPermissions();
     $this->seed(RolesAndPermissionsSeeder::class);
+    // Kyle, 2026-12-03 (D3): the CMO's "Query the Vendor" needs the cmo -> vendor route (the seeder adds only what is missing).
+    $this->seed(QueryRouteSeeder::class);
 });
 
 afterEach(function () {
@@ -82,13 +85,21 @@ function nsKeys(array $next): array
     return array_column($next['actions'], 'key');
 }
 
+/** The step actions, without the CMO desk's "Query the Vendor" (tested on its own below). */
+function nsStepKeys(array $next): array
+{
+    return array_values(array_diff(nsKeys($next), ['raise_vendor_query']));
+}
+
 /** status => [actor => expected action keys]; anyone not listed has none. */
 function nsMatrix(): array
 {
     return [
-        'Submitted' => [S::SUBMITTED, ['cmo' => ['intake'], 'registry' => ['intake']]],
+        // Kyle, 2026-12-03 (Group D1): intake is automatic, so SUBMITTED has no action.
+        'Submitted' => [S::SUBMITTED, []],
         'CMO Intake' => [S::CMO_INTAKE, ['cmo' => ['forward_for_review']]],
-        'In Review' => [S::IN_REVIEW, ['cmo' => ['mark_ready_for_file'], 'technocrat' => ['record_technical'], 'cab' => ['record_funding']]],
+        // Group D2: one "Create File Number" step (prepare_file) once the gate passes.
+        'In Review' => [S::IN_REVIEW, ['cmo' => ['prepare_file'], 'technocrat' => ['record_technical'], 'cab' => ['record_funding']]],
         'Ready for File' => [S::READY_FOR_FILE, ['cmo' => ['prepare_file']]],
         'File Prepared' => [S::FILE_PREPARED, ['cmo' => ['send_to_legal']]],
         'With Legal' => [S::WITH_LEGAL, ['legal' => ['legal_decision']]],
@@ -116,7 +127,7 @@ it('gives each actor exactly the actions their permission allows, and everyone t
     foreach ($actors as $name => $user) {
         $next = NextStep::for($case, $user);
 
-        expect(nsKeys($next))->toBe($expected[$name] ?? [], "{$status->value} as {$name}")
+        expect(nsStepKeys($next))->toBe($expected[$name] ?? [], "{$status->value} as {$name}")
             ->and($next['holder'])->toBe(NS_HOLDERS[$status->value])
             ->and($next['stage'])->toBe(StageWording::STAGES[$status->value]['stage'])
             ->and($next['instruction'])->toBeString()->not->toBe('');
@@ -125,8 +136,8 @@ it('gives each actor exactly the actions their permission allows, and everyone t
             expect($next['instruction'])->toBe(StageWording::vendor(StageWording::STAGES[$status->value]['instruction'], $case->organisation->name));
         }
 
-        // At most one primary, and only when there are actions.
-        expect(count(array_filter(array_column($next['actions'], 'primary'))))->toBe($next['actions'] === [] ? 0 : 1);
+        // At most one primary, and only when there are step actions ("Query the Vendor" is never primary).
+        expect(count(array_filter(array_column($next['actions'], 'primary'))))->toBe(nsStepKeys($next) === [] ? 0 : 1);
     }
 })->with(nsMatrix());
 
@@ -137,6 +148,35 @@ it('never gives a Technocrat a CMO action', function () {
         $keys = nsKeys(NextStep::for(nsCase($status, $actors), $actors['technocrat']));
         expect(array_diff($keys, ['record_technical']))->toBe([], $status->value);
     }
+});
+
+// Kyle, 2026-12-03 (D3): the CMO's desk may query the vendor from the Next Step card.
+it('offers the CMO desk "Query the Vendor" first, never primary, on every open case', function (S $status) {
+    $actors = nsActors();
+    $case = nsCase($status, $actors);
+
+    $next = NextStep::for($case, $actors['cmo']);
+    $query = $next['actions'][0];
+
+    expect($query)->toMatchArray([
+        'key' => 'raise_vendor_query',
+        'label' => 'Query the Vendor',
+        'destination' => $case->organisation->name,
+        'enabled' => true,
+        'primary' => false,
+    ])
+        ->and($query['confirm']['title'])->toBe('Query '.$case->organisation->name)
+        ->and(collect($next['actions'])->where('key', 'raise_vendor_query'))->toHaveCount(1);
+
+    foreach (['technocrat', 'cab', 'legal', 'ps', 'registry'] as $who) {
+        expect(nsKeys(NextStep::for($case, $actors[$who])))->not->toContain('raise_vendor_query', "{$status->value} as {$who}");
+    }
+})->with([S::SUBMITTED, S::CMO_INTAKE, S::IN_REVIEW, S::FILE_PREPARED, S::RETURNED_TO_CMO, S::LETTER_ISSUED]);
+
+it('does not offer "Query the Vendor" on a closed case', function () {
+    $actors = nsActors();
+
+    expect(nsKeys(NextStep::for(nsCase(S::CLOSED, $actors), $actors['cmo'])))->toBe([]);
 });
 
 it('gives system_admin and the auditor no case page and no actions', function (string $who) {
@@ -182,7 +222,7 @@ it('takes the vendor name from the organisation', function () {
 
     $next = NextStep::for($case, $actors['cmo']);
 
-    expect($next['actions'][0]['label'])->toBe('Issue Letter to '.$name)
+    expect(collect($next['actions'])->firstWhere('key', 'issue_letter')['label'])->toBe('Issue Letter to '.$name)
         ->and($next['instruction'])->toContain($name);
 });
 
@@ -217,7 +257,7 @@ it('offers a returned case only the destinations the rules allow, suggesting Tec
 
 // 3. The In Review gate ------------------------------------------------------------
 
-it('blocks Mark Ready for File until hardcopy, technical and funding are all done, naming who holds each missing one', function () {
+it('blocks Create File Number until hardcopy, technical and funding are all done, naming the unit that holds each missing one', function () {
     $actors = nsActors();
     $case = nsCase(S::IN_REVIEW, $actors, [
         'technical_track' => TrackStatus::PENDING,
@@ -225,18 +265,21 @@ it('blocks Mark Ready for File until hardcopy, technical and funding are all don
     ]);
 
     $next = NextStep::for($case, $actors['cmo']);
-    $ready = collect($next['actions'])->firstWhere('key', 'mark_ready_for_file');
+    $ready = collect($next['actions'])->firstWhere('key', 'prepare_file');
     $checklist = collect($next['checklist'])->keyBy('key');
 
-    expect($ready['enabled'])->toBeFalse()
-        ->and($ready['disabled_reason'])->toContain('Technical Consideration')
-        ->toContain('Technocrats')->toContain($actors['technocrat']->name)
+    // Kyle, 2026-12-03 (Group C): the unit, never a named officer.
+    expect($ready['label'])->toBe('Create File Number')
+        ->and($ready['primary'])->toBeTrue()
+        ->and($ready['enabled'])->toBeFalse()
+        ->and($ready['disabled_reason'])->toContain('Technical Consideration (Technocrats)')
+        ->not->toContain($actors['technocrat']->name)
         ->toContain('Hardcopy Received')->toContain("CMO's Office")
         ->not->toContain('Funding')
         ->and($checklist->keys()->all())->toBe(['hardcopy', 'technical', 'funding'])
         ->and($checklist['funding']['done'])->toBeTrue()
         ->and($checklist['technical']['done'])->toBeFalse()
-        ->and($checklist['technical']['people'])->toBe([$actors['technocrat']->name])
+        ->and($checklist['technical']['people'])->toBe([])
         ->and($checklist['funding']['holder'])->toBe('CAB')
         // The CMO may record the hardcopy, so the inline form is there.
         ->and($checklist['hardcopy']['hardcopy_form'])->not->toBeNull();
@@ -253,11 +296,11 @@ it('blocks Mark Ready for File until hardcopy, technical and funding are all don
 
     // All three done: enabled, no reason.
     $done = nsCase(S::IN_REVIEW, $actors);
-    $ready = collect(NextStep::for($done, $actors['cmo'])['actions'])->firstWhere('key', 'mark_ready_for_file');
+    $ready = collect(NextStep::for($done, $actors['cmo'])['actions'])->firstWhere('key', 'prepare_file');
     expect($ready['enabled'])->toBeTrue()->and($ready['disabled_reason'])->toBeNull();
 });
 
-it('names the assigned people and the plain date the file arrived', function () {
+it('names no assigned officer, only the plain date the file arrived', function () {
     $actors = nsActors();
     $case = nsCase(S::WITH_LEGAL, $actors);
     (new CaseTransition)->forceFill([
@@ -267,7 +310,9 @@ it('names the assigned people and the plain date the file arrived', function () 
 
     $next = NextStep::for($case, $actors['ps']);
 
-    expect($next['assigned'])->toBe([$actors['legal']->name])
+    // Kyle, 2026-12-03 (Group C): the case is with the Legal Unit, not a named officer.
+    expect($next['assigned'])->toBe([])
+        ->and($next['holder'])->toBe('Legal Unit')
         ->and($next['since'])->toBe('2026-03-04')
         ->and($next['since_label'])->toBe('4 Mar 2026')
         ->and($next['actions'])->toBe([]);
@@ -282,7 +327,7 @@ it('sends the Next Step to the staff case page', function () {
     $props = pageProps($this->actingAs($actors['cmo'])->get(route('cases.show', $case))->assertOk());
 
     expect($props['next_step'])->toBe(NextStep::for($case, $actors['cmo']))
-        ->and($props['next_step']['actions'][0]['label'])->toBe('Send to Technocrats and CAB');
+        ->and(collect($props['next_step']['actions'])->firstWhere('primary', true)['label'])->toBe('Send to Technocrats and CAB');
 });
 
 it('never gives a vendor any of the Next Step', function (S $status) {
@@ -312,7 +357,7 @@ it('keeps status and destination names out of the case React files', function ()
     $root = base_path('resources/js');
     $all = [...glob("{$root}/components/cases/*.tsx"), "{$root}/pages/cases/show.tsx"];
     $actionFiles = array_map(fn (string $f) => "{$root}/components/cases/{$f}.tsx",
-        ['next-step-card', 'case-actions', 'forward-for-review', 'legal-actions', 'ps-actions', 'letter-actions', 'review-actions']);
+        ['next-step-card', 'case-actions', 'send-to-unit', 'legal-actions', 'ps-actions', 'letter-actions', 'review-actions']);
 
     $codes = array_map(fn (S $s) => $s->value, S::cases());
     foreach ($all as $file) {
@@ -324,7 +369,7 @@ it('keeps status and destination names out of the case React files', function ()
 
     $names = [StageWording::CMO_OFFICE, StageWording::TECHNOCRATS_AND_CAB, StageWording::LEGAL_UNIT, StageWording::PS_OFFICE, 'PS office', 'the CMO'];
     foreach ($actionFiles as $file) {
-        $source = file_get_contents($file);
+        $source = nsCodeOnly(file_get_contents($file)); // comments may name a unit; code may not
         foreach ($names as $name) {
             expect($source)->not->toContain($name, basename($file)." holds the destination \"{$name}\"");
         }
@@ -332,4 +377,33 @@ it('keeps status and destination names out of the case React files', function ()
             expect($source)->not->toContain($entry['instruction']);
         }
     }
+});
+
+/** A TSX source without its comments (block, JSX and line comments). */
+function nsCodeOnly(string $source): string
+{
+    $source = preg_replace('#\{?/\*.*?\*/\}?#s', '', $source);
+
+    return preg_replace('#(^|\s)//[^\n]*#', '$1', $source);
+}
+
+// Kyle, 2026-12-03 (D5, D6): no "Where This File Is" block, Export PDF just before the
+// primary step, no cover sheet; the old officer picker is gone.
+it('lays out the Next Step card buttons with Export PDF just before the primary step', function () {
+    $root = base_path('resources/js/components/cases');
+    $card = nsCodeOnly(file_get_contents("{$root}/next-step-card.tsx"));
+
+    $secondary = strpos($card, '{secondary.map(');
+    $export = strpos($card, 'Export PDF');
+    $primary = strpos($card, '{primary.map(');
+
+    expect($secondary)->not->toBeFalse()
+        ->and($export)->not->toBeFalse()
+        ->and($primary)->not->toBeFalse()
+        ->and($secondary < $export && $export < $primary)->toBeTrue()
+        ->and(stripos($card, 'Where This File Is'))->toBeFalse()
+        ->and(stripos($card, 'cover-sheet'))->toBeFalse()
+        ->and($card)->toContain('<SendToUnit')
+        ->and(file_exists("{$root}/forward-for-review.tsx"))->toBeFalse()
+        ->and(file_exists("{$root}/send-to-unit.tsx"))->toBeTrue();
 });

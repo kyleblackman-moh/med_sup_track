@@ -50,12 +50,12 @@ final class CaseHolders
         $active = self::activeAssignments($case)
             ->filter(fn (CaseAssignment $a) => in_array($a->purpose, $purposes, true));
 
-        // A user's row replaces the pool row of the same desk (the pool row is completed at intake, but be safe).
-        $named = $active->whereNotNull('user_id')->pluck('role')->all();
+        // Kyle, 2026-12-03 (Group C): the holder is the UNIT ("Technocrats, CAB"), never a
+        // named officer: one entry per unit, whoever of its members are assigned.
         $holders = $active
-            ->reject(fn (CaseAssignment $a) => $a->user_id === null && in_array($a->role, $named, true))
             ->sortBy(fn (CaseAssignment $a) => [array_search($a->purpose, $purposes, true), $a->getKey()])
-            ->map(fn (CaseAssignment $a) => ['role' => $a->role, 'label' => self::roleLabel($a->role), 'name' => $a->user?->name])
+            ->map(fn (CaseAssignment $a) => ['role' => $a->role, 'label' => self::unitLabel($a->role), 'name' => null])
+            ->unique('label')
             ->values()->all();
 
         if ($holders !== []) {
@@ -64,10 +64,10 @@ final class CaseHolders
 
         $owner = $case->current_holder_role ?? self::STATUS_OWNERS[$case->status->value] ?? null;
 
-        return $owner === null ? [] : [['role' => $owner, 'label' => self::roleLabel($owner), 'name' => null]];
+        return $owner === null ? [] : [['role' => $owner, 'label' => self::unitLabel($owner), 'name' => null]];
     }
 
-    /** "Technocrat (A. Name), Cost and Budgeting (B. Name)"; null without a holder. */
+    /** "Technocrats, CAB" (Kyle, 2026-12-03: units, no names); null without a holder. */
     public static function label(ProcurementCase $case): ?string
     {
         $parts = array_map(
@@ -76,6 +76,23 @@ final class CaseHolders
         );
 
         return $parts === [] ? null : implode(', ', $parts);
+    }
+
+    /**
+     * Kyle, 2026-12-03 (Group C): the unit a role belongs to, as staff see it. A display
+     * label only (never a check). DID and CFDD technocrats are one Technocrats unit (Q7).
+     */
+    public static function unitLabel(string $role): string
+    {
+        return match ($role) {
+            Role::CmoRegistry->value, Role::Cmo->value => StageWording::CMO_OFFICE,
+            Role::Technocrat->value => StageWording::TECHNOCRATS,
+            Role::CabOfficer->value => StageWording::CAB,
+            Role::LegalOfficer->value => StageWording::LEGAL_UNIT,
+            Role::PsOffice->value => StageWording::PS_OFFICE,
+            Role::VendorApplicant->value => 'Vendor',
+            default => self::roleLabel($role),
+        };
     }
 
     public static function roleLabel(string $role): string

@@ -81,7 +81,7 @@ it('lets an AD_HOC draft with every rule met be submitted', function () {
 
     app(SubmitCase::class)->handle($case, $vendor);
 
-    expect(DB::table('cases')->where('id', $case->id)->value('status'))->toBe('SUBMITTED');
+    expect(DB::table('cases')->where('id', $case->id)->value('status'))->toBe('CMO_INTAKE');
 });
 
 // 2. Draft save: lenient, partial data ---------------------------------------------
@@ -558,7 +558,7 @@ it('keeps the award and order rows at submit, whatever the old tender outcome sa
 
     app(SubmitCase::class)->handle(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id), $vendor);
 
-    expect(DB::table('cases')->where('id', $case->id)->value('status'))->toBe('SUBMITTED')
+    expect(DB::table('cases')->where('id', $case->id)->value('status'))->toBe('CMO_INTAKE')
         ->and(DB::table('case_tender_awards')->where('case_id', $case->id)->count())->toBe(2)
         ->and(DB::table('case_purchase_orders')->where('case_id', $case->id)->count())->toBe(1)
         ->and(DB::table('audit_logs')->where('case_id', $case->id)->where('action', 'case.draft_rows_discarded')->count())->toBe(0);

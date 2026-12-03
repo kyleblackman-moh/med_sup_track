@@ -64,7 +64,7 @@ it('prints the vendor\'s own request at any status, a draft too', function () {
     $this->actingAs($vendor2)->get(route('requests.print', $submitted))->assertOk()
         ->assertInertia(fn (Assert $page) => $page->component('requests/print')
             ->where('print.header.reference', $submitted->reference_no)
-            ->where('print.header.status', 'Submitted'));
+            ->where('print.header.status', 'Under review'));
 });
 
 it('is 404 for another organisation\'s request', function () {

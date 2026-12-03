@@ -25,10 +25,12 @@ use Illuminate\Validation\ValidationException;
  * tracks to PENDING), give each reviewer one active assignment, and audit.
  * Any failure, including an audit write, rolls back all of it (fail closed).
  *
- * Kyle, 2026-11-26: the CMO no longer chooses the reviewers. With no ids
- * given, every eligible Technocrat and every eligible CAB officer is assigned
- * (it is understood the case goes to both desks); a desk with nobody eligible
- * stops the send with a message. Ids, when given, are checked as before.
+ * Kyle, 2026-12-03 (Group C): a case goes to a UNIT, never to a named officer.
+ * Every active member of the Technocrats and of CAB (EligibleReviewers, by
+ * permission) gets an active assignment, so each of them sees the case in To Do
+ * and is notified; whoever records the outcome is the person on record. A unit
+ * with nobody in it stops the send with a message. (Someone who joins a unit
+ * later sees the cases sent to it after they join.)
  *
  * The intake assignment from slice 9b is left as it is. Hardcopy is not
  * required here; it only gates READY_FOR_FILE (T4).
@@ -37,10 +39,6 @@ use Illuminate\Validation\ValidationException;
  */
 final class ForwardForReview
 {
-    public const MIN_PER_DESK = 1;
-
-    public const MAX_PER_DESK = 3;
-
     public const INSTRUCTION_MAX = 500;
 
     public function __construct(
@@ -48,13 +46,8 @@ final class ForwardForReview
         private readonly EligibleReviewers $reviewers,
     ) {}
 
-    /**
-     * @param  array<mixed>  $technocratIds
-     * @param  array<mixed>  $cabIds
-     *
-     * @throws ValidationException
-     */
-    public function handle(ProcurementCase $case, User $actor, array $technocratIds, array $cabIds, ?string $instruction = null): ForwardResult
+    /** @throws ValidationException */
+    public function handle(ProcurementCase $case, User $actor, ?string $instruction = null): ForwardResult
     {
         $gate = Gate::forUser($actor);
         $gate->authorize('view', $case);
@@ -64,7 +57,7 @@ final class ForwardForReview
             throw ValidationException::withMessages(['instruction' => 'The instruction can be at most '.self::INSTRUCTION_MAX.' characters.']);
         }
 
-        return DB::transaction(function () use ($case, $actor, $gate, $technocratIds, $cabIds, $instruction) {
+        return DB::transaction(function () use ($case, $actor, $gate, $instruction) {
             $locked = ProcurementCase::withoutGlobalScopes()->whereKey($case->getKey())->lockForUpdate()->firstOrFail();
 
             // Permission, visibility and eligibility before anything is revealed.
@@ -76,8 +69,8 @@ final class ForwardForReview
             }
 
             $chosen = [
-                ReviewDesk::Technical->value => $technocratIds === [] ? $this->everyone(ReviewDesk::Technical) : $this->chosen(ReviewDesk::Technical, $technocratIds),
-                ReviewDesk::Funding->value => $cabIds === [] ? $this->everyone(ReviewDesk::Funding) : $this->chosen(ReviewDesk::Funding, $cabIds),
+                ReviewDesk::Technical->value => $this->everyone(ReviewDesk::Technical),
+                ReviewDesk::Funding->value => $this->everyone(ReviewDesk::Funding),
             ];
 
             $this->transitions->transition($locked, CaseStatus::IN_REVIEW, $actor, $instruction);
@@ -130,44 +123,10 @@ final class ForwardForReview
         $ids = array_column($this->reviewers->for($desk), 'id');
         $eligible = $ids === [] ? [] : $this->reviewers->among($desk, $ids);
         if ($eligible === []) {
-            throw ValidationException::withMessages([$desk->field() => "No {$desk->people()} can take this review yet. Ask ICT to give an officer the role."]);
+            throw ValidationException::withMessages([$desk->field() => "There is no one in {$desk->unitName()} yet. Ask ICT to give an officer the role."]);
         }
 
         return array_values($eligible);
-    }
-
-    /**
-     * Duplicates collapse; then 1 to 3 users, each active, staff and holding the
-     * desk's permission.
-     *
-     * @param  array<mixed>  $ids
-     * @return list<User>
-     *
-     * @throws ValidationException
-     */
-    private function chosen(ReviewDesk $desk, array $ids): array
-    {
-        $field = $desk->field();
-        $clean = [];
-
-        foreach ($ids as $id) {
-            if (is_int($id) || (is_string($id) && ctype_digit($id))) {
-                $clean[(int) $id] = (int) $id;
-            } else {
-                throw ValidationException::withMessages([$field => "Choose from the listed {$desk->people()}."]);
-            }
-        }
-
-        if (count($clean) < self::MIN_PER_DESK || count($clean) > self::MAX_PER_DESK) {
-            throw ValidationException::withMessages([$field => 'Choose '.self::MIN_PER_DESK.' to '.self::MAX_PER_DESK." {$desk->people()}."]);
-        }
-
-        $eligible = $this->reviewers->among($desk, array_values($clean));
-        if (count($eligible) !== count($clean)) {
-            throw ValidationException::withMessages([$field => "Choose from the listed {$desk->people()}. One or more of the people chosen cannot review this desk."]);
-        }
-
-        return array_values(array_map(fn (int $id) => $eligible[$id], $clean));
     }
 
     private function assign(ProcurementCase $case, User $actor, ReviewDesk $desk, User $reviewer): void

@@ -3,6 +3,7 @@
 namespace App\Enums;
 
 use App\Enums\Permission as P;
+use App\Workflow\StageWording;
 
 /**
  * The two review desks a case is sent to at T3 (spec 6.4), with the permission
@@ -111,6 +112,15 @@ enum ReviewDesk: string
     public function auditAction(): AuditAction
     {
         return $this === self::Technical ? AuditAction::CaseTechnicalReviewRecorded : AuditAction::CaseFundingRecorded;
+    }
+
+    /** Kyle, 2026-12-03 (Group C): the unit a case at this desk is sent to, as staff see it. */
+    public function unitName(): string
+    {
+        return match ($this) {
+            self::Technical => StageWording::TECHNOCRATS,
+            self::Funding => StageWording::CAB,
+        };
     }
 
     /** Plural noun for messages, for example "Choose 1 to 3 technocrats." */

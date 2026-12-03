@@ -24,10 +24,11 @@ use Spatie\Permission\PermissionRegistrar;
 //
 //  R1 the raiser always sees their thread.
 //  R2 a held message: only its author and the CMO.
-//  R3 after forward (direct routes: at once) the recipient party: officers
-//     assigned to the case on the recipient's track, plus any officer the CMO
-//     named at forward time.
-//  R4 the CMO sees every query; on a direct Technocrat-vendor thread read-only.
+//  R3 after forward (at once where the CMO's desk is one end of the route:
+//     D4, 2026-12-03) the recipient party: officers assigned to the case on the
+//     recipient's track, plus any officer the CMO named at forward time.
+//  R4 the CMO sees every query; on a Technocrat-vendor thread it forwards but
+//     does not reply (it is neither side).
 //  R5 a vendor: external threads of its own organisation only, never held or
 //     internal messages; another vendor organisation gets 404.
 //  R6 anyone else: 404.
@@ -102,8 +103,8 @@ it('shows each query to exactly its parties in every state', function (string $n
             }
         }
     }
-    if ($name === 'Technocrat to vendor (direct)' && QueryAccess::canReply($a['cmo'], $case, $query)) {
-        $failures[] = 'cmo: may reply to a direct Technocrat-vendor thread';
+    if ($name === 'Technocrat to vendor via CMO' && QueryAccess::canReply($a['cmo'], $case, $query)) {
+        $failures[] = 'cmo: may reply to a Technocrat-vendor thread';
     }
 
     // Queues never reveal the thread to a non-participant.
@@ -154,7 +155,7 @@ it('lets an officer named on forward answer the query without opening the rest o
         ->and($props['case']['reference_no'])->toBe($case->reference_no)
         ->and($props['case']['item_description'])->toBeNull()
         ->and($props['documents'])->toBe([])
-        ->and($props['timeline'])->toBe([])
+        ->and($props['timeline'])->toBeNull() // Group E, 2026-12-03: no History without case.history.view
         ->and($props['assignments'])->toBe([])
         ->and($props['summary'])->toBeNull()
         ->and($props['next_step'])->toBeNull()
@@ -236,15 +237,32 @@ it('does not name an officer on a message going back to the raiser', function ()
     $this->actingAs($a['cmo'])->post(route('cases.queries.forward', [$case->id, $query->id, $held->id]))->assertSessionHasNoErrors();
 });
 
-it('does not offer a direct route to a desk with nobody on the case', function () {
+// D4 (2026-12-03): every route is via the CMO, but a message the CMO's desk writes is
+// delivered at once, so a CMO route to a desk with nobody on the case would still reach nobody.
+it('does not offer a CMO route to a desk with nobody on the case', function () {
     $a = qvActors();
-    // IN_REVIEW: no Legal officer on the case, so "CMO to Legal" (direct) would reach nobody.
+    // IN_REVIEW: no Legal officer on the case, so "CMO to Legal" would reach nobody.
     $case = qvCase($a, S::IN_REVIEW);
-    $direct = QueryRoute::query()->where('from_role', 'cmo')->where('to_role', 'legal_officer')->firstOrFail();
+    $route = QueryRoute::query()->where('from_role', 'cmo')->where('to_role', 'legal_officer')->firstOrFail();
 
     test()->actingAs($a['cmo']);
-    expect(QueryAccess::raisableRoutes($a['cmo'], $case)->pluck('id')->all())->not->toContain($direct->id);
+    expect(QueryAccess::raisableRoutes($a['cmo'], $case)->pluck('id')->all())->not->toContain($route->id);
 
-    $this->actingAs($a['cmo'])->post(route('cases.queries.store', $case->id), ['route' => $direct->id, 'body' => 'To nobody'])
+    $this->actingAs($a['cmo'])->post(route('cases.queries.store', $case->id), ['route' => $route->id, 'body' => 'To nobody'])
         ->assertSessionHasErrors('route');
 });
+
+// D4: the CMO's desk does not forward to itself.
+it('holds a message only where neither end of the route is the CMO desk', function (string $name) {
+    [$from, $to, $status, $raiser, $recipient] = qvRoutes()[$name];
+    $a = qvActors();
+    $case = qvCase($a, $status);
+    $route = QueryRoute::query()->where('from_role', $from)->where('to_role', $to)->firstOrFail();
+    $query = qvDrive($a, $case, $route, $raiser, $recipient, null, 'held');
+    $first = QueryMessage::query()->where('query_id', $query->id)->orderBy('id')->firstOrFail();
+
+    expect($route->via_cmo)->toBeTrue()
+        ->and((bool) $first->requires_forward)->toBe(qvHoldable($from, $to), $name)
+        ->and(CaseQuery::withoutGlobalScopes()->findOrFail($query->id)->status->value)
+        ->toBe(qvHoldable($from, $to) ? 'AWAITING_FORWARD' : 'OPEN');
+})->with(array_keys(qvRoutes()));

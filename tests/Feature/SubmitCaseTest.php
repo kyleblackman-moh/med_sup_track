@@ -98,7 +98,7 @@ function failAuditInserts(): void
 
 // Happy path ------------------------------------------------------------------------
 
-it('submits a ready draft with a reference, one transition and audits', function () {
+it('submits a ready draft with a reference, the T1 transition and audits', function () {
     [$case, $vendor] = readyDraft();
     $year = localYear();
     $before = counterFor($year) ?? 0;
@@ -106,16 +106,16 @@ it('submits a ready draft with a reference, one transition and audits', function
     $result = submitter()->handle($case, $vendor);
 
     $row = rawCaseRow($case);
+    // Kyle, 2026-12-03 (Group D1): T2 follows at once, so the case ends at CMO_INTAKE with the CMO.
     expect($result->alreadySubmitted)->toBeFalse()
-        ->and($row->status)->toBe('SUBMITTED')
+        ->and($row->status)->toBe('CMO_INTAKE')
         ->and($row->reference_no)->toBe(expectedReference($year, $before + 1))
         ->and($row->reference_no)->toMatch('/^NR-\d{4}-\d{6}$/')
-        ->and($row->current_holder_role)->toBe('cmo_registry')
+        ->and($row->current_holder_role)->toBe('cmo')
         ->and(counterFor($year))->toBe($before + 1);
 
-    $transition = DB::table('case_transitions')->where('case_id', $case->id)->sole();
+    $transition = DB::table('case_transitions')->where('case_id', $case->id)->where('to_status', 'SUBMITTED')->sole();
     expect($transition->from_status)->toBe('DRAFT')
-        ->and($transition->to_status)->toBe('SUBMITTED')
         ->and((int) $transition->actor_id)->toBe($vendor->id)
         ->and(substr($row->submitted_at, 0, 19))->toBe(substr($transition->created_at, 0, 19));
 
@@ -127,6 +127,34 @@ it('submits a ready draft with a reference, one transition and audits', function
     $referenceAudit = DB::table('audit_logs')->where('case_id', $case->id)->where('action', 'case.reference_assigned')->sole();
     expect(json_decode($referenceAudit->metadata, true))->toBe(['reference_no' => $row->reference_no])
         ->and((int) $referenceAudit->actor_user_id)->toBe($vendor->id);
+});
+
+// Kyle, 2026-12-03 (Group D1): intake is automatic, run as the system.
+it('moves a submitted case straight on to CMO intake as the system', function () {
+    [$case, $vendor] = readyDraft();
+
+    submitter()->handle($case, $vendor);
+
+    $transitions = DB::table('case_transitions')->where('case_id', $case->id)->orderBy('id')->get();
+    expect($transitions)->toHaveCount(2)
+        ->and([$transitions[0]->from_status, $transitions[0]->to_status])->toBe(['DRAFT', 'SUBMITTED'])
+        ->and([$transitions[1]->from_status, $transitions[1]->to_status])->toBe(['SUBMITTED', 'CMO_INTAKE'])
+        ->and($transitions[1]->actor_id)->toBeNull();
+
+    $audits = DB::table('audit_logs')->where('case_id', $case->id)->where('action', 'case.transitioned')->orderBy('id')->get();
+    $intake = $audits->first(fn ($a) => (json_decode($a->metadata, true)['to'] ?? null) === 'CMO_INTAKE');
+    $submit = $audits->first(fn ($a) => (json_decode($a->metadata, true)['to'] ?? null) === 'SUBMITTED');
+
+    expect($audits)->toHaveCount(2)
+        ->and($intake)->not->toBeNull()
+        ->and($intake->actor_type)->toBe('system')
+        ->and($intake->actor_user_id)->toBeNull()
+        ->and(json_decode($intake->metadata, true))->toMatchArray([
+            'from' => 'SUBMITTED', 'to' => 'CMO_INTAKE', 'rule' => 'T2', 'system' => true, 'triggered_by_user_id' => $vendor->id,
+        ])
+        ->and($submit->actor_type)->toBe('user')
+        ->and((int) $submit->actor_user_id)->toBe($vendor->id)
+        ->and(json_decode($submit->metadata, true))->not->toHaveKey('system');
 });
 
 it('creates exactly one active registry pool assignment', function () {
@@ -232,7 +260,7 @@ it('does not let warnings block submission (AD_HOC)', function () {
 
     submitter()->handle($case, $vendor);
 
-    expect(rawCaseRow($case)->status)->toBe('SUBMITTED');
+    expect(rawCaseRow($case)->status)->toBe('CMO_INTAKE');
 });
 
 // Slice F1: old-type drafts made before F1 can still be submitted under their rules.
@@ -245,7 +273,7 @@ it('does not let warnings block submission (old type)', function () {
 
     submitter()->handle($case, $vendor);
 
-    expect(rawCaseRow($case)->status)->toBe('SUBMITTED');
+    expect(rawCaseRow($case)->status)->toBe('CMO_INTAKE');
 });
 
 // Idempotency and atomicity -----------------------------------------------------------
@@ -263,7 +291,7 @@ it('returns AlreadySubmitted for a stale second instance', function () {
     expect($second->alreadySubmitted)->toBeTrue()
         ->and(rawCaseRow($case)->reference_no)->toBe($reference)
         ->and(counterFor(localYear()))->toBe($counter)
-        ->and(DB::table('case_transitions')->where('case_id', $case->id)->count())->toBe(1)
+        ->and(DB::table('case_transitions')->where('case_id', $case->id)->count())->toBe(2) // T1 and the automatic T2
         ->and(activePoolRows($case))->toBe(1)
         ->and(DB::table('audit_logs')->where('case_id', $case->id)->where('action', 'case.reference_assigned')->count())->toBe(1);
 });

@@ -7,6 +7,7 @@ use App\Enums\Role;
 use App\Models\ProcurementCase;
 use App\Models\User;
 use App\Submissions\ProcurementTypeProfile;
+use App\Workflow\Actions\PrepareFile;
 use App\Workflow\TransitionRules;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\DB;
@@ -134,10 +135,12 @@ it('drives a new sample case to each stage along a valid path', function (string
     // Documents went through the real upload and scan.
     expect(DB::table('documents')->where('case_id', $case->id)->where('scan_status', 'CLEAN')->count())->toBeGreaterThan(0);
 })->with([
-    'submitted' => ['submitted', CaseStatus::SUBMITTED],
+    // Kyle, 2026-12-03 (Group D1): submit goes straight on to CMO intake (as the system).
+    'submitted' => ['submitted', CaseStatus::CMO_INTAKE],
     'intake' => ['intake', CaseStatus::CMO_INTAKE],
     'in_review' => ['in_review', CaseStatus::IN_REVIEW],
-    'ready_for_file' => ['ready_for_file', CaseStatus::READY_FOR_FILE],
+    // Group D2: the gate passed, still In review (Create File Number runs T4 and T5 together).
+    'gate_passed' => ['gate_passed', CaseStatus::IN_REVIEW],
     'file_prepared' => ['file_prepared', CaseStatus::FILE_PREPARED],
     'with_legal' => ['with_legal', CaseStatus::WITH_LEGAL],
     'with_ps' => ['with_ps', CaseStatus::WITH_PS],
@@ -190,7 +193,8 @@ it('ends returned_by_legal at RETURNED_TO_CMO with the reason as the transition 
         ->and($last->from_status)->toBe('WITH_LEGAL')
         ->and($last->reason)->toBe(DevSampleCase::RETURN_REASON)
         ->and($case->hardcopyReceived())->toBeTrue()
-        ->and($case->file_no)->toBe(config('cases.file_no_prefix'));
+        // Kyle, 2026-12-03: the next running number in the series (PrepareFile::suggest).
+        ->and($case->file_no)->toMatch('/^'.preg_quote((string) config('cases.file_no_prefix'), '/').'\/\d{4}$/');
 
     $props = pageProps($this->actingAs(caseUser(Role::Cmo))->get(route('cases.show', $case))->assertOk());
     expect($props['returned'])->toMatchArray(['source' => 'Legal', 'reason' => DevSampleCase::RETURN_REASON]);
@@ -212,13 +216,14 @@ it('names a missing dev user and creates nothing', function () {
 
 it('reports the refused step and leaves the case where it stopped', function () {
     asLocal();
-    // For this test only: a blank file series, so PrepareFile refuses the file number.
-    config(['cases.file_no_prefix' => '']);
+    // For this test only: a file series too long for a file number, so PrepareFile refuses it.
+    config(['cases.file_no_prefix' => str_repeat('X', PrepareFile::FILE_NO_MAX + 1)]);
 
     $this->artisan('dev:sample-case', ['stage' => 'file_prepared'])
         ->expectsOutputToContain('Step "prepare"')
         ->expectsOutputToContain('The case was left where it stopped')
         ->assertFailed();
 
-    expect(latestSample()->status)->toBe(CaseStatus::READY_FOR_FILE);
+    // Create File Number runs T4 and T5 together, so a refusal leaves the case In review.
+    expect(latestSample()->status)->toBe(CaseStatus::IN_REVIEW);
 });

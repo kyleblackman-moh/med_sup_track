@@ -13,6 +13,7 @@ use App\Notifications\CaseNotification;
 use App\Notifications\Cases\FundingReviewRecorded;
 use App\Notifications\Cases\ReadyToPrepareFile;
 use App\Workflow\Actions\RecordFundingConfirmation;
+use App\Workflow\FundingTicks;
 use Carbon\CarbonImmutable;
 use Database\Seeders\ProcurementTypeSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -24,10 +25,12 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\PermissionRegistrar;
 
-// Kyle, 2026-11-24: the three CAB funding statuses. Availability of Funds and
-// Verified by Accounts confirm funding (track complete, gate checked);
-// Virement Required does not (track stays open, the CMO is told) and needs an
-// internal reason. DatabaseTransactions only.
+// Kyle, 2026-11-24, revised 2026-12-03 (Group E): the CAB funding status is
+// three tick boxes in any combination (FundingTicks). Funding is confirmed only
+// with Availability of Funds AND Verified by Accounts and no Virement Required;
+// one box alone leaves the track Pending; Virement Required sets Not Confirmed
+// (the CMO is told) and needs an internal reason. The new tick rule itself is
+// covered by CabFundingTicksTest. DatabaseTransactions only.
 
 beforeEach(function () {
     app(PermissionRegistrar::class)->forgetCachedPermissions();
@@ -68,23 +71,38 @@ function fsCase(bool $gateReady = false): array
     return [ProcurementCase::withoutGlobalScopes()->findOrFail($case->id), $cab, $vendor];
 }
 
-function fsRecord(ProcurementCase $case, User $cab, string $outcome, ?string $reason = null): ProcurementCase
+/** $outcome: an old outcome value (read as the ticks it stood for) or FundingTicks. */
+function fsRecord(ProcurementCase $case, User $cab, FundingTicks|string $outcome, ?string $reason = null): ProcurementCase
 {
     return app(RecordFundingConfirmation::class)->handle($case, $cab, $outcome, $reason);
 }
 
-it('offers exactly the three funding statuses', function () {
-    expect(array_map(fn (ReviewOutcome $o) => $o->label(), ReviewDesk::Funding->outcomes()))
+/** The form fields for the three boxes. */
+function fsBoxes(bool $funds = false, bool $verified = false, bool $virement = false): array
+{
+    return ['funds_available' => $funds, 'verified_by_accounts' => $verified, 'virement_required' => $virement];
+}
+
+it('labels the three boxes', function () {
+    expect([FundingTicks::FUNDS, FundingTicks::VERIFIED, FundingTicks::VIREMENT])
+        ->toBe(['Availability of Funds', 'Verified by Accounts', 'Virement Required'])
+        ->and(array_map(fn (ReviewOutcome $o) => $o->label(), ReviewDesk::Funding->outcomes()))
         ->toBe(['Availability of Funds', 'Verified by Accounts', 'Virement Required']);
 });
 
-it('confirms funding for Availability of Funds and Verified by Accounts', function (string $outcome) {
+it('confirms funding only with Availability of Funds and Verified by Accounts both ticked', function () {
     [$case, $cab] = fsCase();
 
-    expect(fsRecord($case, $cab, $outcome)->funding_track)->toBe(TrackStatus::CONFIRMED);
-})->with(['availability of funds' => ['confirmed'], 'verified by accounts' => ['verified_by_accounts']]);
+    expect(fsRecord($case, $cab, 'funds_and_verified')->funding_track)->toBe(TrackStatus::CONFIRMED);
+});
 
-it('leaves the track open for Virement Required', function () {
+it('leaves the track Pending with one positive box alone', function (string $outcome) {
+    [$case, $cab] = fsCase();
+
+    expect(fsRecord($case, $cab, $outcome)->funding_track)->toBe(TrackStatus::PENDING);
+})->with(['availability of funds only' => ['confirmed'], 'verified by accounts only' => ['verified_by_accounts']]);
+
+it('sets Not Confirmed for Virement Required', function () {
     [$case, $cab] = fsCase();
 
     expect(fsRecord($case, $cab, 'not_confirmed', 'Funds must be moved from vote 12.')->funding_track)
@@ -97,19 +115,34 @@ it('requires a reason for Virement Required only', function () {
 
     expect(fn () => fsRecord($case, $cab, 'not_confirmed'))->toThrow(ValidationException::class)
         ->and(fn () => fsRecord($case, $cab, 'not_confirmed', 'short'))->toThrow(ValidationException::class)
-        ->and(fsRecord($case, $cab, 'verified_by_accounts')->funding_track)->toBe(TrackStatus::CONFIRMED);
+        ->and(fsRecord($case, $cab, 'funds_and_verified')->funding_track)->toBe(TrackStatus::CONFIRMED);
 });
 
-it('requires the reason through the form too, and accepts the new status', function () {
+it('requires the reason through the form too, and accepts the boxes', function () {
     [$case, $cab] = fsCase();
 
-    $this->actingAs($cab)->post(route('cases.funding', $case), ['outcome' => 'not_confirmed'])->assertSessionHasErrors('reason');
-    $this->actingAs($cab)->post(route('cases.funding', $case), ['outcome' => 'verified_by_accounts'])->assertSessionHasNoErrors();
+    $this->actingAs($cab)->post(route('cases.funding', $case), fsBoxes(virement: true))
+        ->assertSessionHasErrors(['reason' => 'Give a reason of 10 to 500 characters.']);
+    $this->actingAs($cab)->post(route('cases.funding', $case), fsBoxes(funds: true, verified: true))
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('dashboard'))
+        ->assertSessionHas('success', "Funding status recorded for {$case->reference_no}.");
 
     expect(DB::table('cases')->where('id', $case->id)->value('funding_track'))->toBe('CONFIRMED');
 });
 
-it('checks the gate when funding is confirmed, and not for Virement Required', function (string $outcome, ?string $reason, bool $ready) {
+it('refuses the form with no box ticked', function () {
+    [$case, $cab] = fsCase();
+
+    $this->actingAs($cab)->post(route('cases.funding', $case), fsBoxes())
+        ->assertSessionHasErrors(['outcome' => 'Tick at least one box.']);
+    $this->actingAs($cab)->post(route('cases.funding', $case), [])
+        ->assertSessionHasErrors(['outcome' => 'Tick at least one box.']);
+
+    expect(DB::table('case_track_events')->where('case_id', $case->id)->count())->toBe(0);
+});
+
+it('checks the gate only when funding is confirmed', function (string $outcome, ?string $reason, bool $ready) {
     Notification::fake();
     $cmo = caseUser(Role::Cmo);
     [$case, $cab] = fsCase(gateReady: true);
@@ -120,8 +153,9 @@ it('checks the gate when funding is confirmed, and not for Virement Required', f
         ? Notification::assertSentTo($cmo, ReadyToPrepareFile::class)
         : Notification::assertNotSentTo($cmo, ReadyToPrepareFile::class);
 })->with([
-    'availability of funds' => ['confirmed', null, true],
-    'verified by accounts' => ['verified_by_accounts', null, true],
+    'both positive boxes' => ['funds_and_verified', null, true],
+    'availability of funds only' => ['confirmed', null, false],
+    'verified by accounts only' => ['verified_by_accounts', null, false],
     'virement required' => ['not_confirmed', 'Funds must be moved from vote 12.', false],
 ]);
 
@@ -137,11 +171,11 @@ it('tells the CMO (info) when a virement is required, without the reason', funct
         && ! str_contains($n->title(), 'vote 12'));
 });
 
-it('lets CAB change the status later, auditing old, new and the reason id only', function () {
+it('lets CAB change the status later, auditing old and new ticks and the reason id only', function () {
     [$case, $cab] = fsCase();
     fsRecord($case, $cab, 'confirmed');
     fsRecord($case, $cab, 'not_confirmed', 'Funds must be moved from vote 12.');
-    $case = fsRecord($case, $cab, 'verified_by_accounts');
+    $case = fsRecord($case, $cab, 'funds_and_verified');
 
     $audits = DB::table('audit_logs')->where('case_id', $case->id)->where('action', AuditAction::CaseFundingRecorded->value)
         ->orderBy('id')->pluck('metadata')->map(fn ($m) => json_decode($m, true));
@@ -151,9 +185,32 @@ it('lets CAB change the status later, auditing old, new and the reason id only',
         ->and($audits->map(fn ($m) => [$m['previous_outcome'], $m['outcome'], $m['reason_id']])->all())->toBe([
             [null, 'confirmed', null],
             ['confirmed', 'not_confirmed', (int) $events[1]],
-            ['not_confirmed', 'verified_by_accounts', null],
+            ['not_confirmed', 'funds_and_verified', null],
+        ])
+        ->and($audits->map(fn ($m) => [$m['previous_ticks'], $m['ticks'], $m['funding_confirmed']])->all())->toBe([
+            [null, fsBoxes(funds: true), false],
+            [fsBoxes(funds: true), fsBoxes(virement: true), false],
+            [fsBoxes(virement: true), fsBoxes(funds: true, verified: true), true],
         ])
         ->and($audits->toJson())->not->toContain('vote 12');
+});
+
+it('keeps the ticks on the row and labels it with every box ticked', function () {
+    [$case, $cab] = fsCase();
+
+    $this->actingAs($cab)->post(route('cases.funding', $case), [...fsBoxes(funds: true, virement: true), 'reason' => 'Funds must be moved from vote 12.'])
+        ->assertSessionHasNoErrors();
+
+    $event = DB::table('case_track_events')->where('case_id', $case->id)->sole();
+    $props = pageProps($this->actingAs(caseUser(Role::Cmo))->get(route('cases.show', $case))->assertOk());
+    $funding = collect($props['gate']['rows'])->firstWhere('key', 'funding');
+
+    expect($event->outcome)->toBe('not_confirmed')
+        ->and((bool) $event->funds_available)->toBeTrue()
+        ->and((bool) $event->verified_by_accounts)->toBeFalse()
+        ->and((bool) $event->virement_required)->toBeTrue()
+        ->and(DB::table('cases')->where('id', $case->id)->value('funding_track'))->toBe('NOT_CONFIRMED')
+        ->and($funding['history'][0]['outcome'])->toBe('Availability of Funds; Virement Required');
 });
 
 it('never shows the funding status or reason to the vendor', function () {
@@ -167,23 +224,28 @@ it('never shows the funding status or reason to the vendor', function () {
         ->not->toContain('not_confirmed');
 });
 
-it('shows the three statuses on the CAB officer\'s review form', function () {
+it('sends the CAB officer\'s review form no outcome list, and the current ticks', function () {
     [$case, $cab] = fsCase();
 
-    $forms = pageProps($this->actingAs($cab)->get(route('cases.show', $case))->assertOk())['review_forms'];
+    $form = fn () => collect(pageProps($this->actingAs($cab)->get(route('cases.show', $case))->assertOk())['review_forms'])->firstWhere('track', 'funding');
 
-    expect(collect($forms)->firstWhere('track', 'funding')['outcomes'])->toBe([
-        ['value' => 'confirmed', 'label' => 'Availability of Funds', 'positive' => true],
-        ['value' => 'verified_by_accounts', 'label' => 'Verified by Accounts', 'positive' => true],
-        ['value' => 'not_confirmed', 'label' => 'Virement Required', 'positive' => false],
+    expect($form()['outcomes'])->toBe([])
+        ->and($form()['current'])->toBeNull();
+
+    fsRecord($case, $cab, 'funds_and_verified');
+
+    expect($form()['current'])->toMatchArray([
+        'outcome' => 'funds_and_verified',
+        'label' => 'Availability of Funds; Verified by Accounts',
+        'ticks' => fsBoxes(funds: true, verified: true),
     ]);
 });
 
-// Kyle, 2026-12-02: the two positive statuses are tick boxes (one or both), and an optional Vote #.
+// Kyle, 2026-12-02: an optional Vote #.
 it('confirms funding with both boxes ticked and keeps the Vote # on the row, out of the audit', function () {
     [$case, $cab] = fsCase();
 
-    $this->actingAs($cab)->post(route('cases.funding', $case), ['outcome' => 'funds_and_verified', 'vote_number' => ' 07-123 '])
+    $this->actingAs($cab)->post(route('cases.funding', $case), [...fsBoxes(funds: true, verified: true), 'vote_number' => ' 07-123 '])
         ->assertSessionHasNoErrors();
 
     $event = DB::table('case_track_events')->where('case_id', $case->id)->sole();
@@ -198,7 +260,7 @@ it('confirms funding with both boxes ticked and keeps the Vote # on the row, out
 
 it('shows the Vote # to staff on the case and the review form', function () {
     [$case, $cab] = fsCase();
-    app(RecordFundingConfirmation::class)->handle($case, $cab, 'confirmed', null, 'V-9');
+    app(RecordFundingConfirmation::class)->handle($case, $cab, 'funds_and_verified', null, 'V-9');
 
     $props = pageProps($this->actingAs($cab)->get(route('cases.show', $case))->assertOk());
     $funding = collect($props['gate']['rows'])->firstWhere('key', 'funding');
@@ -211,9 +273,9 @@ it('shows the Vote # to staff on the case and the review form', function () {
 it('leaves the Vote # optional and caps it at 50 characters', function () {
     [$case, $cab] = fsCase();
 
-    $this->actingAs($cab)->post(route('cases.funding', $case), ['outcome' => 'confirmed', 'vote_number' => str_repeat('9', 51)])
+    $this->actingAs($cab)->post(route('cases.funding', $case), [...fsBoxes(funds: true), 'vote_number' => str_repeat('9', 51)])
         ->assertSessionHasErrors('vote_number');
-    $this->actingAs($cab)->post(route('cases.funding', $case), ['outcome' => 'confirmed'])->assertSessionHasNoErrors();
+    $this->actingAs($cab)->post(route('cases.funding', $case), fsBoxes(funds: true))->assertSessionHasNoErrors();
 
     expect(DB::table('case_track_events')->where('case_id', $case->id)->value('vote_number'))->toBeNull();
 });

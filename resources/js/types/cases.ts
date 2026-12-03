@@ -137,11 +137,9 @@ export interface StaffCaseAbilities {
     requests: boolean;
     cases: boolean;
     download_documents: boolean;
-    intake: boolean;
     record_hardcopy: boolean;
     forward_for_review: boolean;
     record_review: boolean;
-    mark_ready_for_file: boolean;
     prepare_file: boolean;
     send_to_legal: boolean;
     record_legal_decision: boolean;
@@ -166,17 +164,6 @@ export interface CaseEnded {
     vendor_message: string;
     /** True for a final rejection; null for a withdrawal. */
     on_ps_instruction: boolean | null;
-}
-
-export interface ReviewerOption {
-    id: number;
-    name: string;
-}
-
-/** Present only for a user who may send the case for review. */
-export interface EligibleReviewers {
-    technocrats: ReviewerOption[];
-    cab_officers: ReviewerOption[];
 }
 
 export interface GateReviewer {
@@ -224,7 +211,22 @@ export interface ReviewForm {
     track: 'technical' | 'funding';
     label: string;
     outcomes: { value: string; label: string; positive: boolean }[];
-    current: { outcome: string; label: string; reason: string | null; vote_number: string | null; recorded_at: string | null } | null;
+    current: {
+        outcome: string;
+        label: string;
+        /** Kyle, 2026-12-03: the CAB tick boxes (funding only). */
+        ticks: FundingTicks | null;
+        reason: string | null;
+        vote_number: string | null;
+        recorded_at: string | null;
+    } | null;
+}
+
+/** Kyle, 2026-12-03 (Group E): the CAB officer's three tick boxes, any combination. */
+export interface FundingTicks {
+    funds_available: boolean;
+    verified_by_accounts: boolean;
+    virement_required: boolean;
 }
 
 export interface StaffDocument {
@@ -273,9 +275,6 @@ export interface RoutePanel {
     destinations: RouteDestination[];
     suggested: RouteDestination['value'] | null;
     suggested_line: string | null;
-    technocrats: ReviewerOption[];
-    reviewers_min: number;
-    reviewers_max: number;
     note_min: number;
     note_max: number;
     /** Last 8 history rows, newest first. */

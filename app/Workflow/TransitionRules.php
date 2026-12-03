@@ -73,8 +73,10 @@ final class TransitionRules
             new TransitionRule('T1', [S::DRAFT], S::SUBMITTED, P::CaseSubmit->value,
                 holderRole: 'cmo_registry', guard: self::submitGuard(...)),
 
+            // Kyle, 2026-12-03 (Group D1): automatic. SubmitCase runs it as the system right
+            // after T1, in the same transaction; there is no manual intake step.
             new TransitionRule('T2', [S::SUBMITTED], S::CMO_INTAKE, P::CaseIntake->value,
-                holderRole: 'cmo'),
+                holderRole: 'cmo', system: true),
 
             // IN_REVIEW has no single holder: the tracks run in parallel.
             new TransitionRule('T3', [S::CMO_INTAKE], S::IN_REVIEW, P::CaseRouteToReview->value,
@@ -124,7 +126,10 @@ final class TransitionRules
 
             // TERMINAL-1: the vendor withdraws its own request (own org: CasePolicy::act)
             // before intake. A separate permission from the staff rule below.
-            new TransitionRule('T15V', [S::DRAFT, S::SUBMITTED], S::WITHDRAWN, P::CaseWithdrawOwn->value,
+            // Kyle, 2026-12-03: intake is now automatic, so a submitted case is at CMO_INTAKE at once.
+            // ASSUMPTION: the vendor may still withdraw it there, until the CMO sends it for review
+            // (as before, when it waited at SUBMITTED for intake).
+            new TransitionRule('T15V', [S::DRAFT, S::SUBMITTED, S::CMO_INTAKE], S::WITHDRAWN, P::CaseWithdrawOwn->value,
                 requiresReason: true, holderRole: null),
 
             // ASSUMPTION (TERMINAL-1): spec T15 omits CMO_INTAKE; the CMO may withdraw there too.

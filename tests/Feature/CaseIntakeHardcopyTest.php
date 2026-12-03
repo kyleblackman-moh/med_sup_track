@@ -4,15 +4,17 @@ use App\Enums\CaseStatus;
 use App\Enums\Role;
 use App\Models\ProcurementCase;
 use App\Models\User;
-use App\Workflow\Actions\IntakeCase;
+use App\Workflow\CaseTransitionService;
+use App\Workflow\Exceptions\InvalidTransition;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Spatie\Permission\PermissionRegistrar;
 
-// Slice 9b: CMO intake (T2) and hardcopy received. DatabaseTransactions only.
+// Slice 9b: CMO intake (T2, automatic since 2026-12-03) and hardcopy received. DatabaseTransactions only.
 
 beforeEach(function () {
     app(PermissionRegistrar::class)->forgetCachedPermissions();
@@ -85,128 +87,25 @@ function expectOutcome(TestResponse $response, string $expected, string $errorKe
     };
 }
 
-// 1. Intake policy matrix --------------------------------------------------------
+// 1. Intake is automatic -----------------------------------------------------------
+// Kyle, 2026-12-03 (Group D1): SubmitCase runs T2 itself, as the system (see
+// SubmitCaseTest). There is no manual intake step, route or action.
 
-function expectedIntake(string $role, CaseStatus $status): string
-{
-    return match (true) {
-        $role === 'vendor' => 'forbidden',                                  // route middleware
-        in_array($role, ['system_admin', 'auditor'], true) => 'notfound', // never see a case
-        $status === CaseStatus::DRAFT => 'notfound',                         // staff never see drafts
-        ! in_array($role, ['cmo', 'cmo_registry'], true) => 'forbidden',    // no case.intake
-        $status->isTerminal() => 'forbidden',                                // act() refuses terminal cases
-        $status === CaseStatus::SUBMITTED => 'ok',
-        default => 'error',                                                  // wrong status, never accepted
-    };
-}
-
-it('allows intake exactly as the policy matrix says', function (string $role, CaseStatus $status) {
-    $case = submittedCase9b(['status' => $status]);
-    $actor = actorFor9b($role, $case);
-    $expected = expectedIntake($role, $status);
-
-    expectOutcome($this->actingAs($actor)->post(route('cases.intake', $case)), $expected, 'intake');
-
-    expect(caseRow9b($case)->status)->toBe($expected === 'ok' ? 'CMO_INTAKE' : $status->value);
-})->with(ALL_ROLES_9B)->with([
-    CaseStatus::DRAFT, CaseStatus::SUBMITTED, CaseStatus::CMO_INTAKE, CaseStatus::IN_REVIEW,
-    CaseStatus::WITH_PS, CaseStatus::CLOSED, CaseStatus::WITHDRAWN,
-]);
-
-// 2. Intake effects --------------------------------------------------------------
-
-it('moves the case to CMO_INTAKE, completes the pool row and assigns the accepting user', function () {
-    $case = submittedCase9b();
-    $registry = caseUser(Role::CmoRegistry);
-
-    $this->actingAs($registry)->post(route('cases.intake', $case))
-        ->assertRedirect()->assertSessionHas('success');
-
-    $row = caseRow9b($case);
-    $assignments = DB::table('case_assignments')->where('case_id', $case->id)->orderBy('id')->get();
-    $pool = $assignments->firstWhere('user_id', null);
-    $active = $assignments->whereNull('completed_at')->whereNull('cancelled_at');
-
-    expect($row->status)->toBe('CMO_INTAKE')
-        ->and($row->current_holder_role)->toBe('cmo')
-        ->and(DB::table('case_transitions')->where('case_id', $case->id)->where('to_status', 'CMO_INTAKE')->count())->toBe(1)
-        ->and($assignments)->toHaveCount(2)
-        ->and($pool->completed_at)->not->toBeNull()
-        ->and($active)->toHaveCount(1)
-        ->and((int) $active->first()->user_id)->toBe($registry->id)
-        ->and($active->first()->role)->toBe('cmo_registry')
-        ->and(auditCount9b($case, 'case.transitioned'))->toBe(1)
-        ->and(auditCount9b($case, 'case.assignment_completed'))->toBe(1)
-        ->and(auditCount9b($case, 'case.assignment_created'))->toBe(1);
+it('has no manual intake route', function () {
+    expect(Route::has('cases.intake'))->toBeFalse()
+        ->and(class_exists('App\\Workflow\\Actions\\IntakeCase'))->toBeFalse();
 });
 
-it('gives a CMO who accepts the registry desk row, not a cmo row', function () {
+it('refuses T2 to any user: only the system moves a case to CMO_INTAKE', function (string $role) {
     $case = submittedCase9b();
-    $cmo = caseUser(Role::Cmo);
+    $actor = caseUser($role);
 
-    $this->actingAs($cmo)->post(route('cases.intake', $case))->assertSessionHasNoErrors();
+    expect(fn () => app(CaseTransitionService::class)->transition($case, CaseStatus::CMO_INTAKE, $actor))
+        ->toThrow(InvalidTransition::class);
 
-    $active = DB::table('case_assignments')->where('case_id', $case->id)->whereNull('completed_at')->get();
-    expect($active)->toHaveCount(1)
-        ->and((int) $active->first()->user_id)->toBe($cmo->id)
-        ->and($active->first()->role)->toBe('cmo_registry');
-});
-
-it('hides the case from other registry users after intake; the acceptor, cmo and ps_office still see it', function () {
-    $case = submittedCase9b();
-    $acceptor = caseUser(Role::CmoRegistry);
-    $colleague = caseUser(Role::CmoRegistry);
-
-    $this->actingAs($colleague)->get(route('cases.show', $case))->assertOk(); // before: pool row
-
-    $this->actingAs($acceptor)->post(route('cases.intake', $case))->assertSessionHasNoErrors();
-
-    $this->actingAs($acceptor)->get(route('cases.show', $case))->assertOk();
-    $this->actingAs($colleague)->get(route('cases.show', $case))->assertNotFound();
-    $this->actingAs(caseUser(Role::Cmo))->get(route('cases.show', $case))->assertOk();
-    $this->actingAs(caseUser(Role::PsOffice))->get(route('cases.show', $case))->assertOk();
-});
-
-it('answers a second accept with who accepted it, and writes nothing more', function () {
-    $case = submittedCase9b();
-    $first = caseUser(Role::Cmo, ['name' => 'First Acceptor']);
-    $second = caseUser(Role::Cmo);
-
-    $this->actingAs($first)->post(route('cases.intake', $case))->assertSessionHasNoErrors();
-    $counts = fn () => [
-        DB::table('case_transitions')->where('case_id', $case->id)->count(),
-        DB::table('case_assignments')->where('case_id', $case->id)->count(),
-        DB::table('audit_logs')->where('case_id', $case->id)->count(),
-    ];
-    $before = $counts();
-
-    $this->actingAs($second)->post(route('cases.intake', $case))
-        ->assertRedirect()->assertSessionHasNoErrors()
-        ->assertSessionHas('info', fn (string $message) => str_contains($message, 'First Acceptor'));
-
-    expect($counts())->toBe($before);
-});
-
-it('rolls back the transition, pool row and assignment when an audit write fails', function () {
-    $case = submittedCase9b();
-    $registry = caseUser(Role::CmoRegistry);
-
-    // Fail the LAST audit write, so everything before it must roll back too.
-    DB::listen(function ($query) {
-        if (str_contains($query->sql, 'audit_logs') && in_array('case.assignment_created', $query->bindings, true)) {
-            throw new RuntimeException('audit store unavailable');
-        }
-    });
-
-    expect(fn () => app(IntakeCase::class)->handle($case, $registry))->toThrow(RuntimeException::class, 'audit store unavailable');
-
-    $assignments = DB::table('case_assignments')->where('case_id', $case->id)->get();
     expect(caseRow9b($case)->status)->toBe('SUBMITTED')
-        ->and(DB::table('case_transitions')->where('case_id', $case->id)->count())->toBe(0)
-        ->and($assignments)->toHaveCount(1)
-        ->and($assignments->first()->completed_at)->toBeNull()
-        ->and(DB::table('audit_logs')->where('case_id', $case->id)->count())->toBe(0);
-});
+        ->and(DB::table('case_transitions')->where('case_id', $case->id)->count())->toBe(0);
+})->with(['cmo', 'cmo_registry']);
 
 // 3. Hardcopy policy matrix ------------------------------------------------------
 
@@ -366,25 +265,27 @@ it('throttles the actions at 20 a minute per user', function () {
 // 5. Props ------------------------------------------------------------------------
 
 it('gives the staff view the hardcopy record and can flags from the policy', function () {
-    $case = submittedCase9b();
+    // As SubmitCase leaves it since 2026-12-03: CMO_INTAKE, the registry pool row still active.
+    $case = submittedCase9b(['status' => CaseStatus::CMO_INTAKE, 'current_holder_role' => 'cmo']);
+    caseHistory($case, CaseStatus::CMO_INTAKE);
     $registry = caseUser(Role::CmoRegistry, ['name' => 'Registry Officer']);
     $technocrat = caseUser(Role::Technocrat);
     assign($case, Role::Technocrat, $technocrat);
 
-    $before = pageProps($this->actingAs($registry)->get(route('cases.show', $case)));
-    $this->actingAs($registry)->post(route('cases.intake', $case));
-    $this->actingAs($registry)->post(route('cases.hardcopy.store', $case), ['received_on' => poSToday()]);
-    $after = pageProps($this->actingAs($registry)->get(route('cases.show', $case)));
-    $tech = pageProps($this->actingAs($technocrat)->get(route('cases.show', $case)));
+    $before = pageProps($this->actingAs($registry)->get(route('cases.show', $case))->assertOk());
+    $this->actingAs($registry)->post(route('cases.hardcopy.store', $case), ['received_on' => poSToday()])->assertSessionHasNoErrors();
+    $after = pageProps($this->actingAs($registry)->get(route('cases.show', $case))->assertOk());
+    $tech = pageProps($this->actingAs($technocrat)->get(route('cases.show', $case))->assertOk());
 
-    expect($before['can'])->toMatchArray(['intake' => true, 'record_hardcopy' => true])
+    expect($before['can'])->toMatchArray(['record_hardcopy' => true])
+        ->and($before['can'])->not->toHaveKey('intake')
         ->and($before['hardcopy'])->toBeNull()
         ->and($before['hardcopy_dates']['today'])->toBe(poSToday())
-        ->and($after['can'])->toMatchArray(['intake' => false, 'record_hardcopy' => true])
+        ->and($after['can'])->toMatchArray(['record_hardcopy' => true])
         ->and($after['hardcopy'])->toMatchArray(['received_on' => poSToday(), 'recorded_by' => 'Registry Officer'])
         ->and($after['case']['status_label'])->toBe('CMO to Action') // the pill names who acts next (ActionOwner, 2026-11-26)
         ->and(collect($after['timeline'])->last()['to_label'])->toBe('CMO intake')
-        ->and($tech['can'])->toMatchArray(['intake' => false, 'record_hardcopy' => false]);
+        ->and($tech['can'])->toMatchArray(['record_hardcopy' => false]);
 });
 
 it('shows the vendor the hardcopy date only: no names, reasons or ids', function () {

@@ -89,12 +89,12 @@ final class WorkQueue
     private static function steps(): array
     {
         return [
-            'intake' => ['New Submissions', 'Log Intake', [Permission::CaseIntake], [CaseStatus::SUBMITTED], 'status'],
+            // Kyle, 2026-12-03 (Group D): no intake step (automatic on submit); one "Create File Number"
+            // step once the gate passes (was Mark Ready for File, then Prepare File).
             'hardcopy' => ['Hardcopy Pending', 'Record Hardcopy', [Permission::HardcopyConfirm], RecordHardcopy::STATUSES, 'submitted'],
             'forward' => ['To Forward for Review', 'Forward for Review', [Permission::CaseRouteToReview], [CaseStatus::CMO_INTAKE], 'status'],
-            'gate' => ['Gate Passed', 'Mark Ready for File', [Permission::FilePrepare], [CaseStatus::IN_REVIEW], 'status'],
-            'prepare' => ['Files to Prepare', 'Prepare File', [Permission::FilePrepare], [CaseStatus::READY_FOR_FILE], 'status'],
-            'legal' => ['To Send to Legal', 'Send to Legal', [Permission::FilePrepare], [CaseStatus::FILE_PREPARED], 'status'],
+            'gate' => ['File Numbers to Create', 'Create File Number', [Permission::FilePrepare], [CaseStatus::IN_REVIEW, CaseStatus::READY_FOR_FILE], 'status'],
+            'legal' => ['To Send to Legal', 'Send to Legal Unit', [Permission::FilePrepare], [CaseStatus::FILE_PREPARED], 'status'],
             // Any permission of a routing rule out of RETURNED_TO_CMO; canRoute() decides per case.
             'returned' => ['Returned to CMO', 'Route Onward', self::routePermissions(), [CaseStatus::RETURNED_TO_CMO], 'status'],
             'letter' => ['Letters to Draft', 'Issue Letter', [Permission::LetterIssue], [CaseStatus::NON_OBJECTION_GRANTED], 'status'],
@@ -334,7 +334,7 @@ final class WorkQueue
     {
         return match ($key) {
             'hardcopy' => ! $case->hardcopyReceived(),
-            'gate' => TransitionRules::gateMissing($case) === [],
+            'gate' => $case->status === CaseStatus::READY_FOR_FILE || TransitionRules::gateMissing($case) === [],
             default => true,
         };
     }

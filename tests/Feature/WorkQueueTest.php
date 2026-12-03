@@ -60,10 +60,12 @@ it('puts each CMO step on the queue for the matching status', function (CaseStat
 
     expect(queueSteps(caseUser(Role::Cmo), $case))->toBe($steps);
 })->with([
-    'new submission without hardcopy' => [CaseStatus::SUBMITTED, [], ['hardcopy', 'intake']],
-    'new submission with hardcopy' => [CaseStatus::SUBMITTED, fn () => withHardcopy(), ['intake']],
+    // Kyle, 2026-12-03 (Group D): no intake step (automatic on submit); one Create File Number step.
+    'submitted without hardcopy' => [CaseStatus::SUBMITTED, [], ['hardcopy']],
+    'submitted with hardcopy' => [CaseStatus::SUBMITTED, fn () => withHardcopy(), []],
+    'intake without hardcopy' => [CaseStatus::CMO_INTAKE, [], ['forward', 'hardcopy']],
     'intake, to forward' => [CaseStatus::CMO_INTAKE, fn () => withHardcopy(), ['forward']],
-    'files to prepare' => [CaseStatus::READY_FOR_FILE, [], ['prepare']],
+    'file number to create (Ready for File)' => [CaseStatus::READY_FOR_FILE, [], ['gate']],
     'to send to Legal' => [CaseStatus::FILE_PREPARED, [], ['legal']],
     'returned to CMO' => [CaseStatus::RETURNED_TO_CMO, [], ['returned']],
     'letters to draft' => [CaseStatus::NON_OBJECTION_GRANTED, [], ['letter']],
@@ -93,7 +95,7 @@ it('gives the registry only the steps its permissions allow', function () {
     $case = queueCase(['status' => CaseStatus::SUBMITTED]);
     assign($case, Role::CmoRegistry);
 
-    expect(queueSteps(caseUser(Role::CmoRegistry), $case))->toBe(['hardcopy', 'intake']);
+    expect(queueSteps(caseUser(Role::CmoRegistry), $case))->toBe(['hardcopy']);
 });
 
 // Backlog, 2026-11-25: "Needs My Action" for every staff user; without queue permissions it is empty.
@@ -144,7 +146,7 @@ it('queues the review and decision steps for the assigned officer only', functio
 ]);
 
 // Kyle, 2026-11-26: a reviewer's To Do says only their own desk, and the task leaves once they record it.
-it('labels a review task with the reviewer\'s own desk and drops it once recorded', function (Role $role, string $purpose, string $label, string $outcome) {
+it('labels a review task with the reviewer\'s own desk and drops it once recorded', function (Role $role, string $purpose, string $label, array $payload) {
     $reviewer = caseUser($role);
     $case = queueCase(['status' => CaseStatus::IN_REVIEW, 'technical_track' => TrackStatus::PENDING, 'funding_track' => TrackStatus::PENDING, ...withHardcopy()]);
     queueAssign($case, $reviewer, $purpose, $role);
@@ -153,12 +155,13 @@ it('labels a review task with the reviewer\'s own desk and drops it once recorde
     expect($item['status_label'])->toBe($label)
         ->and($item['desk_label'])->toBe($label);
 
-    $this->actingAs($reviewer)->post(route($purpose === 'technical' ? 'cases.technical' : 'cases.funding', $case), ['outcome' => $outcome])
+    $this->actingAs($reviewer)->post(route($purpose === 'technical' ? 'cases.technical' : 'cases.funding', $case), $payload)
         ->assertRedirect(route('dashboard'))->assertSessionHasNoErrors();
     expect(queueSteps($reviewer, $case))->toBe([]);
 })->with([
-    'technocrat' => [Role::Technocrat, 'technical', 'Technocrats to Action', 'favourable'],
-    'CAB officer' => [Role::CabOfficer, 'funding', 'CAB to Action', 'confirmed'],
+    'technocrat' => [Role::Technocrat, 'technical', 'Technocrats to Action', ['outcome' => 'favourable']],
+    // Group E (2026-12-03): the CAB form posts tick boxes.
+    'CAB officer' => [Role::CabOfficer, 'funding', 'CAB to Action', ['funds_available' => true, 'verified_by_accounts' => true, 'virement_required' => false]],
 ]);
 
 it('queues every case with the PS for the PS office', function () {

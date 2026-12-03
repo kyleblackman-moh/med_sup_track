@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { ArrowLeft, Mailbox, Printer, QrCode } from 'lucide-react';
+import { ArrowLeft, Mailbox, Printer } from 'lucide-react';
 import { type ReactNode } from 'react';
 
 interface ReceiptDocument {
@@ -53,11 +53,6 @@ export default function ReceiptPage({ receipt }: { receipt: Receipt }) {
                         Back to Request
                     </Link>
                     <div className="flex flex-wrap items-center gap-2">
-                        {/* FR-03: the cover sheet to attach to the hardcopy (QR of the reference). */}
-                        <Link href={route('requests.cover-sheet', receipt.id)} className="btn btn-sm capitalize">
-                            <QrCode className="size-4" aria-hidden="true" />
-                            Cover Sheet
-                        </Link>
                         <button type="button" className="btn btn-primary btn-sm capitalize" onClick={() => window.print()}>
                             <Printer className="size-4" aria-hidden="true" />
                             Print

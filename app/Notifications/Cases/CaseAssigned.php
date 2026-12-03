@@ -2,10 +2,20 @@
 
 namespace App\Notifications\Cases;
 
-/** NOTIF-1, NOTIF-2: a named officer was assigned to a review desk; detail is the desk label (Technical review, Funding confirmation). Action. */
+/**
+ * NOTIF-1, NOTIF-2: the case reached a review unit; detail is the unit (Technocrats,
+ * CAB). Kyle, 2026-12-03 (Groups C, F): every active member of the unit has an
+ * assignment row, so each one is sent this. Action.
+ */
 final class CaseAssigned extends StaffCaseNotification
 {
     protected string $kind = self::ACTION;
+
+    /** Kyle, 2026-12-03 (Group F): a move to a unit. */
+    protected function unit(): ?string
+    {
+        return $this->detail;
+    }
 
     public function event(): string
     {
@@ -14,11 +24,11 @@ final class CaseAssigned extends StaffCaseNotification
 
     protected function staffSubject(): string
     {
-        return ($this->detail !== null ? $this->detail.' Requested: ' : 'Case Assigned to You: ').$this->reference();
+        return 'Case '.$this->reference().' Is Now With '.($this->detail ?? 'Your Unit');
     }
 
     protected function staffLine(): string
     {
-        return $this->detail !== null ? 'You have been assigned to '.mb_strtolower($this->detail).' on this case.' : 'A case has been assigned to you.';
+        return 'Anyone in the unit can record its part. The latest one recorded counts.';
     }
 }

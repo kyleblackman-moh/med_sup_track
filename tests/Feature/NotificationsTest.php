@@ -235,7 +235,8 @@ it('gives staff the reference, request type, status and the case link', function
         ->and($mail->actionUrl)->toBe(route('cases.show', $this->case->id));
 });
 
-// FIX-1 (A3): staff emails never carry the title, supplier, item, organisation or file name.
+// FIX-1 (A3): staff emails never carry the title, supplier, organisation or file name. The item appears
+// only in the unit line of a move to a unit (Kyle, 2026-12-03, Group F).
 
 it('gives the admins only the reference and one sentence for an infected upload', function () {
     $mail = (new InfectedUpload('doc-1', $this->case->id, $this->case->reference_no))->toMail($this->admin);
@@ -250,15 +251,25 @@ it('gives the admins only the reference and one sentence for an infected upload'
     }
 });
 
-it('keeps every staff case email to the reference, request type, status and link', function (string $class) {
+it('keeps every staff case email to the reference, request type, status and link (and the item on a unit move)', function (string $class) {
     CaseRequisition::withoutGlobalScopes()->where('case_id', $this->case->id)->update(['item_description' => 'Secretamol 500mg']);
     $this->case->forceFill(['title' => 'Private Title Words'])->saveQuietly();
 
-    $mail = $class::for($this->case)->toMail($this->cmo);
+    $notification = $class::for($this->case);
+    $mail = $notification->toMail($this->cmo);
+    // Kyle, 2026-12-03 (Group F): a move to a unit opens with one line naming the item; nothing else may.
+    $unitLine = $notification->unitLine();
+    $lines = array_values(array_filter($mail->introLines, fn ($l) => $l !== $unitLine));
     $text = implode('
-', [$mail->subject, ...$mail->introLines, ...$mail->outroLines, $mail->actionText]);
+', [$mail->subject, ...$lines, ...$mail->outroLines, $mail->actionText]);
 
     expect($mail->actionUrl)->toBe(route('cases.show', $this->case->id));
+    if ($unitLine !== null) {
+        expect($mail->introLines[0])->toBe($unitLine)
+            ->and($unitLine)->toStartWith('Case '.$this->case->reference_no.' (Secretamol 500mg) is now with ')
+            ->and($unitLine)->not->toContain($this->vendor->organisation->name)
+            ->and($unitLine)->not->toContain('Private Title Words');
+    }
     foreach (['Secretamol', $this->vendor->organisation->name, 'Private Title Words'] as $field) {
         expect($text)->not->toContain($field);
     }
@@ -296,7 +307,8 @@ it('never lets a mail failure break or roll back the submit', function () {
 
     app(SubmitCase::class)->handle($case, $vendor);
 
-    expect(ProcurementCase::withoutGlobalScopes()->find($case->id)->status)->toBe(CaseStatus::SUBMITTED);
+    // Kyle, 2026-12-03 (Group D1): submit goes straight on to CMO intake.
+    expect(ProcurementCase::withoutGlobalScopes()->find($case->id)->status)->toBe(CaseStatus::CMO_INTAKE);
 });
 
 it('logs a failed job with the case and class, and no address', function () {

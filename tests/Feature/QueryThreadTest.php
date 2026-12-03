@@ -114,7 +114,8 @@ it('marks each message Internal or External, with its author, office and time', 
         ->and($message['visibility_label'])->toBe('Internal')
         ->and($message['sent_at'])->toMatch('/^\d{1,2} [A-Z][a-z]{2} \d{4}, \d{1,2}:\d{2} (AM|PM)$/');
 
-    // A direct query to the vendor is External; the CMO reads it without replying (R4).
+    // A Technocrat's query to the vendor is External; since D4 (2026-12-03) it goes via the
+    // CMO's Office, which forwards it but does not reply (R4: neither side).
     $case = qvCase($a, S::IN_REVIEW);
     $route = QueryRoute::query()->where('from_role', 'technocrat')->where('to_role', 'vendor_applicant')->firstOrFail();
     qvDrive($a, $case, $route, 'tech', 'vendor', null, 'delivered');
@@ -123,8 +124,25 @@ it('marks each message Internal or External, with its author, office and time', 
     expect($cmo['messages'][0]['visibility_label'])->toBe('External')
         ->and($cmo['can_reply'])->toBeFalse()
         ->and($cmo['read_only'])->toBeTrue()
-        ->and($cmo['thread']['route'])->toBe('Technocrats to '.$a['vendor']->organisation->name.', direct')
+        ->and($cmo['thread']['route'])->toBe('Technocrats to '.$a['vendor']->organisation->name." via the CMO's Office")
+        ->and($cmo['thread']['via_cmo'])->toBeTrue()
         ->and(qtView($a['tech'], $case)['thread']['next_action'])->toBe('Waiting for a reply from '.$a['vendor']->organisation->name.'.');
+});
+
+// D4 (2026-12-03): no "via the CMO's Office" where the CMO's Office is one end of the route.
+it('words a route the CMO raises without "via the CMO\'s Office"', function () {
+    $a = qvActors();
+    $case = qvCase($a, S::IN_REVIEW);
+    $route = QueryRoute::query()->where('from_role', 'cmo')->where('to_role', 'vendor_applicant')->firstOrFail();
+    qvDrive($a, $case, $route, 'cmo', 'vendor', null, 'delivered');
+
+    $cmo = qtView($a['cmo'], $case);
+    expect($cmo['thread']['route'])->toBe("CMO's Office to ".$a['vendor']->organisation->name)
+        ->and($cmo['thread']['from'])->toBe($a['cmo']->name." (CMO's Office)")
+        ->and($cmo['messages'][0]['visibility_label'])->toBe('External')
+        ->and($cmo['thread']['holder'])->toBe($a['vendor']->organisation->name)
+        ->and($cmo['thread']['next_action'])->toBe('Waiting for a reply from '.$a['vendor']->organisation->name.'.')
+        ->and($cmo['read_only'])->toBeFalse();
 });
 
 it('gives reply, forward and close only to those allowed', function () {
@@ -158,4 +176,20 @@ it('keeps the thread wording and internal text out of the vendor DTO', function 
         ->and($json)->not->toContain($a['tech']->name)
         ->and($json)->not->toContain('Technocrats')
         ->and($json)->not->toContain('visibility_label');
+});
+
+// D4 (2026-12-03): the raise form says "via the CMO's Office" except where the CMO's Office is one end.
+it('words the raise form routes', function () {
+    $a = qvActors();
+    $case = qvCase($a, S::IN_REVIEW);
+    $vendor = $a['vendor']->organisation->name;
+    $labels = fn (string $key) => collect(QueryView::forStaff($case, tap($a[$key], fn ($u) => test()->actingAs($u)))['raise']['routes'] ?? [])->pluck('label')->sort()->values()->all();
+
+    expect($labels('tech'))->toBe(collect([
+        "Technical Query to CMO's Office",
+        "Technical Query to {$vendor}, via the CMO's Office",
+    ])->sort()->values()->all())
+        ->and($labels('cmo'))->toContain("Technical Query to {$vendor}")
+        ->and(implode(' | ', $labels('cmo')))->not->toContain('via the')
+        ->and(implode(' | ', [...$labels('tech'), ...$labels('cmo')]))->not->toContain(', direct');
 });

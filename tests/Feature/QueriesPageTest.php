@@ -132,13 +132,16 @@ it('forwards and answers a query from the Queries page and comes back to it', fu
 });
 
 it('never sends the vendor the respond block', function () {
-    qpRaise($this->tech, $this->case, 'technocrat', 'vendor_applicant', 'Please send the batch certificate.');
+    $query = qpRaise($this->tech, $this->case, 'technocrat', 'vendor_applicant', 'Please send the batch certificate.');
+    qpForward($this->cmo, $this->case, $query); // D4 (2026-12-03): via the CMO's Office
 
     expect(qpRows($this->vendor, $this->case)[0]['respond'])->toBeNull();
 });
 
 it('drops a query from the page once it is answered', function () {
     $query = qpRaise($this->tech, $this->case, 'technocrat', 'vendor_applicant', 'Please send the batch certificate.');
+    expect(qpRows($this->vendor, $this->case))->toBe([]); // D4: held for the CMO's Office first
+    qpForward($this->cmo, $this->case, $query);
     expect(qpRows($this->vendor, $this->case))->toHaveCount(1);
 
     $this->actingAs($this->vendor)->post(route('requests.queries.reply', [$this->case, $query->id]), ['body' => 'Attached in Documents today.'])
@@ -149,6 +152,7 @@ it('drops a query from the page once it is answered', function () {
 
 it('gives the vendor the vendor wording only: no office names, organisation or message text', function () {
     $query = qpRaise($this->tech, $this->case, 'technocrat', 'vendor_applicant', 'Please send the batch certificate.');
+    qpForward($this->cmo, $this->case, $query);
 
     $rows = qpRows($this->vendor, $this->case);
     expect($rows)->toHaveCount(1)

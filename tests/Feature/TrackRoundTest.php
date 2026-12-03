@@ -175,12 +175,13 @@ it('leaves the T3 flow unchanged: forward, record, both tracks complete', functi
     $tech = caseUser(Role::Technocrat);
     $cab = caseUser(Role::CabOfficer);
 
-    app(ForwardForReview::class)->handle($case, caseUser(Role::Cmo), [(int) $tech->id], [(int) $cab->id]);
+    // Kyle, 2026-12-03 (Group C): every member of both units is assigned, these two among them.
+    app(ForwardForReview::class)->handle($case, caseUser(Role::Cmo));
     expect(techTrack($case))->toBe('PENDING');
 
     recordTech($case, $tech, 'favourable');
     test()->travel(1)->minutes();
-    app(RecordFundingConfirmation::class)->handle(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id), $cab, 'confirmed');
+    app(RecordFundingConfirmation::class)->handle(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id), $cab, 'funds_and_verified');
 
     $row = DB::table('cases')->where('id', $case->id)->first();
     expect($row->technical_track)->toBe('FAVOURABLE')

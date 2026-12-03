@@ -109,6 +109,11 @@ final class TrackCalculator
             return TrackStatus::PENDING;
         }
 
-        return $latest->outcome->isPositive() ? $desk->positiveTrack() : $desk->negativeTrack();
+        // Kyle, 2026-12-03: a funding row with one box ticked (and no Virement) leaves the track Pending.
+        return match (true) {
+            $latest->outcome->isPositive() => $desk->positiveTrack(),
+            $latest->outcome->isNegative() => $desk->negativeTrack(),
+            default => TrackStatus::PENDING,
+        };
     }
 }

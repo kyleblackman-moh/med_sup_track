@@ -113,6 +113,13 @@ function qlSees(User $user, ProcurementCase $case): array
     return array_column(QueryView::forStaff(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id), $user)['queries'], 'id');
 }
 
+/** The CMO's desk forwards the latest held message of $query (D4: every route is via the CMO). */
+function qlForward(array $a, ProcurementCase $case, CaseQuery $query): void
+{
+    test()->actingAs($a['cmo'])->post(route('cases.queries.forward', [$case, $query->id, qlHeld($query)->id]))
+        ->assertSessionHasNoErrors()->assertRedirect();
+}
+
 function qlFresh(CaseQuery $query): CaseQuery
 {
     return CaseQuery::withoutGlobalScopes()->findOrFail($query->id);
@@ -207,20 +214,47 @@ it('returns the answer by the reverse route, held for the CMO again', function (
         ->and(qlFresh($query)->status)->toBe(QueryStatus::ANSWERED);
 });
 
-it('delivers a direct Technocrat query to the vendor at once, read-only for the CMO', function () {
+// Kyle, 2026-12-03 (D4): a Technocrat's query to the vendor goes via the CMO's Office.
+it('holds a Technocrat query to the vendor for the CMO, who forwards it but does not reply', function () {
     $query = qlRaise($this->a['technocrat'], $this->case, qlRoute('technocrat', 'vendor_applicant'));
 
-    expect(qlFresh($query)->status)->toBe(QueryStatus::OPEN)
+    expect(qlFresh($query)->status)->toBe(QueryStatus::AWAITING_FORWARD)
         ->and(QueryMessage::where('query_id', $query->id)->value('visibility'))->toBe('external')
-        ->and(QueryMessage::where('query_id', $query->id)->value('requires_forward'))->toBeFalsy();
+        ->and((bool) QueryMessage::where('query_id', $query->id)->value('requires_forward'))->toBeTrue()
+        ->and(qlVendorQueries($this->a['vendor'], $this->case))->toBe([]);
 
     $this->actingAs($this->a['cmo']);
     $cmoView = QueryView::forStaff($this->case, $this->a['cmo'])['queries'][0];
     expect($cmoView['read_only'])->toBeTrue()
         ->and($cmoView['can_reply'])->toBeFalse()
-        ->and($cmoView['messages'][0]['forward'])->toBeNull();
+        ->and($cmoView['messages'][0]['forward'])->not->toBeNull();
 
     $this->post(route('cases.queries.reply', [$this->case, $query->id]), ['body' => 'CMO words'])->assertForbidden();
+
+    qlForward($this->a, $this->case, $query);
+
+    expect(qlFresh($query)->status)->toBe(QueryStatus::OPEN)
+        ->and(qlVendorQueries($this->a['vendor'], $this->case))->toHaveCount(1);
+});
+
+// D3/D4: the CMO's own query to the vendor needs no forward, and nor does the vendor's answer to it.
+it('delivers the CMO\'s own query to the vendor at once, and the answer straight back', function () {
+    $query = qlRaise($this->a['cmo'], $this->case, qlRoute('cmo', 'vendor_applicant'), 'CMO question for the vendor');
+
+    expect(qlFresh($query)->status)->toBe(QueryStatus::OPEN)
+        ->and((bool) $query->via_cmo)->toBeTrue()
+        ->and((bool) QueryMessage::where('query_id', $query->id)->value('requires_forward'))->toBeFalse()
+        ->and(qlVendorQueries($this->a['vendor'], $this->case)[0]['messages'][0]['body'])->toBe('CMO question for the vendor')
+        ->and(qlNotified(VendorQueryReceived::class))->toBe(qlIds($this->a['vendor']))
+        ->and(qlNotified(ForwardRequired::class))->toBe([]);
+
+    $this->actingAs($this->a['vendor'])->post(route('requests.queries.reply', [$this->case, $query->id]), ['body' => 'Vendor answer to the CMO'])
+        ->assertSessionHasNoErrors()->assertRedirect();
+
+    $reply = QueryMessage::where('query_id', $query->id)->latest('created_at')->latest('id')->firstOrFail();
+    expect($reply->recipient_role)->toBe('cmo')
+        ->and((bool) $reply->requires_forward)->toBeFalse()
+        ->and(qlFresh($query)->status)->toBe(QueryStatus::ANSWERED);
 });
 
 it('offers only the active routes for the actor', function (string $actor, array $expected) {
@@ -234,7 +268,8 @@ it('offers only the active routes for the actor', function (string $actor, array
     'Legal' => ['legal', [['legal_officer', 'technocrat']]],
     'Technocrat' => ['technocrat', [['technocrat', 'vendor_applicant'], ['technocrat', 'cmo']]],
     'PS' => ['ps', [['ps_office', 'technocrat'], ['ps_office', 'legal_officer']]],
-    'CMO' => ['cmo', [['cmo', 'legal_officer'], ['cmo', 'technocrat']]],
+    // D3 (2026-12-03): the CMO may query the vendor.
+    'CMO' => ['cmo', [['cmo', 'legal_officer'], ['cmo', 'technocrat'], ['cmo', 'vendor_applicant']]],
     'CAB' => ['cab', []],
     'Registry' => ['registry', []],
 ]);
@@ -293,8 +328,9 @@ function qlVendorQueries(User $vendor, ProcurementCase $case): array
     return test()->actingAs($vendor)->get(route('requests.show', $case))->assertOk()->viewData('page')['props']['queries'];
 }
 
-it('shows the vendor a direct Technocrat query and takes a text reply', function () {
+it('shows the vendor a Technocrat query once forwarded and takes a text reply', function () {
     $query = qlRaise($this->a['technocrat'], $this->case, qlRoute('technocrat', 'vendor_applicant'), 'Please send the batch certificate.');
+    qlForward($this->a, $this->case, $query);
 
     $queries = qlVendorQueries($this->a['vendor'], $this->case);
     expect($queries)->toHaveCount(1)
@@ -310,8 +346,13 @@ it('shows the vendor a direct Technocrat query and takes a text reply', function
     expect($reply->author_role)->toBe('vendor_applicant')
         ->and($reply->recipient_role)->toBe('technocrat')
         ->and($reply->visibility)->toBe('external')
-        ->and(qlFresh($query)->status)->toBe(QueryStatus::ANSWERED)
+        // D4: the answer goes back via the CMO's Office too.
+        ->and((bool) $reply->requires_forward)->toBeTrue()
+        ->and(qlFresh($query)->status)->toBe(QueryStatus::AWAITING_FORWARD)
         ->and(qlVendorQueries($this->a['vendor'], $this->case)[0]['messages'][1]['from_label'])->toBe('You');
+
+    qlForward($this->a, $this->case, $query);
+    expect(qlFresh($query)->status)->toBe(QueryStatus::ANSWERED);
 });
 
 it('never shows the vendor an internal or held query', function () {
@@ -336,6 +377,7 @@ it('returns 404 to another organisation, and to a vendor on an internal query', 
 
 it('refuses a vendor reply once the case is closed', function () {
     $query = qlRaise($this->a['technocrat'], $this->case, qlRoute('technocrat', 'vendor_applicant'));
+    qlForward($this->a, $this->case, $query);
     DB::table('cases')->where('id', $this->case->id)->update(['status' => S::CLOSED->value]);
 
     expect(qlVendorQueries($this->a['vendor'], $this->case)[0]['can_reply'])->toBeFalse();
@@ -411,25 +453,30 @@ it('emails the CMO to forward a held message, the recipients once delivered, and
     expect(qlNotified(QueryAnswered::class))->toBe(qlIds($this->a['legal']));
 });
 
-it('tells the vendor and the CMO about a direct Technocrat query, with no message text', function () {
-    qlRaise($this->a['technocrat'], $this->case, qlRoute('technocrat', 'vendor_applicant'), 'Secret-ish request wording');
+// D4 (2026-12-03): no direct route is left, so a Technocrat query to the vendor asks the CMO to
+// forward it (no DirectQueryActivity), and the vendor hears only once it is forwarded.
+it('asks the CMO to forward a Technocrat query to the vendor, then tells the vendor, with no message text', function () {
+    $query = qlRaise($this->a['technocrat'], $this->case, qlRoute('technocrat', 'vendor_applicant'), 'Secret-ish request wording');
+
+    expect(qlNotified(ForwardRequired::class))->toContain($this->a['cmo']->id)
+        ->and(qlNotified(VendorQueryReceived::class))->toBe([])
+        ->and(qlNotified(DirectQueryActivity::class))->toBe([]);
+
+    qlForward($this->a, $this->case, $query);
 
     expect(qlNotified(VendorQueryReceived::class))->toBe(qlIds($this->a['vendor']))
-        ->and(qlNotified(DirectQueryActivity::class))->toContain($this->a['cmo']->id)
-        ->and(qlNotified(DirectQueryActivity::class))->not->toContain($this->a['technocrat']->id)
+        ->and(qlNotified(DirectQueryActivity::class))->toBe([])
         ->and(qlNotified(QueryRaised::class))->toBe([]);
 
     $vendorNote = VendorQueryReceived::for($this->case);
-    $cmoNote = new DirectQueryActivity($this->case->id, $this->case->reference_no);
+    $cmoNote = new ForwardRequired($this->case->id, $this->case->reference_no);
     foreach ([[$vendorNote, $this->a['vendor']], [$cmoNote, $this->a['cmo']]] as [$note, $user]) {
         $mail = $note->toMail($user);
         $text = implode("\n", [$mail->subject, ...$mail->introLines, ...$mail->outroLines, (string) $mail->actionText]);
         expect($text)->toContain($this->case->reference_no)->not->toContain('wording');
     }
     expect($vendorNote->toMail($this->a['vendor'])->introLines)->toBe(['You have a new query on '.$this->case->reference_no.'. Log in to respond.'])
-        ->and($vendorNote->toMail($this->a['vendor'])->actionUrl)->toBe(route('requests.show', $this->case->id))
-        ->and($cmoNote->kind())->toBe('info')
-        ->and($cmoNote->url())->toContain('tab=queries');
+        ->and($vendorNote->toMail($this->a['vendor'])->actionUrl)->toBe(route('requests.show', $this->case->id));
 });
 
 it("NOTIF-2: sends a vendor's Query Received to the submitter only, once per message, and nobody else's", function () {
@@ -437,7 +484,9 @@ it("NOTIF-2: sends a vendor's Query Received to the submitter only, once per mes
     $inactive = vendorUser($this->a['vendor']->organisation, ['status' => User::STATUS_DISABLED]);
 
     $query = qlRaise($this->a['technocrat'], $this->case, qlRoute('technocrat', 'vendor_applicant'));
+    qlForward($this->a, $this->case, $query);
     $this->actingAs($this->a['technocrat'])->post(route('cases.queries.reply', [$this->case, $query->id]), ['body' => 'A follow-up for the vendor']);
+    qlForward($this->a, $this->case, $query);
 
     $raised = [];
     foreach (Notification::getFacadeRoot()->sentNotifications() as $byId) {
@@ -483,7 +532,7 @@ function qlWho(array $a, callable $check): array
     return array_values(array_filter(QL_ACTORS, fn (string $k) => $check($a[$k])));
 }
 
-it('applies each route to every actor', function (string $from, string $to, string $raiser, array $held, array $delivered, array $repliers, array $closers) {
+it('applies each route to every actor', function (string $from, string $to, string $raiser, ?array $held, array $delivered, array $repliers, array $closers) {
     $case = $this->case;
     $route = qlRoute($from, $to);
     $this->actingAs($this->a[$raiser]);
@@ -491,20 +540,22 @@ it('applies each route to every actor', function (string $from, string $to, stri
     $fresh = fn () => CaseQuery::withoutGlobalScopes()->with('messages')->findOrFail($query->id);
     $sees = fn () => qlWho($this->a, fn (User $u) => QueryAccess::visibleQueries($u, $case)->pluck('id')->contains($query->id));
 
-    if ($route->via_cmo) {
+    // D4 (2026-12-03): every route is via the CMO, but where the CMO's desk is one end nothing is held.
+    expect($route->via_cmo)->toBeTrue();
+    if ($held !== null) {
         expect($sees())->toBe($held, 'held')
             ->and(qlWho($this->a, fn (User $u) => QueryAccess::forwardable($u, $case, $fresh()) !== null))->toBe(['cmo'], 'forwarders');
         $this->actingAs($this->a['cmo']);
         app(QueryService::class)->forward($case, $fresh(), $fresh()->messages->first(), $this->a['cmo']);
     } else {
-        expect(qlWho($this->a, fn (User $u) => QueryAccess::forwardable($u, $case, $fresh()) !== null))->toBe([], 'nothing to forward on a direct route');
+        expect(qlWho($this->a, fn (User $u) => QueryAccess::forwardable($u, $case, $fresh()) !== null))->toBe([], 'nothing to forward where the CMO is one end');
     }
 
     expect($sees())->toBe($delivered, 'delivered')
         ->and(qlWho($this->a, fn (User $u) => QueryAccess::canReply($u, $case, $fresh())))->toBe($repliers, 'repliers')
         ->and(qlWho($this->a, fn (User $u) => QueryAccess::canClose($u, $case, $fresh())))->toBe($closers, 'closers');
 })->with([
-    'Technocrat to vendor, direct' => ['technocrat', 'vendor_applicant', 'technocrat', [],
+    'Technocrat to vendor, via CMO' => ['technocrat', 'vendor_applicant', 'technocrat', ['cmo', 'technocrat'],
         ['cmo', 'technocrat', 'vendor'], ['technocrat', 'vendor'], ['cmo', 'technocrat']],
     'Legal to Technocrats, via CMO' => ['legal_officer', 'technocrat', 'legal', ['cmo', 'legal'],
         ['cmo', 'technocrat', 'legal'], ['technocrat', 'legal'], ['cmo', 'technocrat', 'legal']],
@@ -512,12 +563,14 @@ it('applies each route to every actor', function (string $from, string $to, stri
         ['cmo', 'technocrat', 'ps'], ['technocrat', 'ps'], ['cmo', 'technocrat', 'ps']],
     'PS to Legal, via CMO' => ['ps_office', 'legal_officer', 'ps', ['cmo', 'ps'],
         ['cmo', 'legal', 'ps'], ['legal', 'ps'], ['cmo', 'legal', 'ps']],
-    'Technocrat to CMO, direct' => ['technocrat', 'cmo', 'technocrat', [],
+    'Technocrat to CMO' => ['technocrat', 'cmo', 'technocrat', null,
         ['cmo', 'technocrat'], ['cmo', 'technocrat'], ['cmo', 'technocrat']],
-    'CMO to Legal, direct' => ['cmo', 'legal_officer', 'cmo', [],
+    'CMO to Legal' => ['cmo', 'legal_officer', 'cmo', null,
         ['cmo', 'legal'], ['cmo', 'legal'], ['cmo', 'legal']],
-    'CMO to Technocrats, direct' => ['cmo', 'technocrat', 'cmo', [],
+    'CMO to Technocrats' => ['cmo', 'technocrat', 'cmo', null,
         ['cmo', 'technocrat'], ['cmo', 'technocrat'], ['cmo', 'technocrat']],
+    'CMO to vendor' => ['cmo', 'vendor_applicant', 'cmo', null,
+        ['cmo', 'vendor'], ['cmo', 'vendor'], ['cmo']],
 ]);
 
 it("refuses the forward to anyone but the CMO's desk", function (string $actor, int $status) {
@@ -535,9 +588,11 @@ it("refuses the forward to anyone but the CMO's desk", function (string $actor, 
 
 it('never puts an internal or held item, a staff name or a role in the vendor page', function () {
     $direct = qlRaise($this->a['technocrat'], $this->case, qlRoute('technocrat', 'vendor_applicant'), 'External words for the vendor');
+    qlForward($this->a, $this->case, $direct);
     qlRaise($this->a['legal'], $this->case, qlRoute('legal_officer', 'technocrat'), 'Held legal words');
     qlRaise($this->a['technocrat'], $this->case, qlRoute('technocrat', 'cmo'), 'Internal technocrat words');
     $this->actingAs($this->a['technocrat'])->post(route('cases.queries.reply', [$this->case, $direct->id]), ['body' => 'Follow-up words for the vendor']);
+    qlForward($this->a, $this->case, $direct);
 
     $response = $this->actingAs($this->a['vendor'])->get(route('requests.show', $this->case))->assertOk();
     $queries = json_encode($response->viewData('page')['props']['queries']);

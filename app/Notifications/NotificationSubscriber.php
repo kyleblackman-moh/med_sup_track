@@ -15,6 +15,7 @@ use App\Events\QueryMessageHeld;
 use App\Events\ReviewOutcomeRecorded;
 use App\Models\CaseAssignment;
 use App\Models\CaseQuery;
+use App\Models\CaseTrackEvent;
 use App\Models\Document;
 use App\Models\ProcurementCase;
 use App\Models\QueryMessage;
@@ -121,8 +122,9 @@ final class NotificationSubscriber
     }
 
     /**
-     * A named officer assigned to a review desk (Technical review, or the
-     * parallel Funding confirmation request to CAB). Pool rows (no user) and
+     * An officer assigned to a review desk (Technical review, or the parallel
+     * Funding confirmation request to CAB). Since 2026-12-03 every active member
+     * of the unit gets a row when the case is sent, so every member is told. Pool rows (no user) and
      * other purposes (intake, Legal: FileSentToLegal covers it) send nothing.
      */
     public function onAssignmentCreated(CaseAssignment $assignment): void
@@ -134,7 +136,8 @@ final class NotificationSubscriber
 
         $case = ProcurementCase::withoutGlobalScopes()->find($assignment->case_id);
         if ($case !== null) {
-            $this->send($this->recipients->user((int) $assignment->user_id)->reject->isVendor(), CaseAssigned::for($case, $desk->label()));
+            // Kyle, 2026-12-03 (Group F): named by unit ("Technocrats", "CAB").
+            $this->send($this->recipients->user((int) $assignment->user_id)->reject->isVendor(), CaseAssigned::for($case, $desk->unitName()));
         }
     }
 
@@ -158,7 +161,9 @@ final class NotificationSubscriber
         }
 
         $note = $event->desk === ReviewDesk::Technical ? TechnicalReviewRecorded::class : FundingReviewRecorded::class;
-        $this->send($this->recipients->cmo(), $note::for($case, $event->outcome->label()));
+        // Kyle, 2026-12-03: funding names the ticked boxes ("Availability of Funds; Virement Required").
+        $latest = CaseTrackEvent::query()->where('case_id', $case->getKey())->where('track', $event->desk->value)->orderByDesc('id')->first();
+        $this->send($this->recipients->cmo(), $note::for($case, $latest?->label() ?? $event->outcome->label()));
 
         if ($event->previousTrack !== $event->desk->positiveTrack()) {
             $this->gateIfMet($case);

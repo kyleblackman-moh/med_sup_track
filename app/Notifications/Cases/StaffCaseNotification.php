@@ -23,6 +23,8 @@ abstract class StaffCaseNotification extends CaseNotification
         public string $requestType,
         public string $status,
         public ?string $detail = null,
+        /** Kyle, 2026-12-03 (Group F): the item description, for the email only (never the bell row). */
+        public ?string $item = null,
     ) {
         parent::__construct($caseId, $reference);
     }
@@ -30,6 +32,7 @@ abstract class StaffCaseNotification extends CaseNotification
     public static function for(ProcurementCase $case, ?string $detail = null): static
     {
         $status = $case->status instanceof CaseStatus ? $case->status : CaseStatus::from((string) $case->status);
+        $item = trim((string) $case->requisition()->value('item_description'));
 
         return new static(
             (string) $case->getKey(),
@@ -37,7 +40,29 @@ abstract class StaffCaseNotification extends CaseNotification
             (string) $case->procurementType()->value('name'),
             $status->label(),
             $detail,
+            $item === '' ? null : mb_strimwidth($item, 0, 80, '…'),
         );
+    }
+
+    /**
+     * Kyle, 2026-12-03 (Group F): the unit the case has just moved to, when this
+     * notification is for that move (null otherwise). Every active member of the
+     * unit is sent it.
+     */
+    protected function unit(): ?string
+    {
+        return null;
+    }
+
+    /** "Case NR-2026-000012 (Paracetamol 500 mg) is now with Legal Unit and needs your action." */
+    public function unitLine(): ?string
+    {
+        $unit = $this->unit();
+        if ($unit === null) {
+            return null;
+        }
+
+        return 'Case '.$this->reference().($this->item !== null ? ' ('.$this->item.')' : '').' is now with '.$unit.' and needs your action.';
     }
 
     /** Title Case subject for the email. */
@@ -63,8 +88,12 @@ abstract class StaffCaseNotification extends CaseNotification
             throw new LogicException('A staff notification was addressed to a vendor user.');
         }
 
-        return (new MailMessage)
-            ->subject($this->staffSubject())
+        $mail = (new MailMessage)->subject($this->staffSubject());
+        if (($unitLine = $this->unitLine()) !== null) {
+            $mail->line($unitLine);
+        }
+
+        return $mail
             ->line($this->staffLine())
             ->line('Reference: '.$this->reference())
             ->line('Request type: '.$this->requestType)

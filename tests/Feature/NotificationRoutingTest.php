@@ -48,7 +48,7 @@ use Spatie\Permission\PermissionRegistrar;
 
 // NOTIF-2 (Step 7): each notification reaches exactly its people, vendors hear
 // only four things and never anything internal, via-CMO queries wait for the
-// forward, a rolled-back action sends nothing, and recipients follow
+// forward (every route since 2026-12-03, except a message to or from the CMO's desk), a rolled-back action sends nothing, and recipients follow
 // permissions, not role names. The dev database's own accounts are disabled
 // inside each test's transaction, so only this test's users count.
 // DatabaseTransactions only.
@@ -153,7 +153,11 @@ it('tells the CMO each review outcome (info), then Ready to Prepare File (action
     expect(nrTo(FundingReviewRecorded::class))->toBe(nrIds('cmo'))
         ->and(nrTo(ReadyToPrepareFile::class))->toBe([]);
 
+    // Kyle, 2026-12-03 (Group E): one box alone leaves funding Pending, so no gate yet.
     app(RecordFundingConfirmation::class)->handle(ProcurementCase::withoutGlobalScopes()->find($case->id), $this->a['cab'], 'confirmed');
+    expect(nrTo(ReadyToPrepareFile::class))->toBe([]);
+
+    app(RecordFundingConfirmation::class)->handle(ProcurementCase::withoutGlobalScopes()->find($case->id), $this->a['cab'], 'funds_and_verified');
     expect(nrTo(ReadyToPrepareFile::class))->toBe(nrIds('cmo'));
     Notification::assertSentToTimes($this->a['cmo'], ReadyToPrepareFile::class, 1);
 
@@ -161,6 +165,7 @@ it('tells the CMO each review outcome (info), then Ready to Prepare File (action
     expect(array_values($titles))->toBe([
         'Funding Recorded on '.$case->reference_no.': Virement Required',
         'Funding Recorded on '.$case->reference_no.': Availability of Funds',
+        'Funding Recorded on '.$case->reference_no.': Availability of Funds; Verified by Accounts',
     ])->and(TechnicalReviewRecorded::for($case)->kind())->toBe(CaseNotification::INFO)
         ->and(ReadyToPrepareFile::for($case)->kind())->toBe(CaseNotification::ACTION);
 });
@@ -230,7 +235,7 @@ it('tells the CMO when the vendor withdraws a submitted case (info), and nobody 
 
 // Technocrats, CAB, Legal, PS --------------------------------------------------------------
 
-it('tells a Technocrat assigned for review, and CAB asked to confirm funding, in parallel (action)', function () {
+it('tells a Technocrat assigned for review, and CAB asked to confirm funding, in parallel (action), naming the unit', function () {
     $case = makeCase(['org_id' => $this->a['vendor']->org_id, 'created_by' => $this->a['vendor']->id, 'status' => S::IN_REVIEW, 'reference_no' => 'NR-NR-'.Str::upper(Str::random(6))]);
     foreach ([['technocrat', 'technical', 'tech'], ['cab_officer', 'funding', 'cab']] as [$role, $purpose, $key]) {
         (new CaseAssignment)->forceFill(['case_id' => $case->id, 'role' => $role, 'purpose' => $purpose, 'user_id' => $this->a[$key]->id, 'assigned_at' => now()])->save();
@@ -238,8 +243,9 @@ it('tells a Technocrat assigned for review, and CAB asked to confirm funding, in
 
     expect(nrTo(CaseAssigned::class))->toBe(nrIds('tech', 'cab'));
     $titles = fn (string $k) => collect(nrReceived($this->a[$k]))->map->title()->all();
-    expect($titles('tech'))->toBe(['Technical Review Requested: '.$case->reference_no])
-        ->and($titles('cab'))->toBe(['Funding Confirmation Requested: '.$case->reference_no]);
+    // Kyle, 2026-12-03 (Groups C, F): the case is with a unit.
+    expect($titles('tech'))->toBe(['Case '.$case->reference_no.' Is Now With Technocrats'])
+        ->and($titles('cab'))->toBe(['Case '.$case->reference_no.' Is Now With CAB']);
 });
 
 it('tells the assigned Legal officer the file arrived (action), else every legal.confirm holder', function () {
@@ -294,20 +300,43 @@ it('holds a PS query for the CMO and tells Legal only once forwarded, then the P
     expect(nrTo(QueryAnswered::class))->toBe(nrIds('ps'));
 });
 
-it('runs a direct Technocrat and vendor query: vendor told, CMO watching (info), Technocrat told of the answer', function () {
+// Kyle, 2026-12-03 (D4): every route goes via the CMO, so a Technocrat's query to the vendor is held both ways.
+it('holds a Technocrat query to the vendor for the CMO, tells the vendor once forwarded, and holds the answer too', function () {
     $case = qvCase($this->a, S::IN_REVIEW);
-    $query = qvDrive($this->a, $case, nrRoute('technocrat', 'vendor_applicant'), 'tech', 'vendor', null, 'delivered');
+    $query = qvDrive($this->a, $case, nrRoute('technocrat', 'vendor_applicant'), 'tech', 'vendor', null, 'held');
 
+    expect(nrTo(ForwardRequired::class))->toBe(nrIds('cmo'))
+        ->and(nrTo(VendorQueryReceived::class))->toBe([]);
+
+    $this->actingAs($this->a['cmo'])->post(route('cases.queries.forward', [$case, $query->id, qvHeld($query)->id]))->assertSessionHasNoErrors();
     expect(nrTo(VendorQueryReceived::class))->toBe(nrIds('vendor'))
-        ->and(nrTo(DirectQueryActivity::class))->toBe(nrIds('cmo'))
+        ->and(nrTo(DirectQueryActivity::class))->toBe([])
         ->and(nrTo(QueryRaised::class))->toBe([]);
 
     $this->actingAs($this->a['vendor'])->post(route('requests.queries.reply', [$case, $query->id]), ['body' => 'Vendor answer NR'])->assertSessionHasNoErrors();
+    expect(nrTo(ForwardResponse::class))->toBe(nrIds('cmo'))
+        ->and(nrTo(VendorQueryResponseSent::class))->toBe(nrIds('vendor'))
+        ->and(nrTo(QueryAnswered::class))->toBe([]);
 
+    $this->actingAs($this->a['cmo'])->post(route('cases.queries.forward', [$case, $query->id, qvHeld($query)->id]))->assertSessionHasNoErrors();
     expect(nrTo(QueryAnswered::class))->toBe(nrIds('tech'))
+        ->and(nrTo(DirectQueryActivity::class))->toBe([]);
+});
+
+// Kyle, 2026-12-03 (D3, D4): the CMO's own query to the vendor needs no forward either way.
+it('delivers a CMO query to the vendor at once and the answer straight back to the CMO', function () {
+    $case = qvCase($this->a, S::IN_REVIEW);
+    $query = qvDrive($this->a, $case, nrRoute('cmo', 'vendor_applicant'), 'cmo', 'vendor', null, 'delivered');
+
+    expect(nrTo(VendorQueryReceived::class))->toBe(nrIds('vendor'))
+        ->and(nrTo(ForwardRequired::class))->toBe([])
+        ->and(qvHeld($query))->toBeNull();
+
+    $this->actingAs($this->a['vendor'])->post(route('requests.queries.reply', [$case, $query->id]), ['body' => 'Vendor answer NR'])->assertSessionHasNoErrors();
+    expect(qvHeld($query))->toBeNull()
+        ->and(nrTo(ForwardResponse::class))->toBe([])
+        ->and(nrTo(QueryAnswered::class))->toContain($this->a['cmo']->id)
         ->and(nrTo(VendorQueryResponseSent::class))->toBe(nrIds('vendor'));
-    Notification::assertSentToTimes($this->a['cmo'], DirectQueryActivity::class, 2);
-    expect((new DirectQueryActivity($case->id, $case->reference_no))->kind())->toBe(CaseNotification::INFO);
 });
 
 // Vendors ----------------------------------------------------------------------------------
@@ -378,6 +407,8 @@ it('never puts query text, reasons or internal document names in a vendor notifi
     ]);
 
     $query = app(QueryService::class)->raise(ProcurementCase::withoutGlobalScopes()->find($case->id), $this->a['tech'], nrRoute('technocrat', 'vendor_applicant')->id, 'LEAKBODY please send the dossier');
+    // Via the CMO since 2026-12-03: forwarded before the vendor sees it.
+    test()->actingAs($this->a['cmo'])->post(route('cases.queries.forward', [$case, $query->id, qvHeld($query)->id]))->assertSessionHasNoErrors();
     test()->actingAs($this->a['vendor'])->post(route('requests.queries.reply', [$case, $query->id]), ['body' => 'LEAKREPLY here it is'])->assertSessionHasNoErrors();
     nrTransition($case, S::WITH_PS, S::NON_OBJECTION_GRANTED, $this->a['ps']);
     nrTransition($case, S::WITH_PS, S::REJECTED_FINAL, $this->a['ps']);
@@ -397,6 +428,19 @@ it('never puts query text, reasons or internal document names in a vendor notifi
 });
 
 // Rollback and permissions -----------------------------------------------------------------
+
+// Kyle, 2026-12-03 (Group D1): the automatic intake (T2, as the system) tells nobody more.
+it('tells intake and the CMO once on a real submission, which lands at CMO intake', function () {
+    [$draft, $vendor] = readyDraft();
+
+    app(SubmitCase::class)->handle($draft, $vendor);
+
+    expect(ProcurementCase::withoutGlobalScopes()->find($draft->id)->status)->toBe(S::CMO_INTAKE)
+        ->and(nrTo(CaseSubmitted::class))->toBe(nrIds('cmo', 'registry'));
+    Notification::assertSentToTimes($this->a['cmo'], CaseSubmitted::class, 1);
+    expect(nrReceived($this->a['cmo']))->toHaveCount(1)
+        ->and(nrReceived($vendor))->toBe([]);
+});
 
 it('sends nothing when the transaction around an action rolls back', function () {
     [$draft, $vendor] = readyDraft();

@@ -339,13 +339,13 @@ it('shows the header, requisition, holder and assignments', function () {
     $response = $this->actingAs(caseUser(Role::Cmo))->get(route('cases.show', $case))->assertOk();
     $props = ownProps($response);
 
-    // Slice 9b added intake and record_hardcopy (true for the cmo on a SUBMITTED case);
-    // slice 10a added forward_for_review (false: only a CMO_INTAKE case can be sent).
+    // Slice 9b added record_hardcopy (true for the cmo on a SUBMITTED case); intake went in
+    // 2026-12-03 (automatic on submit). Slice 10a added forward_for_review (false: only a CMO_INTAKE case can be sent).
     expect(pageProps($response)['can'])->toBe([
-        'requests' => false, 'cases' => true, 'download_documents' => true, 'intake' => true, 'record_hardcopy' => true,
+        'requests' => false, 'cases' => true, 'download_documents' => true, 'record_hardcopy' => true,
         'forward_for_review' => false,
-        // Slice 10b: false on a SUBMITTED case.
-        'record_review' => false, 'mark_ready_for_file' => false,
+        // Slice 10b: false on a SUBMITTED case. (Mark Ready for File went 2026-12-03: Create File Number is prepare_file.)
+        'record_review' => false,
         // Slice 10c: false on a SUBMITTED case.
         'prepare_file' => false, 'send_to_legal' => false, 'record_legal_decision' => false,
         // Slice 10d: false on a SUBMITTED case.
@@ -358,7 +358,7 @@ it('shows the header, requisition, holder and assignments', function () {
         'withdraw' => true, 'reject_final' => false,
     ])
         ->and($props['case']['reference_no'])->toBe($case->reference_no)
-        ->and($props['case']['holder_label'])->toBe('CMO')
+        ->and($props['case']['holder_label'])->toBe("CMO's Office") // Kyle, 2026-12-03 (Group C): the unit
         ->and($props['case']['requisition']['item_description'])->toBe('Item for '.$case->reference_no)
         ->and($props['assignments'])->toHaveCount(2)
         ->and($props['assignments'][0])->toMatchArray(['role_label' => 'CMO Registry', 'user' => null, 'state' => 'Completed'])

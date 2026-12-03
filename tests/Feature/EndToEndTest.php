@@ -108,50 +108,51 @@ it('takes a request from submission to closed through the real actions', functio
     $case = e2eSample('submitted');
     $vendorName = (string) $case->organisation()->value('name');
     $today = CarbonImmutable::now('America/Port_of_Spain')->toDateString();
+    // Kyle, 2026-12-03 (D3): the CMO's desk may query the vendor at any open stage (never the primary step).
+    $query = 'Query the Vendor';
 
-    expect(e2eFresh($case)->status)->toBe(S::SUBMITTED)
+    // Kyle, 2026-12-03 (Group D1): submit goes straight on to CMO intake (no Accept Into Intake).
+    expect(e2eFresh($case)->status)->toBe(S::CMO_INTAKE)
         ->and(e2eCard($case, $u['cmo']))->toBe([
-            'stage' => 'Submitted',
+            'stage' => 'CMO Intake',
             'holder' => "CMO's Office",
-            'instruction' => 'The CMO Registry accepts the request into intake and records the hardcopy when it arrives.',
-            'actions' => ['Accept Into Intake'],
+            'instruction' => 'Record the hardcopy when it arrives, then send the file to the Technocrats and CAB. Technical review and funding confirmation run at the same time.',
+            'actions' => ['Send to Technocrats and CAB', $query],
         ]);
 
-    // Intake, then the hardcopy.
-    e2ePost($u['cmo'], 'cases.intake', $case);
-    expect(e2eCard($case, $u['cmo'])['stage'])->toBe('CMO Intake')
-        ->and(e2eCard($case, $u['cmo'])['actions'])->toBe(['Send to Technocrats and CAB']);
+    // The hardcopy.
     e2ePost($u['cmo'], 'cases.hardcopy.store', $case, ['received_on' => $today]);
     expect(e2eFresh($case)->hardcopyReceived())->toBeTrue();
 
-    // Send to the Technocrats and CAB.
-    e2ePost($u['cmo'], 'cases.forward', $case, ['technocrats' => [$u['technocrat']->id], 'cab_officers' => [$u['cab']->id]]);
+    // Send to the Technocrats and CAB: every member of both units (Group C).
+    e2ePost($u['cmo'], 'cases.forward', $case);
     $card = e2eCard($case, $u['cmo']);
     expect($card['stage'])->toBe('In Review')
         ->and($card['holder'])->toBe('Technocrats and CAB')
-        ->and($card['actions'])->toBe(['Mark Ready for File']);
+        ->and($card['actions'])->toBe(['Create File Number', $query]);
     $this->actingAs($u['cmo']);
-    $ready = collect(NextStep::for(e2eFresh($case), $u['cmo'])['actions'])->firstWhere('key', 'mark_ready_for_file');
-    expect($ready['enabled'])->toBeFalse()
-        ->and($ready['disabled_reason'])->toContain('Technical Consideration')->toContain($u['technocrat']->name)
+    $create = collect(NextStep::for(e2eFresh($case), $u['cmo'])['actions'])->firstWhere('key', 'prepare_file');
+    expect($create['enabled'])->toBeFalse()
+        ->and($create['disabled_reason'])->toBe('Waiting on: Technical Consideration (Technocrats); Funding (CAB).')
         ->and(e2eCard($case, $u['technocrat'])['actions'])->toBe(['Record Technical Consideration'])
         ->and(e2eCard($case, $u['cab'])['actions'])->toBe(['Record Funding Confirmation']);
 
-    // Both clear.
+    // Both clear (funding: Availability of Funds and Verified by Accounts, Group E).
     e2ePost($u['technocrat'], 'cases.technical', $case, ['outcome' => 'favourable']);
-    e2ePost($u['cab'], 'cases.funding', $case, ['outcome' => 'confirmed']);
+    e2ePost($u['cab'], 'cases.funding', $case, ['funds_available' => true, 'verified_by_accounts' => true]);
     $this->actingAs($u['cmo']);
-    expect(collect(NextStep::for(e2eFresh($case), $u['cmo'])['actions'])->firstWhere('key', 'mark_ready_for_file')['enabled'])->toBeTrue();
+    expect(collect(NextStep::for(e2eFresh($case), $u['cmo'])['actions'])->firstWhere('key', 'prepare_file')['enabled'])->toBeTrue();
 
-    e2ePost($u['cmo'], 'cases.ready', $case);
-    expect(e2eCard($case, $u['cmo']))->toMatchArray(['stage' => 'Ready for File', 'actions' => ['Prepare File']]);
+    // Create File Number (Group D2): T4 and T5 in one step, then the case page.
+    $this->actingAs($u['cmo'])->from(route('cases.show', $case))
+        ->post(route('cases.prepare', $case), ['file_no' => config('cases.file_no_prefix').'/E2E'])
+        ->assertSessionHasNoErrors()->assertRedirect(route('cases.show', $case));
+    expect(e2eCard($case, $u['cmo']))->toMatchArray(['stage' => 'File Prepared', 'actions' => ['Send to Legal Unit', $query]]);
 
-    e2ePost($u['cmo'], 'cases.prepare', $case, ['file_no' => config('cases.file_no_prefix').'/E2E']);
-    expect(e2eCard($case, $u['cmo']))->toMatchArray(['stage' => 'File Prepared', 'actions' => ['Send to Legal Unit']]);
-
-    e2ePost($u['cmo'], 'cases.legal.send', $case, ['legal_officers' => [$u['legal']->id]]);
+    // Send to the Legal Unit: every member (Group C).
+    e2ePost($u['cmo'], 'cases.legal.send', $case);
     expect(e2eCard($case, $u['legal']))->toMatchArray(['stage' => 'With Legal', 'holder' => 'Legal Unit', 'actions' => ['Record Legal Decision']])
-        ->and(e2eCard($case, $u['cmo'])['actions'])->toBe([]);
+        ->and(e2eCard($case, $u['cmo'])['actions'])->toBe([$query]);
 
     e2ePost($u['legal'], 'cases.legal.decide', $case, ['decision' => RecordLegalDecision::CONFIRMED]);
     expect(e2eCard($case, $u['ps']))->toMatchArray(['stage' => 'With PS', 'holder' => 'PS Office', 'actions' => ['Record PS Decision']]);
@@ -159,11 +160,11 @@ it('takes a request from submission to closed through the real actions', functio
     e2ePost($u['ps'], 'cases.ps.decide', $case, ['decision' => RecordPsDecision::GRANT]);
     $card = e2eCard($case, $u['cmo']);
     expect($card['stage'])->toBe('Non-Objection Granted')
-        ->and($card['actions'])->toBe(["Issue Letter to {$vendorName}"])
+        ->and($card['actions'])->toBe(["Issue Letter to {$vendorName}", $query])
         ->and($card['instruction'])->toContain($vendorName);
 
     e2ePost($u['cmo'], 'cases.letter.issue', $case, ['letter_date' => $today, 'letter_reference' => 'E2E/LETTER/1', 'emailed_on' => $today]);
-    expect(e2eCard($case, $u['cmo']))->toMatchArray(['stage' => 'Letter Issued', 'actions' => ['Close Case']]);
+    expect(e2eCard($case, $u['cmo']))->toMatchArray(['stage' => 'Letter Issued', 'actions' => ['Close Case', $query]]);
 
     e2ePost($u['cmo'], 'cases.close', $case);
     expect(e2eFresh($case)->status)->toBe(S::CLOSED)
@@ -335,7 +336,8 @@ it("returns the file to the CMO on Legal's No, then runs Legal's query through t
         'instruction' => 'The Legal Unit returned the file with a query. Forward it to the Technocrats, or choose another destination the rules allow.',
     ];
     expect(e2eFresh($case)->status)->toBe(S::RETURNED_TO_CMO)
-        ->and(e2eCard($case, $u['cmo']))->toBe([...$returned, 'actions' => ['Send to Technocrats', 'Send to Legal Unit']])
+        // The suggested route is primary; Query the Vendor (D3) keeps its place before the other route.
+        ->and(e2eCard($case, $u['cmo']))->toBe([...$returned, 'actions' => ['Send to Technocrats', 'Query the Vendor', 'Send to Legal Unit']])
         ->and(e2eCard($case, $u['legal']))->toBe([...$returned, 'actions' => []]);
 
     // Legal then raises its query, as the diagram's "Legal queries" sub-process.

@@ -153,6 +153,10 @@ The process diagram has one main process and three query sub-processes, all in s
 
 ### 4.2 Role principles
 
+**Units, not officers [Decided 2026-12-03, Kyle].** A case is sent to a **unit** (Legal, Technocrats, CMO's Office, PS Office, CAB, Vendor), never to a named officer; there is no officer picker. Sending creates an assignment row for every active member of the unit (eligible by permission) at that moment, so each sees the case in To Do and is notified. Any member may act; the latest outcome recorded counts (Legal: the first decision is final). The history records who acted. Current Holder shows unit names ("Technocrats, CAB"). DID and CFDD are one Technocrats unit (Q7 still open). Known limit: an officer given the role after a case was sent sees only cases sent afterwards.
+
+**Role views [Decided 2026-12-03, Kyle].** Technocrats, CAB and Legal see no Where Is The File, no History and no "where the file is": the server does not send that data (permissions `tracking.view` and `case.history.view`; the CMO's Office and the PS Office keep both). They keep the request details, documents, Next Step and their queries. CAB raises no queries and none are sent to it, so it has no Queries tab.
+
 - Roles describe **functions**, not people. A person may hold several roles.
 - Permissions are granted to roles. Code checks **permissions**, never role names.
 - **No role explosion.** Cover absences with delegation (8.5), not "Acting X" roles.
@@ -174,7 +178,7 @@ Priority: **M** = must (Phase 1-2), **S** = should (Phase 3), **C** = could (Pha
 |---|---|---|
 | FR-01 | A Vendor Applicant can create a draft request, attach documents, and submit it | M |
 | FR-02 | The system assigns a unique case reference on submission | M |
-| FR-03 | The system generates a submission cover sheet (PDF) with the case reference and a QR code | M |
+| FR-03 | ~~The system generates a submission cover sheet (PDF) with the case reference and a QR code~~ Removed 2026-12-03 (see 10.1) | — |
 | FR-04 | Registry or CMO can mark the hardcopy as received, by QR scan or manual entry, recording who and when | M |
 | FR-05 | The CMO can forward a case to the Technocrats and CAB in parallel | M |
 | FR-06 | The system blocks "Prepare file" until the gate conditions are met (6.4) | M |
@@ -301,6 +305,10 @@ stateDiagram-v2
 
 ### 6.4 Parallel tracks and the gate **[Decided]**
 
+**Funding ticks [Decided 2026-12-03, Kyle; the confirm rule is an assumption].** CAB records "Record Funding Confirmation" with three tick boxes in any combination: Availability of Funds, Verified by Accounts, Virement Required. A reason is required when Virement Required is ticked. Funding is **confirmed only when Availability of Funds AND Verified by Accounts are ticked AND Virement Required is not** (`App\Workflow\FundingTicks`). Otherwise the track stays open (one box alone: Pending; any virement: Not Confirmed) and the CMO gets a bell notification. Every save is audit-logged with the old and new ticks (flags only, never the reason text).
+
+**Create File Number [Decided 2026-12-03, Kyle].** Mark Ready for File and Prepare File are one step: once the gate passes the CMO clicks **Create File Number** (pre-filled with the next running number, `HE:8/2/50/0001` style, editable). T4 and T5 run together and the case moves to `FILE_PREPARED`; the next step is **Send to Legal Unit**.
+
 Inside `IN_REVIEW`, the CMO forwards to Technocrats and CAB at the same time. Three conditions are tracked independently:
 
 | Track | Owner | Complete when | Stored as |
@@ -324,7 +332,7 @@ Inside `IN_REVIEW`, the CMO forwards to Technocrats and CAB at the same time. Th
 | # | From | To | Allowed roles | Guard / conditions | Audit reason required |
 |---|---|---|---|---|---|
 | T1 | `DRAFT` | `SUBMITTED` | Vendor Applicant (own org) | Required documents present and scanned clean | No |
-| T2 | `SUBMITTED` | `CMO_INTAKE` | CMO Registry, CMO (`case.intake`) | Intake logged | No |
+| T2 | `SUBMITTED` | `CMO_INTAKE` | System, on submit (2026-12-03; was CMO Registry, CMO `case.intake`) | Intake logged (actor: system) | No |
 | T3 | `CMO_INTAKE` | `IN_REVIEW` | CMO (`case.route_to_review`) | Creates Technocrat and CAB assignments; tracks set to `pending` | No |
 | T4 | `IN_REVIEW` | `READY_FOR_FILE` | System (automatic) or CMO | **Gate: all three tracks complete** | No |
 | T5 | `READY_FOR_FILE` | `FILE_PREPARED` | CMO | File number generated | No |
@@ -380,6 +388,8 @@ All status changes in the application must call this service. No controller upda
 ---
 
 ## 7. Query management and routing
+
+**All queries go via the CMO [Decided 2026-12-03, Kyle].** Every `query_routes` row has `via_cmo = true` (migration `2026_12_03_000001`); there is no direct Technocrat-vendor messaging. The CMO may raise a query to the vendor (route `cmo` → `vendor_applicant`, Queries tab and Next Step "Query the Vendor"). A message the CMO's desk writes, or one addressed to it, is delivered at once (the CMO does not forward to itself).
 
 ### 7.1 Query types
 
@@ -595,7 +605,7 @@ The list of required documents per category is a business input not yet supplied
 
 ### 10.1 Hardcopy cover sheet
 
-On submission the system generates a **cover sheet PDF** containing the case reference and a QR code. The vendor prints it and attaches it to the hardcopy. Registry scans the QR, which opens the case and marks `hardcopy_received_at`. This links the physical file to the digital case without manual matching.
+**Removed 2026-12-03 (Kyle).** There is no cover sheet (buttons, routes, page and tests are gone). The vendor's confirmation page (the submission receipt) keeps the large reference number and the instruction to write it on the hardcopy; Registry records the hardcopy against that reference.
 
 ### 10.2 Request letter
 
@@ -642,6 +652,8 @@ The vendor's request letter is generated as a PDF from the saved application (`A
 ---
 
 ## 11. Notifications
+
+**Unit emails [Decided 2026-12-03, Kyle].** When a case moves to a staff unit, every active member of that unit is emailed: "Case {ref} ({item}) is now with {unit} and needs your action.", with a link to the case. These are the existing stage emails (case submitted, review requested, sent to Legal, sent to the PS Office, returned to the CMO, non-objection granted) with that sentence first. Vendor alerts are unchanged. Development: `MAIL_MAILER=log` (in `.env.example`) writes mail to the log; Mailpit (http://localhost:8025, SMTP on port 1025) is optional for seeing them as emails.
 
 ### 11.1 Channels
 

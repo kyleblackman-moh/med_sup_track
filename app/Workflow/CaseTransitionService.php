@@ -32,6 +32,10 @@ final class CaseTransitionService
      * @param  string|null  $externalMessage  TERMINAL-1: the optional message to the vendor, only on a
      *                                        withdrawal or final rejection. The only text the vendor sees.
      * @param  bool|null  $onPsInstruction  TERMINAL-1: required (true) on a final rejection, null otherwise.
+     * @param  bool  $system  Kyle, 2026-12-03: a system transition (the rule must be marked system). The
+     *                        triggering user's permission is not checked (their own action was);
+     *                        the history row has no actor and the audit actor is "system".
+     *                        $actor is still the user whose action triggered it (events, guards).
      */
     public function transition(
         ProcurementCase $case,
@@ -41,6 +45,7 @@ final class CaseTransitionService
         ?ReturnKind $returnKind = null,
         ?string $externalMessage = null,
         ?bool $onPsInstruction = null,
+        bool $system = false,
     ): ProcurementCase {
         $from = $case->status instanceof CaseStatus ? $case->status : null;
 
@@ -65,8 +70,16 @@ final class CaseTransitionService
         $rule = TransitionRules::findFor($from, $to, $actor)
             ?? throw new InvalidTransition($from, $to);
 
-        // 2. Permission + visibility + eligibility (throws AuthorizationException)
-        Gate::forUser($actor)->authorize('act', [$case, $rule->permission]);
+        // A system rule runs only as the system, and only a system rule does.
+        if ($rule->system !== $system) {
+            throw new InvalidTransition($from, $to);
+        }
+
+        // 2. Permission + visibility + eligibility (throws AuthorizationException).
+        //    Not for a system transition: the user's own action was authorised.
+        if (! $system) {
+            Gate::forUser($actor)->authorize('act', [$case, $rule->permission]);
+        }
 
         // 3. Guard on the in-memory case (re-run on the locked row below)
         $this->runGuard($rule, $case, $actor);
@@ -85,7 +98,7 @@ final class CaseTransitionService
 
         // 5. Write status, history and audit atomically. The audit write fails closed:
         //    if it throws, the whole transition rolls back.
-        DB::transaction(function () use ($case, $rule, $from, $to, $actor, $reason, $returnKind, $externalMessage, $onPsInstruction) {
+        DB::transaction(function () use ($case, $rule, $from, $to, $actor, $reason, $returnKind, $externalMessage, $onPsInstruction, $system) {
             $locked = ProcurementCase::withoutGlobalScopes()
                 ->whereKey($case->getKey())
                 ->lockForUpdate()
@@ -113,7 +126,7 @@ final class CaseTransitionService
                 'case_id' => $locked->getKey(),
                 'from_status' => $from,
                 'to_status' => $to,
-                'actor_id' => $actor->getKey(),
+                'actor_id' => $system ? null : $actor->getKey(), // null = system
                 // TODO(delegation, spec 8.5): set acting_for_id when delegations exist.
                 'acting_for_id' => null,
                 'reason' => $reason,
@@ -145,8 +158,9 @@ final class CaseTransitionService
                         'external_message_length' => $externalMessage === null ? 0 : mb_strlen($externalMessage),
                     ] : []),
                     ...($onPsInstruction !== null ? ['on_ps_instruction' => $onPsInstruction] : []),
+                    ...($system ? ['system' => true, 'triggered_by_user_id' => (int) $actor->getKey()] : []),
                 ],
-                $actor,
+                $system ? Audit::ACTOR_SYSTEM : $actor,
             );
 
             // 6. Only once the transition has committed.

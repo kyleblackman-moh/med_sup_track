@@ -53,11 +53,13 @@ enum Role: string
             self::CmoRegistry => [
                 P::CaseViewAssigned, P::DocumentUpload, P::DocumentDownload, P::HardcopyConfirm,
                 P::CaseIntake,
+                P::CaseHistoryView, // Kyle, 2026-12-03 (Group E): the CMO's Office keeps History
                 P::CasesList, P::TrackingView, // 2026-11-24: sidebar pages
             ],
             self::Cmo => [
                 P::CaseViewAll, P::CaseViewAssigned, P::DocumentUpload, P::DocumentDownload,
                 P::HardcopyConfirm, P::CaseIntake, P::CaseRouteToReview, P::QueryForward,
+                P::QueryRaiseToVendor, // Kyle, 2026-12-03 (D3): the CMO may query the vendor
                 P::FilePrepare, P::LetterIssue, P::CaseHistoryView, P::UsersInviteVendor,
                 P::AssignmentReassign, P::DelegationManage, P::CaseWithdraw, P::CaseRejectFinal,
                 P::UsersMfaReset, // MFA-1: vendor users only (MfaReset)
@@ -67,16 +69,16 @@ enum Role: string
             self::Technocrat => [
                 P::CaseViewAssigned, P::DocumentUpload, P::DocumentDownload,
                 P::TechnicalConsider, P::QueryRaiseToVendor,
-                P::CasesList, P::TrackingView, // 2026-11-24: sidebar pages (their assigned cases only)
+                P::CasesList, // their assigned cases only. No tracking.view (Kyle, 2026-12-03, Group E)
             ],
             self::CabOfficer => [
                 P::CaseViewAssigned, P::DocumentUpload, P::DocumentDownload, P::FundingConfirm,
-                P::CasesList, P::TrackingView, // 2026-11-24: sidebar pages (their assigned cases only)
+                P::CasesList, // their assigned cases only. No tracking.view (Kyle, 2026-12-03, Group E)
             ],
             self::LegalOfficer => [
                 P::CaseViewAssigned, P::DocumentUpload, P::DocumentDownload, P::LegalConfirm,
                 P::AuditView, // IT-ADMIN (Kyle, 2026-11-22)
-                P::CasesList, P::TrackingView, // 2026-11-24: sidebar pages (their assigned cases only)
+                P::CasesList, // their assigned cases only. No tracking.view (Kyle, 2026-12-03, Group E)
             ],
             self::PsOffice => [
                 P::CaseViewAll, P::DocumentUpload, P::DocumentDownload,

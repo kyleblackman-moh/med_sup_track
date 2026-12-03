@@ -52,11 +52,14 @@ final class QueryService
                 'raised_by_user_id' => $user->getKey(),
                 'raised_to_role' => $route->to_role,
                 'via_cmo' => $route->via_cmo,
-                'status' => $route->via_cmo ? QueryStatus::AWAITING_FORWARD : QueryStatus::OPEN,
+                'status' => QueryStatus::OPEN,
             ]);
             $query->save();
 
             $message = $this->append($query, $user, $route->from_role, $route->to_role, $body);
+            if ($message->isHeld()) {
+                $query->forceFill(['status' => QueryStatus::AWAITING_FORWARD])->save();
+            }
 
             Audit::record(AuditAction::QueryRaised, ['type' => 'query', 'id' => $query->getKey()], $case->getKey(), [
                 'route_id' => $route->getKey(),
@@ -245,7 +248,10 @@ final class QueryService
             'recipient_role' => $to,
             'body' => $body,
             'visibility' => $external ? QueryMessage::VISIBILITY_EXTERNAL : QueryMessage::VISIBILITY_INTERNAL,
-            'requires_forward' => $query->via_cmo,
+            // Kyle, 2026-12-03 (D4): the CMO's desk does not forward to itself. A
+            // message it writes (the CMO's own query to the vendor) or one addressed
+            // to it (the vendor's answer) is delivered at once.
+            'requires_forward' => $query->via_cmo && ! QueryAccess::isCmoDesk($user) && ! QueryAccess::isCmoRole($to),
         ]);
         $message->save();
 

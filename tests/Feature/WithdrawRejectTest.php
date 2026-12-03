@@ -84,7 +84,8 @@ function wrQuery(ProcurementCase $case, QueryStatus $status): string
 
 it('allows withdraw and final reject exactly as the rules say, for every role and status', function () {
     $withdraw = [
-        Role::VendorApplicant->value => [S::DRAFT, S::SUBMITTED],
+        // Kyle, 2026-12-03: intake is automatic, so the vendor may still withdraw at CMO_INTAKE.
+        Role::VendorApplicant->value => [S::DRAFT, S::SUBMITTED, S::CMO_INTAKE],
         Role::Cmo->value => [S::SUBMITTED, S::CMO_INTAKE, S::IN_REVIEW],
     ];
     $reject = [Role::Cmo->value => [S::WITH_PS, S::RETURNED_TO_CMO]];
@@ -118,7 +119,6 @@ it('enforces the same table in the service, not just the flags', function (Role 
         onPsInstruction: $to === S::REJECTED_FINAL ? true : null))->toThrow(Exception::class);
     expect(DB::table('cases')->where('id', $case->id)->value('status'))->toBe($status->value);
 })->with([
-    'vendor after intake' => [Role::VendorApplicant, S::CMO_INTAKE, S::WITHDRAWN],
     'vendor in review' => [Role::VendorApplicant, S::IN_REVIEW, S::WITHDRAWN],
     'registry' => [Role::CmoRegistry, S::SUBMITTED, S::WITHDRAWN],
     'ps office reject' => [Role::PsOffice, S::WITH_PS, S::REJECTED_FINAL],
@@ -138,8 +138,8 @@ it('does not let a vendor withdraw another organisation\'s case (404, nothing wr
 
 // 2. End to end over HTTP ---------------------------------------------------------------
 
-it('lets the vendor withdraw its own submitted request', function () {
-    $case = wrCase($this, S::SUBMITTED);
+it('lets the vendor withdraw its own submitted request', function (S $status) {
+    $case = wrCase($this, $status);
 
     $this->actingAs($this->vendor)->post(route('requests.withdraw', $case), ['reason' => 'No longer needed'])
         ->assertRedirect(route('requests.show', $case))->assertSessionHas('success');
@@ -147,7 +147,11 @@ it('lets the vendor withdraw its own submitted request', function () {
     $row = DB::table('case_transitions')->where('case_id', $case->id)->sole();
     expect($row->to_status)->toBe('WITHDRAWN')->and($row->reason)->toBe('No longer needed')
         ->and($row->external_message)->toBeNull()->and($row->on_ps_instruction)->toBeNull();
-});
+})->with([
+    'submitted' => [S::SUBMITTED],
+    // Kyle, 2026-12-03: a submitted case is at CMO_INTAKE at once; T15V allows it there.
+    'at CMO intake' => [S::CMO_INTAKE],
+]);
 
 it('lets the CMO withdraw and record a final rejection, with the message to the vendor on the history row', function () {
     $cmo = caseUser(Role::Cmo);
@@ -186,8 +190,8 @@ it('requires a reason, and the PS-instruction box on a final rejection', functio
     expect(DB::table('cases')->where('id', $case->id)->value('status'))->toBe('WITH_PS');
 });
 
-it('refuses the vendor after intake with 403', function () {
-    $case = wrCase($this, S::CMO_INTAKE);
+it('refuses the vendor once the case is sent for review, with 403', function () {
+    $case = wrCase($this, S::IN_REVIEW);
 
     $this->actingAs($this->vendor)->post(route('requests.withdraw', $case), ['reason' => 'Too late'])->assertForbidden();
 });
@@ -207,7 +211,7 @@ it('lets nothing leave WITHDRAWN or REJECTED_FINAL, by any user or route', funct
         ->and(EndCase::canRejectFinal($cmo, $case))->toBeFalse();
 
     // The page actions are refused too (403: a terminal status).
-    $this->actingAs($cmo)->post(route('cases.intake', $case))->assertForbidden();
+    $this->actingAs($cmo)->post(route('cases.forward', $case))->assertForbidden();
     // Withdrawing again is answered (already withdrawn, or not possible after a rejection); nothing is written.
     $this->actingAs($cmo)->post(route('cases.withdraw', $case), ['reason' => 'Again?'])->assertRedirect();
     expect(DB::table('cases')->where('id', $case->id)->value('status'))->toBe($terminal->value)

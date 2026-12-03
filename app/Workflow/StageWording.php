@@ -46,7 +46,7 @@ final class StageWording
         S::SUBMITTED->value => [
             'stage' => 'Submitted',
             'holder' => self::CMO_OFFICE,
-            'instruction' => 'The CMO Registry accepts the request into intake and records the hardcopy when it arrives.',
+            'instruction' => "The request moves to the CMO's Office at once. The CMO Registry records the hardcopy when it arrives.",
         ],
         S::CMO_INTAKE->value => [
             'stage' => 'CMO Intake',
@@ -56,7 +56,7 @@ final class StageWording
         S::IN_REVIEW->value => [
             'stage' => 'In Review',
             'holder' => self::TECHNOCRATS_AND_CAB,
-            'instruction' => "The Technocrats consider the request and CAB confirms funding. When the hardcopy, technical consideration and funding are all done, the CMO's Office marks the file ready.",
+            'instruction' => "The Technocrats consider the request and CAB confirms funding. When the hardcopy, technical consideration and funding are all done, the CMO's Office creates the file number.",
         ],
         S::READY_FOR_FILE->value => [
             'stage' => 'Ready for File',

@@ -5,15 +5,14 @@ namespace App\Workflow;
 use App\Enums\CaseStatus as S;
 use App\Enums\Permission;
 use App\Enums\ReviewDesk;
-use App\Models\CaseAssignment;
 use App\Models\CaseTransition;
 use App\Models\ProcurementCase;
 use App\Models\User;
+use App\Queries\QueryAccess;
 use App\Queries\QueryView;
 use App\Workflow\Actions\RecordHardcopy;
 use App\Workflow\Actions\RecordLegalDecision;
 use App\Workflow\Actions\RouteReturnedCase;
-use App\Workflow\Actions\SendToLegal;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Gate;
@@ -35,13 +34,6 @@ use Illuminate\Support\Facades\Gate;
 final class NextStep
 {
     public const TIMEZONE = 'America/Port_of_Spain';
-
-    /** Assignment purposes whose named, active users hold the file at a stage. */
-    private const HOLDER_PURPOSES = [
-        S::CMO_INTAKE->value => ['intake'],
-        S::IN_REVIEW->value => [ReviewDesk::Technical->value, ReviewDesk::Funding->value],
-        S::WITH_LEGAL->value => [SendToLegal::PURPOSE],
-    ];
 
     private string $vendor;
 
@@ -106,12 +98,11 @@ final class NextStep
         // Kyle, 2026-11-26: a Technocrat or CAB officer sees only their own desk in review.
         $desks = ViewerScope::desks($this->user);
         $holder = $words['holder'];
-        $assigned = $this->assigned();
+        // Kyle, 2026-12-03 (Group C): a case is with a unit, never a named officer, so no names.
+        $assigned = [];
         $instruction = $this->instruction($words['instruction']);
         if ($status === S::IN_REVIEW && $desks !== null && $desks !== []) {
             $holder = implode(' and ', array_map(fn (ReviewDesk $d) => $d === ReviewDesk::Technical ? StageWording::TECHNOCRATS : StageWording::CAB, $desks));
-            $assigned = collect($desks)->flatMap(fn (ReviewDesk $d) => TrackCalculator::reviewers($this->case, $d)
-                ->map(fn (array $r) => $r['assignment']->user?->name))->filter()->unique()->values()->all();
             $instruction = implode(' ', array_map(fn (ReviewDesk $d) => $d === ReviewDesk::Technical
                 ? 'The Technocrats consider the request.'
                 : 'CAB confirms funding. The figures are at the top of Request Details.', $desks));
@@ -142,25 +133,6 @@ final class NextStep
         $text = StageWording::RETURNED_BY[$row?->from_status?->value] ?? null;
 
         return $text === null ? $default : str_replace('{kind}', $row?->return_kind?->queryLabel() ?? 'query', $text);
-    }
-
-    /** @return list<string> */
-    private function assigned(): array
-    {
-        $purposes = self::HOLDER_PURPOSES[$this->case->status->value] ?? [];
-        if ($purposes === []) {
-            return [];
-        }
-
-        return CaseAssignment::query()->with('user:id,name')
-            ->where('case_id', $this->case->getKey())
-            ->whereIn('purpose', $purposes)
-            ->whereNotNull('user_id')
-            ->whereNull('completed_at')
-            ->whereNull('cancelled_at')
-            ->orderBy('id')->get()
-            ->map(fn (CaseAssignment $a) => $a->user?->name)
-            ->filter()->unique()->values()->all();
     }
 
     /** The day the case arrived at its current status (Port of Spain). */
@@ -224,8 +196,7 @@ final class NextStep
                     'finished' => $outcome !== null || ! in_array($desk->value, $missing, true),
                     'state' => $outcome?->label() ?? $track?->label() ?? 'Not started',
                     'holder' => $desk === ReviewDesk::Technical ? StageWording::TECHNOCRATS : StageWording::CAB,
-                    'people' => TrackCalculator::reviewers($this->case, $desk)
-                        ->map(fn (array $r) => $r['assignment']->user?->name)->filter()->values()->all(),
+                    'people' => [], // Kyle, 2026-12-03: the unit, not named officers
                     'hardcopy_form' => null,
                 ];
             }
@@ -270,26 +241,25 @@ final class NextStep
         $r = $this->reference;
 
         $actions = match ($this->case->status) {
-            S::SUBMITTED => [$this->transition('intake', S::CMO_INTAKE, 'Accept Into Intake', null,
-                "Accept {$r} into intake?",
-                "The case moves to CMO intake in the CMO's Office and is assigned to you. Other registry officers will no longer see it in their list.")],
+            // Kyle, 2026-12-03 (Group D1): intake is automatic on submit, so SUBMITTED has no action.
             S::CMO_INTAKE => [$this->transition('forward_for_review', S::IN_REVIEW, null, StageWording::TECHNOCRATS_AND_CAB,
                 "Send {$r} to the Technocrats and CAB?",
                 // Kyle, 2026-11-26: no choosing; it goes to both desks.
                 'It goes to the Technocrats, who consider the request, and to CAB, who confirm funding, at the same time. The case moves to In Review.')],
             S::IN_REVIEW => [
                 ...$this->reviewActions(),
-                $this->transition('mark_ready_for_file', S::READY_FOR_FILE, 'Mark Ready for File', null,
-                    "Mark {$r} ready for file?",
-                    "The hardcopy, technical consideration and funding are all done. The case moves to Ready for File and stays with the CMO's Office to prepare the file.",
+                // Kyle, 2026-12-03 (Group D2): one step once the gate passes (was Mark Ready for File, then Prepare File).
+                $this->transition('prepare_file', S::READY_FOR_FILE, 'Create File Number', null,
+                    "Create the file number for {$r}",
+                    "The hardcopy, technical consideration and funding are all done. Check the file number and save it. The case moves to File Prepared and stays with the CMO's Office.",
                     blocked: $this->gateBlocked($checklist)),
             ],
-            S::READY_FOR_FILE => [$this->transition('prepare_file', S::FILE_PREPARED, 'Prepare File', null,
-                "Prepare the file for {$r}",
-                "Enter the file number. The case moves to File Prepared and stays with the CMO's Office.")],
+            S::READY_FOR_FILE => [$this->transition('prepare_file', S::FILE_PREPARED, 'Create File Number', null,
+                "Create the file number for {$r}",
+                "Check the file number and save it. The case moves to File Prepared and stays with the CMO's Office.")],
             S::FILE_PREPARED => [$this->transition('send_to_legal', S::WITH_LEGAL, null, StageWording::LEGAL_UNIT,
                 "Send {$r} to the Legal Unit?",
-                'The Legal officers you choose are assigned and the case moves to With Legal. It stays with the Legal Unit until they record a decision.')],
+                'Everyone in the Legal Unit sees it and the case moves to With Legal. It stays with the Legal Unit until one of them records a decision.')],
             S::WITH_LEGAL => [$this->legalDecision()],
             S::WITH_PS => [$this->transition('ps_decision', S::NON_OBJECTION_GRANTED, 'Record PS Decision', null,
                 "Record the PS decision for {$r}",
@@ -315,11 +285,38 @@ final class NextStep
         }
         $primary ??= $actions === [] ? null : 0;
 
-        return array_map(function (array $a, int $i) use ($primary) {
+        $actions = array_map(function (array $a, int $i) use ($primary) {
             unset($a['suggested']);
 
             return [...$a, 'primary' => $i === $primary];
         }, $actions, array_keys($actions));
+
+        // Kyle, 2026-12-03 (D3): the CMO may query the vendor from here (never the primary step).
+        $vendorQuery = $this->vendorQueryAction();
+
+        return $vendorQuery === null ? $actions : [$vendorQuery, ...$actions];
+    }
+
+    /**
+     * "Query the Vendor": opens the Queries tab, where the query is written.
+     * Shown when this user may raise a query on a route to a vendor role now
+     * (the CMO's desk; QueryAccess::raisableRoutes decides).
+     *
+     * @return array<string, mixed>|null
+     */
+    private function vendorQueryAction(): ?array
+    {
+        if (! QueryAccess::isCmoDesk($this->user)) {
+            return null;
+        }
+
+        $toVendor = QueryAccess::raisableRoutes($this->user, $this->case)
+            ->contains(fn ($route) => QueryAccess::isVendorRole($route->to_role));
+
+        return $toVendor ? [
+            ...$this->action('raise_vendor_query', 'Query the Vendor', $this->vendor, 'Query '.$this->vendor, 'Write the query on the Queries tab. It goes to '.$this->vendor.' at once.'),
+            'primary' => false,
+        ] : null;
     }
 
     /**
@@ -375,7 +372,7 @@ final class NextStep
             if (TrackCalculator::canRecordReview($this->case, $this->user, $desk)) {
                 $label = $desk === ReviewDesk::Technical ? 'Record Technical Consideration' : 'Record Funding Confirmation';
                 $actions[] = $this->action('record_'.$desk->value, $label, null, $label,
-                    "Record your outcome for {$this->reference}. You can change it until the CMO's Office marks the case ready for file.");
+                    "Record your outcome for {$this->reference}. You can change it until the CMO's Office creates the file number.");
             }
         }
 
@@ -404,8 +401,8 @@ final class NextStep
                 ? RouteReturnedCase::NO_LEGAL_OFFICER.'.'
                 : null;
             $body = match ($destination) {
-                RouteReturnedCase::TECHNOCRATS => 'The case returns to In Review. The technical review restarts with the Technocrats you choose; funding and hardcopy stay as recorded.',
-                RouteReturnedCase::LEGAL => 'The case goes back to With Legal, to the Legal officers already assigned.',
+                RouteReturnedCase::TECHNOCRATS => 'The case returns to In Review. The technical review restarts with the Technocrats; funding and hardcopy stay as recorded.',
+                RouteReturnedCase::LEGAL => 'The case goes back to With Legal, to the Legal Unit.',
                 RouteReturnedCase::PS => 'The case goes back to the PS Office for a decision.',
             };
 

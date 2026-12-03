@@ -200,7 +200,7 @@ it('reports the risk as readiness warnings and never blocks the submit', functio
         ]);
 
     app(SubmitCase::class)->handle($case, $vendor);
-    expect(DB::table('cases')->where('id', $case->id)->value('status'))->toBe('SUBMITTED');
+    expect(DB::table('cases')->where('id', $case->id)->value('status'))->toBe('CMO_INTAKE');
 });
 
 it('returns days on hand and the warnings with the save result and on both pages', function () {

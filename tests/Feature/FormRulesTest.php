@@ -134,7 +134,7 @@ it('blocks submit while an awarded supplier quantity is above the quantity reque
     saveDraft($case, $vendor, $awards('2100'));
     app(SubmitCase::class)->handle($case, $vendor);
 
-    expect(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id)->status)->toBe(CaseStatus::SUBMITTED);
+    expect(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id)->status)->toBe(CaseStatus::CMO_INTAKE);
 });
 
 it('accepts awarded supplier quantities up to the quantity requested, each row on its own', function () {
@@ -474,5 +474,5 @@ it('refuses to submit while any of these rules fails, and submits once it is fix
     saveDraft($case, $vendor, ['requisition' => ['tender_cycle_end' => '2026-10-31']]);
     app(SubmitCase::class)->handle($case, $vendor);
 
-    expect(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id)->status)->toBe(CaseStatus::SUBMITTED);
+    expect(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id)->status)->toBe(CaseStatus::CMO_INTAKE);
 });

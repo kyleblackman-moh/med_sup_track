@@ -176,7 +176,7 @@ class RequestController extends Controller
             'can' => $this->can($request, [
                 'submit' => $isDraft && $report->isReady()
                     && Gate::allows('act', [$procurementCase, self::PERMISSION->value]),
-                // TERMINAL-1: the vendor's own withdrawal (T15V), DRAFT or SUBMITTED only.
+                // TERMINAL-1: the vendor's own withdrawal (T15V): DRAFT, SUBMITTED or CMO_INTAKE (2026-12-03).
                 'withdraw' => EndCase::canWithdraw($request->user(), $procurementCase),
             ]),
         ]);

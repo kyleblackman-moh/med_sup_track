@@ -7,11 +7,18 @@ use App\Enums\ReviewOutcome;
 
 $root = fn (string $path) => file_get_contents(__DIR__.'/../../'.$path);
 
-it('takes one or both positive CAB boxes, and Virement Required on its own', function () {
+// Kyle, 2026-12-03 (Group E): three boxes in any combination; only both positive
+// boxes without Virement Required confirm funding (one box alone is neither).
+it('stores the CAB boxes as one of four outcome values, and confirms funding only with both positive boxes', function () {
     expect(array_map(fn (ReviewOutcome $o) => $o->value, ReviewDesk::Funding->recordable()))
         ->toBe(['confirmed', 'verified_by_accounts', 'not_confirmed', 'funds_and_verified'])
         ->and(array_map(fn (ReviewOutcome $o) => $o->value, ReviewDesk::Technical->recordable()))->toBe(['favourable', 'not_favourable'])
         ->and(ReviewOutcome::FundsAndVerified->isPositive())->toBeTrue()
+        ->and(ReviewOutcome::Confirmed->isPositive())->toBeFalse()
+        ->and(ReviewOutcome::VerifiedByAccounts->isPositive())->toBeFalse()
+        ->and(ReviewOutcome::Confirmed->isNegative())->toBeFalse()
+        ->and(ReviewOutcome::VerifiedByAccounts->isNegative())->toBeFalse()
+        ->and(ReviewOutcome::NotConfirmed->isNegative())->toBeTrue()
         ->and(ReviewOutcome::FundsAndVerified->desk())->toBe(ReviewDesk::Funding)
         ->and(strlen(ReviewOutcome::FundsAndVerified->value))->toBeLessThanOrEqual(20); // the outcome column
 });
@@ -19,7 +26,12 @@ it('takes one or both positive CAB boxes, and Virement Required on its own', fun
 it('shows the CAB boxes and the Vote # on the officer\'s form', function () use ($root) {
     $form = $root('resources/js/components/cases/review-actions.tsx');
 
-    expect($form)->toContain("const BOTH_POSITIVE = 'funds_and_verified';")
+    expect($form)->toContain('const FUNDING_BOXES')
+        ->toContain("{ key: 'funds_available', label: 'Availability of Funds' }")
+        ->toContain("{ key: 'verified_by_accounts', label: 'Verified by Accounts' }")
+        ->toContain("{ key: 'virement_required', label: 'Virement Required' }")
+        ->toContain("'Record Funding Confirmation'")
+        ->not->toContain('BOTH_POSITIVE')
         ->toContain('type="checkbox"')->toContain('Vote #')->toContain('maxLength={50}')
         ->and($root('resources/js/components/cases/gate-tracker.tsx'))->toContain('Vote #: {r.vote_number}');
 });

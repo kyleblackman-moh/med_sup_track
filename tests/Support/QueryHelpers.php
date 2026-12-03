@@ -69,32 +69,45 @@ function qvCase(array $a, S $status): ProcurementCase
 }
 
 /**
- * The seven seeded routes: [from, to, case status, raiser key, assigned
+ * The eight seeded routes: [from, to, case status, raiser key, assigned
  * recipient key, unassigned recipient key|null, named officer key|null].
+ * Kyle, 2026-12-03 (D4): every route goes via the CMO's Office.
  *
  * @return array<string, array{0: string, 1: string, 2: S, 3: string, 4: string, 5: string|null, 6: string|null}>
  */
 function qvRoutes(): array
 {
     return [
-        'Technocrat to vendor (direct)' => ['technocrat', 'vendor_applicant', S::IN_REVIEW, 'tech', 'vendor', null, null],
+        'Technocrat to vendor via CMO' => ['technocrat', 'vendor_applicant', S::IN_REVIEW, 'tech', 'vendor', null, null],
         'Legal to Technocrats via CMO' => ['legal_officer', 'technocrat', S::WITH_LEGAL, 'legal', 'tech', 'tech_unassigned', 'tech_named'],
         'PS to Technocrats via CMO' => ['ps_office', 'technocrat', S::WITH_PS, 'ps', 'tech', 'tech_unassigned', 'tech_named'],
         'PS to Legal via CMO' => ['ps_office', 'legal_officer', S::WITH_PS, 'ps', 'legal', 'legal_unassigned', 'legal_named'],
-        'Technocrat to CMO (direct)' => ['technocrat', 'cmo', S::IN_REVIEW, 'tech', 'cmo', null, null],
-        'CMO to Legal (direct)' => ['cmo', 'legal_officer', S::RETURNED_TO_CMO, 'cmo', 'legal', 'legal_unassigned', null],
-        'CMO to Technocrats (direct)' => ['cmo', 'technocrat', S::RETURNED_TO_CMO, 'cmo', 'tech', 'tech_unassigned', null],
+        'Technocrat to CMO' => ['technocrat', 'cmo', S::IN_REVIEW, 'tech', 'cmo', null, null],
+        'CMO to Legal' => ['cmo', 'legal_officer', S::RETURNED_TO_CMO, 'cmo', 'legal', 'legal_unassigned', null],
+        'CMO to Technocrats' => ['cmo', 'technocrat', S::RETURNED_TO_CMO, 'cmo', 'tech', 'tech_unassigned', null],
+        'CMO to vendor' => ['cmo', 'vendor_applicant', S::IN_REVIEW, 'cmo', 'vendor', null, null],
     ];
 }
 
-/** Every route x state cell (a direct route has no held state). */
+/**
+ * Can a message on this route be held? Only on a via-CMO route, and (D4) not
+ * when the CMO's desk is one end of it: the CMO's desk does not forward to
+ * itself. Role names here are fixture data, read from the seeder.
+ */
+function qvHoldable(string $from, string $to): bool
+{
+    $seeded = collect(QueryRouteSeeder::routes())->first(fn (array $r) => $r['from']->value === $from && $r['to']->value === $to);
+
+    return (bool) ($seeded['via_cmo'] ?? false) && ! in_array(Role::Cmo->value, [$from, $to], true);
+}
+
+/** Every route x state cell (a route the CMO's desk is one end of has no held state). */
 function qvCells(): array
 {
     $cells = [];
-    foreach (qvRoutes() as $name => $route) {
-        $via = QueryRouteSeeder::routes()[array_search($name, array_keys(qvRoutes()), true)]['via_cmo'];
+    foreach (qvRoutes() as $name => [$from, $to]) {
         foreach (['held', 'delivered', 'answered', 'closed'] as $state) {
-            if ($state === 'held' && ! $via) {
+            if ($state === 'held' && ! qvHoldable($from, $to)) {
                 continue;
             }
             $cells["{$name} / {$state}"] = [$name, $state];

@@ -120,7 +120,7 @@ it('submits a ready draft from the review page and lands on the request page, wi
 
     $reference = DB::table('cases')->where('id', $case->id)->value('reference_no');
     $response->assertRedirect(route('requests.show', $case->id))->assertSessionHas('success', fn ($m) => str_contains($m, $reference));
-    expect(DB::table('cases')->where('id', $case->id)->value('status'))->toBe('SUBMITTED');
+    expect(DB::table('cases')->where('id', $case->id)->value('status'))->toBe('CMO_INTAKE');
 
     // The submit writes what a submit from the request page writes (the same SubmitCase).
     $added = fn (string $id, array $before) => collect(DB::table('audit_logs')->where('case_id', $id)->orderBy('id')->pluck('action'))

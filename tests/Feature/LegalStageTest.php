@@ -12,6 +12,7 @@ use App\Workflow\Actions\RecordLegalDecision;
 use App\Workflow\Actions\RouteReturnedCase;
 use App\Workflow\Actions\SendToLegal;
 use App\Workflow\CaseTransitionService;
+use App\Workflow\EligibleReviewers;
 use App\Workflow\Exceptions\GateNotPassed;
 use App\Workflow\TransitionRules;
 use Carbon\CarbonImmutable;
@@ -22,7 +23,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Spatie\Permission\PermissionRegistrar;
 
-// Slice 10c: prepare file (T5), send to Legal (T6), Legal decision (T7/T8),
+// Slice 10c: create file number (T4 + T5 since 2026-12-03), send to Legal (T6), Legal decision (T7/T8),
 // the returned banner and the hardcopy single source. DatabaseTransactions only.
 
 beforeEach(function () {
@@ -69,6 +70,15 @@ function legalRow10c(ProcurementCase $case, User $user): CaseAssignment
     ])->save();
 
     return $row;
+}
+
+/** Kyle, 2026-12-03 (Group C): T6 assigns every active member of the Legal Unit. @return list<int> */
+function legalUnit10c(): array
+{
+    $ids = array_column(app(EligibleReviewers::class)->legal(), 'id');
+    sort($ids);
+
+    return $ids;
 }
 
 function legalOfficer10c(array $attributes = []): User
@@ -122,9 +132,10 @@ function matrixActor10c(string $role, ProcurementCase $case): User
 function expected10c(string $action, string $role, CaseStatus $status): string
 {
     [$allowed, $at] = [
-        'prepare' => ['cmo', CaseStatus::READY_FOR_FILE],
-        'send' => ['cmo', CaseStatus::FILE_PREPARED],
-        'decide' => ['legal_assigned', CaseStatus::WITH_LEGAL],
+        // Kyle, 2026-12-03 (Group D2): Create File Number from In review (gate passed) or Ready for file.
+        'prepare' => ['cmo', [CaseStatus::IN_REVIEW, CaseStatus::READY_FOR_FILE]],
+        'send' => ['cmo', [CaseStatus::FILE_PREPARED]],
+        'decide' => ['legal_assigned', [CaseStatus::WITH_LEGAL]],
     ][$action];
 
     return match (true) {
@@ -133,7 +144,7 @@ function expected10c(string $action, string $role, CaseStatus $status): string
         $status === CaseStatus::DRAFT => 'notfound',                                        // staff never see drafts
         $role !== $allowed => 'forbidden',                                                  // permission (or assignment) missing
         $status->isTerminal() => 'forbidden',                                               // act() refuses terminal cases
-        $status === $at => 'ok',
+        in_array($status, $at, true) => 'ok',
         default => 'error',
     };
 }
@@ -142,11 +153,11 @@ it('allows each Legal-stage action exactly as the policy matrix says', function 
     $status = CaseStatus::from($statusValue);
     $case = case10c($status);
     $actor = matrixActor10c($role, $case);
-    $officer = legalOfficer10c();
+    legalOfficer10c();
 
     [$route, $payload, $errorKey, $to] = match ($action) {
         'prepare' => ['cases.prepare', ['file_no' => 'HE:8/2/50/1'], 'prepare', 'FILE_PREPARED'],
-        'send' => ['cases.legal.send', ['legal_officers' => [$officer->id]], 'send_to_legal', 'WITH_LEGAL'],
+        'send' => ['cases.legal.send', [], 'send_to_legal', 'WITH_LEGAL'],
         'decide' => ['cases.legal.decide', ['decision' => 'confirmed'], 'legal_decision', 'WITH_PS'],
     };
 
@@ -161,7 +172,8 @@ it('allows each Legal-stage action exactly as the policy matrix says', function 
     };
 
     expect(row10c($case)->status)->toBe($expected === 'ok' ? $to : $status->value)
-        ->and(transitions10c($case))->toBe($expected === 'ok' ? 1 : 0);
+        // From In review, Create File Number writes T4 and T5.
+        ->and(transitions10c($case))->toBe($expected === 'ok' ? ($status === CaseStatus::IN_REVIEW ? 2 : 1) : 0);
 })->with(['prepare', 'send', 'decide'])->with(ROLES_10C)->with(STATUSES_10C);
 
 it('refuses a Legal decision from an officer whose assignment is completed', function () {
@@ -183,16 +195,15 @@ it('refuses a Legal decision from a case.view_all holder with legal.confirm but 
     expect(row10c($case)->status)->toBe('WITH_LEGAL')->and(transitions10c($case))->toBe(0);
 });
 
-// 2. Prepare file (T5) -----------------------------------------------------------
+// 2. Create File Number (T4 + T5) ------------------------------------------------
 
-it('prepares the file: trims and stores the number, one transition, audited with the number', function () {
+it('creates the file number on a Ready for file case: trims and stores the number, one transition, audited with the number', function () {
     $case = case10c(CaseStatus::READY_FOR_FILE);
     $cmo = caseUser(Role::Cmo);
 
     $this->actingAs($cmo)->post(route('cases.prepare', $case), ['file_no' => '  HE:8/2/50/142  '])
-        // Kyle, 2026-11-26: straight on to Send to Legal.
-        ->assertRedirect(route('cases.show', ['procurementCase' => $case, 'next' => 'send_to_legal']))
-        ->assertSessionHasNoErrors()->assertSessionHas('success', 'File prepared. Now send it to the Legal Unit.');
+        ->assertRedirect(route('cases.show', $case))
+        ->assertSessionHasNoErrors()->assertSessionHas('success', 'File number HE:8/2/50/142 created. Now send it to the Legal Unit.');
 
     $row = row10c($case);
     $transition = DB::table('case_transitions')->where('case_id', $case->id)->first();
@@ -209,6 +220,47 @@ it('prepares the file: trims and stores the number, one transition, audited with
         ->and(json_decode($audit[0]->metadata, true))->toBe(['file_no' => 'HE:8/2/50/142']);
 });
 
+// Kyle, 2026-12-03: the redirect used to fail with "missing required parameter for cases.show".
+it('creates the file number straight from In review once the gate passed and lands on the case page', function () {
+    $case = case10c(CaseStatus::IN_REVIEW);
+    $cmo = caseUser(Role::Cmo);
+
+    $response = $this->actingAs($cmo)->post(route('cases.prepare', $case), ['file_no' => 'HE:8/2/50/0142']);
+
+    $response->assertRedirect(route('cases.show', $case))
+        ->assertSessionHasNoErrors()
+        ->assertSessionHas('success', 'File number HE:8/2/50/0142 created. Now send it to the Legal Unit.');
+
+    $transitions = DB::table('case_transitions')->where('case_id', $case->id)->orderBy('id')->get();
+    expect(row10c($case)->status)->toBe('FILE_PREPARED')
+        ->and(row10c($case)->file_no)->toBe('HE:8/2/50/0142')
+        ->and($transitions->map(fn ($t) => [$t->from_status, $t->to_status])->all())
+        ->toBe([['IN_REVIEW', 'READY_FOR_FILE'], ['READY_FOR_FILE', 'FILE_PREPARED']]);
+
+    $this->actingAs($cmo)->get($response->headers->get('Location'))->assertOk();
+});
+
+it('refuses to create the file number while the gate is not passed, naming what is missing', function () {
+    $case = case10c(CaseStatus::IN_REVIEW, ['funding_track' => TrackStatus::PENDING]);
+
+    $this->actingAs(caseUser(Role::Cmo))->post(route('cases.prepare', $case), ['file_no' => 'HE:8/2/50/0001'])
+        ->assertRedirect()
+        ->assertSessionHasErrors(['prepare' => 'Not ready for a file number: Funding is not confirmed yet.']);
+
+    expect(row10c($case)->status)->toBe('IN_REVIEW')
+        ->and(row10c($case)->file_no)->toBeNull()
+        ->and(transitions10c($case))->toBe(0);
+});
+
+it('refuses to create the file number before review', function () {
+    $case = case10c(CaseStatus::CMO_INTAKE);
+
+    $this->actingAs(caseUser(Role::Cmo))->post(route('cases.prepare', $case), ['file_no' => 'HE:8/2/50/0001'])
+        ->assertSessionHasErrors(['prepare' => 'A file number can be created only once the case has passed review.']);
+
+    expect(row10c($case)->status)->toBe('CMO_INTAKE')->and(transitions10c($case))->toBe(0);
+});
+
 it('requires a file number of 1 to 30 characters', function (array $payload) {
     $case = case10c(CaseStatus::READY_FOR_FILE);
 
@@ -222,13 +274,14 @@ it('requires a file number of 1 to 30 characters', function (array $payload) {
     '31 characters' => [['file_no' => str_repeat('9', 31)]],
 ]);
 
-it('pre-fills the form from config and stores whatever the CMO types, prefix or not', function (string $typed) {
+it('pre-fills the next running number in the series and stores whatever the CMO types, prefix or not', function (string $typed) {
     $case = case10c(CaseStatus::READY_FOR_FILE);
     $cmo = caseUser(Role::Cmo);
 
     $props = pageProps($this->actingAs($cmo)->get(route('cases.show', $case))->assertOk());
     expect(config('cases.file_no_prefix'))->toBe('HE:8/2/50')
-        ->and($props['file_no_default'])->toBe(config('cases.file_no_prefix'))
+        ->and($props['file_no_default'])->toBe(PrepareFile::suggest())
+        ->and($props['file_no_default'])->toMatch('#^HE:8/2/50/\d{4,}$#')
         ->and($props['can']['prepare_file'])->toBeTrue();
 
     $this->actingAs($cmo)->post(route('cases.prepare', $case), ['file_no' => $typed])->assertSessionHasNoErrors();
@@ -252,7 +305,7 @@ it('answers a double click with AlreadyPrepared and no extra rows', function () 
 
     $this->actingAs($cmo)->post(route('cases.prepare', $case), ['file_no' => 'HE:8/2/50/5'])->assertSessionHasNoErrors();
     $this->actingAs(caseUser(Role::Cmo))->post(route('cases.prepare', $case), ['file_no' => 'HE:8/2/50/6'])
-        ->assertSessionHasNoErrors()->assertSessionHas('info', fn (string $m) => str_contains($m, 'already prepared as HE:8/2/50/5 by First Preparer'));
+        ->assertSessionHasNoErrors()->assertSessionHas('info', fn (string $m) => str_contains($m, 'The file number was already created (HE:8/2/50/5) by First Preparer'));
 
     expect(transitions10c($case))->toBe(1)
         ->and(audits10c($case, 'case.file_prepared'))->toHaveCount(1)
@@ -277,16 +330,17 @@ it('leaves the status and file number unchanged when the prepare audit fails', f
 
 // 3. Send to Legal (T6) ----------------------------------------------------------
 
-it('sends to Legal: assignments, holder, instruction as reason, counts-only audit', function () {
+it('sends to the Legal Unit: every member assigned, holder, instruction as reason, counts-only audit', function () {
     $case = case10c(CaseStatus::FILE_PREPARED);
     $tech = caseUser(Role::Technocrat);
     $techRow = assign($case, Role::Technocrat, $tech);
     [$l1, $l2] = [legalOfficer10c(), legalOfficer10c()];
+    $disabled = legalOfficer10c(['status' => User::STATUS_DISABLED]);
+    $unit = legalUnit10c();
 
     $this->actingAs(caseUser(Role::Cmo))->post(route('cases.legal.send', $case), [
-        'legal_officers' => [$l1->id, $l2->id],
         'instruction' => 'Secret instruction text',
-    ])->assertSessionHasNoErrors()->assertSessionHas('success', 'Case sent to Legal.');
+    ])->assertSessionHasNoErrors()->assertSessionHas('success', 'Case sent to the Legal Unit.');
 
     $rows = DB::table('case_assignments')->where('case_id', $case->id)->where('purpose', 'legal')->orderBy('user_id')->get();
     $transition = DB::table('case_transitions')->where('case_id', $case->id)->first();
@@ -294,53 +348,62 @@ it('sends to Legal: assignments, holder, instruction as reason, counts-only audi
 
     expect(row10c($case)->status)->toBe('WITH_LEGAL')
         ->and(row10c($case)->current_holder_role)->toBe('legal_officer')
-        ->and($rows)->toHaveCount(2)
-        ->and($rows->pluck('role')->unique()->all())->toBe(['legal_officer'])
-        ->and($rows->pluck('user_id')->map(fn ($id) => (int) $id)->sort()->values()->all())->toBe(collect([$l1->id, $l2->id])->sort()->values()->all())
+        ->and($unit)->toContain($l1->id)->toContain($l2->id)->not->toContain($disabled->id)
+        ->and($rows)->toHaveCount(count($unit))
+        ->and($rows->pluck('role')->unique()->values()->all())->toBe(['legal_officer'])
+        ->and($rows->pluck('user_id')->map(fn ($id) => (int) $id)->sort()->values()->all())->toBe($unit)
         ->and($rows->whereNotNull('completed_at')->count())->toBe(0)
         ->and($transition->reason)->toBe('Secret instruction text')
         ->and($audit)->toHaveCount(1)
-        ->and(json_decode($audit[0]->metadata, true))->toBe(['legal_officers' => 2, 'instruction_given' => true])
+        ->and(json_decode($audit[0]->metadata, true))->toBe(['legal_officers' => count($unit), 'instruction_given' => true])
         ->and(DB::table('case_assignments')->where('id', $techRow->id)->value('completed_at'))->toBeNull();
 });
 
-it('checks the chosen Legal officers', function (array $ids, bool $ok) {
+it('refuses to send when the Legal Unit has nobody in it, with no state change', function () {
     $case = case10c(CaseStatus::FILE_PREPARED);
-
-    $response = $this->actingAs(caseUser(Role::Cmo))->post(route('cases.legal.send', $case), ['legal_officers' => $ids]);
-
-    if ($ok) {
-        $response->assertSessionHasNoErrors();
-        expect(DB::table('case_assignments')->where('case_id', $case->id)->where('purpose', 'legal')->count())->toBe(1);
-    } else {
-        $response->assertSessionHasErrors();
-        expect(row10c($case)->status)->toBe('FILE_PREPARED')
-            ->and(DB::table('case_assignments')->where('case_id', $case->id)->count())->toBe(0);
+    $cmo = caseUser(Role::Cmo);
+    if (legalUnit10c() !== []) {
+        DB::table('users')->whereIn('id', legalUnit10c())->update(['status' => User::STATUS_DISABLED]);
     }
-})->with([
-    'none' => [fn () => [], false],
-    'three' => [fn () => [legalOfficer10c()->id, legalOfficer10c()->id, legalOfficer10c()->id], false],
-    'inactive' => [fn () => [legalOfficer10c(['status' => User::STATUS_DISABLED])->id], false],
-    'wrong permission' => [fn () => [caseUser(Role::Technocrat)->id], false],
-    'unknown id' => [fn () => [99999999], false],
-    'not a number' => [fn () => ['abc'], false],
-    'duplicate collapses to one' => [fn () => (fn (int $id) => [$id, $id, (string) $id])(legalOfficer10c()->id), true],
-]);
+    expect(legalUnit10c())->toBe([]);
 
-it('lets the chosen Legal officer see the case and not an unchosen one', function () {
+    $this->actingAs($cmo)->post(route('cases.legal.send', $case), [])
+        ->assertRedirect()
+        ->assertSessionHasErrors(['send_to_legal' => 'There is no one in the Legal Unit yet. Ask ICT to give an officer the role.']);
+
+    expect(row10c($case)->status)->toBe('FILE_PREPARED')
+        ->and(transitions10c($case))->toBe(0)
+        ->and(DB::table('case_assignments')->where('case_id', $case->id)->count())->toBe(0);
+});
+
+it('ignores officer ids posted by an old form and still sends to the whole unit', function () {
     $case = case10c(CaseStatus::FILE_PREPARED);
-    [$chosen, $other] = [legalOfficer10c(), legalOfficer10c()];
+    [$one, $other] = [legalOfficer10c(), legalOfficer10c()];
 
-    $this->actingAs($chosen)->get(route('cases.show', $case))->assertNotFound();
-    $this->actingAs(caseUser(Role::Cmo))->post(route('cases.legal.send', $case), ['legal_officers' => [$chosen->id]])->assertSessionHasNoErrors();
+    $this->actingAs(caseUser(Role::Cmo))->post(route('cases.legal.send', $case), ['legal_officers' => [$one->id]])
+        ->assertSessionHasNoErrors();
 
-    $props = pageProps($this->actingAs($chosen)->get(route('cases.show', $case))->assertOk());
-    expect($props['can']['record_legal_decision'])->toBeTrue()
-        ->and($props['legal_form']['decisions'])->toBe([
-            ['value' => 'confirmed', 'label' => 'Contract confirmed', 'needs_reason' => false, 'next' => 'The file goes to the PS Office.'],
-            ['value' => 'return_to_cmo', 'label' => 'Return to CMO with a query', 'needs_reason' => true, 'next' => "The file returns to the CMO's Office."],
-        ]);
-    $this->actingAs($other)->get(route('cases.show', $case))->assertNotFound();
+    $assigned = DB::table('case_assignments')->where('case_id', $case->id)->where('purpose', 'legal')->pluck('user_id')->map(fn ($id) => (int) $id)->all();
+    expect($assigned)->toContain($one->id)->toContain($other->id);
+});
+
+it('lets every Legal Unit member see the case and decide, and no other unit', function () {
+    $case = case10c(CaseStatus::FILE_PREPARED);
+    [$member, $other] = [legalOfficer10c(), legalOfficer10c()];
+    $tech = caseUser(Role::Technocrat);
+
+    $this->actingAs($member)->get(route('cases.show', $case))->assertNotFound();
+    $this->actingAs(caseUser(Role::Cmo))->post(route('cases.legal.send', $case), [])->assertSessionHasNoErrors();
+
+    foreach ([$member, $other] as $officer) {
+        $props = pageProps($this->actingAs($officer)->get(route('cases.show', $case))->assertOk());
+        expect($props['can']['record_legal_decision'])->toBeTrue()
+            ->and($props['legal_form']['decisions'])->toBe([
+                ['value' => 'confirmed', 'label' => 'Contract confirmed', 'needs_reason' => false, 'next' => 'The file goes to the PS Office.'],
+                ['value' => 'return_to_cmo', 'label' => 'Return to CMO with a query', 'needs_reason' => true, 'next' => "The file returns to the CMO's Office."],
+            ]);
+    }
+    $this->actingAs($tech)->get(route('cases.show', $case))->assertNotFound();
 });
 
 it('blocks WITH_LEGAL without a file number, even through the transition service', function () {
@@ -350,7 +413,8 @@ it('blocks WITH_LEGAL without a file number, even through the transition service
     expect(fn () => app(CaseTransitionService::class)->transition($case, CaseStatus::WITH_LEGAL, $cmo))
         ->toThrow(fn (GateNotPassed $e) => expect($e->missing)->toBe(['file_no']));
 
-    $this->actingAs($cmo)->post(route('cases.legal.send', $case), ['legal_officers' => [legalOfficer10c()->id]])
+    legalOfficer10c();
+    $this->actingAs($cmo)->post(route('cases.legal.send', $case), [])
         ->assertSessionHasErrors(['send_to_legal' => 'File number has not been entered.']);
 
     expect(row10c($case)->status)->toBe('FILE_PREPARED')
@@ -370,14 +434,17 @@ it('blocks FILE_PREPARED without a file number through the transition service', 
 it('answers a repeat send with AlreadySent and no extra assignments', function () {
     $case = case10c(CaseStatus::FILE_PREPARED);
     $cmo = caseUser(Role::Cmo, ['name' => 'First Sender']);
-    $officer = legalOfficer10c();
+    legalOfficer10c();
 
-    $this->actingAs($cmo)->post(route('cases.legal.send', $case), ['legal_officers' => [$officer->id]])->assertSessionHasNoErrors();
-    $this->actingAs(caseUser(Role::Cmo))->post(route('cases.legal.send', $case), ['legal_officers' => [legalOfficer10c()->id]])
+    $this->actingAs($cmo)->post(route('cases.legal.send', $case), [])->assertSessionHasNoErrors();
+    $assigned = DB::table('case_assignments')->where('case_id', $case->id)->count();
+    legalOfficer10c(); // joins the unit after the send
+    $this->actingAs(caseUser(Role::Cmo))->post(route('cases.legal.send', $case), [])
         ->assertSessionHasNoErrors()->assertSessionHas('info', fn (string $m) => str_contains($m, 'already sent to Legal by First Sender'));
 
     expect(transitions10c($case))->toBe(1)
-        ->and(DB::table('case_assignments')->where('case_id', $case->id)->count())->toBe(1)
+        ->and($assigned)->toBe(count(legalUnit10c()) - 1)
+        ->and(DB::table('case_assignments')->where('case_id', $case->id)->count())->toBe($assigned)
         ->and(audits10c($case, 'case.sent_to_legal'))->toHaveCount(1);
 });
 
@@ -385,7 +452,8 @@ it('rolls back the send when its audit fails', function () {
     $case = case10c(CaseStatus::FILE_PREPARED);
     failAudit10c('case.sent_to_legal');
 
-    expect(fn () => app(SendToLegal::class)->handle($case, caseUser(Role::Cmo), [legalOfficer10c()->id]))
+    legalOfficer10c();
+    expect(fn () => app(SendToLegal::class)->handle($case, caseUser(Role::Cmo)))
         ->toThrow(RuntimeException::class, 'audit store unavailable');
 
     expect(row10c($case)->status)->toBe('FILE_PREPARED')
@@ -587,7 +655,7 @@ it('shows the vendor no file number, Legal names, decision, reason or banner', f
     $officer = legalOfficer10c(['name' => 'Leaky Legal Name']);
 
     $this->actingAs($cmo)->post(route('cases.prepare', $case), ['file_no' => 'HE:8/2/50/LEAK'])->assertSessionHasNoErrors();
-    $this->actingAs($cmo)->post(route('cases.legal.send', $case), ['legal_officers' => [$officer->id], 'instruction' => 'Instruction must not leak'])->assertSessionHasNoErrors();
+    $this->actingAs($cmo)->post(route('cases.legal.send', $case), ['instruction' => 'Instruction must not leak'])->assertSessionHasNoErrors();
     $this->actingAs($officer)->post(route('cases.legal.decide', $case), ['decision' => 'return_to_cmo', 'reason' => 'Reason must not leak to vendor'])->assertSessionHasNoErrors();
 
     $props = pageProps($this->actingAs(vendorUser($case->organisation()->first()))->get(route('requests.show', $case))->assertOk());

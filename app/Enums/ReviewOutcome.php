@@ -35,10 +35,20 @@ enum ReviewOutcome: string
         };
     }
 
-    /** Positive outcomes complete the track; a negative one needs a reason. */
+    /**
+     * Positive outcomes complete the track. Kyle, 2026-12-03 (Group E): funding
+     * completes only with Availability of Funds AND Verified by Accounts and no
+     * Virement Required (FundingTicks::confirmed), so one box alone no longer does.
+     */
     public function isPositive(): bool
     {
-        return in_array($this, [self::Favourable, self::Confirmed, self::VerifiedByAccounts, self::FundsAndVerified], true);
+        return in_array($this, [self::Favourable, self::FundsAndVerified], true);
+    }
+
+    /** Negative outcomes need a reason and set the desk's negative track. One funding box alone is neither (Pending). */
+    public function isNegative(): bool
+    {
+        return in_array($this, [self::NotFavourable, self::NotConfirmed], true);
     }
 
     public function label(): string

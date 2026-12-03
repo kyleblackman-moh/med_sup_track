@@ -10,7 +10,6 @@ use App\Models\CaseTrackEvent;
 use App\Models\CaseTransition;
 use App\Models\ProcurementCase;
 use App\Models\User;
-use App\Workflow\Actions\MarkReadyForFile;
 use App\Workflow\Actions\PrepareFile;
 use App\Workflow\Actions\RecordLegalDecision;
 use App\Workflow\Actions\RecordPsDecision;
@@ -18,6 +17,7 @@ use App\Workflow\Actions\RecordTechnicalReview;
 use App\Workflow\Actions\RouteReturnedCase;
 use App\Workflow\Actions\SendToLegal;
 use App\Workflow\CaseTransitionService;
+use App\Workflow\EligibleReviewers;
 use App\Workflow\Exceptions\GateNotPassed;
 use App\Workflow\TransitionRules;
 use Carbon\CarbonImmutable;
@@ -94,7 +94,7 @@ function returned10e(string $source): array
     row10eAssign($case, SendToLegal::PURPOSE, SendToLegal::assignmentRole(), $legal);
     test()->travel(5)->minutes();
     event10e($case, ReviewDesk::Technical, $tech, 'favourable');
-    event10e($case, ReviewDesk::Funding, $cab, 'confirmed');
+    event10e($case, ReviewDesk::Funding, $cab, 'funds_and_verified'); // both boxes: funding confirmed (2026-12-03)
     test()->travel(1)->hours();
 
     match ($source) {
@@ -127,9 +127,18 @@ function techRows10e(ProcurementCase $case): Collection
     return DB::table('case_assignments')->where('case_id', $case->id)->where('purpose', 'technical')->orderBy('id')->get();
 }
 
-function route10e(ProcurementCase $case, string $destination, array $reviewers = [], ?string $note = NOTE_10E, ?User $actor = null)
+function route10e(ProcurementCase $case, string $destination, ?string $note = NOTE_10E, ?User $actor = null)
 {
-    return app(RouteReturnedCase::class)->handle(fresh10e($case), $actor ?? caseUser(Role::Cmo), $destination, $note, $reviewers);
+    return app(RouteReturnedCase::class)->handle(fresh10e($case), $actor ?? caseUser(Role::Cmo), $destination, $note);
+}
+
+/** Kyle, 2026-12-03 (Group C): T11 assigns every active member of the Technocrats unit. @return list<int> */
+function technocrats10e(): array
+{
+    $ids = array_column(app(EligibleReviewers::class)->for(ReviewDesk::Technical), 'id');
+    sort($ids);
+
+    return $ids;
 }
 
 /** @return array<string, string> the validation errors of $call */
@@ -226,10 +235,9 @@ it('gives only the CMO the Send onward flag and panel', function (string $role) 
 // 2. Destination matrix ----------------------------------------------------------
 
 it('allows destinations by source desk', function (string $source, string $destination, bool $allowed) {
-    ['case' => $case, 'tech' => $tech] = returned10e($source);
-    $reviewers = $destination === 'technocrats' ? [(int) $tech->id] : [];
+    ['case' => $case] = returned10e($source);
 
-    $errors = errors10e(fn () => route10e($case, $destination, $reviewers));
+    $errors = errors10e(fn () => route10e($case, $destination));
 
     if ($allowed) {
         expect($errors)->toBe([])
@@ -272,8 +280,8 @@ it('requires a reason on T12 and T17 and keeps T11 as it was', function () {
 // 3. Note ------------------------------------------------------------------------
 
 it('requires a note of 10 to 500 characters for every destination', function (string $destination, ?string $note, bool $ok) {
-    ['case' => $case, 'tech' => $tech] = returned10e('ps_technical');
-    $payload = ['destination' => $destination, 'note' => $note, 'reviewers' => $destination === 'technocrats' ? [$tech->id] : []];
+    ['case' => $case] = returned10e('ps_technical');
+    $payload = ['destination' => $destination, 'note' => $note];
 
     $response = $this->actingAs(caseUser(Role::Cmo))->post(route('cases.route.onward', $case), $payload);
 
@@ -292,7 +300,7 @@ it('requires a note of 10 to 500 characters for every destination', function (st
 it('stores the note as the transition reason', function () {
     ['case' => $case] = returned10e('legal');
 
-    route10e($case, 'legal', [], '   '.NOTE_10E.'   ');
+    route10e($case, 'legal', '   '.NOTE_10E.'   ');
 
     expect(transitions10e($case)->last())
         ->from_status->toBe('RETURNED_TO_CMO')
@@ -302,57 +310,58 @@ it('stores the note as the transition reason', function () {
 
 // 4. T11 -------------------------------------------------------------------------
 
-it('validates the Technocrats chosen for T11', function (Closure $ids, string $message) {
+it('refuses T11 when the Technocrats unit has nobody in it, and changes nothing', function () {
     ['case' => $case] = returned10e('legal');
+    $cmo = caseUser(Role::Cmo);
     $before = techRows10e($case)->count();
+    DB::table('users')->whereIn('id', technocrats10e())->update(['status' => User::STATUS_DISABLED]);
+    expect(technocrats10e())->toBe([]);
 
-    $errors = errors10e(fn () => route10e($case, 'technocrats', $ids()));
+    $errors = errors10e(fn () => route10e($case, 'technocrats', NOTE_10E, $cmo));
 
-    expect($errors['reviewers'] ?? null)->toContain($message)
+    expect($errors)->toBe(['route' => 'There is no one in Technocrats yet. Ask ICT to give an officer the role.'])
         ->and(row10e($case)->status)->toBe('RETURNED_TO_CMO')
         ->and(techRows10e($case))->toHaveCount($before);
-})->with([
-    'none' => [fn () => [], 'Choose 1 to 3 Technocrats.'],
-    'four' => [fn () => array_map(fn () => (int) caseUser(Role::Technocrat)->id, range(1, 4)), 'Choose 1 to 3 Technocrats.'],
-    'inactive' => [fn () => [(int) caseUser(Role::Technocrat, ['status' => 'disabled'])->id], 'Choose from the listed Technocrats.'],
-    'wrong permission' => [fn () => [(int) caseUser(Role::CabOfficer)->id], 'Choose from the listed Technocrats.'],
-    'unknown id' => [fn () => [99999999], 'Choose from the listed Technocrats.'],
-]);
-
-it('refuses reviewer ids for Legal and PS destinations', function (string $destination) {
-    ['case' => $case, 'tech' => $tech] = returned10e('ps_legal');
-
-    expect(errors10e(fn () => route10e($case, $destination, [(int) $tech->id])))->toHaveKey('reviewers')
-        ->and(row10e($case)->status)->toBe('RETURNED_TO_CMO');
-})->with(['legal', 'ps']);
-
-it('collapses duplicate Technocrat ids into one assignment', function () {
-    ['case' => $case] = returned10e('legal');
-    $new = caseUser(Role::Technocrat);
-
-    route10e($case, 'technocrats', [(int) $new->id, (string) $new->id, (int) $new->id]);
-
-    expect(techRows10e($case)->whereNull('completed_at')->pluck('user_id')->map(fn ($id) => (int) $id)->all())->toBe([(int) $new->id]);
 });
 
-it('starts a new technical round: old rows completed, new rows active, other desks untouched', function () {
+it('ignores reviewer ids posted by an old form', function (string $destination) {
+    ['case' => $case, 'tech' => $tech] = returned10e('ps_legal');
+
+    $this->actingAs(caseUser(Role::Cmo))->post(route('cases.route.onward', $case), ['destination' => $destination, 'note' => NOTE_10E, 'reviewers' => [$tech->id]])
+        ->assertSessionHasNoErrors();
+
+    expect(row10e($case)->status)->toBe(RouteReturnedCase::targetStatus($destination)->value);
+})->with(['technocrats', 'legal', 'ps']);
+
+it('gives each Technocrat exactly one active row in the new round', function () {
+    ['case' => $case] = returned10e('legal');
+    caseUser(Role::Technocrat);
+
+    route10e($case, 'technocrats');
+
+    expect(techRows10e($case)->whereNull('completed_at')->pluck('user_id')->map(fn ($id) => (int) $id)->sort()->values()->all())->toBe(technocrats10e());
+});
+
+it('starts a new technical round: old rows completed, one active row per Technocrat, other desks untouched', function () {
     ['case' => $case, 'tech' => $tech] = returned10e('legal');
     $x = caseUser(Role::Technocrat);
     $y = caseUser(Role::Technocrat);
+    $unit = technocrats10e();
     $old = techRows10e($case)->sole();
     $others = DB::table('case_assignments')->where('case_id', $case->id)->where('purpose', '!=', 'technical')->orderBy('id')->get();
     $hardcopy = Arr::only((array) row10e($case), ['hardcopy_received_on', 'hardcopy_received_at', 'hardcopy_received_by']);
 
-    route10e($case, 'technocrats', [(int) $x->id, (int) $y->id]);
+    route10e($case, 'technocrats');
 
     $rows = techRows10e($case);
     $first = $rows->firstWhere('id', $old->id);
-    expect($rows)->toHaveCount(3)
+    expect($unit)->toContain((int) $x->id)->toContain((int) $y->id)->toContain((int) $tech->id)
+        ->and($rows)->toHaveCount(1 + count($unit))
         ->and($first->completed_at)->not->toBeNull()
         ->and(Arr::except((array) $first, ['completed_at', 'updated_at']))->toBe(Arr::except((array) $old, ['completed_at', 'updated_at']))
         ->and($rows->whereNull('completed_at')->pluck('user_id')->map(fn ($id) => (int) $id)->sort()->values()->all())
-        ->toBe(collect([(int) $x->id, (int) $y->id])->sort()->values()->all())
-        ->and($rows->whereNull('completed_at')->pluck('role')->unique()->all())->toBe([ReviewDesk::Technical->assignmentRole()])
+        ->toBe($unit)
+        ->and($rows->whereNull('completed_at')->pluck('role')->unique()->values()->all())->toBe([ReviewDesk::Technical->assignmentRole()])
         ->and(DB::table('case_assignments')->where('case_id', $case->id)->where('purpose', '!=', 'technical')->orderBy('id')->get())->toEqual($others);
 
     $row = row10e($case);
@@ -362,39 +371,26 @@ it('starts a new technical round: old rows completed, new rows active, other des
         ->and(Arr::only((array) $row, array_keys($hardcopy)))->toBe($hardcopy);
 });
 
-it('lets the chosen Technocrat see the case and hides it from one never assigned', function () {
+it('lets every Technocrat see the case and hides it from another unit never assigned', function () {
     ['case' => $case] = returned10e('legal');
-    $chosen = caseUser(Role::Technocrat);
+    $member = caseUser(Role::Technocrat);
 
-    route10e($case, 'technocrats', [(int) $chosen->id]);
+    $this->actingAs($member)->get(route('cases.show', $case))->assertNotFound();
+    route10e($case, 'technocrats');
 
-    $this->actingAs($chosen)->get(route('cases.show', $case))->assertOk();
-    $this->actingAs(caseUser(Role::Technocrat))->get(route('cases.show', $case))->assertNotFound();
-});
-
-it('keeps the first-round Technocrat read-only: sees the case, cannot record an outcome', function () {
-    ['case' => $case, 'tech' => $tech] = returned10e('legal');
-
-    route10e($case, 'technocrats', [(int) caseUser(Role::Technocrat)->id]);
-    $events = DB::table('case_track_events')->where('case_id', $case->id)->count();
-
-    $props = pageProps($this->actingAs($tech)->get(route('cases.show', $case))->assertOk());
-    expect($props['can']['record_review'])->toBeFalse()->and($props['review_forms'])->toBe([]);
-
-    $this->actingAs($tech)->post(route('cases.technical', $case), ['outcome' => 'favourable'])->assertForbidden();
-    expect(DB::table('case_track_events')->where('case_id', $case->id)->count())->toBe($events)
-        ->and(row10e($case)->technical_track)->toBe('PENDING');
+    $this->actingAs($member)->get(route('cases.show', $case))->assertOk();
+    $this->actingAs(caseUser(Role::LegalOfficer))->get(route('cases.show', $case))->assertNotFound();
 });
 
 it('does not count a stale FAVOURABLE; a new reviewer\'s outcome completes the round', function () {
     ['case' => $case, 'tech' => $tech] = returned10e('legal');
     $x = caseUser(Role::Technocrat);
 
-    route10e($case, 'technocrats', [(int) $x->id, (int) $tech->id]);
+    route10e($case, 'technocrats');
     $this->travel(1)->hours();
     app(RecordTechnicalReview::class)->handle(fresh10e($case), $x, 'favourable');
 
-    // Kyle, 2026-11-26: one officer's outcome completes the desk; the re-chosen
+    // Kyle, 2026-11-26: one officer's outcome completes the desk; the first-round
     // reviewer's round-one FAVOURABLE still does not count for them.
     expect(row10e($case)->technical_track)->toBe('FAVOURABLE');
 
@@ -410,7 +406,7 @@ it('makes the track FAVOURABLE on the new reviewer\'s outcome', function () {
     ['case' => $case] = returned10e('ps_technical');
     $x = caseUser(Role::Technocrat);
 
-    route10e($case, 'technocrats', [(int) $x->id]);
+    route10e($case, 'technocrats');
     $this->travel(1)->hours();
     app(RecordTechnicalReview::class)->handle(fresh10e($case), $x, 'favourable');
 
@@ -425,17 +421,17 @@ it('runs the full loop from a Legal return back to WITH_PS', function () {
     $cmo = caseUser(Role::Cmo);
     $x = caseUser(Role::Technocrat);
 
-    route10e($case, 'technocrats', [(int) $x->id], NOTE_10E, $cmo);
+    route10e($case, 'technocrats', NOTE_10E, $cmo);
     $this->travel(1)->hours();
     app(RecordTechnicalReview::class)->handle(fresh10e($case), $x, 'favourable');
     $this->travel(1)->minutes();
-    app(MarkReadyForFile::class)->handle(fresh10e($case), $cmo);
 
+    // Kyle, 2026-12-03 (Group D2): Create File Number runs T4 and T5 from In review.
     $default = StaffCaseDetail::for(fresh10e($case), $cmo)['file_no_default'];
     expect($default)->toBe('HE:8/2/50/10E');
 
     app(PrepareFile::class)->handle(fresh10e($case), $cmo, $default);
-    app(SendToLegal::class)->handle(fresh10e($case), $cmo, [(int) $legal->id]);
+    app(SendToLegal::class)->handle(fresh10e($case), $cmo);
     $this->travel(1)->minutes();
     app(RecordLegalDecision::class)->handle(fresh10e($case), $legal, 'confirmed');
 
@@ -465,7 +461,7 @@ it('refuses T12 when no Legal officer is still assigned, and changes nothing', f
 
     $errors = errors10e(fn () => route10e($case, 'legal'));
 
-    expect($errors)->toBe(['route' => 'No Legal officer is assigned to this case.'])
+    expect($errors)->toBe(['route' => 'No one in the Legal Unit is assigned to this case.'])
         ->and(row10e($case)->status)->toBe('RETURNED_TO_CMO')
         ->and([transitions10e($case)->count(), DB::table('case_assignments')->where('case_id', $case->id)->get()->toArray()])->toEqual($before);
 
@@ -492,7 +488,7 @@ it('sends a PS return back to the PS, who can decide again', function (string $s
 it('names who routed it and where on a second call, adding nothing', function () {
     ['case' => $case] = returned10e('legal');
     $first = caseUser(Role::Cmo, ['name' => 'First Cmo']);
-    route10e($case, 'technocrats', [(int) caseUser(Role::Technocrat)->id], NOTE_10E, $first);
+    route10e($case, 'technocrats', NOTE_10E, $first);
     $counts = fn () => [
         transitions10e($case)->count(),
         DB::table('case_assignments')->where('case_id', $case->id)->count(),
@@ -500,7 +496,7 @@ it('names who routed it and where on a second call, adding nothing', function ()
     ];
     $before = $counts();
 
-    $second = app(RouteReturnedCase::class)->handle(fresh10e($case), caseUser(Role::Cmo), 'legal', NOTE_10E, []);
+    $second = app(RouteReturnedCase::class)->handle(fresh10e($case), caseUser(Role::Cmo), 'legal', NOTE_10E);
 
     expect($second->already)->toBeTrue()
         ->and($second->by)->toBe('First Cmo')
@@ -512,7 +508,7 @@ it('names who routed it and where on a second call, adding nothing', function ()
 });
 
 it('changes nothing when the routed-onward audit fails', function (string $destination) {
-    ['case' => $case, 'tech' => $tech] = returned10e('ps_technical');
+    ['case' => $case] = returned10e('ps_technical');
     $snapshot = fn () => [
         (array) row10e($case),
         transitions10e($case)->toArray(),
@@ -525,7 +521,7 @@ it('changes nothing when the routed-onward audit fails', function (string $desti
         }
     });
 
-    expect(fn () => route10e($case, $destination, $destination === 'technocrats' ? [(int) caseUser(Role::Technocrat)->id] : []))
+    expect(fn () => route10e($case, $destination))
         ->toThrow(RuntimeException::class, 'audit store unavailable');
 
     expect($snapshot())->toEqual($before);
@@ -536,21 +532,22 @@ it('changes nothing when the routed-onward audit fails', function (string $desti
 it('audits counts and note length, never the note text', function () {
     ['case' => $case] = returned10e('legal');
     $note = 'Quokka-ember note 5512: must never reach audit_logs';
-    $x = caseUser(Role::Technocrat);
+    caseUser(Role::Technocrat);
+    $unit = technocrats10e();
 
-    route10e($case, 'technocrats', [(int) $x->id], $note);
+    route10e($case, 'technocrats', $note);
 
     $audits = DB::table('audit_logs')->where('case_id', $case->id)->get();
     $routed = json_decode($audits->where('action', 'case.routed_onward')->sole()->metadata, true);
 
     expect($routed)->toBe([
-        'destination' => 'technocrats', 'rule' => 'T11', 'reviewers' => 1, 'reviewers_completed' => 1,
+        'destination' => 'technocrats', 'rule' => 'T11', 'reviewers' => count($unit), 'reviewers_completed' => 1,
         'legal_officers' => 0, 'has_note' => true, 'note_length' => mb_strlen($note),
     ])
         ->and($audits->filter(fn ($row) => str_contains((string) $row->metadata, 'Quokka-ember')))->toBeEmpty()
         ->and(transitions10e($case)->last()->reason)->toBe($note)
         ->and($audits->where('action', 'case.assignment_completed'))->toHaveCount(1)
-        ->and($audits->where('action', 'case.assignment_created'))->toHaveCount(1);
+        ->and($audits->where('action', 'case.assignment_created'))->toHaveCount(count($unit));
 });
 
 // 9. Panel props -----------------------------------------------------------------
@@ -565,9 +562,9 @@ it('offers only the allowed destinations and the suggested one', function (strin
         ->and(array_column($panel['destinations'], 'value'))->toBe($values)
         ->and($panel['suggested'])->toBe($suggested)
         ->and($panel['suggested_line'])->toBe($line)
-        ->and(array_keys($panel))->toBe(['destinations', 'suggested', 'suggested_line', 'technocrats', 'reviewers_min', 'reviewers_max', 'note_min', 'note_max', 'timeline'])
+        // Kyle, 2026-12-03 (Group C): no Technocrat picker, so no list and no min/max.
+        ->and(array_keys($panel))->toBe(['destinations', 'suggested', 'suggested_line', 'note_min', 'note_max', 'timeline'])
         ->and(array_keys($panel['destinations'][0]))->toBe(['value', 'label', 'consequence', 'available', 'button'])
-        ->and(array_keys($panel['technocrats'][0] ?? ['id' => 0, 'name' => '']))->toBe(['id', 'name'])
         ->and(count($panel['timeline']))->toBeLessThanOrEqual(8)
         ->and($panel['timeline'][0]['to_label'])->toBe(CaseStatus::RETURNED_TO_CMO->label());
 
@@ -612,7 +609,7 @@ it('shows the vendor nothing of the routing', function (string $source, string $
     $reviewer = caseUser(Role::Technocrat, ['name' => 'Leaky Reviewer Name']);
 
     $before = $view();
-    route10e($case, $destination, $destination === 'technocrats' ? [(int) $reviewer->id] : [], 'Routing note must not leak to vendor');
+    route10e($case, $destination, 'Routing note must not leak to vendor');
     $after = $view();
 
     $strip = fn (array $props) => [...$props, 'case' => Arr::except($props['case'], ['updated_at'])];
@@ -638,7 +635,7 @@ it('shows the vendor nothing of the routing', function (string $source, string $
 
 // 11. PrepareFile default --------------------------------------------------------
 
-it('pre-fills the existing file number, or the config prefix when there is none', function (?string $fileNo, string $expected) {
+it('pre-fills the existing file number, or the next number in the series when there is none', function (?string $fileNo, ?string $expected) {
     $case = makeCase([
         'status' => CaseStatus::READY_FOR_FILE,
         'reference_no' => 'NR-10E-'.Str::upper(Str::random(8)),
@@ -646,8 +643,8 @@ it('pre-fills the existing file number, or the config prefix when there is none'
         'file_no' => $fileNo,
     ]);
 
-    expect(StaffCaseDetail::for(fresh10e($case), caseUser(Role::Cmo))['file_no_default'])->toBe($expected);
+    expect(StaffCaseDetail::for(fresh10e($case), caseUser(Role::Cmo))['file_no_default'])->toBe($expected ?? PrepareFile::suggest());
 })->with([
     'existing' => ['HE:8/2/50/77', 'HE:8/2/50/77'],
-    'none' => [null, 'HE:8/2/50'],
+    'none' => [null, null], // PrepareFile::suggest(): config prefix, "/", the next 4-digit number
 ]);

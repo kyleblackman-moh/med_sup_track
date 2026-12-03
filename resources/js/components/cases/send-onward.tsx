@@ -2,7 +2,6 @@ import { actionTextareaClass } from '@/components/cases/action-panel';
 import { CaseTimeline } from '@/components/cases/case-timeline';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { RadioGroup } from '@/components/ui/radio-group';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { type ReturnedBanner, type RouteDestination, type RoutePanel } from '@/types/cases';
@@ -17,11 +16,6 @@ const LABEL = 'label text-base-content text-sm font-medium capitalize';
 
 function formatDateTime(iso: string | null): string {
     return iso ? new Date(iso).toLocaleString('en-TT', { timeZone: TZ, dateStyle: 'medium', timeStyle: 'short' }) : '';
-}
-
-/** First error for a field or any of its items (reviewers, reviewers.0, ...). */
-function fieldError(errors: Record<string, string>, field: string): string | undefined {
-    return errors[field] ?? Object.entries(errors).find(([key]) => key.startsWith(`${field}.`))?.[1];
 }
 
 function Block({ title, children }: { title: string; children: ReactNode }) {
@@ -47,13 +41,14 @@ interface Props {
     initialDestination?: RouteDestination['value'] | null;
 }
 
-type FormData = { destination: string; reviewers: number[]; note: string };
+type FormData = { destination: string; note: string };
 
 /**
  * Send a returned case onward (slice 10e): a right-hand sheet with why the case
  * came back, recent history and the destinations the server allows.
- * The suggestion, the sentences and the reviewer list all come from the server;
- * the server checks everything again. A confirm step restates the choice.
+ * The suggestion and the sentences come from the server; the server checks
+ * everything again. A confirm step restates the choice. Kyle, 2026-12-03
+ * (Group C): a case goes to a unit, so there is no officer to choose.
  */
 export function SendOnwardPanel({
     open,
@@ -67,22 +62,14 @@ export function SendOnwardPanel({
     panel,
     initialDestination = null,
 }: Props) {
-    const initial: FormData = { destination: initialDestination ?? panel.suggested ?? '', reviewers: [], note: '' };
+    const initial: FormData = { destination: initialDestination ?? panel.suggested ?? '', note: '' };
     const form = useForm<FormData>(initial);
     const errors = form.errors as Record<string, string>;
     const [confirming, setConfirming] = useState(false);
 
     const chosen: RouteDestination | undefined = panel.destinations.find((d) => d.value === form.data.destination);
-    const toTechnocrats = chosen?.value === 'technocrats';
     const note = form.data.note.trim();
-    const reviewerCount = form.data.reviewers.length;
-    const ready =
-        chosen !== undefined &&
-        chosen.available &&
-        note.length >= panel.note_min &&
-        note.length <= panel.note_max &&
-        (!toTechnocrats || (reviewerCount >= panel.reviewers_min && reviewerCount <= panel.reviewers_max));
-    const chosenNames = panel.technocrats.filter((t) => form.data.reviewers.includes(t.id)).map((t) => t.name);
+    const ready = chosen !== undefined && chosen.available && note.length >= panel.note_min && note.length <= panel.note_max;
 
     const close = (next: boolean) => {
         if (form.processing) {
@@ -94,9 +81,6 @@ export function SendOnwardPanel({
         onOpenChange(next);
     };
 
-    const toggle = (id: number, on: boolean) =>
-        form.setData('reviewers', on ? [...form.data.reviewers.filter((x) => x !== id), id] : form.data.reviewers.filter((x) => x !== id));
-
     const review = (e: FormEvent) => {
         e.preventDefault();
         if (ready) {
@@ -105,7 +89,6 @@ export function SendOnwardPanel({
     };
 
     const send = () => {
-        form.transform((data) => ({ ...data, reviewers: data.destination === 'technocrats' ? data.reviewers : [] }));
         form.post(route('cases.route.onward', caseId), {
             preserveScroll: true,
             onSuccess: () => {
@@ -167,12 +150,6 @@ export function SendOnwardPanel({
                                         <dd className="font-medium">{chosen.label}</dd>
                                         <dd className="text-base-content/70">{chosen.consequence}</dd>
                                     </div>
-                                    {toTechnocrats && (
-                                        <div>
-                                            <dt className="text-base-content/70">Technocrats</dt>
-                                            <dd className="font-medium">{chosenNames.join(', ')}</dd>
-                                        </div>
-                                    )}
                                     <div>
                                         <dt className="text-base-content/70">Note</dt>
                                         <dd className="whitespace-pre-line">{note}</dd>
@@ -213,37 +190,6 @@ export function SendOnwardPanel({
                             >
                                 <InputError id="route-destination-error" message={errors.destination ?? errors.route} />
                             </RadioGroup>
-
-                            {toTechnocrats && (
-                                <fieldset className="fieldset gap-2 py-0" aria-describedby="route-reviewers-hint route-reviewers-error">
-                                    <legend className="fieldset-legend pt-0 capitalize">Technocrats</legend>
-                                    <p id="route-reviewers-hint" className="label">
-                                        Choose {panel.reviewers_min} to {panel.reviewers_max}.
-                                    </p>
-                                    {panel.technocrats.length === 0 ? (
-                                        <p className="text-base-content/70 text-sm">No eligible Technocrats are available.</p>
-                                    ) : (
-                                        <ul className="border-base-300 rounded-box grid max-h-48 gap-2 overflow-y-auto border p-3 sm:grid-cols-2">
-                                            {panel.technocrats.map((t) => {
-                                                const id = `route-reviewer-${t.id}`;
-                                                return (
-                                                    <li key={t.id}>
-                                                        <label htmlFor={id} className="label text-base-content cursor-pointer gap-2 text-sm">
-                                                            <Checkbox
-                                                                id={id}
-                                                                checked={form.data.reviewers.includes(t.id)}
-                                                                onCheckedChange={(v) => toggle(t.id, v === true)}
-                                                            />
-                                                            {t.name}
-                                                        </label>
-                                                    </li>
-                                                );
-                                            })}
-                                        </ul>
-                                    )}
-                                    <InputError id="route-reviewers-error" message={fieldError(errors, 'reviewers')} />
-                                </fieldset>
-                            )}
 
                             <fieldset className="fieldset py-0">
                                 <label className={LABEL} htmlFor="route-note">

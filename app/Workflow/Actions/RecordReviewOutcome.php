@@ -11,6 +11,7 @@ use App\Models\CaseTrackEvent;
 use App\Models\ProcurementCase;
 use App\Models\User;
 use App\Support\Audit;
+use App\Workflow\FundingTicks;
 use App\Workflow\TrackCalculator;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -42,7 +43,7 @@ final class RecordReviewOutcome
     public const VOTE_NUMBER_MAX = 50;
 
     /** @throws ValidationException|AuthorizationException */
-    public function handle(ReviewDesk $desk, ProcurementCase $case, User $actor, string $outcome, ?string $reason, ?string $voteNumber = null): ProcurementCase
+    public function handle(ReviewDesk $desk, ProcurementCase $case, User $actor, FundingTicks|string $outcome, ?string $reason, ?string $voteNumber = null): ProcurementCase
     {
         // Kyle, 2026-12-02: a Vote # is kept on funding rows only.
         $voteNumber = $desk === ReviewDesk::Funding && $voteNumber !== null && trim($voteNumber) !== '' ? trim($voteNumber) : null;
@@ -53,9 +54,9 @@ final class RecordReviewOutcome
         $gate = Gate::forUser($actor);
         $gate->authorize('view', $case);
 
-        [$chosen, $reason] = $this->validInput($desk, $outcome, $reason);
+        [$chosen, $reason, $ticks] = $this->validInput($desk, $outcome, $reason);
 
-        return DB::transaction(function () use ($desk, $case, $actor, $gate, $chosen, $reason, $voteNumber) {
+        return DB::transaction(function () use ($desk, $case, $actor, $gate, $chosen, $reason, $voteNumber, $ticks) {
             $locked = ProcurementCase::withoutGlobalScopes()->whereKey($case->getKey())->lockForUpdate()->firstOrFail();
 
             $gate->authorize('act', [$locked, $desk->permission()->value]);
@@ -79,6 +80,7 @@ final class RecordReviewOutcome
                 'outcome' => $chosen,
                 'reason' => $reason,
                 'vote_number' => $voteNumber,
+                ...($ticks?->toArray() ?? []),
                 'actor_id' => $actor->getKey(),
                 'created_at' => CarbonImmutable::now('UTC'),
             ]);
@@ -104,6 +106,12 @@ final class RecordReviewOutcome
                     'event_id' => (int) $event->getKey(),
                     // Kyle, 2026-12-02: funding only; a flag, never the Vote # typed.
                     ...($desk === ReviewDesk::Funding ? ['vote_number_given' => $voteNumber !== null] : []),
+                    // Kyle, 2026-12-03 (Group E): every save shows the old and new ticks (flags only).
+                    ...($ticks !== null ? [
+                        'previous_ticks' => $before !== null ? FundingTicks::fromEvent($before)->toArray() : null,
+                        'ticks' => $ticks->toArray(),
+                        'funding_confirmed' => $ticks->confirmed(),
+                    ] : []),
                 ],
                 $actor,
             );
@@ -117,13 +125,24 @@ final class RecordReviewOutcome
     }
 
     /**
-     * @return array{0: ReviewOutcome, 1: string|null}
+     * @return array{0: ReviewOutcome, 1: string|null, 2: FundingTicks|null}
      *
      * @throws ValidationException
      */
-    private function validInput(ReviewDesk $desk, string $outcome, ?string $reason): array
+    private function validInput(ReviewDesk $desk, FundingTicks|string $outcome, ?string $reason): array
     {
-        $chosen = ReviewOutcome::tryFrom($outcome);
+        $ticks = null;
+        if ($outcome instanceof FundingTicks) {
+            $ticks = $outcome;
+        } elseif ($desk === ReviewDesk::Funding && ($value = ReviewOutcome::tryFrom($outcome)) !== null && $value->desk() === $desk) {
+            $ticks = FundingTicks::fromOutcome($value);
+        }
+
+        if ($desk === ReviewDesk::Funding && ($ticks === null || ! $ticks->any())) {
+            throw ValidationException::withMessages(['outcome' => 'Tick at least one box.']);
+        }
+
+        $chosen = $ticks?->outcome() ?? (is_string($outcome) ? ReviewOutcome::tryFrom($outcome) : null);
         if ($chosen === null || $chosen->desk() !== $desk) {
             throw ValidationException::withMessages(['outcome' => 'Choose an outcome.']);
         }
@@ -131,14 +150,21 @@ final class RecordReviewOutcome
         $reason = $reason === null || trim($reason) === '' ? null : trim($reason);
         $length = $reason === null ? 0 : mb_strlen($reason);
 
-        if (! $chosen->isPositive() && ($length < self::REASON_MIN || $length > self::REASON_MAX)) {
+        // Funding: a reason is required when Virement Required is ticked. Technical: when not favourable.
+        $needsReason = $ticks !== null ? $ticks->virement : $chosen->isNegative();
+        if ($needsReason && ($length < self::REASON_MIN || $length > self::REASON_MAX)) {
             throw ValidationException::withMessages(['reason' => 'Give a reason of '.self::REASON_MIN.' to '.self::REASON_MAX.' characters.']);
         }
         if ($length > self::REASON_MAX) {
             throw ValidationException::withMessages(['reason' => 'The note can be at most '.self::REASON_MAX.' characters.']);
         }
 
-        return [$chosen, $reason];
+        // Funding: the reason is kept only with Virement Required.
+        if ($ticks !== null && ! $ticks->virement) {
+            $reason = null;
+        }
+
+        return [$chosen, $reason, $ticks];
     }
 
     private function isActiveReviewer(ProcurementCase $case, ReviewDesk $desk, User $actor): bool

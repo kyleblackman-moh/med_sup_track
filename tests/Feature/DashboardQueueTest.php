@@ -78,6 +78,7 @@ function reviewAssign(ProcurementCase $case, User $user): void
 
 // 1. Filters --------------------------------------------------------------------------------
 
+// Kyle, 2026-12-03 (Group D1): intake is automatic, so WorkQueue has no "New Submissions" step; "File Numbers to Create" takes its chip.
 it('gives the CMO "All" and the five filters, each with WorkQueue\'s own count', function () {
     $cmo = caseUser(Role::Cmo);
     $queue = queueProp($this, $cmo);
@@ -85,11 +86,11 @@ it('gives the CMO "All" and the five filters, each with WorkQueue\'s own count',
     $groups = array_column($workQueue['groups'], 'count', 'key');
 
     expect(array_column($queue['filters'], 'label', 'key'))->toBe([
-        'all' => 'All', 'intake' => 'New Submissions', 'hardcopy' => 'Hardcopy Pending',
+        'all' => 'All', 'gate' => 'File Numbers to Create', 'hardcopy' => 'Hardcopy Pending',
         'returned' => 'Returned to CMO', 'letter' => 'Letters to Draft', 'queries' => 'Queries',
     ])
         ->and(chipCounts($queue))->toBe([
-            'all' => count($workQueue['items']), 'intake' => $groups['intake'], 'hardcopy' => $groups['hardcopy'],
+            'all' => count($workQueue['items']), 'gate' => $groups['gate'] ?? 0, 'hardcopy' => $groups['hardcopy'],
             'returned' => $groups['returned'], 'letter' => $groups['letter'],
             // FIX-2 (2): the CMO's desk always has Query to Forward; Query to Answer only when due.
             'queries' => $groups['query_forward'] + ($groups['query_answer'] ?? 0),
@@ -101,16 +102,16 @@ it('gives the CMO "All" and the five filters, each with WorkQueue\'s own count',
 it('counts a new case in the CMO\'s chips, and shows its filter as a link carrying the search', function () {
     $cmo = caseUser(Role::Cmo);
     $before = chipCounts(queueProp($this, $cmo));
-    dashCase(CaseStatus::SUBMITTED);
+    dashCase(CaseStatus::CMO_INTAKE);
 
     $queue = queueProp($this, $cmo, ['q' => 'tube']);
     $after = chipCounts($queue);
 
-    // A SUBMITTED case without a hardcopy is both a new submission and hardcopy pending.
-    expect($after['intake'] - $before['intake'])->toBe(1)
+    // A case at CMO intake without a hardcopy is both to forward and hardcopy pending (2026-12-03).
+    expect($after)->not->toHaveKey('intake')
         ->and($after['hardcopy'] - $before['hardcopy'])->toBe(1)
         ->and($after['all'] - $before['all'])->toBe(2)
-        ->and(collect($queue['filters'])->firstWhere('key', 'intake')['href'])->toBe('/dashboard?filter=intake&q=tube')
+        ->and(collect($queue['filters'])->firstWhere('key', 'hardcopy')['href'])->toBe('/dashboard?filter=hardcopy&q=tube')
         ->and(collect($queue['filters'])->firstWhere('key', 'all')['href'])->toBe('/dashboard?q=tube');
 });
 
@@ -132,7 +133,7 @@ it('FIX-2: counts Forward Query and Answer Query rows in the Queries chip, and f
     $technocrat = caseUser(Role::Technocrat);
     $before = chipCounts(queueProp($this, $cmo));
 
-    // A direct Technocrat question to the CMO: an Answer Query row for the CMO.
+    // A Technocrat question to the CMO (addressed to the CMO's desk, so not held, D4): an Answer Query row for the CMO.
     $case = dashCase(CaseStatus::IN_REVIEW, 'Dash item', dashHardcopy());
     reviewAssign($case, $technocrat);
     $route = QueryRoute::query()->where('from_role', 'technocrat')->where('to_role', 'cmo')->firstOrFail();
@@ -162,7 +163,8 @@ it('treats an unknown filter, or one the user does not hold, as All', function (
 })->with([
     'unknown' => [Role::Cmo->value, 'nope'],
     'another step' => [Role::Cmo->value, 'technical'],
-    'not held' => [Role::Technocrat->value, 'intake'],
+    'not held' => [Role::Technocrat->value, 'hardcopy'],
+    'no longer a step' => [Role::Cmo->value, 'intake'],
 ]);
 
 it('counts only an officer\'s own assigned cases, and shows them only "All"', function () {
@@ -191,7 +193,7 @@ it('keeps the queue total equal to the queue\'s item count whatever the filter o
     $cmo = caseUser(Role::Cmo);
     dashCase(CaseStatus::SUBMITTED);
 
-    $props = pageProps($this->actingAs($cmo)->get(route('dashboard', ['filter' => 'intake', 'q' => 'zzz'])));
+    $props = pageProps($this->actingAs($cmo)->get(route('dashboard', ['filter' => 'hardcopy', 'q' => 'zzz'])));
 
     expect($props['queue']['total'])->toBe(count($props['workQueue']['items']));
 });
@@ -221,10 +223,10 @@ it('combines the search with the filter', function () {
     $tag = Str::upper(Str::random(10));
     $case = dashCase(CaseStatus::SUBMITTED, "Dash combo {$tag}");
 
-    $intake = queueProp($this, $cmo, ['filter' => 'intake', 'q' => $tag]);
+    $hardcopy = queueProp($this, $cmo, ['filter' => 'hardcopy', 'q' => $tag]);
     $letter = queueProp($this, $cmo, ['filter' => 'letter', 'q' => $tag]);
 
-    expect(array_column($intake['items'], 'id'))->toBe(["{$case->id}:intake"])
+    expect(array_column($hardcopy['items'], 'id'))->toBe(["{$case->id}:hardcopy"])
         ->and($letter['items'])->toBe([]);
 });
 
@@ -337,13 +339,14 @@ it('tags a case still waiting for its hardcopy, and an Emergency request by its 
     $this->seed(ProcurementTypeSeeder::class);
     $cmo = caseUser(Role::Cmo);
     $emergency = ProcurementType::where('code', 'AD_HOC_EMERGENCY')->firstOrFail();
-    $case = dashCase(CaseStatus::SUBMITTED, 'Dash tags', ['procurement_type_id' => $emergency->id]);
+    // At CMO intake (where a submitted case lands, 2026-12-03): the forward row carries the tags.
+    $case = dashCase(CaseStatus::CMO_INTAKE, 'Dash tags', ['procurement_type_id' => $emergency->id]);
 
     $rows = collect(queueRowsOf($this, $cmo, $case))->keyBy('step');
 
-    expect(array_column($rows['intake']['tags'], 'label'))->toBe(['Hardcopy Pending', 'Emergency'])
-        ->and($rows['intake']['type_label'])->toBe('Ad Hoc - Emergency')
-        ->and(collect($rows['intake']['tags'])->pluck('tone')->unique()->all())->toBe(['neutral']);
+    expect(array_column($rows['forward']['tags'], 'label'))->toBe(['Hardcopy Pending', 'Emergency'])
+        ->and($rows['forward']['type_label'])->toBe('Ad Hoc - Emergency')
+        ->and(collect($rows['forward']['tags'])->pluck('tone')->unique()->all())->toBe(['neutral']);
 
     // Once the hardcopy is in, the tag goes.
     DB::table('cases')->where('id', $case->id)->update(['hardcopy_received_on' => now()->toDateString(), 'hardcopy_received_at' => now(), 'hardcopy_received_by' => $cmo->id]);

@@ -14,7 +14,6 @@ use App\Queries\QueryService;
 use App\Support\WorkQueue;
 use App\Workflow\Actions\RecordFundingConfirmation;
 use App\Workflow\Actions\RecordTechnicalReview;
-use App\Workflow\TransitionRules;
 use Database\Seeders\QueryRouteSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\DB;
@@ -67,8 +66,9 @@ function paritySample(): ProcurementCase
  * PARITY EXCEPTIONS (documented; each adds a condition on top of the flag):
  *   - hardcopy: the case page also offers a correction once received; the
  *     queue only shows it while not yet received.
- *   - gate: the case page shows "mark ready" with a gate tracker while the
- *     gate is still open; the queue only once nothing is missing.
+ *   - gate ("Create File Number", Kyle 2026-12-03): none any more. The case
+ *     page offers prepare_file on IN_REVIEW only once the gate passes (and on
+ *     READY_FOR_FILE), which is exactly when the queue shows it.
  *   - technical / funding (review pending): the case page keeps the review form
  *     after the reviewer records an outcome, so it can be changed; the queue
  *     only shows it while the form has no outcome in the current round
@@ -87,11 +87,9 @@ function stepsByDetailFlags(ProcurementCase $case, array $dto): array
         'funding' => $can['record_review'] && $pendingReview('funding'),
         'legal_decision' => $can['record_legal_decision'],
         'ps_decision' => $can['record_ps_decision'],
-        'intake' => $can['intake'],
         'hardcopy' => $can['record_hardcopy'] && ! $case->hardcopyReceived(),
         'forward' => $can['forward_for_review'],
-        'gate' => $can['mark_ready_for_file'] && TransitionRules::gateMissing($case) === [],
-        'prepare' => $can['prepare_file'],
+        'gate' => $can['prepare_file'],
         'legal' => $can['send_to_legal'],
         'returned' => $can['route_onward'],
         'letter' => $can['issue_letter'],
@@ -174,7 +172,7 @@ it('drops a review from the queue once the reviewer records it, while the case p
     $fresh = ProcurementCase::withoutGlobalScopes()->findOrFail($case->id);
     $desk === ReviewDesk::Technical
         ? app(RecordTechnicalReview::class)->handle($fresh, $reviewer, 'favourable')
-        : app(RecordFundingConfirmation::class)->handle($fresh, $reviewer, 'confirmed');
+        : app(RecordFundingConfirmation::class)->handle($fresh, $reviewer, 'funds_and_verified');
 
     expect(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id)->status)->toBe(CaseStatus::IN_REVIEW)
         ->and($steps())->toBe([])

@@ -52,14 +52,21 @@ it('holds the standing rules', function (string $from, string $to, bool $viaCmo,
         ->and($route->query_type)->toBe($type)
         ->and($route->active)->toBeTrue();
 })->with([
-    'Technocrat to vendor, direct' => ['technocrat', 'vendor_applicant', false, QueryType::TECHNICAL],
+    // Kyle, 2026-12-03 (D4): every route goes via the CMO's Office, and the CMO may query the vendor.
+    'Technocrat to vendor, via CMO' => ['technocrat', 'vendor_applicant', true, QueryType::TECHNICAL],
     'Legal to Technocrat, via CMO' => ['legal_officer', 'technocrat', true, QueryType::LEGAL],
     'PS to Technocrat, via CMO' => ['ps_office', 'technocrat', true, QueryType::PS_TECHNICAL],
     'PS to Legal, via CMO' => ['ps_office', 'legal_officer', true, QueryType::PS_LEGAL],
-    'Technocrat to CMO' => ['technocrat', 'cmo', false, QueryType::TECHNICAL],
-    'CMO to Legal' => ['cmo', 'legal_officer', false, QueryType::LEGAL],
-    'CMO to Technocrats' => ['cmo', 'technocrat', false, QueryType::TECHNICAL],
+    'Technocrat to CMO' => ['technocrat', 'cmo', true, QueryType::TECHNICAL],
+    'CMO to Legal' => ['cmo', 'legal_officer', true, QueryType::LEGAL],
+    'CMO to Technocrats' => ['cmo', 'technocrat', true, QueryType::TECHNICAL],
+    'CMO to vendor' => ['cmo', 'vendor_applicant', true, QueryType::TECHNICAL],
 ]);
+
+it('has no direct route left', function () {
+    expect(DB::table('query_routes')->where('via_cmo', false)->count())->toBe(0)
+        ->and(collect(QueryRouteSeeder::routes())->every(fn (array $r) => $r['via_cmo'] === true))->toBeTrue();
+});
 
 it('keeps a route an administrator switched off, off', function () {
     DB::table('query_routes')->where('from_role', 'legal_officer')->update(['active' => false]);
@@ -74,7 +81,10 @@ it('looks routes up by the user\'s roles, active rows only', function () {
     $ps = caseUser(Role::PsOffice);
     $admin = caseUser(Role::SystemAdmin);
 
+    $cmo = caseUser(Role::Cmo);
+
     expect(QueryRoutes::forRaiser($legal)->pluck('to_role')->all())->toBe(['technocrat'])
+        ->and(QueryRoutes::forRaiser($cmo)->pluck('to_role')->sort()->values()->all())->toBe(['legal_officer', 'technocrat', 'vendor_applicant'])
         ->and(QueryRoutes::forRaiser($ps)->pluck('to_role')->sort()->values()->all())->toBe(['legal_officer', 'technocrat'])
         ->and(QueryRoutes::forRaiser($admin))->toBeEmpty();
 

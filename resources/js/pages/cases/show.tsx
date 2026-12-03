@@ -19,7 +19,6 @@ import { type BreadcrumbItem } from '@/types';
 import {
     type AssignmentEntry,
     type CaseEnded,
-    type EligibleReviewers,
     type GateState,
     type GrantedLine,
     type HardcopyRecord,
@@ -29,7 +28,6 @@ import {
     type PsForm,
     type PsOutcome,
     type ReturnedBanner,
-    type ReviewerOption,
     type ReviewForm,
     type RouteDestination,
     type RoutePanel,
@@ -59,15 +57,14 @@ interface Props {
     /** Null in query-only mode. */
     hardcopy_dates: { today: string; earliest: string | null } | null;
     documents: StaffDocument[];
-    timeline: TimelineEntry[];
+    /** Kyle, 2026-12-03 (Group E): null for anyone without case.history.view (Technocrats, CAB, Legal); no History tab. */
+    timeline: TimelineEntry[] | null;
     /** Kyle, 2026-11-24: the File Tracking tab (where the file is, days per unit, every stage); null in query-only mode. */
     tracking: CaseTracking | null;
     assignments: AssignmentEntry[];
     gate: GateState | null;
     review_forms: ReviewForm[];
-    reviewers: EligibleReviewers | null;
     file_no_default: string | null;
-    legal_officers: ReviewerOption[] | null;
     legal_form: LegalForm | null;
     returned: ReturnedBanner | null;
     ps_form: PsForm | null;
@@ -121,8 +118,17 @@ function Card({ title, id, icon: Icon, children }: { title: string; id: string; 
  * with Awards & orders only when the case has any. The actions are not a tab:
  * they sit in the action column beside the tabs.
  */
-function buildTabs(detail: StaffCaseDetail, hasSummary: boolean, queryOnly: boolean, queryWaiting: boolean): TabItem<TabId>[] {
-    const tabs = baseTabs(detail, hasSummary, queryOnly);
+/** Kyle, 2026-12-03 (Group E): what this user may see. The server sends nothing for a hidden tab. */
+interface TabAccess {
+    tracking: boolean;
+    history: boolean;
+    queries: boolean;
+}
+
+function buildTabs(detail: StaffCaseDetail, hasSummary: boolean, queryOnly: boolean, queryWaiting: boolean, access: TabAccess): TabItem<TabId>[] {
+    const tabs = baseTabs(detail, hasSummary, queryOnly).filter(
+        (t) => (t.id !== 'tracking' || access.tracking) && (t.id !== 'history' || access.history) && (t.id !== 'queries' || access.queries),
+    );
     if (!queryWaiting) {
         return tabs;
     }
@@ -203,9 +209,7 @@ export default function CaseShow({
     tracking,
     assignments,
     review_forms,
-    reviewers,
     file_no_default,
-    legal_officers,
     legal_form,
     returned,
     ps_form,
@@ -229,7 +233,12 @@ export default function CaseShow({
     const itemName = typeof detail.requisition?.item_description === 'string' ? detail.requisition.item_description : detail.item_description;
     const title = queryOnly ? (detail.reference_no ?? 'Case') : caseTitle(itemName, din, detail.reference_no);
     const queryWaiting = queries.queries.some((q) => q.needs_my_answer || q.needs_my_forward);
-    const tabs = buildTabs(detail, summary !== null, queryOnly, queryWaiting);
+    const tabs = buildTabs(detail, summary !== null, queryOnly, queryWaiting, {
+        tracking: tracking !== null,
+        history: timeline !== null,
+        // CAB raises no queries and none are sent to it: no Queries tab when there is nothing to read or raise.
+        queries: queryOnly || queries.queries.length > 0 || queries.raise !== null,
+    });
     const [active, setActive] = useState<TabId>(() => tabFromUrl(tabs.map((t) => t.id)));
     const isPharm = detail.category === 'PHARM';
     const [routeOpen, setRouteOpen] = useState(false);
@@ -550,7 +559,7 @@ export default function CaseShow({
                                     </Card>
                                 )}
 
-                                {active === 'history' && (
+                                {active === 'history' && timeline && (
                                     <div className="grid gap-4 2xl:grid-cols-2">
                                         <Card title="Timeline" id="timeline-heading" icon={History}>
                                             <CaseTimeline entries={timeline} />
@@ -623,9 +632,7 @@ export default function CaseShow({
                                     reference={detail.reference_no}
                                     organisation={detail.organisation}
                                     next={next_step}
-                                    reviewers={reviewers}
                                     fileNoDefault={file_no_default}
-                                    legalOfficers={legal_officers}
                                     legalForm={legal_form}
                                     psForm={ps_form}
                                     reviewForms={review_forms}

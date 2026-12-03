@@ -51,6 +51,15 @@ final class QueryAccess
         return ! $user->isVendor() && $user->can(Permission::QueryForward->value);
     }
 
+    /** @var array<string, bool> role name => does it hold query.forward (the CMO's desk) */
+    private static array $cmoRoles = [];
+
+    /** Kyle, 2026-12-03 (D4): a role on the CMO's desk (holds query.forward), by permission, not name. */
+    public static function isCmoRole(string $role): bool
+    {
+        return self::$cmoRoles[$role] ??= (bool) RoleModel::query()->where('name', $role)->first()?->hasPermissionTo(Permission::QueryForward->value);
+    }
+
     /**
      * A role whose holders submit cases is a vendor role: messages to or from it
      * are external. Decided by permission (case.submit), not by role name.
@@ -63,6 +72,7 @@ final class QueryAccess
     public static function forgetVendorRoles(): void
     {
         self::$vendorRoles = [];
+        self::$cmoRoles = [];
     }
 
     /**
@@ -233,8 +243,9 @@ final class QueryAccess
 
         return QueryRoutes::forRaiser($user)
             ->filter(fn (QueryRoute $r) => ! self::isVendorRole($r->to_role) || $user->can(Permission::QueryRaiseToVendor->value))
-            // WORKFLOW-2: a direct route to a staff desk only when someone there can see the case.
-            ->filter(fn (QueryRoute $r) => $r->via_cmo || self::isVendorRole($r->to_role) || self::deskOnCase($r->to_role, $case)->isNotEmpty())
+            // WORKFLOW-2: a route delivered at once to a staff desk (direct, or raised by the
+            // CMO's desk itself since 2026-12-03) only when someone there can see the case.
+            ->filter(fn (QueryRoute $r) => ($r->via_cmo && ! self::isCmoRole($r->from_role)) || self::isVendorRole($r->to_role) || self::deskOnCase($r->to_role, $case)->isNotEmpty())
             // One query at a time per route on a case (Kyle, 2026-11-23): while one is still
             // open (not closed or cancelled), follow-ups are replies in that thread, not a new query.
             ->reject(fn (QueryRoute $r) => isset($open[self::routeKey($r->from_role, $r->to_role, $r->query_type->value)]))

@@ -207,7 +207,7 @@ it('edits the rows of a DRAFT only', function () {
     $this->actingAs($vendor)->put(route('requests.update', $case->id), ['variation_rows' => []])
         ->assertRedirect(route('requests.show', $case->id));
     expect(variationRowsOf($case))->toBe($before)
-        ->and(DB::table('cases')->where('id', $case->id)->value('status'))->toBe(CaseStatus::SUBMITTED->value);
+        ->and(DB::table('cases')->where('id', $case->id)->value('status'))->toBe(CaseStatus::CMO_INTAKE->value);
 });
 
 it('saves the rows through the same route and throttle as the award rows', function () {
@@ -292,7 +292,7 @@ it('submits a Yes with a complete row and keeps the rows', function () {
 
     app(SubmitCase::class)->handle($case, $vendor);
 
-    expect(DB::table('cases')->where('id', $case->id)->value('status'))->toBe('SUBMITTED')
+    expect(DB::table('cases')->where('id', $case->id)->value('status'))->toBe('CMO_INTAKE')
         ->and(variationRowsOf($case))->toHaveCount(2)
         ->and(DB::table('audit_logs')->where('case_id', $case->id)->where('action', AuditAction::CaseDraftRowsDiscarded->value)->exists())->toBeFalse();
 });
@@ -303,7 +303,7 @@ it('submits a No with no rows, Tender Variation included', function (string $cod
     // Kyle, 2026-11-30: a No never needs the rows, whatever the type.
     app(SubmitCase::class)->handle($case, $vendor);
 
-    expect(DB::table('cases')->where('id', $case->id)->value('status'))->toBe('SUBMITTED');
+    expect(DB::table('cases')->where('id', $case->id)->value('status'))->toBe('CMO_INTAKE');
 })->with(ProcurementTypeProfile::REQUEST_TYPES);
 
 it('discards hidden rows at submit when the answer is No, and audits the count only', function () {

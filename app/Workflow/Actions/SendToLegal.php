@@ -22,22 +22,22 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * T6, FILE_PREPARED -> WITH_LEGAL (slice 10c). Same pattern as ForwardForReview:
- * lock, check the chosen Legal officers (eligible by legal.confirm, never role
- * name), transition (the T6 guard requires file_no), one active user assignment
- * per officer, and audit with counts only. Fail closed.
+ * lock, transition (the T6 guard requires file_no), one active user assignment
+ * per member of the Legal Unit, and audit with counts only. Fail closed.
+ *
+ * Kyle, 2026-12-03 (Group C): the case goes to the Legal UNIT, never to named
+ * officers: every active staff user holding legal.confirm is assigned, so each
+ * sees it in To Do and is notified. The first decision is final
+ * (RecordLegalDecision); its actor is the person on record.
  *
  * Each send starts a new Legal round (cleanup-1): every active Legal assignment
  * is completed first (AssignmentRound, as T11 does for technical rows), so an
- * earlier officer keeps read-only access and only the officers chosen now can
+ * earlier officer keeps read-only access and only the members assigned now can
  * decide. Technical, funding and registry assignments are left as they are.
  * T12 (RouteReturnedCase) sends the case back without touching assignments.
  */
 final class SendToLegal
 {
-    public const MIN = 1;
-
-    public const MAX = 2;
-
     public const INSTRUCTION_MAX = 500;
 
     /** case_assignments.purpose for the Legal desk. */
@@ -57,12 +57,8 @@ final class SendToLegal
         return (string) TransitionRules::find(CaseStatus::FILE_PREPARED, CaseStatus::WITH_LEGAL)?->holderRole;
     }
 
-    /**
-     * @param  array<mixed>  $legalIds
-     *
-     * @throws ValidationException
-     */
-    public function handle(ProcurementCase $case, User $actor, array $legalIds, ?string $instruction = null): StepResult
+    /** @throws ValidationException */
+    public function handle(ProcurementCase $case, User $actor, ?string $instruction = null): StepResult
     {
         $gate = Gate::forUser($actor);
         $gate->authorize('view', $case);
@@ -72,7 +68,7 @@ final class SendToLegal
             throw ValidationException::withMessages(['instruction' => 'The instruction can be at most '.self::INSTRUCTION_MAX.' characters.']);
         }
 
-        return DB::transaction(function () use ($case, $actor, $gate, $legalIds, $instruction) {
+        return DB::transaction(function () use ($case, $actor, $gate, $instruction) {
             $locked = ProcurementCase::withoutGlobalScopes()->whereKey($case->getKey())->lockForUpdate()->firstOrFail();
 
             $gate->authorize('act', [$locked, Permission::FilePrepare->value]);
@@ -83,7 +79,7 @@ final class SendToLegal
                 ]);
             }
 
-            $chosen = $this->chosen($legalIds);
+            $chosen = $this->everyone();
 
             try {
                 $this->transitions->transition($locked, CaseStatus::WITH_LEGAL, $actor, $instruction);
@@ -94,8 +90,7 @@ final class SendToLegal
             }
 
             // A new Legal round: close every active Legal row (earlier rounds, and
-            // any duplicates), then one fresh row per chosen officer, even one
-            // chosen again. Other purposes are never touched.
+            // any duplicates), then one fresh row per member of the Legal Unit. Other purposes are never touched.
             AssignmentRound::close($locked, $actor, self::PURPOSE, AssignmentRound::NEW_LEGAL_ROUND);
 
             foreach ($chosen as $officer) {
@@ -127,34 +122,21 @@ final class SendToLegal
     }
 
     /**
-     * Duplicates collapse; then 1 to 2 active staff users holding legal.confirm.
+     * Every active member of the Legal Unit (legal.confirm), or a message when there is none.
      *
-     * @param  array<mixed>  $ids
      * @return list<User>
      *
      * @throws ValidationException
      */
-    private function chosen(array $ids): array
+    private function everyone(): array
     {
-        $clean = [];
-        foreach ($ids as $id) {
-            if (is_int($id) || (is_string($id) && ctype_digit($id))) {
-                $clean[(int) $id] = (int) $id;
-            } else {
-                throw ValidationException::withMessages(['legal_officers' => 'Choose from the listed Legal officers.']);
-            }
+        $ids = array_column($this->eligible->legal(), 'id');
+        $members = $ids === [] ? [] : $this->eligible->legalAmong($ids);
+        if ($members === []) {
+            throw ValidationException::withMessages(['send_to_legal' => 'There is no one in the Legal Unit yet. Ask ICT to give an officer the role.']);
         }
 
-        if (count($clean) < self::MIN || count($clean) > self::MAX) {
-            throw ValidationException::withMessages(['legal_officers' => 'Choose '.self::MIN.' to '.self::MAX.' Legal officers.']);
-        }
-
-        $eligible = $this->eligible->legalAmong(array_values($clean));
-        if (count($eligible) !== count($clean)) {
-            throw ValidationException::withMessages(['legal_officers' => 'Choose from the listed Legal officers. One or more of the people chosen cannot take Legal review.']);
-        }
-
-        return array_values(array_map(fn (int $id) => $eligible[$id], $clean));
+        return array_values($members);
     }
 
     private function assign(ProcurementCase $case, User $actor, User $officer): void

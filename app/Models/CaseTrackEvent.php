@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\ReviewDesk;
 use App\Enums\ReviewOutcome;
+use App\Workflow\FundingTicks;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use LogicException;
@@ -30,7 +31,17 @@ class CaseTrackEvent extends Model
         return [
             'track' => ReviewDesk::class,
             'outcome' => ReviewOutcome::class,
+            // Kyle, 2026-12-03: the CAB ticks (App\Workflow\FundingTicks); null on technical and older rows.
+            'funds_available' => 'boolean',
+            'verified_by_accounts' => 'boolean',
+            'virement_required' => 'boolean',
         ];
+    }
+
+    /** What was recorded, in words: the ticked boxes on a funding row (Kyle, 2026-12-03), else the outcome. */
+    public function label(): string
+    {
+        return $this->track === ReviewDesk::Funding ? FundingTicks::fromEvent($this)->label() : $this->outcome->label();
     }
 
     public function case(): BelongsTo
