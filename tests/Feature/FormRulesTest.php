@@ -83,6 +83,16 @@ it('copies the quantity requested onto every quotation row', function () {
         ->and(frErrors($case))->not->toHaveKey('quotations.0.quantity_offered')->not->toHaveKey('quotations.1.quantity_offered');
 });
 
+// Kyle, 2026-12-03: readiness wants each quotation Qty to be the Qty Requested (a row
+// saved before the copy existed is caught; the next save fixes it).
+it('requires each quotation Qty to be the Qty Requested', function () {
+    [$case] = frDraft();
+    DB::table('case_quotations')->where('case_id', $case->id)->orderBy('sort_order')->limit(1)->update(['quantity_offered' => '2700']);
+
+    expect(frErrors($case))->toHaveKey('quotations.0.quantity_offered', 'Quotation Row 1: Qty must be the Qty Requested (2,800).')
+        ->not->toHaveKey('quotations.1.quantity_offered');
+});
+
 // Kyle, 2026-11-24: Qty to Purchase left the form; it is never checked now.
 it('does not check the quantity to purchase', function () {
     [$case] = frDraft(mutate: function ($p) {

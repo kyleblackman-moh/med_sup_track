@@ -276,7 +276,7 @@ it('computes and formats every figure on the server', function () {
         ])
         ->and(array_column(summaryTable($summary, 'stock', 'Stock Items')['columns'], 'label'))->toBe(['Drug Name', 'Expiry Date'])
         ->and(summaryFields($summary, 'quotation_comparison'))->toMatchArray([
-            'RFQ Sent To' => 'All Registered Suppliers (i.e. with NIPDEC and OPR)',
+            'RFQ Sent To' => 'All Registered Suppliers',
             'No. of Quotations' => '2',
             'Quotations Considered' => '2',
             'Recommended Quotation' => 'Supplier D',

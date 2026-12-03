@@ -25,7 +25,7 @@ export function ItemTenderSection({ api }: { api: FormApi }) {
     return (
         <FieldGrid>
             <TextField {...field('din')} width="sm" label="DIN" maxLength={32} />
-            <TextField {...field('item_description')} width="lg" label="Item Name" maxLength={500} />
+            <TextField {...field('item_description')} width="lg" label="Item Description" maxLength={500} />
             <TextField {...field('strength')} width="sm" label="Strength" maxLength={100} />
             <TextField {...field('dosage_form')} width="sm" label="Dosage Form" maxLength={100} />
             {/* Kyle, 2026-11-26: a plain number field, no hint (the server still takes 2 decimal places). */}

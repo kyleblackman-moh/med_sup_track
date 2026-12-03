@@ -255,7 +255,7 @@ it('writes the Ad Hoc letter (Rivaroxaban) in the new section order', function (
         ->toContain('<li>Prevention of stroke and systemic embolism in patients with non-valvular atrial fibrillation.</li>')
         ->toContain('<li>Thromboprophylaxis in paediatric patients aged two (2) years and older with congenital heart disease following the Fontan procedure.</li>')
         // 5
-        ->toContain('Given the current stock position, a Request for Quotations (RFQ) was issued to all registered suppliers (i.e. with NIPDEC and OPR) to provide the system with stock. Five (5) quotations were received, with the details presented in the attached comparison sheet.')
+        ->toContain('Given the current stock position, a Request for Quotations (RFQ) was issued to all registered suppliers to provide the system with stock. Five (5) quotations were received, with the details presented in the attached comparison sheet.')
         ->toContain('<p>Following consideration of the quotations, Bids 1, 2, 3 and 5 were not considered due to their respective lead times.</p>')
         ->toContain('<p>Based on availability and lead time, and subject to the quotation fulfilling the requirements of the Ministry of Health, the proposed purchase is recommended from Pharmtech Caribbean Ltd.</p>')
         // 6
@@ -313,7 +313,7 @@ it('writes the Tender Excess letter (Chlorpromazine)', function () {
         ->toContain('At present, there are eighty thousand (80,000) each in stock at Central Stores, with an average monthly consumption of approximately 70,000 each.')
         ->toContain('<th>Item</th><th>Expiry Date</th>')->toContain('June 30, 2027')
         ->toContain('<td>800,000 each</td><td>100%</td><td>$0.22 each</td><td>$176,000.00</td>')
-        ->toContain('a Request for Quotations (RFQ) was issued to all registered suppliers (i.e. with NIPDEC and OPR) to provide the system with stock. One (1) quotation was received')
+        ->toContain('a Request for Quotations (RFQ) was issued to all registered suppliers to provide the system with stock. One (1) quotation was received')
         ->toContain('<p>Subject to the quotation fulfilling the requirements of the Ministry of Health, the proposed purchase is recommended from Alstons Marketing Company Limited.</p>')
         ->toContain('In light of the current stock position at Central Stores and the average monthly consumption of approximately 70,000 each, approval is requested for the following purchase in excess of tender:')
         ->toContain('<td>Purpose</td><td>Continuity of supply until the next tender</td>')

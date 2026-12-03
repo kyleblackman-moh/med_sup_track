@@ -24,7 +24,7 @@ it('builds Approval Sought from the item and the requested variations', function
 
     expect($block['type'])->toBe('table')
         ->and($block['caption'])->toBe('Approval Sought')
-        ->and(array_column($block['columns'], 'label'))->toBe(['Item Name', 'DIN', 'Supplier', 'Variation Approved', 'Applicable Quantity / PO(s)', 'Effective Period / Date'])
+        ->and(array_column($block['columns'], 'label'))->toBe(['Item Description', 'DIN', 'Supplier', 'Variation Approved', 'Applicable Quantity / PO(s)', 'Effective Period / Date'])
         ->and($block['rows'][0]['cells'])->toBe([
             'item_name' => 'Bimatoprost 0.03% eye drops',
             'din' => '02245860',

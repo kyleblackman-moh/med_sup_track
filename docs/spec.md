@@ -183,6 +183,8 @@ Priority: **M** = must (Phase 1-2), **S** = should (Phase 3), **C** = could (Pha
 | FR-09 | A case can be withdrawn, returned, or finally rejected through defined paths (6.5) | M |
 | FR-10 | Cases can be searched and filtered by reference, file number, date, status, category (Pharm / non-Pharm), holder | M |
 
+**Request form rules [Decided 2026-12-03].** The item field is labelled "Item Description" everywhere (form, review, staff views, letter, errors). Each Quotation Comparison row's Qty is the Qty Requested: filled in and read-only, copied by the server on every save and at submit, and readiness requires the two to be equal (replaces the 2026-11-23 "not above the quantity requested" rule for quotations; award rows keep it). The RFQ audience reads "All Registered Suppliers" (the "(i.e. with NIPDEC and OPR)" text is removed).
+
 ### 5.2 File tracking
 
 | ID | Requirement | Priority |

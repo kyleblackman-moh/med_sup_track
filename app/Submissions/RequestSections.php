@@ -358,6 +358,9 @@ final class RequestSections
     /* Kyle, 2026-11-23: the quantity and date rules. ":n" and ":x" are filled with display quantities. */
     public const QUANTITY_OVER_REQUESTED = 'Quantity cannot be more than the quantity requested (:n).';
 
+    /** Kyle, 2026-12-03: a quotation row's Qty is the Qty Requested. */
+    public const QUOTE_QUANTITY_NOT_REQUESTED = 'Qty must be the Qty Requested (:n).';
+
     public const ORDERED_IN_FUTURE = 'Date ordered must be today or earlier.';
 
     public const DELIVERED_OVER_ORDERED = 'Quantity delivered cannot be more than quantity ordered.';
@@ -1001,16 +1004,16 @@ final class RequestSections
             $add('quotations.recommended', self::RECOMMEND_ONE);
         }
 
-        // Kyle, 2026-11-23: no quotation row may be above the quantity requested.
-        // (2026-12-02: each row's Qty is now the Qty Requested itself, so this only guards old data.)
-        // (2026-11-24: Quantity to Purchase left the form, and its checks. Award rows
-        // have the same limit since 2026-11-24, see awardQuantities.)
+        // Kyle, 2026-12-03: each quotation row's Qty must be the Qty Requested (it replaces
+        // the 2026-11-23 "not above" rule). QuotationQuantity copies it on every save and at
+        // submit, so this only catches a row saved before that. Award rows keep their
+        // "not above" limit (awardQuantities).
         $requested = $r->quantity_requested;
         if ($requested !== null && Decimal::compare($requested, '0') > 0) {
             $n = Display::quantity($requested);
             foreach ($quotations as $i => $q) {
-                if ($q->quantity_offered !== null && Decimal::compare($q->quantity_offered, $requested) > 0) {
-                    $add("quotations.{$i}.quantity_offered", RequisitionMessages::rowLabel('quotations', (int) $i).': '.strtr(self::QUANTITY_OVER_REQUESTED, [':n' => $n]));
+                if ($q->quantity_offered === null || Decimal::compare($q->quantity_offered, $requested) !== 0) {
+                    $add("quotations.{$i}.quantity_offered", RequisitionMessages::rowLabel('quotations', (int) $i).': '.strtr(self::QUOTE_QUANTITY_NOT_REQUESTED, [':n' => $n]));
                 }
             }
         }

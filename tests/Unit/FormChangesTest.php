@@ -73,8 +73,8 @@ it('asks for the new columns: quantity required on a stock item, the rest option
 });
 
 it('sends the RFQ to all registered suppliers', function () {
-    expect(RfqAudience::ALL_REGISTERED->label())->toBe('All Registered Suppliers (i.e. with NIPDEC and OPR)')
-        ->and(RfqAudience::ALL_REGISTERED->phrase())->toBe('all registered suppliers (i.e. with NIPDEC and OPR)');
+    expect(RfqAudience::ALL_REGISTERED->label())->toBe('All Registered Suppliers')
+        ->and(RfqAudience::ALL_REGISTERED->phrase())->toBe('all registered suppliers');
 });
 
 it('shows the changes on the form', function () use ($source) {

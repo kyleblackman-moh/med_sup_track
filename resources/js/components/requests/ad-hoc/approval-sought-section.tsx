@@ -13,7 +13,7 @@ export interface ApprovalRow {
 }
 
 const COLUMNS: { key: Exclude<keyof ApprovalRow, 'key'>; label: string }[] = [
-    { key: 'itemName', label: 'Item Name' },
+    { key: 'itemName', label: 'Item Description' },
     { key: 'din', label: 'DIN' },
     { key: 'supplier', label: 'Supplier' },
     { key: 'variation', label: 'Variation Approved' },

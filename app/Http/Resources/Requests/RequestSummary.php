@@ -161,7 +161,7 @@ final class RequestSummary
         // field => [label, value]; Kyle, 2026-11-30: a field the form hides is left out.
         $fields = [
             'din' => ['DIN', Display::text($r?->din)],
-            'item_description' => ['Item Name', Display::text($r?->item_description)],
+            'item_description' => ['Item Description', Display::text($r?->item_description)],
             'strength' => ['Strength', Display::text($r?->strength)],
             'dosage_form' => ['Dosage Form', Display::text($r?->dosage_form)],
             'quantity_requested' => ['Qty Requested', self::withUnit(Display::quantity($r?->quantity_requested), $unit)],
@@ -254,7 +254,7 @@ final class RequestSummary
         })->filter()->values()->all();
 
         $table = self::table('Approval Sought', 'Approval Row', [
-            'item_name' => 'Item Name',
+            'item_name' => 'Item Description',
             'din' => 'DIN',
             'supplier_name' => 'Supplier',
             'variation' => 'Variation Approved',
