@@ -48,7 +48,8 @@ enum Permission: string
     case UsersInviteVendor = 'users.invite_vendor'; // invite a user into a vendor organisation
     case UsersUpdateRole = 'users.update_role';
     case UsersDisable = 'users.disable';            // disable and re-enable
-    case UsersMfaReset = 'users.mfa.reset';         // MFA-1: vendor users only without admin.access
+    case UsersMfaReset = 'users.mfa.reset';         // MFA-1: needs admin.access too; ICT Super Admin only (Kyle, 2026-12-03)
+    case UsersGrantAdmin = 'users.grant_admin';     // give or remove the ICT Super Admin role from the UI (Kyle, 2026-12-03)
     case AuditView = 'audit.view';
     case SystemHealthView = 'system.health.view';
     case JobsRetry = 'jobs.retry';
@@ -61,6 +62,68 @@ enum Permission: string
     case CasesList = 'cases.list';        // Cases (/cases)
     case TrackingView = 'tracking.view';  // File Tracking (/tracking); the page left 2026-11-29, the permission stays seeded
     case AnalyticsView = 'analytics.view'; // Analytics (/analytics)
+
+    /** Admin > Roles & Permissions: what the permission lets a holder do. Display only, never for checks. */
+    public function label(): string
+    {
+        return match ($this) {
+            self::CaseViewAll => 'See every submitted case',
+            self::CaseViewAssigned => 'See the cases assigned to them',
+            self::CaseSubmit => 'Submit requests (vendor)',
+            self::CaseHistoryView => 'See a case\'s History',
+            self::AssignmentReassign => 'Reassign a case to another officer',
+            self::DocumentUpload => 'Upload documents',
+            self::DocumentDownload => 'Download documents',
+            self::HardcopyConfirm => 'Record the hardcopy as received',
+            self::CaseIntake => 'Take a case into the CMO\'s Office',
+            self::CaseRouteToReview => 'Send a case to the Technocrats, CAB and Legal',
+            self::CaseWithdraw => 'Withdraw a case',
+            self::CaseWithdrawOwn => 'Withdraw their own request (vendor)',
+            self::CaseRejectFinal => 'Reject a case finally',
+            self::TechnicalConsider => 'Record the technical review',
+            self::FundingConfirm => 'Record the funding confirmation',
+            self::FilePrepare => 'Create the file number',
+            self::LegalConfirm => 'Record the legal review',
+            self::NonObjectionGrant => 'Grant or refuse non-objection',
+            self::LetterIssue => 'Issue the letter',
+            self::QueryRaiseToVendor => 'Raise a query to the vendor',
+            self::QueryForward => 'Forward queries',
+            self::AdminAccess => 'Open the IT Admin console',
+            self::UsersView => 'See users',
+            self::UsersCreate => 'Create staff accounts',
+            self::UsersInviteVendor => 'Invite vendor users',
+            self::UsersUpdateRole => 'Change a user\'s role and details',
+            self::UsersDisable => 'Disable and enable accounts',
+            self::UsersMfaReset => 'Reset a user\'s MFA (lost phone)',
+            self::UsersGrantAdmin => 'Give or remove the ICT Super Admin role',
+            self::AuditView => 'Read the audit log',
+            self::SystemHealthView => 'See IT health',
+            self::JobsRetry => 'Retry failed background jobs',
+            self::ConfigManage => 'Manage configuration',
+            self::DelegationManage => 'Manage delegations',
+            self::CasesList => 'Open the Cases page',
+            self::TrackingView => 'Open File Tracking',
+            self::AnalyticsView => 'Open Analytics',
+        };
+    }
+
+    /** Admin > Roles & Permissions: the heading the permission is listed under. Display only. */
+    public function group(): string
+    {
+        return match ($this) {
+            self::AdminAccess, self::UsersView, self::UsersCreate, self::UsersInviteVendor, self::UsersUpdateRole,
+            self::UsersDisable, self::UsersMfaReset, self::UsersGrantAdmin, self::SystemHealthView, self::JobsRetry,
+            self::ConfigManage => 'Users and IT administration',
+            self::AuditView, self::CasesList, self::TrackingView, self::AnalyticsView, self::CaseViewAll,
+            self::CaseViewAssigned, self::CaseHistoryView => 'Access and pages',
+            self::QueryRaiseToVendor, self::QueryForward => 'Queries',
+            self::DocumentUpload, self::DocumentDownload => 'Documents',
+            default => 'Case work',
+        };
+    }
+
+    /** The headings in the order the Roles & Permissions page shows them. */
+    public const GROUPS = ['Access and pages', 'Case work', 'Queries', 'Documents', 'Users and IT administration'];
 
     /** @return list<string> */
     public static function values(): array

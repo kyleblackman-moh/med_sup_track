@@ -33,7 +33,7 @@ enum Role: string
             self::CabOfficer => 'Cost and Budgeting',
             self::LegalOfficer => 'Legal Unit',
             self::PsOffice => 'PS Office',
-            self::SystemAdmin => 'System Admin',
+            self::SystemAdmin => 'ICT Super Admin', // Kyle, 2026-12-03
             self::Auditor => 'Auditor',
         };
     }
@@ -62,7 +62,7 @@ enum Role: string
                 P::QueryRaiseToVendor, // Kyle, 2026-12-03 (D3): the CMO may query the vendor
                 P::FilePrepare, P::LetterIssue, P::CaseHistoryView, P::UsersInviteVendor,
                 P::AssignmentReassign, P::DelegationManage, P::CaseWithdraw, P::CaseRejectFinal,
-                P::UsersMfaReset, // MFA-1: vendor users only (MfaReset)
+                // No users.mfa.reset: a lost phone goes to ICT (Kyle, 2026-12-03)
                 P::AuditView, // IT-ADMIN: the audit log is for the CMO, Legal and ICT (Kyle, 2026-11-22)
                 P::CasesList, P::TrackingView, P::AnalyticsView, // 2026-11-24: sidebar pages
             ],
@@ -87,15 +87,33 @@ enum Role: string
             ],
             // No case work at all (no case.*, document.* or query.*, and since
             // 2026-11-23 no assignment.reassign or delegation.manage either):
-            // users, configuration and the IT health of the system only. The
-            // role is granted from the command line only (app:user-grant-admin).
+            // users, configuration and the IT health of the system only. ICT
+            // Super Admin (Kyle, 2026-12-03): the only role that resets MFA and
+            // that may give this role to others in Admin > Users
+            // (users.grant_admin). The first one comes from app:user-grant-admin.
             self::SystemAdmin => [
                 P::AdminAccess, P::UsersView, P::UsersCreate, P::UsersInviteVendor, P::UsersUpdateRole,
-                P::UsersDisable, P::UsersMfaReset, P::AuditView, P::SystemHealthView, P::JobsRetry,
-                P::ConfigManage,
+                P::UsersDisable, P::UsersMfaReset, P::UsersGrantAdmin, P::AuditView, P::SystemHealthView,
+                P::JobsRetry, P::ConfigManage,
             ],
             // IT-ADMIN: no audit.view (Kyle, 2026-11-22). Read-only case access (spec 4.1) is not built.
             self::Auditor => [],
+        };
+    }
+
+    /** Admin > Roles & Permissions: one line on who holds the role. Display only. */
+    public function description(): string
+    {
+        return match ($this) {
+            self::VendorApplicant => 'A supplier\'s user. Submits requests and answers queries for their own organisation only.',
+            self::CmoRegistry => 'The CMO\'s Registry. Receives the hardcopy and keeps the file moving.',
+            self::Cmo => 'The CMO\'s Office. Routes cases, creates the file number, issues the letter and invites vendor users.',
+            self::Technocrat => 'Records the technical review on the cases sent to the Technocrats.',
+            self::CabOfficer => 'Cost and Budgeting. Records the funding confirmation.',
+            self::LegalOfficer => 'The Legal Unit. Records the legal review.',
+            self::PsOffice => 'The Permanent Secretary\'s Office. Grants or refuses non-objection.',
+            self::SystemAdmin => 'ICT. Creates users, grants roles, resets MFA and watches IT health. No case work.',
+            self::Auditor => 'Reserved. Holds no permissions yet.',
         };
     }
 

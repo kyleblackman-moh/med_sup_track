@@ -4,6 +4,7 @@ use App\Enums\Permission;
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\FailedJobController;
 use App\Http\Controllers\Admin\MfaResetController;
+use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SystemHealthController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AnalyticsController;
@@ -198,6 +199,9 @@ Route::middleware(['auth', 'admin.console'])
                 Route::post('{user}/activation', 'resendActivation')->middleware('throttle:activation')->name('activation'); // SEC-1
             });
         });
+
+        // Kyle, 2026-12-03: Roles & Permissions (read-only; same access as the Users list).
+        Route::get('roles', [RoleController::class, 'index'])->name('roles.index');
 
         // IT-ADMIN Part 3: the IT health page (the console home) and failed queue jobs.
         Route::middleware('admin.console:'.Permission::SystemHealthView->value)->group(function () {

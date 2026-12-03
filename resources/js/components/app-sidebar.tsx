@@ -3,7 +3,7 @@ import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
 import { type NavItem, type SharedData } from '@/types';
 import { Link, usePage } from '@inertiajs/react';
-import { Activity, ChartColumn, FileText, FolderOpen, ListTodo, MessageSquareText, ScrollText, UsersRound, X } from 'lucide-react';
+import { Activity, ChartColumn, FileText, FolderOpen, KeyRound, ListTodo, MessageSquareText, ScrollText, UsersRound, X } from 'lucide-react';
 import { AppLogoMark, SidebarBrand } from './app-logo';
 
 const mainNavItems: NavItem[] = [
@@ -35,6 +35,8 @@ const casesNavItem: NavItem = {
 
 // ADMIN-1: shown when the server shares nav.users.
 const usersNavItem: NavItem = { title: 'Users', url: '/admin/users', icon: UsersRound, section: 'admin' };
+// Kyle, 2026-12-03: Roles & Permissions, same access (and flag) as Users.
+const rolesNavItem: NavItem = { title: 'Roles & Permissions', url: '/admin/roles', icon: KeyRound, section: 'admin' };
 
 /** The admin item whose path is the longest prefix of the page's path (so /admin/users/5 is Users, /admin/jobs is Health). */
 function longestPrefixItem(items: NavItem[], pageUrl: string): NavItem | undefined {
@@ -76,10 +78,10 @@ export function AppSidebar() {
         ...queriesItems,
         ...analyticsItems,
     ];
-    // Administration: Audit, then Users and Health (ICT), each shown only when the server shares its flag.
+    // Administration: Audit, then Users, Roles & Permissions and Health (ICT), each shown only when the server shares its flag.
     const adminItems: NavItem[] = [
         ...(nav?.audit_url ? [{ title: 'Audit', url: nav.audit_url, icon: ScrollText }] : []),
-        ...(nav?.users ? [usersNavItem] : []),
+        ...(nav?.users ? [usersNavItem, rolesNavItem] : []),
         ...(nav?.it_health ? [{ title: 'Health', url: route('admin.dashboard'), icon: Activity }] : []),
     ];
 

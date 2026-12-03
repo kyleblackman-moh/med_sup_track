@@ -174,8 +174,8 @@ class UserController extends Controller
 
         return Inertia::render('admin/users/show', [
             'user' => UserView::detail($user),
-            // Roles of the same kind as the account (vendor or staff), never system_admin.
-            'role_options' => array_values(array_filter(UserView::roleOptions(grantable: true), fn (array $r) => $r['vendor'] === $user->isVendor())),
+            // Roles of the same kind as the account (vendor or staff) that this actor may give.
+            'role_options' => self::roleOptionsFor($actor, $user),
             // Page-level hints only (not 'can'); every action authorises itself.
             'abilities' => [
                 'change_role' => $actor->can('changeRole', $user),
@@ -219,13 +219,13 @@ class UserController extends Controller
         ];
     }
 
-    /** Change the role (same kind of account; never system_admin). A reason is required. */
+    /** Change the role (same kind of account; system_admin needs users.grant_admin). A reason is required. */
     public function updateRole(Request $request, User $user, UserAdministration $admin): RedirectResponse
     {
         Gate::authorize('changeRole', $user);
 
         $data = $request->validate([
-            'role' => ['required', 'string', Rule::in(array_column(UserView::roleOptions(grantable: true), 'value'))],
+            'role' => ['required', 'string', Rule::in(array_column(self::roleOptionsFor($request->user(), $user), 'value'))],
             ...self::reasonRule(),
         ], [
             'role.required' => 'Choose a role.',
@@ -297,13 +297,19 @@ class UserController extends Controller
         }
     }
 
-    /** The roles this actor may give a new account (never system_admin). */
+    /** The roles this actor may give (system_admin only with users.grant_admin). */
     private static function grantableRoles(User $actor): array
     {
         return array_values(array_filter(
-            UserView::roleOptions(grantable: true),
+            UserView::roleOptions(),
             fn (array $r) => UserPolicy::mayGrant($actor, Role::from($r['value'])),
         ));
+    }
+
+    /** The roles this actor may give this account: its own kind (vendor or staff) and grantable by the actor. */
+    private static function roleOptionsFor(User $actor, User $user): array
+    {
+        return array_values(array_filter(self::grantableRoles($actor), fn (array $r) => $r['vendor'] === $user->isVendor()));
     }
 
     /**

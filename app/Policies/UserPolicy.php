@@ -16,7 +16,9 @@ use App\Models\User;
  *   console does not exist for you: EnsureAdminConsole answers 404 first.
  * - Creating an account is outside the console so the CMO can invite vendor
  *   users: a staff role needs users.create, a vendor role users.invite_vendor.
- *   system_admin is never granted here (app:user-grant-admin only).
+ * - The ICT Super Admin role (system_admin) is given, and taken away, only by
+ *   a holder of users.grant_admin (Kyle, 2026-12-03; the ICT Super Admin
+ *   itself). The first one comes from app:user-grant-admin.
  * - Self-guard: nobody changes their own role or disables themselves (and
  *   MfaReset refuses your own MFA). The last-holder guard (no active account
  *   left with admin.access) is in UserAdministration, since it depends on
@@ -50,14 +52,14 @@ class UserPolicy
         return $actor->can(Permission::UsersInviteVendor->value);
     }
 
-    /** May $actor create an account with this role? Never system_admin. */
+    /** May $actor give this role (a new account, or a role change)? system_admin needs users.grant_admin. */
     public static function mayGrant(User $actor, Role $role): bool
     {
-        if ($role === Role::SystemAdmin) {
-            return false;
-        }
-
         $policy = new self;
+
+        if ($role === Role::SystemAdmin) {
+            return $policy->createStaff($actor) && $actor->can(Permission::UsersGrantAdmin->value);
+        }
 
         return $role->userType() === UserType::Vendor ? $policy->inviteVendor($actor) : $policy->createStaff($actor);
     }
@@ -68,10 +70,11 @@ class UserPolicy
         return $this->viewAny($actor) && $actor->can(Permission::UsersUpdateRole->value);
     }
 
-    /** Never your own role. */
+    /** Never your own role. An ICT Super Admin's role (an account holding users.grant_admin) only with users.grant_admin. */
     public function changeRole(User $actor, User $user): bool
     {
-        return $this->viewAny($actor) && $actor->can(Permission::UsersUpdateRole->value) && ! $actor->is($user);
+        return $this->viewAny($actor) && $actor->can(Permission::UsersUpdateRole->value) && ! $actor->is($user)
+            && (! $user->can(Permission::UsersGrantAdmin->value) || $actor->can(Permission::UsersGrantAdmin->value));
     }
 
     /** Never yourself. */

@@ -239,22 +239,36 @@ it('lets an admin reset MFA: columns cleared, sessions ended, audit and email, r
     $this->actingAs($fresh)->get(route('dashboard'))->assertRedirect(route('security.mfa.setup'));
 });
 
-it('lets the CMO reset vendor users only, and nobody reset themselves', function () {
+// Kyle, 2026-12-03: a lost phone goes to ICT. The CMO no longer resets anyone's MFA.
+it('lets only the ICT Super Admin reset MFA, for staff and vendor users, and nobody reset themselves', function () {
     confirmAdminPassword();
     $cmo = caseUser(Role::Cmo);
     $vendor = vendorUser(vendorOrg());
     $staff = caseUser(Role::Technocrat);
 
+    $this->actingAs($cmo)->post(route('admin.users.mfa-reset', $vendor))->assertForbidden();
     $this->actingAs($cmo)->post(route('admin.users.mfa-reset', $staff))->assertForbidden();
     $this->actingAs($cmo)->post(route('admin.users.mfa-reset', $cmo))->assertForbidden();
     $this->actingAs(caseUser(Role::Technocrat))->post(route('admin.users.mfa-reset', $vendor))->assertForbidden();
-    expect(MfaEnforcement::enrolled($staff->fresh()))->toBeTrue();
-
-    $this->actingAs($cmo)->post(route('admin.users.mfa-reset', $vendor))->assertSessionHas('success');
-    expect(MfaEnforcement::enrolled($vendor->fresh()))->toBeFalse();
+    expect(MfaEnforcement::enrolled($vendor->fresh()))->toBeTrue()
+        ->and(MfaEnforcement::enrolled($staff->fresh()))->toBeTrue()
+        ->and($cmo->can('users.mfa.reset'))->toBeFalse();
 
     $admin = caseUser(Role::SystemAdmin);
+    $this->actingAs($admin)->post(route('admin.users.mfa-reset', $vendor))->assertSessionHas('success');
+    $this->actingAs($admin)->post(route('admin.users.mfa-reset', $staff))->assertSessionHas('success');
+    expect(MfaEnforcement::enrolled($vendor->fresh()))->toBeFalse()
+        ->and(MfaEnforcement::enrolled($staff->fresh()))->toBeFalse();
+
     $this->actingAs($admin)->post(route('admin.users.mfa-reset', $admin))->assertForbidden();
+});
+
+// Kyle, 2026-12-03: the sign-in code step is /login/verify, not /two-factor-challenge.
+it('serves the sign-in code step at /login/verify', function () {
+    expect(route('two-factor.login', absolute: false))->toBe('/login/verify')
+        ->and(route('two-factor.login.store', absolute: false))->toBe('/login/verify');
+
+    $this->get('/two-factor-challenge')->assertNotFound();
 });
 
 // 4. Configuration -----------------------------------------------------------------------

@@ -105,13 +105,22 @@ it('takes the old permissions away at once', function () {
     expect($user->fresh()->can('case.view_all'))->toBeFalse();
 });
 
-it('never gives the System Admin role from the UI', function () {
+// Kyle, 2026-12-03: the ICT Super Admin may make a staff account ICT Super Admin, and take it back.
+it('lets the ICT Super Admin give and remove the ICT Super Admin role', function () {
     $user = caseUser(Role::Technocrat);
+    $admin = caseUser(Role::SystemAdmin);
 
-    $this->actingAs(caseUser(Role::SystemAdmin))
-        ->put(route('admin.users.role', $user), ['role' => 'system_admin', 'reason' => 'Please.'])
-        ->assertSessionHasErrors('role');
+    $options = pageProps($this->actingAs($admin)->get(route('admin.users.show', $user))->assertOk())['role_options'];
+    expect(collect($options)->pluck('value'))->toContain('system_admin');
 
+    $this->actingAs($admin)
+        ->put(route('admin.users.role', $user), ['role' => 'system_admin', 'reason' => 'Joined ICT.'])
+        ->assertSessionDoesntHaveErrors();
+    expect($user->fresh()->getRoleNames()->all())->toBe(['system_admin']);
+
+    $this->actingAs($admin)
+        ->put(route('admin.users.role', $user->fresh()), ['role' => 'technocrat', 'reason' => 'Back to Technocrats.'])
+        ->assertSessionDoesntHaveErrors();
     expect($user->fresh()->getRoleNames()->all())->toBe(['technocrat']);
 });
 
@@ -130,7 +139,8 @@ it('keeps the role and organisation pairing when changing a role', function (Clo
     'unknown role' => [fn () => caseUser(Role::Cmo), 'superuser'],
 ]);
 
-it('offers only roles of the same kind on the detail page, never system_admin', function () {
+// Kyle, 2026-12-03: the ICT Super Admin role is offered for staff accounts (users.grant_admin), never vendor ones.
+it('offers only roles of the same kind on the detail page', function () {
     $admin = caseUser(Role::SystemAdmin);
 
     $staff = pageProps($this->actingAs($admin)->get(route('admin.users.show', caseUser(Role::Cmo)))->assertOk());
@@ -138,7 +148,7 @@ it('offers only roles of the same kind on the detail page, never system_admin', 
 
     expect(collect($staff['role_options'])->pluck('value'))->not->toContain('vendor_applicant')
         ->and(collect($staff['role_options'])->pluck('value'))->toContain('cmo')
-        ->and(collect($staff['role_options'])->pluck('value'))->not->toContain('system_admin')
+        ->and(collect($staff['role_options'])->pluck('value'))->toContain('system_admin')
         ->and(collect($vendor['role_options'])->pluck('value')->all())->toBe(['vendor_applicant']);
 });
 

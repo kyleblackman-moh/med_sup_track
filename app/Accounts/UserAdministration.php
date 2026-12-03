@@ -25,7 +25,9 @@ use Spatie\Permission\Models\Role as SpatieRole;
  * reason, reason_id and reason_length only (the text is in
  * admin_action_reasons), never a name, email or anything typed.
  *
- * - system_admin is never given here: the command line only (app:user-grant-admin).
+ * - system_admin (ICT Super Admin) is given or taken away only by an actor
+ *   holding users.grant_admin (Kyle, 2026-12-03); checked here as well as in
+ *   UserPolicy. The first one comes from app:user-grant-admin.
  * - Role and organisation pairing: a vendor role belongs to an active VENDOR
  *   organisation (required); every other role to the single MOH organisation.
  * - The last active holder of admin.access is never disabled or demoted.
@@ -48,7 +50,7 @@ final class UserAdministration
      */
     public function create(User $actor, string $name, string $email, Role $role, ?string $organisationId, ?string $jobTitle = null, ?string $division = null): array
     {
-        self::refuseSystemAdmin($role);
+        self::refuseSystemAdmin($actor, $role);
         $organisation = $this->organisationFor($role, $organisationId);
 
         $user = DB::transaction(function () use ($actor, $name, $email, $role, $organisation, $jobTitle, $division) {
@@ -119,7 +121,11 @@ final class UserAdministration
      */
     public function changeRole(User $actor, User $user, Role $role, string $reason): void
     {
-        self::refuseSystemAdmin($role);
+        self::refuseSystemAdmin($actor, $role);
+        // Taking the role away from an ICT Super Admin (a holder of users.grant_admin) needs it too.
+        if ($user->can(Permission::UsersGrantAdmin->value)) {
+            self::refuseSystemAdmin($actor, Role::SystemAdmin);
+        }
 
         if ($role->userType()->value !== $user->user_type) {
             throw ValidationException::withMessages(['role' => $user->isVendor()
@@ -247,11 +253,11 @@ final class UserAdministration
         return in_array(config('mail.default'), ['log', 'array'], true);
     }
 
-    /** @throws ValidationException */
-    public static function refuseSystemAdmin(Role $role): void
+    /** @throws ValidationException when $role is system_admin and $actor may not give it */
+    public static function refuseSystemAdmin(User $actor, Role $role): void
     {
-        if ($role === Role::SystemAdmin) {
-            throw ValidationException::withMessages(['role' => 'The System Admin role is given from the command line only.']);
+        if ($role === Role::SystemAdmin && ! $actor->can(Permission::UsersGrantAdmin->value)) {
+            throw ValidationException::withMessages(['role' => 'Only the ICT Super Admin can give or remove the ICT Super Admin role.']);
         }
     }
 

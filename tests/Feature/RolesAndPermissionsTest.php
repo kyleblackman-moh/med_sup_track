@@ -19,7 +19,7 @@ const EXPECTED_ROLE_PERMISSIONS = [
         'case.view_all', 'case.view_assigned', 'document.upload', 'document.download', 'hardcopy.confirm',
         'case.intake', 'case.route_to_review', 'query.forward', 'query.raise_to_vendor', 'file.prepare', 'letter.issue',
         'case.history.view', 'users.invite_vendor', 'assignment.reassign', 'delegation.manage',
-        'case.withdraw', 'case.reject_final', 'users.mfa.reset', 'audit.view',
+        'case.withdraw', 'case.reject_final', 'audit.view', // no users.mfa.reset: a lost phone goes to ICT (Kyle, 2026-12-03)
         'cases.list', 'tracking.view', 'analytics.view', // 2026-11-24: sidebar pages
     ],
     // Kyle, 2026-12-03 (Group E): the review units have no File Tracking.
@@ -29,7 +29,7 @@ const EXPECTED_ROLE_PERMISSIONS = [
     'ps_office' => ['case.view_all', 'document.upload', 'document.download', 'nonobjection.grant', 'case.history.view', 'cases.list', 'tracking.view', 'analytics.view'],
     'system_admin' => [
         'admin.access', 'users.view', 'users.create', 'users.invite_vendor', 'users.update_role',
-        'users.disable', 'users.mfa.reset', 'audit.view', 'system.health.view', 'jobs.retry',
+        'users.disable', 'users.mfa.reset', 'users.grant_admin', 'audit.view', 'system.health.view', 'jobs.retry',
         'config.manage',
     ],
     'auditor' => [],

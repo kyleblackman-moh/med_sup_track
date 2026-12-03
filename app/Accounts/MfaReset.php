@@ -19,16 +19,18 @@ use Illuminate\Support\Facades\DB;
  * reason_id when a reason was given). Then a security email to the user
  * (after commit).
  *
- * Who: users.mfa.reset. A holder without admin.access (the CMO) may reset
- * vendor users only. Never yourself: users cannot remove their own MFA.
+ * Who: users.mfa.reset together with admin.access, so the ICT Super Admin
+ * only (Kyle, 2026-12-03: a lost phone goes to ICT; the CMO no longer resets
+ * vendor users). Any account, staff or vendor. Never yourself: users cannot
+ * remove their own MFA.
  */
 final class MfaReset
 {
     public static function allows(User $actor, User $user): bool
     {
         return $actor->can(Permission::UsersMfaReset->value)
-            && ! $actor->is($user)
-            && ($user->isVendor() || $actor->can(Permission::AdminAccess->value));
+            && $actor->can(Permission::AdminAccess->value)
+            && ! $actor->is($user);
     }
 
     /** @throws AuthorizationException */

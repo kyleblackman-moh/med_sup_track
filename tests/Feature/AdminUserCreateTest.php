@@ -66,14 +66,30 @@ it('creates a pending staff user in the MOH with an activation link', function (
     });
 });
 
-it('never lets the UI give the System Admin role', function () {
+// Kyle, 2026-12-03: ICT (the ICT Super Admin, users.grant_admin) may create another ICT Super Admin.
+it('lets the ICT Super Admin create another ICT Super Admin', function () {
     $email = newUserEmail();
+    $admin = caseUser(Role::SystemAdmin);
 
-    $this->actingAs(caseUser(Role::SystemAdmin))
+    $options = pageProps($this->actingAs($admin)->get(route('admin.users.create'))->assertOk())['options'];
+    expect(collect($options['roles'])->pluck('value'))->toContain('system_admin');
+
+    $this->actingAs($admin)
+        ->post(route('admin.users.store'), ['name' => 'New ICT Officer', 'email' => $email, 'role' => 'system_admin'])
+        ->assertSessionDoesntHaveErrors();
+
+    expect(User::where('email', $email)->firstOrFail()->getRoleNames()->all())->toBe(['system_admin']);
+});
+
+it('never lets an account without users.grant_admin give the ICT Super Admin role', function () {
+    $email = newUserEmail();
+    $cmo = caseUser(Role::Cmo);
+
+    $this->actingAs($cmo)
         ->post(route('admin.users.store'), ['name' => 'Would Be Admin', 'email' => $email, 'role' => 'system_admin'])
         ->assertSessionHasErrors('role');
 
-    $options = pageProps($this->get(route('admin.users.create'))->assertOk())['options'];
+    $options = pageProps($this->actingAs($cmo)->get(route('admin.users.create'))->assertOk())['options'];
 
     expect(User::where('email', $email)->exists())->toBeFalse()
         ->and(collect($options['roles'])->pluck('value'))->not->toContain('system_admin');

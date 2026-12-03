@@ -114,15 +114,21 @@ it('allows disabling or demoting an admin when another active admin remains', fu
         ->and($second->fresh()->getRoleNames()->all())->toBe(['cmo']);
 });
 
-it('refuses system_admin in UserAdministration itself, whoever calls it', function () {
+it('refuses system_admin in UserAdministration itself to an actor without users.grant_admin', function () {
     $target = caseUser(Role::Technocrat);
+    $admin = caseUser(Role::SystemAdmin);
+    $cmo = caseUser(Role::Cmo);
 
-    expect(fn () => app(UserAdministration::class)->changeRole(caseUser(Role::SystemAdmin), $target, Role::SystemAdmin, 'Test.'))
-        ->toThrow(ValidationException::class, 'command line only')
-        ->and(fn () => app(UserAdministration::class)->create(caseUser(Role::SystemAdmin), 'X', 'x-'.Str::lower(Str::ulid()).'@example.test', Role::SystemAdmin, null))
-        ->toThrow(ValidationException::class, 'command line only');
+    expect(fn () => app(UserAdministration::class)->changeRole($cmo, $target, Role::SystemAdmin, 'Test.'))
+        ->toThrow(ValidationException::class, 'Only the ICT Super Admin')
+        ->and(fn () => app(UserAdministration::class)->create($cmo, 'X', 'x-'.Str::lower(Str::ulid()).'@example.test', Role::SystemAdmin, null))
+        ->toThrow(ValidationException::class, 'Only the ICT Super Admin')
+        // Taking the role away needs it too.
+        ->and(fn () => app(UserAdministration::class)->changeRole($cmo, $admin, Role::Technocrat, 'Test.'))
+        ->toThrow(ValidationException::class, 'Only the ICT Super Admin');
 
-    expect($target->fresh()->getRoleNames()->all())->toBe(['technocrat']);
+    expect($target->fresh()->getRoleNames()->all())->toBe(['technocrat'])
+        ->and($admin->fresh()->getRoleNames()->all())->toBe(['system_admin']);
 });
 
 it('ignores the guard for a user who does not hold admin.access', function () {

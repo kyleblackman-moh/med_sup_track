@@ -13,8 +13,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * IT-ADMIN: the only way to give an account the System Admin role. The UI
- * cannot (UserAdministration::refuseSystemAdmin). The account must be an
+ * IT-ADMIN: give an account the System Admin (ICT Super Admin) role from the
+ * command line: the first one on a new server. After that an ICT Super Admin
+ * may also give it in Admin > Users (users.grant_admin, Kyle, 2026-12-03). The account must be an
  * active or pending MOH staff account; its role is replaced, its sessions end,
  * and one user.admin_granted audit row is written (actor "system", the old
  * roles, reason_id and reason_length; the reason text is in

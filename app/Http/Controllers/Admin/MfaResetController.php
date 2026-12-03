@@ -9,10 +9,10 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 /**
- * MFA-1: POST admin/users/{user}/mfa-reset. Outside the admin console
- * (admin.access) because the CMO may reset vendor users too; MfaReset decides
- * (users.mfa.reset, vendor-only without admin.access, never yourself): 403
- * otherwise. IT-ADMIN: needs a recently confirmed password; a reason is optional.
+ * MFA-1: POST admin/users/{user}/mfa-reset. MfaReset decides (users.mfa.reset
+ * and admin.access, so the ICT Super Admin only since Kyle, 2026-12-03; never
+ * yourself): 403 otherwise. The route stays where it was (outside the console
+ * middleware) so the CMO, who no longer holds the permission, gets 403. IT-ADMIN: needs a recently confirmed password; a reason is optional.
  */
 class MfaResetController extends Controller
 {

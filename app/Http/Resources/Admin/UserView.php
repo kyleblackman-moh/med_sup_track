@@ -63,13 +63,12 @@ final class UserView
     }
 
     /**
-     * Roles in enum order, with display names. The Role filter lists them all;
-     * the create and change-role forms pass $grantable, which leaves out
-     * system_admin (command line only).
+     * Roles in enum order, with display names. The create and change-role
+     * forms keep only the roles the actor may give (UserPolicy::mayGrant).
      */
-    public static function roleOptions(bool $grantable = false): array
+    public static function roleOptions(): array
     {
-        $roles = array_filter(Role::cases(), fn (Role $r) => ! $grantable || $r !== Role::SystemAdmin);
+        $roles = Role::cases();
 
         return array_values(array_map(fn (Role $r) => [
             'value' => $r->value,
