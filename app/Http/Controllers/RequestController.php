@@ -41,7 +41,6 @@ use App\Workflow\ActionOwner;
 use App\Workflow\Actions\EndCase;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -109,6 +108,8 @@ class RequestController extends Controller
                 'create' => $request->user()->can(self::PERMISSION->value),
                 'retract' => $request->user()->can(Permission::CaseRetractOwn->value),
             ]),
+            // The Retract dialog's dropdown; only for a user who may retract.
+            'retractable' => $request->user()->can(Permission::CaseRetractOwn->value) ? $this->retractable($request) : [],
         ]);
     }
 
@@ -215,56 +216,48 @@ class RequestController extends Controller
         return to_route('requests.show', $procurementCase)->with('success', 'Request withdrawn.');
     }
 
-    /**
-     * Kyle, 2026-12-04: the Retract dialog's first step. Reference, drug and DIN
-     * must name one of this organisation's retractable applications. Success
-     * returns the match as JSON; every failure is the same neutral 422 on
-     * reference (no 403, no hint that the reference exists).
-     */
-    public function retractLookup(Request $request, RetractCase $retract): JsonResponse
-    {
-        $case = $retract->find($request->user(), ...array_values($this->retractInput($request)));
-
-        if ($case === null) {
-            throw ValidationException::withMessages(['reference' => RetractCase::NO_MATCH]);
-        }
-
-        return response()->json(['match' => [
-            'id' => $case->getKey(),
-            'reference' => $case->reference_no,
-            'item' => $case->requisition?->item_description,
-            'vendor_status_label' => $case->status->vendorLabel(),
-        ]]);
-    }
-
-    /** Retract the matched application, then open it for editing. */
+    /** Retract the chosen application, then open it for editing. Every failure is the same message on `case`. */
     public function retract(Request $request, RetractCase $retract): RedirectResponse
     {
-        $request->validate([
+        $validated = $request->validate([
+            'case' => ['required', 'string', 'max:40'],
             'reason' => ['nullable', 'string', 'max:'.EndCase::REASON_MAX],
         ], ['reason.max' => 'Reason needs to be '.EndCase::REASON_MAX.' characters or fewer.']);
 
         $vendor = $request->user();
-        $case = $retract->find($vendor, ...array_values($this->retractInput($request)));
-        $result = $case === null ? null : $retract->handle($case, $vendor, $request->input('reason'));
+        $case = $retract->findForVendor($vendor, $validated['case']);
+        $result = $case === null ? null : $retract->handle($case, $vendor, $validated['reason'] ?? null);
 
         if ($result === null || ! $result->matched) {
-            throw ValidationException::withMessages(['reference' => RetractCase::NO_MATCH]);
+            throw ValidationException::withMessages(['case' => RetractCase::NO_MATCH]);
         }
 
         return to_route('requests.edit', $result->case)->with('success', 'Application retracted. Make your changes, then re-submit.');
     }
 
-    /** @return array{reference: string, drug: string, din: ?string} */
-    private function retractInput(Request $request): array
+    /**
+     * Kyle, 2026-12-04: the Retract dialog's choices. The organisation's cases
+     * in a retractable status, only the fields the dialog shows.
+     *
+     * @return list<array{id: string, reference: ?string, item: ?string, din: ?string, vendor_status_label: string}>
+     */
+    private function retractable(Request $request): array
     {
-        $v = $request->validate([
-            'reference' => ['required', 'string', 'max:40'],
-            'drug' => ['required', 'string', 'max:255'],
-            'din' => ['nullable', 'string', 'max:40'],
-        ]);
-
-        return ['reference' => $v['reference'], 'drug' => $v['drug'], 'din' => $v['din'] ?? null];
+        return ProcurementCase::withoutGlobalScopes()
+            ->where('org_id', $request->user()->org_id)
+            ->with('requisition')
+            ->orderBy('reference_no')
+            ->get()
+            ->filter(fn (ProcurementCase $case) => $case->status instanceof CaseStatus && $case->status->isRetractable())
+            ->map(fn (ProcurementCase $case) => [
+                'id' => $case->getKey(),
+                'reference' => $case->reference_no,
+                'item' => $case->requisition?->item_description,
+                'din' => ($din = trim((string) $case->requisition?->din)) !== '' ? $din : null,
+                'vendor_status_label' => $case->status->vendorLabel(),
+            ])
+            ->values()
+            ->all();
     }
 
     /** Printable submission receipt. Drafts have none (404). */

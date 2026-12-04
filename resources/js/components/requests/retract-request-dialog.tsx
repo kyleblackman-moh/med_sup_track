@@ -1,6 +1,5 @@
 import InputError from '@/components/input-error';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { xsrfToken } from '@/lib/notifications';
 import { router } from '@inertiajs/react';
 import { Undo2 } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
@@ -8,47 +7,51 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 // RequestController::retract (EndCase::REASON_MAX).
 const REASON_MAX = 2000;
 
-interface Match {
+/** One entry of the page prop `retractable` (RequestController::retractable). */
+export interface RetractableCase {
     id: string;
-    reference: string;
+    reference: string | null;
     item: string | null;
+    din: string | null;
     vendor_status_label: string;
 }
 
 type Step = 'form' | 'confirm';
-type Errors = Partial<Record<'reference' | 'drug' | 'din' | 'reason', string>>;
+type Errors = Partial<Record<'case' | 'reason', string>>;
 
-const EMPTY = { reference: '', drug: '', din: '', reason: '' };
+const EMPTY = { caseId: '', reason: '' };
+
+/** "{reference} – {item}", with " (DIN {din})" when the application has one. */
+function optionLabel(c: RetractableCase): string {
+    return `${c.reference ?? 'No reference'} – ${c.item ?? 'Not described yet'}${c.din ? ` (DIN ${c.din})` : ''}`;
+}
 
 /**
  * Kyle, 2026-12-04: the vendor takes an application back from the Ministry by
- * its Reference Number, Drug and DIN. Step one asks the server whether those
- * name one of the organisation's applications that can still be retracted
- * (JSON, requests.retract.lookup, sent with fetch and the XSRF cookie like the
- * notification bell). Step two shows the match and, on confirm, posts
- * requests.retract with Inertia, which opens the application for editing. The
- * server decides everything: it answers one neutral message on Reference for
- * every failure.
+ * choosing it from a list of their own retractable applications (the page prop
+ * `retractable`). Step one is the choice and an optional reason; step two shows
+ * the chosen application and, on confirm, posts requests.retract with Inertia,
+ * which opens the application for editing. The server decides everything: it
+ * answers one neutral message on `case` for every failure.
  */
-export function RetractRequestDialog() {
+export function RetractRequestDialog({ retractable }: { retractable: RetractableCase[] }) {
     const [open, setOpen] = useState(false);
     const [step, setStep] = useState<Step>('form');
     const [data, setData] = useState(EMPTY);
     const [errors, setErrors] = useState<Errors>({});
-    const [match, setMatch] = useState<Match | null>(null);
     const [busy, setBusy] = useState(false);
-    const referenceRef = useRef<HTMLInputElement>(null);
+    const selectRef = useRef<HTMLSelectElement>(null);
     const confirmCancelRef = useRef<HTMLButtonElement>(null);
-    // Focus follows the step: Cancel on the confirm step, Reference when a failed retract returns to the form.
+    // Focus follows the step: Cancel on the confirm step, the select when a failed retract returns to the form.
     const [focusStep, setFocusStep] = useState<Step | null>(null);
+
+    const match = retractable.find((c) => c.id === data.caseId) ?? null;
 
     useEffect(() => {
         if (focusStep === 'confirm') confirmCancelRef.current?.focus();
-        if (focusStep === 'form') referenceRef.current?.focus();
+        if (focusStep === 'form') selectRef.current?.focus();
         if (focusStep !== null) setFocusStep(null);
     }, [focusStep, step]);
-
-    const set = (key: keyof typeof EMPTY, value: string) => setData((d) => ({ ...d, [key]: value }));
 
     const close = () => {
         if (busy) return;
@@ -56,50 +59,21 @@ export function RetractRequestDialog() {
         setStep('form');
         setData(EMPTY);
         setErrors({});
-        setMatch(null);
     };
 
-    const payload = () => ({ reference: data.reference.trim(), drug: data.drug.trim(), din: data.din.trim() || null });
-
-    const find = async (e: FormEvent) => {
+    const next = (e: FormEvent) => {
         e.preventDefault();
-        if (busy) return;
-        setBusy(true);
+        if (match === null) return;
         setErrors({});
-        try {
-            const response = await fetch(route('requests.retract.lookup'), {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: {
-                    Accept: 'application/json',
-                    'Content-Type': 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest',
-                    'X-XSRF-TOKEN': xsrfToken(),
-                },
-                body: JSON.stringify(payload()),
-            });
-            if (response.ok) {
-                setMatch(((await response.json()) as { match: Match }).match);
-                setStep('confirm');
-                setFocusStep('confirm');
-            } else if (response.status === 422) {
-                const body = (await response.json()) as { errors?: Record<string, string[]> };
-                setErrors(Object.fromEntries(Object.entries(body.errors ?? {}).map(([key, messages]) => [key, messages[0]])));
-            } else {
-                setErrors({ reference: 'Something went wrong. Try again.' });
-            }
-        } catch {
-            setErrors({ reference: 'Something went wrong. Try again.' });
-        } finally {
-            setBusy(false);
-        }
+        setStep('confirm');
+        setFocusStep('confirm');
     };
 
     const retract = () => {
-        if (busy) return;
+        if (busy || match === null) return;
         router.post(
             route('requests.retract'),
-            { ...payload(), reason: data.reason.trim() || null },
+            { case: match.id, reason: data.reason.trim() || null },
             {
                 onStart: () => setBusy(true),
                 onError: (serverErrors) => {
@@ -111,18 +85,11 @@ export function RetractRequestDialog() {
                     setOpen(false);
                     setStep('form');
                     setData(EMPTY);
-                    setMatch(null);
                 },
                 onFinish: () => setBusy(false),
             },
         );
     };
-
-    const field = (key: 'reference' | 'drug' | 'din') => ({
-        'aria-invalid': errors[key] ? true : undefined,
-        'aria-describedby':
-            [errors[key] ? `retract-${key}-error` : null, key === 'din' ? 'retract-din-hint' : null].filter(Boolean).join(' ') || undefined,
-    });
 
     return (
         <>
@@ -135,105 +102,75 @@ export function RetractRequestDialog() {
                 <DialogContent
                     onOpenAutoFocus={(e) => {
                         e.preventDefault();
-                        referenceRef.current?.focus();
+                        selectRef.current?.focus();
                     }}
                 >
                     {step === 'form' || match === null ? (
-                        <form onSubmit={(e) => void find(e)} className="grid gap-4" noValidate>
+                        <form onSubmit={next} className="grid gap-4" noValidate>
                             <DialogHeader>
                                 <DialogTitle className="capitalize">Retract An Application</DialogTitle>
-                                <DialogDescription>Enter the details of the application you want to take back from the Ministry.</DialogDescription>
+                                <DialogDescription>Choose the application you want to take back from the Ministry.</DialogDescription>
                             </DialogHeader>
 
-                            <fieldset className="fieldset gap-3 py-0">
-                                <div>
-                                    <label className="label text-base-content text-sm font-medium capitalize" htmlFor="retract-reference">
-                                        Reference Number *
-                                    </label>
-                                    <input
-                                        ref={referenceRef}
-                                        id="retract-reference"
-                                        className="input input-sm w-full"
-                                        required
-                                        maxLength={40}
-                                        autoComplete="off"
-                                        value={data.reference}
-                                        onChange={(e) => set('reference', e.target.value)}
-                                        {...field('reference')}
-                                    />
-                                    <InputError id="retract-reference-error" message={errors.reference} className="mt-1" />
-                                </div>
+                            {retractable.length === 0 ? (
+                                <p className="text-sm">You have no applications that can be retracted right now.</p>
+                            ) : (
+                                <fieldset className="fieldset gap-3 py-0">
+                                    <div>
+                                        <label className="label text-base-content text-sm font-medium capitalize" htmlFor="retract-case">
+                                            Application *
+                                        </label>
+                                        <select
+                                            ref={selectRef}
+                                            id="retract-case"
+                                            className="select select-sm w-full"
+                                            required
+                                            value={data.caseId}
+                                            onChange={(e) => setData((d) => ({ ...d, caseId: e.target.value }))}
+                                            aria-invalid={errors.case ? true : undefined}
+                                            aria-describedby={errors.case ? 'retract-case-error' : undefined}
+                                        >
+                                            <option value="">Choose an application</option>
+                                            {retractable.map((c) => (
+                                                <option key={c.id} value={c.id}>
+                                                    {optionLabel(c)}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <InputError id="retract-case-error" message={errors.case} className="mt-1" />
+                                    </div>
 
-                                <div>
-                                    <label className="label text-base-content text-sm font-medium capitalize" htmlFor="retract-drug">
-                                        Drug *
-                                    </label>
-                                    <input
-                                        id="retract-drug"
-                                        className="input input-sm w-full"
-                                        required
-                                        maxLength={255}
-                                        autoComplete="off"
-                                        value={data.drug}
-                                        onChange={(e) => set('drug', e.target.value)}
-                                        {...field('drug')}
-                                    />
-                                    <InputError id="retract-drug-error" message={errors.drug} className="mt-1" />
-                                </div>
-
-                                <div>
-                                    <label className="label text-base-content text-sm font-medium capitalize" htmlFor="retract-din">
-                                        DIN
-                                    </label>
-                                    <input
-                                        id="retract-din"
-                                        className="input input-sm w-full"
-                                        maxLength={40}
-                                        autoComplete="off"
-                                        value={data.din}
-                                        onChange={(e) => set('din', e.target.value)}
-                                        {...field('din')}
-                                    />
-                                    <p id="retract-din-hint" className="label text-helper">
-                                        Leave blank if the application has no DIN
-                                    </p>
-                                    <InputError id="retract-din-error" message={errors.din} className="mt-1" />
-                                </div>
-
-                                <div>
-                                    <label className="label text-base-content text-sm font-medium capitalize" htmlFor="retract-reason">
-                                        Reason
-                                    </label>
-                                    <textarea
-                                        id="retract-reason"
-                                        rows={3}
-                                        maxLength={REASON_MAX}
-                                        className="textarea textarea-sm w-full"
-                                        value={data.reason}
-                                        onChange={(e) => set('reason', e.target.value)}
-                                        aria-invalid={errors.reason ? true : undefined}
-                                        aria-describedby={errors.reason ? 'retract-reason-error retract-reason-hint' : 'retract-reason-hint'}
-                                    />
-                                    <p id="retract-reason-hint" className="label text-helper">
-                                        Optional. The Ministry sees it on the application's history.
-                                    </p>
-                                    <InputError id="retract-reason-error" message={errors.reason} className="mt-1" />
-                                </div>
-                            </fieldset>
+                                    <div>
+                                        <label className="label text-base-content text-sm font-medium capitalize" htmlFor="retract-reason">
+                                            Reason
+                                        </label>
+                                        <textarea
+                                            id="retract-reason"
+                                            rows={3}
+                                            maxLength={REASON_MAX}
+                                            className="textarea textarea-sm w-full"
+                                            value={data.reason}
+                                            onChange={(e) => setData((d) => ({ ...d, reason: e.target.value }))}
+                                            aria-invalid={errors.reason ? true : undefined}
+                                            aria-describedby={errors.reason ? 'retract-reason-error retract-reason-hint' : 'retract-reason-hint'}
+                                        />
+                                        <p id="retract-reason-hint" className="label text-helper">
+                                            Optional. The Ministry sees it on the application's history.
+                                        </p>
+                                        <InputError id="retract-reason-error" message={errors.reason} className="mt-1" />
+                                    </div>
+                                </fieldset>
+                            )}
 
                             <DialogFooter>
                                 <button type="button" className="btn btn-sm capitalize max-md:h-11" onClick={close} disabled={busy}>
                                     Cancel
                                 </button>
-                                <button
-                                    type="submit"
-                                    className="btn btn-primary btn-sm capitalize max-md:h-11"
-                                    disabled={busy || data.reference.trim() === '' || data.drug.trim() === ''}
-                                    aria-busy={busy || undefined}
-                                >
-                                    {busy && <span className="loading loading-spinner loading-xs" aria-hidden="true" />}
-                                    Find Application
-                                </button>
+                                {retractable.length > 0 && (
+                                    <button type="submit" className="btn btn-primary btn-sm capitalize max-md:h-11" disabled={data.caseId === ''}>
+                                        Continue
+                                    </button>
+                                )}
                             </DialogFooter>
                         </form>
                     ) : (
@@ -241,7 +178,7 @@ export function RetractRequestDialog() {
                             <DialogHeader>
                                 <DialogTitle className="capitalize">Retract This Application?</DialogTitle>
                                 <DialogDescription>
-                                    <span className="font-mono font-medium">{match.reference}</span>
+                                    <span className="font-mono font-medium">{match.reference ?? 'No reference'}</span>
                                 </DialogDescription>
                             </DialogHeader>
 

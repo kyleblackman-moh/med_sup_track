@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Spatie\Permission\PermissionRegistrar;
 
-// Kyle, 2026-12-04: retract by reference, drug and DIN (T18). DatabaseTransactions only;
+// Kyle, 2026-12-04: retract by choosing the application from a list (T18). DatabaseTransactions only;
 // helpers in tests/Support/CaseHelpers.php.
 
 const RC_REASON = 'Wrong strength, Quokka-9921 must stay out of the audit';
@@ -49,19 +49,19 @@ function rcCase($t, S $status = S::IN_REVIEW, ?string $din = '02', string $drug 
     return ProcurementCase::withoutGlobalScopes()->findOrFail($case->id);
 }
 
-function rcBody(array $over = []): array
+function rcBody(ProcurementCase $case, array $over = []): array
 {
-    return ['reference' => 'ABC-123', 'drug' => 'Paracetamol', 'din' => '02', ...$over];
+    return ['case' => $case->id, ...$over];
 }
 
-it('retracts a matching application from IN_REVIEW', function () {
+it('retracts the chosen application from IN_REVIEW', function () {
     $case = rcCase($this, S::IN_REVIEW);
     $technocrat = caseUser(Role::Technocrat);
     $active = assign($case, Role::Technocrat, $technocrat);
     $done = assign($case, Role::CabOfficer, caseUser(Role::CabOfficer), completed: true);
 
     $this->actingAs($this->vendor)
-        ->post(route('requests.retract'), rcBody(['reason' => RC_REASON]))
+        ->post(route('requests.retract'), rcBody($case, ['reason' => RC_REASON]))
         ->assertSessionHasNoErrors()
         ->assertRedirect(route('requests.edit', $case));
 
@@ -82,54 +82,20 @@ it('retracts a matching application from IN_REVIEW', function () {
         ->and($audit->metadata)->not->toContain('Quokka-9921');
 });
 
-it('matches ignoring case and surrounding spaces', function () {
-    $case = rcCase($this);
-
-    $this->actingAs($this->vendor)
-        ->postJson(route('requests.retract.lookup'), ['reference' => '  abc-123 ', 'drug' => 'PARACETAMOL', 'din' => ' 02 '])
-        ->assertOk()
-        ->assertJsonPath('match.id', $case->id)
-        ->assertJsonPath('match.reference', 'ABC-123');
-});
-
-it('requires DIN when the application has one', function () {
-    rcCase($this, S::IN_REVIEW, '02');
-
-    $this->actingAs($this->vendor)
-        ->postJson(route('requests.retract.lookup'), rcBody(['din' => '']))
-        ->assertStatus(422)->assertJsonValidationErrors(['reference' => RetractCase::NO_MATCH]);
-});
-
-it('matches a blank DIN only when the application has none', function () {
-    $case = rcCase($this, S::IN_REVIEW, null);
-
-    $this->actingAs($this->vendor)
-        ->postJson(route('requests.retract.lookup'), rcBody(['din' => '']))
-        ->assertOk()->assertJsonPath('match.id', $case->id);
-
-    $this->actingAs($this->vendor)
-        ->postJson(route('requests.retract.lookup'), rcBody(['din' => '02']))
-        ->assertStatus(422);
-});
-
-it('gives the same message for another organisation, a wrong drug and a decided case', function () {
+it('gives the same message for another organisation, a decided case and an unknown id', function () {
     $mine = rcCase($this, S::IN_REVIEW, reference: 'ABC-999');
-    rcCase($this, S::IN_REVIEW, '02', 'Paracetamol', vendorOrg()); // ABC-123 in another org
+    $other = rcCase($this, S::IN_REVIEW, '02', 'Paracetamol', vendorOrg(), 'ABC-123');
     $decided = rcCase($this, S::CLOSED, '02', 'Ibuprofen', reference: 'ABC-777');
 
     $messages = [];
-    foreach ([
-        rcBody(),                                                  // another organisation's reference
-        rcBody(['reference' => 'ABC-999', 'drug' => 'Aspirin']),   // wrong drug
-        rcBody(['reference' => 'ABC-777', 'drug' => 'Ibuprofen']), // decided case
-    ] as $body) {
-        $response = $this->actingAs($this->vendor)->post(route('requests.retract'), $body);
-        $response->assertSessionHasErrors('reference');
-        $messages[] = session('errors')->first('reference');
+    foreach ([$other->id, $decided->id, 'not-a-real-id'] as $id) {
+        $this->actingAs($this->vendor)->post(route('requests.retract'), ['case' => $id])->assertSessionHasErrors('case');
+        $messages[] = session('errors')->first('case');
     }
 
     expect(array_unique($messages))->toBe([RetractCase::NO_MATCH]);
     expect(ProcurementCase::withoutGlobalScopes()->findOrFail($mine->id)->status)->toBe(S::IN_REVIEW)
+        ->and(ProcurementCase::withoutGlobalScopes()->findOrFail($other->id)->status)->toBe(S::IN_REVIEW)
         ->and(ProcurementCase::withoutGlobalScopes()->findOrFail($decided->id)->status)->toBe(S::CLOSED);
 });
 
@@ -147,7 +113,7 @@ it('closes open query threads so they stay readable', function () {
 
     $before = DB::table('query_messages')->where('query_id', $query->id)->count();
 
-    $this->actingAs($this->vendor)->post(route('requests.retract'), rcBody())->assertSessionHasNoErrors();
+    $this->actingAs($this->vendor)->post(route('requests.retract'), rcBody($case))->assertSessionHasNoErrors();
 
     expect(CaseQuery::withoutGlobalScopes()->findOrFail($query->id)->status)->toBe(QueryStatus::CLOSED)
         ->and(DB::table('query_messages')->where('query_id', $query->id)->count())->toBe($before);
@@ -159,16 +125,36 @@ it('closes open query threads so they stay readable', function () {
 it('answers a second retract with the neutral message', function () {
     $case = rcCase($this);
 
-    $this->actingAs($this->vendor)->post(route('requests.retract'), rcBody())->assertSessionHasNoErrors();
-    $this->actingAs($this->vendor)->post(route('requests.retract'), rcBody())
-        ->assertSessionHasErrors(['reference' => RetractCase::NO_MATCH]);
+    $this->actingAs($this->vendor)->post(route('requests.retract'), rcBody($case))->assertSessionHasNoErrors();
+    $this->actingAs($this->vendor)->post(route('requests.retract'), rcBody($case))
+        ->assertSessionHasErrors(['case' => RetractCase::NO_MATCH]);
 
     expect(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id)->retraction_count)->toBe(1);
 });
 
 it('forbids staff', function () {
-    rcCase($this);
+    $case = rcCase($this);
 
-    $this->actingAs(caseUser(Role::CmoRegistry))->post(route('requests.retract'), rcBody())->assertForbidden();
-    $this->actingAs(caseUser(Role::CmoRegistry))->post(route('requests.retract.lookup'), rcBody())->assertForbidden();
+    $this->actingAs(caseUser(Role::CmoRegistry))->post(route('requests.retract'), rcBody($case))->assertForbidden();
+});
+
+it('lists only the own organisation\'s retractable applications, with the listed fields', function () {
+    $b = rcCase($this, S::IN_REVIEW, null, 'Zinc', reference: 'ABC-200');
+    $a = rcCase($this, S::WITH_PS, '02', 'Paracetamol', reference: 'ABC-100');
+    rcCase($this, S::DRAFT, '03', 'Draft drug', reference: 'ABC-300');
+    rcCase($this, S::CLOSED, '04', 'Closed drug', reference: 'ABC-400');
+    rcCase($this, S::IN_REVIEW, '05', 'Other org drug', vendorOrg(), 'ABC-500');
+
+    $this->actingAs($this->vendor)->get(route('requests.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->has('retractable', 2)
+            ->where('retractable.0', [
+                'id' => $a->id, 'reference' => 'ABC-100', 'item' => 'Paracetamol', 'din' => '02',
+                'vendor_status_label' => $a->status->vendorLabel(),
+            ])
+            ->where('retractable.1', [
+                'id' => $b->id, 'reference' => 'ABC-200', 'item' => 'Zinc', 'din' => null,
+                'vendor_status_label' => $b->status->vendorLabel(),
+            ]));
 });

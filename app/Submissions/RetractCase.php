@@ -15,10 +15,9 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Kyle, 2026-12-04: the vendor takes a submitted request back to edit it and
- * re-submit (T18). The vendor names the application by reference, drug and DIN;
- * every failure (no match, another organisation, a status that cannot be
- * retracted, a second retract) gets the same neutral message, so a reference
- * that exists is never revealed.
+ * re-submit (T18). The vendor chooses the application from a list of their own;
+ * every failure (unknown id, another organisation, a status that cannot be
+ * retracted, a second retract) gets the same neutral message.
  *
  * Nothing is deleted: open query threads are closed, active assignments get a
  * shared cancelled_at (the units that held the file are found by that
@@ -27,46 +26,27 @@ use Illuminate\Support\Facades\DB;
  */
 final class RetractCase
 {
-    public const NO_MATCH = 'No application of yours matches that reference, drug and DIN, or it can no longer be retracted.';
+    public const NO_MATCH = 'That application can no longer be retracted.';
 
     public function __construct(private readonly CaseTransitionService $transitions, private readonly QueryService $queries) {}
 
     /**
-     * Within the vendor's organisation: the reference is exact (outer spaces
-     * ignored, case-insensitive); the drug and DIN must both match the SAME
-     * requisition row. A blank DIN matches only a requisition with none.
-     * The org and reference are filtered in SQL; the drug and DIN in PHP, so no
-     * collation-dependent comparison decides a match.
+     * The vendor's own application by id (the ULID route key), filtered by the
+     * vendor's organisation in SQL. Null for an unknown id, another
+     * organisation's case or a status that cannot be retracted.
      */
-    public function find(User $vendor, string $reference, string $drug, ?string $din): ?ProcurementCase
+    public function findForVendor(User $vendor, string $caseId): ?ProcurementCase
     {
-        $reference = mb_strtolower(trim($reference));
-        $drug = mb_strtolower(trim($drug));
-        $din = mb_strtolower(trim((string) $din));
-
-        if ($vendor->org_id === null || $reference === '' || $drug === '') {
+        if ($vendor->org_id === null || $caseId === '') {
             return null;
         }
 
-        $candidates = ProcurementCase::withoutGlobalScopes()
+        $case = ProcurementCase::withoutGlobalScopes()
             ->where('org_id', $vendor->org_id)
-            ->whereRaw('LOWER(LTRIM(RTRIM(reference_no))) = ?', [$reference])
-            ->with('requisition')
-            ->get();
+            ->whereKey($caseId)
+            ->first();
 
-        foreach ($candidates as $case) {
-            $row = $case->requisition;
-            if ($row === null || ! ($case->status instanceof CaseStatus) || ! $case->status->isRetractable()) {
-                continue;
-            }
-
-            if (mb_strtolower(trim((string) $row->item_description)) === $drug
-                && mb_strtolower(trim((string) $row->din)) === $din) {
-                return $case;
-            }
-        }
-
-        return null;
+        return $case !== null && $case->status instanceof CaseStatus && $case->status->isRetractable() ? $case : null;
     }
 
     public function handle(ProcurementCase $case, User $vendor, ?string $reason): RetractResult

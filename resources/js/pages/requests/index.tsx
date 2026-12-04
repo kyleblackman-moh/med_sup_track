@@ -2,7 +2,7 @@ import { PageContent, PageHeader } from '@/components/page-header';
 import { DeleteDraftDialog } from '@/components/requests/delete-draft-dialog';
 import { FlashMessages } from '@/components/requests/flash-messages';
 import { NewRequestButton } from '@/components/requests/new-request-button';
-import { RetractRequestDialog } from '@/components/requests/retract-request-dialog';
+import { RetractRequestDialog, type RetractableCase } from '@/components/requests/retract-request-dialog';
 import { StatusPill } from '@/components/ui/status-pill';
 import { useLiveSearch } from '@/hooks/use-live-search';
 import AppLayout from '@/layouts/app-layout';
@@ -35,6 +35,8 @@ interface Props {
         next_page_url: string | null;
     };
     can: { create: boolean; retract: boolean };
+    /** The Retract dialog's choices: this organisation's applications that can be retracted. */
+    retractable: RetractableCase[];
 }
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Requests', href: '/requests' }];
@@ -90,7 +92,7 @@ function GroupTile({ group, active, onToggle }: { group: RequestGroup; active: b
  * user's own organisation's requests. While a search runs the previous rows
  * stay, faded.
  */
-export default function Index({ title, filters, groups, requests, can }: Props) {
+export default function Index({ title, filters, groups, requests, can, retractable }: Props) {
     const [deleting, setDeleting] = useState<string | null>(null);
     const search = useLiveSearch({
         url: route('requests.index'),
@@ -122,7 +124,7 @@ export default function Index({ title, filters, groups, requests, can }: Props) 
                     size="large"
                     actions={
                         <>
-                            {can.retract && <RetractRequestDialog />}
+                            {can.retract && <RetractRequestDialog retractable={retractable} />}
                             {can.create && <NewRequestButton />}
                         </>
                     }
