@@ -435,6 +435,9 @@ it('shows open queries on the Next Step card with the right action or who it wai
 });
 
 it('emails the CMO to forward a held message, the recipients once delivered, and the raiser the answer', function () {
+    // Another CMO account: the one who forwards is never copied on their own action, this one is. The dev
+    // database's own CMO accounts may also be copied, so the assertions name people instead of the whole set.
+    $otherCmo = caseUser(Role::Cmo, ['name' => 'QL CMO Two']);
     $query = qlRaise($this->a['legal'], $this->case, qlRoute('legal_officer', 'technocrat'));
 
     expect(qlNotified(ForwardRequired::class))->toContain($this->a['cmo']->id)
@@ -450,7 +453,11 @@ it('emails the CMO to forward a held message, the recipients once delivered, and
     expect(qlNotified(QueryAnswered::class))->toBe([]);
 
     $this->actingAs($this->a['cmo'])->post(route('cases.queries.forward', [$this->case, $query->id, qlHeld($query)->id]));
-    expect(qlNotified(QueryAnswered::class))->toBe(qlIds($this->a['legal']));
+    $answered = qlNotified(QueryAnswered::class);
+    expect($answered)->toContain($this->a['legal']->id)
+        ->and($answered)->toContain($otherCmo->id) // the CMO's Office copy
+        ->and($answered)->not->toContain($this->a['cmo']->id) // the CMO who forwarded it is not copied
+        ->and($answered)->not->toContain($this->a['technocrat']->id);
 });
 
 // D4 (2026-12-03): no direct route is left, so a Technocrat query to the vendor asks the CMO to

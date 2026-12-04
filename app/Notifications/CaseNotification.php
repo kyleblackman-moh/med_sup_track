@@ -100,7 +100,8 @@ abstract class CaseNotification extends Notification implements ShouldQueue
             'case_id' => $this->caseId,
             'reference' => $this->reference,
             'event' => $this->event(),
-            'kind' => $this->kind,
+            // The CMO's copy is information for a bystander, never an action to take.
+            'kind' => $this->cmoCopy ? self::INFO : $this->kind,
             'title' => $this->title(),
             'url' => $this->url(),
         ];

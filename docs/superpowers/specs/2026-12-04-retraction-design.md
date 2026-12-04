@@ -62,6 +62,14 @@ allowed at any point until the PS decides.
 
 ### The Retract dialog (vendor Requests page)
 
+> **Changed by Kyle, 2026-12-04 (after build):** the vendor picks the
+> application from a dropdown of their own retractable applications
+> ("Reference – Drug", with the DIN when there is one) instead of typing the
+> reference, drug and DIN. Every failure gets one message: "That application
+> can no longer be retracted." The typed-fields description below is
+> superseded. Also on 2026-12-04: the CMO's Office is copied (bell and email)
+> on every staff case notification.
+
 - The **Retract** button sits beside **+ New Request** and is shown only
   to holders of `case.retract_own`.
 - The dialog has three fields (Reference Number, Drug, DIN) and an

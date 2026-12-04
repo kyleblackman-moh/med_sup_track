@@ -53,6 +53,14 @@ export function RetractRequestDialog({ retractable }: { retractable: Retractable
         if (focusStep !== null) setFocusStep(null);
     }, [focusStep, step]);
 
+    // The list can change under an open dialog (a reload after another tab retracts): drop a choice that is no longer in it.
+    useEffect(() => {
+        if (data.caseId !== '' && !retractable.some((c) => c.id === data.caseId)) {
+            setData((d) => ({ ...d, caseId: '' }));
+            setStep('form');
+        }
+    }, [retractable, data.caseId]);
+
     const close = () => {
         if (busy) return;
         setOpen(false);
@@ -75,6 +83,9 @@ export function RetractRequestDialog({ retractable }: { retractable: Retractable
             route('requests.retract'),
             { case: match.id, reason: data.reason.trim() || null },
             {
+                // The 422 redirects back to this page: keep the dialog mounted so its error survives.
+                preserveState: 'errors',
+                preserveScroll: true,
                 onStart: () => setBusy(true),
                 onError: (serverErrors) => {
                     setErrors(serverErrors as Errors);

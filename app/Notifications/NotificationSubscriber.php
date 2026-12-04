@@ -47,6 +47,7 @@ use App\Notifications\Vendor\VendorQueryResponseSent;
 use App\Queries\QueryAccess;
 use App\Support\Audit;
 use App\Workflow\TransitionRules;
+use Closure;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Events\Dispatcher;
 use Illuminate\Notifications\Notification as BaseNotification;
@@ -91,21 +92,24 @@ final class NotificationSubscriber
     {
         $case = $event->case;
         $r = $this->recipients;
+        // Kyle, 2026-12-04: nobody is copied on their own action.
+        $by = [(int) $event->actor->getKey()];
 
         match ($event->to) {
             CaseStatus::SUBMITTED => $this->send(
                 NotificationRecipients::merge($r->intake(), $r->cmo()),
                 CaseSubmitted::for($case, $event->from === CaseStatus::RETRACTED ? CaseSubmitted::RESUBMITTED : null),
+                notTold: $by,
             ),
-            CaseStatus::RETRACTED => $this->retracted($case, $event->from),
-            CaseStatus::RETURNED_TO_CMO => $this->send($r->cmo(), ReturnedToCmo::for($case, $event->from->returnedBySource())),
-            CaseStatus::WITH_LEGAL => $this->send($r->forStage($case, Permission::LegalConfirm), FileSentToLegal::for($case)),
-            CaseStatus::WITH_PS => $this->withPs($case, $event->from),
-            CaseStatus::NON_OBJECTION_GRANTED => $this->granted($case),
+            CaseStatus::RETRACTED => $this->retracted($case, $event->from, $by),
+            CaseStatus::RETURNED_TO_CMO => $this->send($r->cmo(), ReturnedToCmo::for($case, $event->from->returnedBySource()), notTold: $by),
+            CaseStatus::WITH_LEGAL => $this->send($r->forStage($case, Permission::LegalConfirm), FileSentToLegal::for($case), notTold: $by),
+            CaseStatus::WITH_PS => $this->withPs($case, $event->from, $by),
+            CaseStatus::NON_OBJECTION_GRANTED => $this->granted($case, $by),
             CaseStatus::REJECTED_FINAL => $this->sendToVendor($case, VendorApplicationRejected::for($case)),
             // Staff never see a draft, so a draft withdrawn by its vendor tells nobody.
             CaseStatus::WITHDRAWN => $event->actor->isVendor() && $event->from !== CaseStatus::DRAFT
-                ? $this->send($r->cmo(), CaseWithdrawn::for($case))
+                ? $this->send($r->cmo(), CaseWithdrawn::for($case), notTold: $by)
                 : null,
             default => null,
         };
@@ -117,32 +121,32 @@ final class NotificationSubscriber
      * confirmation. A person in the CMO's Office hears the CMO line only, once.
      * Vendors are never in the staff list (send() also strips them).
      */
-    private function retracted(ProcurementCase $case, CaseStatus $from): void
+    private function retracted(ProcurementCase $case, CaseStatus $from, array $by): void
     {
         $cmo = $this->recipients->cmo();
-        $this->send($cmo, CaseRetracted::for($case));
+        $this->send($cmo, CaseRetracted::for($case), notTold: $by);
 
         foreach ($this->recipients->holdersByUnit($case, $from) as $unit => $users) {
             // No CMO copy: the CMO's Office already got its own line above.
-            $this->send($users->reject(fn (User $u) => $cmo->contains(fn (User $c) => $c->is($u)))->values(), CaseRetracted::for($case, (string) $unit), copyCmo: false);
+            $this->send($users->reject(fn (User $u) => $cmo->contains(fn (User $c) => $c->is($u)))->values(), CaseRetracted::for($case, (string) $unit), copyCmo: false, notTold: $by);
         }
 
         $this->sendToVendor($case, VendorApplicationRetracted::for($case));
     }
 
     /** WITH_PS: the PS desk acts; after Legal confirmed, the CMO is told (info). */
-    private function withPs(ProcurementCase $case, CaseStatus $from): void
+    private function withPs(ProcurementCase $case, CaseStatus $from, array $by): void
     {
-        $this->send($this->recipients->forStage($case, Permission::NonObjectionGrant), FileSentToPs::for($case));
+        $this->send($this->recipients->forStage($case, Permission::NonObjectionGrant), FileSentToPs::for($case), notTold: $by);
 
         if ($from === CaseStatus::WITH_LEGAL) {
-            $this->send($this->recipients->cmo(), LegalConfirmed::for($case));
+            $this->send($this->recipients->cmo(), LegalConfirmed::for($case), notTold: $by);
         }
     }
 
-    private function granted(ProcurementCase $case): void
+    private function granted(ProcurementCase $case, array $by): void
     {
-        $this->send($this->recipients->cmo(), NonObjectionGranted::for($case));
+        $this->send($this->recipients->cmo(), NonObjectionGranted::for($case), notTold: $by);
         $this->sendToVendor($case, VendorApplicationApproved::for($case));
     }
 
@@ -167,7 +171,9 @@ final class NotificationSubscriber
             $this->send(
                 $this->recipients->user((int) $assignment->user_id)->reject->isVendor(),
                 CaseAssigned::for($case, $desk->unitName()),
-                copyCmo: $this->isFirstOfRound($assignment),
+                // Resolved inside send()'s try: a failure there must never reach the assignment transaction.
+                copyCmo: fn () => $this->isFirstOfRound($assignment),
+                notTold: $assignment->assigned_by !== null ? [(int) $assignment->assigned_by] : [],
             );
         }
     }
@@ -238,7 +244,7 @@ final class NotificationSubscriber
         $note = $response
             ? new ForwardResponse($case->getKey(), $case->reference_no)
             : new ForwardRequired($case->getKey(), $case->reference_no);
-        $this->send($this->recipients->forQueryMessage($case, $query, $message), $note, notTold: (int) $message->author_id);
+        $this->send($this->recipients->forQueryMessage($case, $query, $message), $note, notTold: $this->queryActors($message));
 
         $this->vendorReplied($case, $message);
     }
@@ -263,9 +269,9 @@ final class NotificationSubscriber
         if (QueryAccess::isVendorRole($message->recipient_role)) {
             $this->sendToVendor($case, VendorQueryReceived::for($case), $to);
         } elseif ($message->recipient_role === $query->raised_by_role) {
-            $this->send($to, new QueryAnswered($case->getKey(), $case->reference_no), notTold: (int) $message->author_id);
+            $this->send($to, new QueryAnswered($case->getKey(), $case->reference_no), notTold: $this->queryActors($message));
         } else {
-            $this->send($to, new QueryRaised($case->getKey(), $case->reference_no), notTold: (int) $message->author_id);
+            $this->send($to, new QueryRaised($case->getKey(), $case->reference_no), notTold: $this->queryActors($message));
         }
 
         $direct = ! $query->via_cmo && (QueryAccess::isVendorRole($query->raised_to_role) || QueryAccess::isVendorRole($query->raised_by_role));
@@ -274,11 +280,22 @@ final class NotificationSubscriber
             $this->send(
                 $this->recipients->queryDesk()->reject(fn (User $u) => (int) $u->getKey() === $author)->values(),
                 new DirectQueryActivity($case->getKey(), $case->reference_no),
-                notTold: $author,
+                notTold: [$author],
             );
         }
 
         $this->vendorReplied($case, $message);
+    }
+
+    /**
+     * Who acted on a query message: its author and, once forwarded, the CMO who
+     * forwarded it. Neither is copied on their own action.
+     *
+     * @return list<int>
+     */
+    private function queryActors(QueryMessage $message): array
+    {
+        return array_values(array_filter([(int) $message->author_id, (int) $message->forwarded_by_cmo_id]));
     }
 
     /** The vendor's own message was submitted (held or delivered): a receipt to the submitter. */
@@ -348,13 +365,15 @@ final class NotificationSubscriber
      * Kyle, 2026-12-04: the CMO's Office is copied on EVERY staff case notification
      * (bell and email), so nothing moves without them knowing. Vendor, account and
      * admin notices are not case-staff notices and get no copy. A CMO user who is
-     * already a recipient gets it once, as the direct recipient.
+     * already a recipient gets it once, as the direct recipient. Nobody is copied on
+     * their own action. Resolving the copy never throws: a failure there is logged
+     * and must not reach the action's transaction.
      *
      * @param  Collection<int, User>  $users
-     * @param  bool  $copyCmo  false only where the CMO's Office already has its own line for the event
-     * @param  int|null  $notTold  the person who did the thing: never copied on their own action
+     * @param  bool|Closure(): bool  $copyCmo  false only where the CMO's Office already has its own line for the event; a closure is resolved inside the try (a failure copies)
+     * @param  list<int>  $notTold  the people who did the thing: never copied on their own action
      */
-    private function send(Collection $users, BaseNotification $notification, bool $copyCmo = true, ?int $notTold = null): void
+    private function send(Collection $users, BaseNotification $notification, bool|Closure $copyCmo = true, array $notTold = []): void
     {
         $staffCase = $notification instanceof CaseNotification && ! $notification instanceof VendorNotification;
 
@@ -365,16 +384,49 @@ final class NotificationSubscriber
 
         $this->deliver($users, $notification);
 
-        if ($staffCase && $copyCmo) {
-            $this->deliver($this->cmoCopyRecipients($users, $notTold), $notification->asCmoCopy());
+        if (! $staffCase) {
+            return;
+        }
+
+        try {
+            if ($this->wantsCmoCopy($copyCmo)) {
+                $this->deliver($this->cmoCopyRecipients($users, $notTold), $notification->asCmoCopy());
+            }
+        } catch (Throwable $e) {
+            Log::error('Notification could not be sent', [
+                'notification' => $notification::class,
+                'case_id' => $notification->caseId,
+                'exception' => $e::class,
+            ]);
         }
     }
 
-    /** The CMO's Office, less anyone already told this notice and the person who acted. @return Collection<int, User> */
-    private function cmoCopyRecipients(Collection $already, ?int $notTold): Collection
+    /** A closure that fails means "copy": better one extra copy than none. */
+    private function wantsCmoCopy(bool|Closure $copyCmo): bool
+    {
+        if (is_bool($copyCmo)) {
+            return $copyCmo;
+        }
+
+        try {
+            return (bool) $copyCmo();
+        } catch (Throwable $e) {
+            Log::error('Could not tell whether this is the first of the round; copying the CMO', ['exception' => $e::class]);
+
+            return true;
+        }
+    }
+
+    /**
+     * The CMO's Office, less anyone already told this notice and the people who acted.
+     *
+     * @param  list<int>  $notTold
+     * @return Collection<int, User>
+     */
+    private function cmoCopyRecipients(Collection $already, array $notTold): Collection
     {
         return $this->recipients->cmo()
-            ->reject(fn (User $u) => $already->contains(fn (User $a) => $a->is($u)) || (int) $u->getKey() === $notTold)
+            ->reject(fn (User $u) => $already->contains(fn (User $a) => $a->is($u)) || in_array((int) $u->getKey(), $notTold, true))
             ->values();
     }
 

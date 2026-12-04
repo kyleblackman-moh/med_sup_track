@@ -108,8 +108,8 @@ class RequestController extends Controller
                 'create' => $request->user()->can(self::PERMISSION->value),
                 'retract' => $request->user()->can(Permission::CaseRetractOwn->value),
             ]),
-            // The Retract dialog's dropdown; only for a user who may retract.
-            'retractable' => $request->user()->can(Permission::CaseRetractOwn->value) ? $this->retractable($request) : [],
+            // The Retract dialog's dropdown; only for a user who may retract. Lazy, like `groups`: a partial reload that does not ask for it skips the query.
+            'retractable' => fn () => $request->user()->can(Permission::CaseRetractOwn->value) ? $this->retractable($request) : [],
         ]);
     }
 
@@ -245,9 +245,11 @@ class RequestController extends Controller
     {
         return ProcurementCase::withoutGlobalScopes()
             ->where('org_id', $request->user()->org_id)
+            ->whereIn('status', array_map(fn (CaseStatus $status) => $status->value, CaseStatus::retractable()))
             ->with('requisition')
             ->orderBy('reference_no')
             ->get()
+            // Backstop: the status list above and isRetractable() are the same list.
             ->filter(fn (ProcurementCase $case) => $case->status instanceof CaseStatus && $case->status->isRetractable())
             ->map(fn (ProcurementCase $case) => [
                 'id' => $case->getKey(),

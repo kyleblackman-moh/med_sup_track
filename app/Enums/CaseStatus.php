@@ -155,14 +155,22 @@ enum CaseStatus: string
         return $this === self::DRAFT || $this === self::RETRACTED;
     }
 
-    /** Kyle, 2026-12-04: T18's from-list, every status before the PS decides. */
+    /**
+     * Kyle, 2026-12-04: T18's from-list, every status before the PS decides. The one place it lives.
+     *
+     * @return list<self>
+     */
+    public static function retractable(): array
+    {
+        return [
+            self::SUBMITTED, self::CMO_INTAKE, self::IN_REVIEW, self::READY_FOR_FILE, self::FILE_PREPARED,
+            self::WITH_LEGAL, self::WITH_PS, self::RETURNED_TO_CMO,
+        ];
+    }
+
     public function isRetractable(): bool
     {
-        return match ($this) {
-            self::SUBMITTED, self::CMO_INTAKE, self::IN_REVIEW, self::READY_FOR_FILE, self::FILE_PREPARED,
-            self::WITH_LEGAL, self::WITH_PS, self::RETURNED_TO_CMO => true,
-            default => false,
-        };
+        return in_array($this, self::retractable(), true);
     }
 
     public function isTerminal(): bool

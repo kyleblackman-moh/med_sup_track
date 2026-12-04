@@ -3,6 +3,7 @@
 use App\Enums\CaseStatus as S;
 use App\Enums\Role;
 use App\Events\CaseTransitioned;
+use App\Events\DocumentQuarantined;
 use App\Events\HardcopyRecorded;
 use App\Events\PasswordChanged;
 use App\Models\CaseAssignment;
@@ -23,6 +24,8 @@ use App\Notifications\Cases\NonObjectionGranted;
 use App\Notifications\Cases\ReadyToPrepareFile;
 use App\Notifications\Cases\ReturnedToCmo;
 use App\Notifications\Cases\TechnicalReviewRecorded;
+use App\Notifications\Channels\CaseDatabaseChannel;
+use App\Notifications\InfectedUpload;
 use App\Notifications\Queries\DirectQueryActivity;
 use App\Notifications\Queries\ForwardRequired;
 use App\Notifications\Queries\ForwardResponse;
@@ -115,9 +118,10 @@ function nrReceived(User $user): array
     return $all;
 }
 
+/** The default actor is not a CMO: a CMO is never copied on their own action (see the tests that say so). */
 function nrTransition(ProcurementCase $case, S $from, S $to, ?User $actor = null): void
 {
-    CaseTransitioned::dispatch($case, $from, $to, $actor ?? test()->a['cmo']);
+    CaseTransitioned::dispatch($case, $from, $to, $actor ?? test()->a['registry']);
 }
 
 function nrRoute(string $from, string $to): QueryRoute
@@ -449,20 +453,16 @@ it('holds a Legal query for the CMO and tells the Technocrats only once forwarde
 
     $held = qvHeld($query);
     $this->actingAs($this->a['cmo'])->post(route('cases.queries.forward', [$case, $query->id, $held->id]), ['officer_id' => $this->a['tech_named']->id])->assertSessionHasNoErrors();
-    // The CMO's Office is copied on the query that reached the desk (Kyle, 2026-12-04).
-    expect(nrTo(QueryRaised::class))->toBe(nrIds('cmo', 'tech', 'tech_named'))
+    // The CMO who forwarded it is not copied on their own action (Kyle, 2026-12-04).
+    expect(nrTo(QueryRaised::class))->toBe(nrIds('tech', 'tech_named'))
         ->and(nrTo(QueryRaised::class))->not->toContain($this->a['tech_unassigned']->id);
-    $copy = collect(nrReceived($this->a['cmo']))->first(fn ($n) => $n instanceof QueryRaised);
-    expect($copy->cmoCopy)->toBeTrue()
-        ->and($copy->title())->toBe('Query Raised on '.$case->reference_no)
-        ->and($copy->via($this->a['cmo']))->toContain('mail');
 
     $this->actingAs($this->a['tech_named'])->post(route('cases.queries.reply', [$case, $query->id]), ['body' => 'Answer words NR'])->assertSessionHasNoErrors();
     expect(nrTo(ForwardResponse::class))->toBe(nrIds('cmo'))
         ->and(nrTo(QueryAnswered::class))->toBe([]);
 
     $this->actingAs($this->a['cmo'])->post(route('cases.queries.forward', [$case, $query->id, qvHeld($query)->id]))->assertSessionHasNoErrors();
-    expect(nrTo(QueryAnswered::class))->toBe(nrIds('cmo', 'legal'));
+    expect(nrTo(QueryAnswered::class))->toBe(nrIds('legal'));
 
     foreach ([ForwardRequired::class, ForwardResponse::class, QueryRaised::class, QueryAnswered::class] as $class) {
         expect((new $class($case->id, $case->reference_no))->kind())->toBe(CaseNotification::ACTION);
@@ -477,11 +477,11 @@ it('holds a PS query for the CMO and tells Legal only once forwarded, then the P
         ->and(nrTo(QueryRaised::class))->toBe([]);
 
     $this->actingAs($this->a['cmo'])->post(route('cases.queries.forward', [$case, $query->id, qvHeld($query)->id]))->assertSessionHasNoErrors();
-    expect(nrTo(QueryRaised::class))->toBe(nrIds('cmo', 'legal'));
+    expect(nrTo(QueryRaised::class))->toBe(nrIds('legal'));
 
     $this->actingAs($this->a['legal'])->post(route('cases.queries.reply', [$case, $query->id]), ['body' => 'Legal answer NR'])->assertSessionHasNoErrors();
     $this->actingAs($this->a['cmo'])->post(route('cases.queries.forward', [$case, $query->id, qvHeld($query)->id]))->assertSessionHasNoErrors();
-    expect(nrTo(QueryAnswered::class))->toBe(nrIds('cmo', 'ps'));
+    expect(nrTo(QueryAnswered::class))->toBe(nrIds('ps'));
 });
 
 // Kyle, 2026-12-03 (D4): every route goes via the CMO, so a Technocrat's query to the vendor is held both ways.
@@ -503,8 +503,35 @@ it('holds a Technocrat query to the vendor for the CMO, tells the vendor once fo
         ->and(nrTo(QueryAnswered::class))->toBe([]);
 
     $this->actingAs($this->a['cmo'])->post(route('cases.queries.forward', [$case, $query->id, qvHeld($query)->id]))->assertSessionHasNoErrors();
-    expect(nrTo(QueryAnswered::class))->toBe(nrIds('cmo', 'tech'))
+    expect(nrTo(QueryAnswered::class))->toBe(nrIds('tech'))
         ->and(nrTo(DirectQueryActivity::class))->toBe([]);
+});
+
+// Kyle, 2026-12-04: nobody is copied on their own action; another CMO account still is.
+it('does not copy the CMO who forwarded a held query message, but copies another CMO account', function () {
+    $this->a['cmo2'] = caseUser(Role::Cmo, ['name' => 'QV CMO Two']);
+    $case = qvCase($this->a, S::WITH_LEGAL);
+    $query = qvDrive($this->a, $case, nrRoute('legal_officer', 'technocrat'), 'legal', 'tech', 'tech_named', 'held');
+    $held = qvHeld($query);
+
+    $this->actingAs($this->a['cmo'])->post(route('cases.queries.forward', [$case, $query->id, $held->id]), ['officer_id' => $this->a['tech_named']->id])->assertSessionHasNoErrors();
+
+    expect((int) $held->fresh()->forwarded_by_cmo_id)->toBe((int) $this->a['cmo']->id)
+        ->and(nrTo(QueryRaised::class))->toBe(nrIds('cmo2', 'tech', 'tech_named'))
+        ->and(nrReceived($this->a['cmo']))->each->not->toBeInstanceOf(QueryRaised::class);
+    $copy = collect(nrReceived($this->a['cmo2']))->first(fn ($n) => $n instanceof QueryRaised);
+    expect($copy->cmoCopy)->toBeTrue()
+        ->and($copy->title())->toBe('Query Raised on '.$case->reference_no)
+        ->and($copy->via($this->a['cmo2']))->toContain('mail')
+        ->and($copy->toDatabase($this->a['cmo2'])['kind'])->toBe(CaseNotification::INFO);
+});
+
+it('does not copy a CMO on a transition they performed, but copies another CMO account', function () {
+    $this->a['cmo2'] = caseUser(Role::Cmo, ['name' => 'QV CMO Two']);
+
+    nrTransition(qvCase($this->a, S::WITH_LEGAL), S::FILE_PREPARED, S::WITH_LEGAL, $this->a['cmo']);
+
+    expect(nrTo(FileSentToLegal::class))->toBe(nrIds('cmo2', 'legal'));
 });
 
 // Kyle, 2026-12-03 (D3, D4): the CMO's own query to the vendor needs no forward either way.
@@ -620,8 +647,20 @@ it('never copies the CMO on a vendor notice, an account notice or an infected-up
     PasswordChanged::dispatch((int) $this->a['vendor']->id);
     event(new PasswordReset($this->a['tech']));
 
+    $admin = caseUser(Role::SystemAdmin);
+    $documentId = Str::lower((string) Str::ulid());
+    DB::table('documents')->insert([
+        'id' => $documentId, 'case_id' => $case->id, 'purpose' => 'bids', 'version' => 1,
+        'original_name' => 'infected.pdf', 'storage_key' => "cases/{$case->id}/{$documentId}",
+        'mime' => 'application/pdf', 'size_bytes' => 10, 'sha256' => str_repeat('0', 64),
+        'scan_status' => 'INFECTED', 'visibility' => 'INTERNAL', 'uploaded_by' => $this->a['tech']->id,
+        'uploaded_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    DocumentQuarantined::dispatch($documentId);
+
     expect(nrTo(VendorApplicationRejected::class))->toBe(nrIds('vendor'))
         ->and(nrTo(App\Notifications\PasswordChanged::class))->toBe(nrIds('tech', 'vendor'))
+        ->and(nrTo(InfectedUpload::class))->toBe([(int) $admin->id])
         ->and(nrReceived($this->a['cmo']))->toBe([]);
 
     // Vendor-facing query and approval notices: the CMO gets only the staff ones, never a Vendor* class.
