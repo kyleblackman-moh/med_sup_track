@@ -10,6 +10,7 @@ use App\Models\QueryRoute;
 use App\Models\User;
 use App\Notifications\CaseNotification;
 use App\Notifications\Cases\CaseAssigned;
+use App\Notifications\Cases\CaseRetracted;
 use App\Notifications\Cases\CaseSubmitted;
 use App\Notifications\Cases\CaseWithdrawn;
 use App\Notifications\Cases\FileSentToLegal;
@@ -28,11 +29,13 @@ use App\Notifications\Queries\QueryAnswered;
 use App\Notifications\Queries\QueryRaised;
 use App\Notifications\Vendor\VendorApplicationApproved;
 use App\Notifications\Vendor\VendorApplicationRejected;
+use App\Notifications\Vendor\VendorApplicationRetracted;
 use App\Notifications\Vendor\VendorNotification;
 use App\Notifications\Vendor\VendorQueryReceived;
 use App\Notifications\Vendor\VendorQueryResponseSent;
 use App\Queries\QueryAccess;
 use App\Queries\QueryService;
+use App\Submissions\RetractCase;
 use App\Submissions\SubmitCase;
 use App\Workflow\Actions\RecordFundingConfirmation;
 use App\Workflow\Actions\RecordTechnicalReview;
@@ -233,6 +236,118 @@ it('tells the CMO when the vendor withdraws a submitted case (info), and nobody 
     expect(Notification::getFacadeRoot()->sentNotifications())->toBe([]);
 });
 
+// Retraction (Kyle, 2026-12-04) --------------------------------------------------------------
+
+it('tells the CMO and the units that held the file when the vendor retracts (bell and email), the vendor a confirmation, and nobody else', function () {
+    $case = qvCase($this->a, S::IN_REVIEW);
+
+    app(RetractCase::class)->handle($case, $this->a['vendor'], 'Private reason words NR');
+
+    expect(nrTo(CaseRetracted::class))->toBe(nrIds('cmo', 'tech', 'cab'))
+        ->and(nrTo(VendorApplicationRetracted::class))->toBe(nrIds('vendor'))
+        ->and(nrReceived($this->a['registry']))->toBe([])
+        ->and(nrReceived($this->a['ps']))->toBe([])
+        ->and(nrReceived($this->a['colleague']))->toBe([]);
+
+    $reference = $case->reference_no;
+    $line = fn (string $k) => collect(nrReceived($this->a[$k]))->first(fn ($n) => $n instanceof CaseRetracted)->toMail($this->a[$k])->introLines[0];
+    expect($line('cmo'))->toBe('Case '.$reference.' has been retracted by the vendor.')
+        ->and($line('tech'))->toBe('Case '.$reference.' has been retracted by the vendor and is no longer with Technocrats.')
+        ->and($line('cab'))->toBe('Case '.$reference.' has been retracted by the vendor and is no longer with CAB.');
+
+    foreach (['cmo', 'tech', 'cab'] as $k) {
+        $n = collect(nrReceived($this->a[$k]))->first(fn ($x) => $x instanceof CaseRetracted);
+        expect($n->title())->toBe('Request '.$reference.' Retracted')
+            ->and($n->via($this->a[$k]))->toContain('mail')
+            ->and($n->kind())->toBe(CaseNotification::INFO);
+    }
+});
+
+it('puts the item in the retracted line and no reason text in any retraction notice', function () {
+    $case = qvCase($this->a, S::IN_REVIEW);
+    $n = new CaseRetracted((string) $case->id, $case->reference_no, 'Type', 'Retracted', 'Technocrats', 'Paracetamol 500 mg');
+
+    expect($n->toMail($this->a['tech'])->introLines[0])->toBe('Case '.$case->reference_no.' (Paracetamol 500 mg) has been retracted by the vendor and is no longer with Technocrats.');
+
+    app(RetractCase::class)->handle($case, $this->a['vendor'], 'Private reason words NR');
+    $vendorNote = collect(nrReceived($this->a['vendor']))->first(fn ($x) => $x instanceof VendorApplicationRetracted);
+    $mail = $vendorNote->toMail($this->a['vendor']);
+    $text = implode(' ', [$mail->subject, ...$mail->introLines, $vendorNote->title(), json_encode($vendorNote->toDatabase($this->a['vendor']))]);
+
+    expect($mail->subject)->toBe('Application '.$case->reference_no.' retracted')
+        ->and($vendorNote->title())->toBe('Your application has been retracted. Make your changes and re-submit it when ready.')
+        ->and($text)->not->toContain('Private reason words NR');
+    foreach (['cmo', 'tech', 'cab'] as $k) {
+        $staff = collect(nrReceived($this->a[$k]))->first(fn ($x) => $x instanceof CaseRetracted);
+        expect(json_encode($staff->toDatabase($this->a[$k])).implode(' ', $staff->toMail($this->a[$k])->introLines))->not->toContain('Private reason words NR');
+    }
+});
+
+it('tells the PS desk too when the vendor retracts a case that is with the PS', function () {
+    $case = qvCase($this->a, S::WITH_PS);
+
+    app(RetractCase::class)->handle($case, $this->a['vendor'], null);
+
+    expect(nrTo(CaseRetracted::class))->toBe(nrIds('cmo', 'ps'));
+    $line = collect(nrReceived($this->a['ps']))->first(fn ($x) => $x instanceof CaseRetracted)->toMail($this->a['ps'])->introLines[0];
+    expect($line)->toBe('Case '.$case->reference_no.' has been retracted by the vendor and is no longer with PS Office.');
+});
+
+it('tells the Legal officer when the vendor retracts a case that is with Legal', function () {
+    $case = qvCase($this->a, S::WITH_LEGAL);
+
+    app(RetractCase::class)->handle($case, $this->a['vendor'], null);
+
+    expect(nrTo(CaseRetracted::class))->toBe(nrIds('cmo', 'tech', 'cab', 'legal'));
+});
+
+it('gives every active assignment one identical cancelled_at and tells both their users', function () {
+    $case = qvCase($this->a, S::IN_REVIEW);
+    (new CaseAssignment)->forceFill(['case_id' => $case->id, 'role' => 'technocrat', 'purpose' => 'technical', 'user_id' => $this->a['tech_named']->id, 'assigned_at' => now()])->save();
+
+    app(RetractCase::class)->handle($case, $this->a['vendor'], null);
+
+    $stamps = CaseAssignment::query()->where('case_id', $case->id)->whereNotNull('user_id')->whereIn('user_id', [$this->a['tech']->id, $this->a['tech_named']->id, $this->a['cab']->id])->pluck('cancelled_at')->map->toDateTimeString()->unique();
+    expect($stamps)->toHaveCount(1)
+        ->and(nrTo(CaseRetracted::class))->toBe(nrIds('cmo', 'tech', 'tech_named', 'cab'));
+});
+
+it('does not tell people whose assignment was cancelled before the retraction', function () {
+    $case = qvCase($this->a, S::IN_REVIEW);
+    DB::table('case_assignments')->where('case_id', $case->id)->where('user_id', $this->a['cab']->id)->update(['cancelled_at' => now()->subDays(2)]);
+
+    app(RetractCase::class)->handle($case, $this->a['vendor'], null);
+
+    expect(nrTo(CaseRetracted::class))->toBe(nrIds('cmo', 'tech'));
+});
+
+it('lists a CMO who also held the file once, with the CMO line', function () {
+    $case = qvCase($this->a, S::IN_REVIEW);
+    (new CaseAssignment)->forceFill(['case_id' => $case->id, 'role' => 'technocrat', 'purpose' => 'technical', 'user_id' => $this->a['cmo']->id, 'assigned_at' => now()])->save();
+
+    app(RetractCase::class)->handle($case, $this->a['vendor'], null);
+
+    Notification::assertSentToTimes($this->a['cmo'], CaseRetracted::class, 1);
+});
+
+it('tells the CMO and the Registry "Re-submitted" when a retracted case is re-submitted, and nobody else', function () {
+    $case = qvCase($this->a, S::RETRACTED);
+
+    nrTransition($case, S::RETRACTED, S::SUBMITTED, $this->a['vendor']);
+
+    expect(nrTo(CaseSubmitted::class))->toBe(nrIds('cmo', 'registry'))
+        ->and(nrTo(CaseRetracted::class))->toBe([])
+        ->and(nrReceived($this->a['vendor']))->toBe([]);
+    foreach (['cmo', 'registry'] as $k) {
+        expect(nrReceived($this->a[$k])[0]->title())->toBe('Request '.$case->reference_no.' Re-submitted');
+    }
+
+    // An ordinary first submission keeps its wording.
+    Notification::fake();
+    nrTransition($case, S::DRAFT, S::SUBMITTED, $this->a['vendor']);
+    expect(nrReceived($this->a['cmo'])[0]->title())->toBe('Request '.$case->reference_no.' Submitted');
+});
+
 // Technocrats, CAB, Legal, PS --------------------------------------------------------------
 
 it('tells a Technocrat assigned for review, and CAB asked to confirm funding, in parallel (action), naming the unit', function () {
@@ -341,7 +456,7 @@ it('delivers a CMO query to the vendor at once and the answer straight back to t
 
 // Vendors ----------------------------------------------------------------------------------
 
-it('gives a vendor nothing for any transition except approved and rejected', function () {
+it('gives a vendor nothing for any transition except approved, rejected and retracted', function () {
     $case = qvCase($this->a, S::IN_REVIEW);
 
     $failures = [];
@@ -356,6 +471,7 @@ it('gives a vendor nothing for any transition except approved and rejected', fun
                 $expected = match ($rule->to) {
                     S::NON_OBJECTION_GRANTED => [$this->a['vendor']->id.':VendorApplicationApproved'],
                     S::REJECTED_FINAL => [$this->a['vendor']->id.':VendorApplicationRejected'],
+                    S::RETRACTED => [$this->a['vendor']->id.':VendorApplicationRetracted'],
                     default => [],
                 };
                 if ($got !== $expected) {

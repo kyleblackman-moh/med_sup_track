@@ -11,6 +11,7 @@ use App\Models\CaseRequisition;
 use App\Models\ProcurementCase;
 use App\Models\User;
 use App\Notifications\Cases\CaseAssigned;
+use App\Notifications\Cases\CaseRetracted;
 use App\Notifications\Cases\CaseSubmitted;
 use App\Notifications\Cases\CaseWithdrawn;
 use App\Notifications\Cases\FileSentToLegal;
@@ -279,7 +280,7 @@ it('keeps every staff case email to the reference, request type, status and link
 })->with([
     CaseSubmitted::class, CaseAssigned::class, ReturnedToCmo::class, FileSentToLegal::class, FileSentToPs::class,
     NonObjectionGranted::class, HardcopyReceived::class, ReadyToPrepareFile::class, LegalConfirmed::class,
-    CaseWithdrawn::class, TechnicalReviewRecorded::class, FundingReviewRecorded::class,
+    CaseWithdrawn::class, CaseRetracted::class, TechnicalReviewRecorded::class, FundingReviewRecorded::class,
 ]);
 
 it('queues after commit with three tries and backoff, to the bell and email for an action', function () {

@@ -21,6 +21,7 @@ use App\Models\ProcurementCase;
 use App\Models\QueryMessage;
 use App\Models\User;
 use App\Notifications\Cases\CaseAssigned;
+use App\Notifications\Cases\CaseRetracted;
 use App\Notifications\Cases\CaseSubmitted;
 use App\Notifications\Cases\CaseWithdrawn;
 use App\Notifications\Cases\FileSentToLegal;
@@ -39,6 +40,7 @@ use App\Notifications\Queries\QueryAnswered;
 use App\Notifications\Queries\QueryRaised;
 use App\Notifications\Vendor\VendorApplicationApproved;
 use App\Notifications\Vendor\VendorApplicationRejected;
+use App\Notifications\Vendor\VendorApplicationRetracted;
 use App\Notifications\Vendor\VendorNotification;
 use App\Notifications\Vendor\VendorQueryReceived;
 use App\Notifications\Vendor\VendorQueryResponseSent;
@@ -91,7 +93,11 @@ final class NotificationSubscriber
         $r = $this->recipients;
 
         match ($event->to) {
-            CaseStatus::SUBMITTED => $this->send(NotificationRecipients::merge($r->intake(), $r->cmo()), CaseSubmitted::for($case)),
+            CaseStatus::SUBMITTED => $this->send(
+                NotificationRecipients::merge($r->intake(), $r->cmo()),
+                CaseSubmitted::for($case, $event->from === CaseStatus::RETRACTED ? CaseSubmitted::RESUBMITTED : null),
+            ),
+            CaseStatus::RETRACTED => $this->retracted($case, $event->from),
             CaseStatus::RETURNED_TO_CMO => $this->send($r->cmo(), ReturnedToCmo::for($case, $event->from->returnedBySource())),
             CaseStatus::WITH_LEGAL => $this->send($r->forStage($case, Permission::LegalConfirm), FileSentToLegal::for($case)),
             CaseStatus::WITH_PS => $this->withPs($case, $event->from),
@@ -103,6 +109,24 @@ final class NotificationSubscriber
                 : null,
             default => null,
         };
+    }
+
+    /**
+     * Kyle, 2026-12-04: the vendor took the case back. The CMO's Office, and each
+     * unit that held the file (named in its own line), are told; the vendor gets a
+     * confirmation. A person in the CMO's Office hears the CMO line only, once.
+     * Vendors are never in the staff list (send() also strips them).
+     */
+    private function retracted(ProcurementCase $case, CaseStatus $from): void
+    {
+        $cmo = $this->recipients->cmo();
+        $this->send($cmo, CaseRetracted::for($case));
+
+        foreach ($this->recipients->holdersByUnit($case, $from) as $unit => $users) {
+            $this->send($users->reject(fn (User $u) => $cmo->contains(fn (User $c) => $c->is($u)))->values(), CaseRetracted::for($case, (string) $unit));
+        }
+
+        $this->sendToVendor($case, VendorApplicationRetracted::for($case));
     }
 
     /** WITH_PS: the PS desk acts; after Legal confirmed, the CMO is told (info). */

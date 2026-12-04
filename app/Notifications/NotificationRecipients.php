@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Enums\CaseStatus;
 use App\Enums\OrganisationType;
 use App\Enums\Permission;
+use App\Enums\ReviewDesk;
 use App\Enums\UserType;
 use App\Models\CaseAssignment;
 use App\Models\CaseQuery;
@@ -13,6 +14,8 @@ use App\Models\ProcurementCase;
 use App\Models\QueryMessage;
 use App\Models\User;
 use App\Queries\QueryAccess;
+use App\Workflow\StageWording;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 
@@ -101,6 +104,85 @@ final class NotificationRecipients
             ->values();
 
         return $assignees->isNotEmpty() ? $assignees : $this->staffWith($permission);
+    }
+
+    /**
+     * Kyle, 2026-12-04: the staff, other than the CMO's Office, who held the case
+     * when the vendor retracted it, keyed by the unit's name (StageWording).
+     *
+     * 1. Assignments: RetractCase gives every active assignment ONE shared
+     *    cancelled_at, before the T18 transition is written. The rows cancelled in
+     *    this retraction are the ones at the case's latest cancelled_at, provided
+     *    that value falls within 30 seconds before the latest T18 transition. The
+     *    guard stops an older cancellation (a reassignment, an earlier retraction)
+     *    being read as this one when nothing was cancelled this time. Their
+     *    active users are the holders; the unit comes from the assignment's purpose.
+     * 2. The from-status holder: WITH_LEGAL adds legal.confirm holders (the
+     *    assigned officer, else all), WITH_PS the non-objection.grant holders.
+     *
+     * The event is dispatched after commit, so the cancelled rows are visible.
+     * A person is listed under one unit, once.
+     *
+     * @return array<string, Collection<int, User>>
+     */
+    public function holdersByUnit(ProcurementCase $case, CaseStatus $from): array
+    {
+        $byUnit = [];
+        $seen = [];
+        $add = function (string $unit, Collection $users) use (&$byUnit, &$seen): void {
+            $users = $users->reject(fn (User $u) => isset($seen[$u->getKey()]))->values();
+            foreach ($users as $u) {
+                $seen[$u->getKey()] = true;
+            }
+            if ($users->isNotEmpty()) {
+                $byUnit[$unit] = ($byUnit[$unit] ?? collect())->merge($users)->values();
+            }
+        };
+
+        $retractedAt = CaseTransition::query()
+            ->where('case_id', $case->getKey())
+            ->where('to_status', CaseStatus::RETRACTED->value)
+            ->orderByDesc('id')
+            ->value('created_at');
+
+        if ($retractedAt !== null) {
+            $retractedAt = CarbonImmutable::parse($retractedAt);
+            $cancelled = CaseAssignment::query()
+                ->where('case_id', $case->getKey())
+                ->whereNotNull('user_id')
+                ->whereNotNull('cancelled_at')
+                ->get();
+            $latest = $cancelled->max('cancelled_at');
+
+            if ($latest !== null && $latest->greaterThanOrEqualTo($retractedAt->subSeconds(30))) {
+                foreach ($cancelled->filter(fn (CaseAssignment $a) => $a->cancelled_at->equalTo($latest)) as $assignment) {
+                    $unit = ReviewDesk::tryFrom((string) $assignment->purpose)?->unitName()
+                        ?? ($assignment->purpose === 'legal' ? StageWording::LEGAL_UNIT : null);
+                    // Intake (the registry) and any other purpose sit in the CMO's Office, told separately.
+                    if ($unit !== null) {
+                        $add($unit, $this->user((int) $assignment->user_id)->reject->isVendor());
+                    }
+                }
+            }
+        }
+
+        match ($from) {
+            CaseStatus::WITH_LEGAL => $add(StageWording::LEGAL_UNIT, $this->forStage($case, Permission::LegalConfirm)),
+            CaseStatus::WITH_PS => $add(StageWording::PS_OFFICE, $this->forStage($case, Permission::NonObjectionGrant)),
+            default => null,
+        };
+
+        return $byUnit;
+    }
+
+    /**
+     * Everyone besides the CMO's Office who held the case at retraction (see holdersByUnit).
+     *
+     * @return Collection<int, User>
+     */
+    public function holdersAtRetraction(ProcurementCase $case, CaseStatus $from): Collection
+    {
+        return self::merge(...array_values($this->holdersByUnit($case, $from)));
     }
 
     /**
