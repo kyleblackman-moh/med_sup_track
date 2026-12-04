@@ -7,6 +7,8 @@ interface Props {
     caseId: string;
     readiness: Readiness;
     canSubmit: boolean;
+    /** Kyle, 2026-12-04: a retracted application is re-submitted; the wording follows. */
+    resubmit?: boolean;
 }
 
 /**
@@ -14,7 +16,7 @@ interface Props {
  * only shows its answer and asks for a second, inline confirmation. The
  * buttons sit in the panel's footer row (secondary first, primary last).
  */
-export function SubmitPanel({ caseId, readiness, canSubmit }: Props) {
+export function SubmitPanel({ caseId, readiness, canSubmit, resubmit = false }: Props) {
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
     const [confirming, setConfirming] = useState(false);
     const [processing, setProcessing] = useState(false);
@@ -29,7 +31,7 @@ export function SubmitPanel({ caseId, readiness, canSubmit }: Props) {
         <section aria-labelledby="submit-heading" className="card bg-base-100 border-base-300 min-w-0 border">
             <div className="card-body min-w-0 gap-3 p-4 md:p-5">
                 <h2 id="submit-heading" className="card-title text-lg capitalize">
-                    Submit Request
+                    {resubmit ? 'Re-submit Request' : 'Submit Request'}
                 </h2>
 
                 <div aria-live="polite" className="empty:hidden">
@@ -65,7 +67,7 @@ export function SubmitPanel({ caseId, readiness, canSubmit }: Props) {
                         <div className="card-actions justify-end">
                             <button type="button" className="btn btn-primary btn-sm capitalize max-md:h-11" onClick={() => setConfirming(true)}>
                                 <Send className="size-4" aria-hidden="true" />
-                                Submit Request
+                                {resubmit ? 'Re-submit Request' : 'Submit Request'}
                             </button>
                         </div>
                     </>

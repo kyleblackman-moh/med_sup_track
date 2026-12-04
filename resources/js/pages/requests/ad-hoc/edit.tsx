@@ -20,6 +20,7 @@ import { VariationSection } from '@/components/requests/ad-hoc/variation-section
 import { CaseHero } from '@/components/requests/case-hero';
 import { DeleteDraftDialog } from '@/components/requests/delete-draft-dialog';
 import { FlashMessages } from '@/components/requests/flash-messages';
+import { RetractedNotice } from '@/components/requests/retracted-notice';
 import { SupportingDocuments } from '@/components/requests/supporting-documents';
 import { ProgressStrip, type ProgressItem } from '@/components/ui/progress-strip';
 import { StickyActionBar } from '@/components/ui/sticky-action-bar';
@@ -385,6 +386,7 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
                 <CaseHero hero={detail.hero} />
 
                 <FlashMessages />
+                {detail.retracted && <RetractedNotice />}
                 {reviewFailed && (
                     <div role="alert" className="alert alert-error alert-soft text-sm">
                         <CircleAlert aria-hidden="true" className="size-4 shrink-0" />

@@ -34,7 +34,7 @@ final class RequestProgress
     /** @return list<array{key: string, label: string, date: string, date_label: string}> */
     public static function for(ProcurementCase $case): array
     {
-        if ($case->status === CaseStatus::DRAFT) {
+        if ($case->status->isVendorEditable()) {
             return [];
         }
 

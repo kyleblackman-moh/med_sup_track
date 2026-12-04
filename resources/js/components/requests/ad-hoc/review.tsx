@@ -160,15 +160,17 @@ interface SubmitDialogProps {
     hardcopyNotice: string;
     submitting: boolean;
     onConfirm: () => void;
+    /** A retracted application: the wording says re-submit. */
+    resubmit?: boolean;
 }
 
 /** Confirm before submitting. Reuses the server's hardcopy wording (no deadline). */
-export function SubmitDialog({ open, onOpenChange, hardcopyNotice, submitting, onConfirm }: SubmitDialogProps) {
+export function SubmitDialog({ open, onOpenChange, hardcopyNotice, submitting, onConfirm, resubmit = false }: SubmitDialogProps) {
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle className="capitalize">Submit this request?</DialogTitle>
+                    <DialogTitle className="capitalize">{resubmit ? 'Re-submit this request?' : 'Submit this request?'}</DialogTitle>
                     <DialogDescription>Once submitted, the request can no longer be changed. You will get a reference number.</DialogDescription>
                 </DialogHeader>
                 <div className="alert bg-base-100 border-base-300 text-sm font-medium">
@@ -191,7 +193,7 @@ export function SubmitDialog({ open, onOpenChange, hardcopyNotice, submitting, o
                         ) : (
                             <Send className="size-4" aria-hidden="true" />
                         )}
-                        {submitting ? 'Submitting...' : 'Submit Request'}
+                        {submitting ? 'Submitting...' : resubmit ? 'Re-submit Request' : 'Submit Request'}
                     </button>
                 </DialogFooter>
             </DialogContent>

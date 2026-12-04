@@ -125,7 +125,7 @@ export default function Review({ case: detail, summary, blockers, issue_heading,
                                 ) : (
                                     <Send className="size-4" aria-hidden="true" />
                                 )}
-                                Submit Request
+                                {detail.retracted ? 'Re-submit Request' : 'Submit Request'}
                             </button>
                         </>
                     }
@@ -136,6 +136,7 @@ export default function Review({ case: detail, summary, blockers, issue_heading,
                 open={confirming}
                 onOpenChange={setConfirming}
                 hardcopyNotice={hardcopy_notice}
+                resubmit={detail.retracted}
                 submitting={submitting}
                 onConfirm={submit}
             />

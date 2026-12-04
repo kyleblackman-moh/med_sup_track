@@ -1,5 +1,6 @@
 import { type TimelineEntry } from '@/types/cases';
 import { CircleDot } from 'lucide-react';
+import { Fragment } from 'react';
 
 const TZ = 'America/Port_of_Spain';
 
@@ -20,24 +21,32 @@ export function CaseTimeline({ entries }: { entries: TimelineEntry[] }) {
     return (
         <ol className="timeline timeline-vertical timeline-compact timeline-snap-icon">
             {entries.map((t, i) => (
-                <li key={t.id}>
-                    {i > 0 && <hr className="bg-base-300" />}
-                    <div className="timeline-middle">
-                        <CircleDot className="text-primary size-4" aria-hidden="true" />
-                    </div>
-                    <div className="timeline-end mb-4 min-w-0 text-sm">
-                        <p className="font-medium">{t.from_label ? `${t.from_label} → ${t.to_label}` : t.to_label}</p>
-                        <p className="text-base-content/70">
-                            <time dateTime={t.at ?? undefined} className="tabular-nums">
-                                {formatDateTime(t.at)}
-                            </time>{' '}
-                            · {t.actor ?? 'System'}
-                            {t.acting_for && ` (on behalf of ${t.acting_for})`}
-                        </p>
-                        {t.reason && <p className="mt-1 whitespace-pre-line">{t.reason}</p>}
-                    </div>
-                    {i < entries.length - 1 && <hr className="bg-base-300" />}
-                </li>
+                <Fragment key={t.id}>
+                    {t.divider && (
+                        // Kyle, 2026-12-04: the earlier round stays above the retraction; the server words the divider.
+                        <li>
+                            <div className="divider divider-warning col-span-full my-1 text-xs font-medium">{t.divider}</div>
+                        </li>
+                    )}
+                    <li>
+                        {i > 0 && <hr className="bg-base-300" />}
+                        <div className="timeline-middle">
+                            <CircleDot className="text-primary size-4" aria-hidden="true" />
+                        </div>
+                        <div className="timeline-end mb-4 min-w-0 text-sm">
+                            <p className="font-medium">{t.from_label ? `${t.from_label} → ${t.to_label}` : t.to_label}</p>
+                            <p className="text-base-content/70">
+                                <time dateTime={t.at ?? undefined} className="tabular-nums">
+                                    {formatDateTime(t.at)}
+                                </time>{' '}
+                                · {t.actor ?? 'System'}
+                                {t.acting_for && ` (on behalf of ${t.acting_for})`}
+                            </p>
+                            {t.reason && <p className="mt-1 whitespace-pre-line">{t.reason}</p>}
+                        </div>
+                        {i < entries.length - 1 && <hr className="bg-base-300" />}
+                    </li>
+                </Fragment>
             ))}
         </ol>
     );

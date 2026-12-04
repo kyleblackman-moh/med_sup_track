@@ -63,7 +63,7 @@ export function CaseHero({ hero }: { hero: CaseHeroView }) {
                         {hero.type ? hero.type.label : <span className="text-base-content/70 font-medium">{hero.type_unset_label}</span>}
                     </MetaCell>
                     <MetaCell icon={CircleCheck} label="Status">
-                        <StatusPill label={hero.status_label} tone={hero.status_tone} className="mt-0.5" />
+                        <StatusPill label={hero.status_label} tone={hero.status_tone} resubmitted={hero.resubmitted} className="mt-0.5" />
                     </MetaCell>
                     <MetaCell icon={CalendarDays} label={hero.date.label}>
                         <span className="tabular-nums">{hero.date.value}</span>

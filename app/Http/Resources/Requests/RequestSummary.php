@@ -2,7 +2,6 @@
 
 namespace App\Http\Resources\Requests;
 
-use App\Enums\CaseStatus;
 use App\Enums\DeliveryState;
 use App\Enums\DocumentVisibility;
 use App\Enums\RfqAudience;
@@ -80,7 +79,8 @@ final class RequestSummary
         // Every section a Yes would show, kept where the case shows it on record (a submitted
         // case keeps its Subsequently Approved rows whatever the answer: shownOnRecord).
         $form = RequestSections::caseFormCode($case);
-        $draft = $case->status === CaseStatus::DRAFT;
+        // A RETRACTED review summary behaves like a draft's (isVendorEditable).
+        $draft = $case->status->isVendorEditable();
         $shown = array_values(array_filter(
             RequestSections::visible($form, true, true),
             fn (array $s) => RequestSections::shownOnRecord($form, $s['key'], $case->previous_request_in_cycle, $draft, $case->variationRows->isNotEmpty()),

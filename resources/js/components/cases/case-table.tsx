@@ -146,6 +146,7 @@ export function CaseTable({ page, sort, dir, onSort, showOrganisation, loading, 
                                                       label={row.status_label}
                                                       tone={row.status_tone}
                                                       openQuery={row.has_open_query}
+                                                      resubmitted={row.resubmitted}
                                                       inColumn
                                                   />
                                               </td>
@@ -186,7 +187,13 @@ export function CaseTable({ page, sort, dir, onSort, showOrganisation, loading, 
                                               </span>
                                           </span>
                                       </div>
-                                      <StatusPill label={row.status_label} tone={row.status_tone} openQuery={row.has_open_query} inColumn />
+                                      <StatusPill
+                                          label={row.status_label}
+                                          tone={row.status_tone}
+                                          openQuery={row.has_open_query}
+                                          resubmitted={row.resubmitted}
+                                          inColumn
+                                      />
                                   </li>
                               ))}
                     </ul>

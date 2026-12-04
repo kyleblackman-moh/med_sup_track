@@ -204,7 +204,7 @@ it('lists the expected columns, without drafts', function () {
 
     expect($props['cases']['data'])->toHaveCount(1)
         ->and(array_keys($row))->toBe([
-            'id', 'reference_no', 'organisation', 'procurement_type', 'item_description', 'status',
+            'id', 'reference_no', 'organisation', 'procurement_type', 'item_description', 'status', 'resubmitted',
             'status_label', 'status_tone', 'holder_label', 'holders', 'submitted_at', 'days_since_submitted', 'expiry_flag',
         ])
         ->and($row['status_tone'])->toBe('indigo') // the pill names who acts next: CMO (ActionOwner)

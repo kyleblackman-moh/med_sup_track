@@ -47,7 +47,7 @@ final class CaseHero
     /**
      * Expects procurementType and requisition loaded (or loads them).
      *
-     * @return array{reference: string|null, title: string|null, heading: string, type: array{label: string, icon: string}|null, type_unset_label: string, status_label: string, status_tone: string, date: array{label: string, value: string}}
+     * @return array{reference: string|null, title: string|null, heading: string, type: array{label: string, icon: string}|null, type_unset_label: string, status_label: string, status_tone: string, resubmitted: bool, date: array{label: string, value: string}}
      */
     public static function for(ProcurementCase $case, ?User $viewer): array
     {
@@ -71,6 +71,7 @@ final class CaseHero
             // Kyle, 2026-11-26: who acts next (ActionOwner); the vendor's stays "Under review" but for its own query.
             'status_label' => ($owner = ActionOwner::for($case, $vendorView))['label'],
             'status_tone' => $owner['tone'],
+            'resubmitted' => $case->resubmitted_at !== null,
             'date' => $isDraft
                 ? ['label' => self::DRAFT_DATE_LABEL, 'value' => self::day($case->updated_at)]
                 : ['label' => self::SUBMITTED_DATE_LABEL, 'value' => self::day($case->submitted_at)],

@@ -104,7 +104,11 @@ class RequestController extends Controller
                 'prev_page_url' => $page->previousPageUrl(),
                 'next_page_url' => $page->nextPageUrl(),
             ],
-            'can' => $this->can($request, ['create' => $request->user()->can(self::PERMISSION->value)]),
+            // Kyle, 2026-12-04: the Retract button (a page-level flag; the shared `can` never gains keys).
+            'can' => $this->can($request, [
+                'create' => $request->user()->can(self::PERMISSION->value),
+                'retract' => $request->user()->can(Permission::CaseRetractOwn->value),
+            ]),
         ]);
     }
 
@@ -159,7 +163,9 @@ class RequestController extends Controller
         Bell::markCaseRead($request->user(), (string) $procurementCase->getKey());
 
         $isDraft = $procurementCase->status === CaseStatus::DRAFT;
-        $report = $isDraft ? $readiness->evaluate($procurementCase) : null;
+        // A RETRACTED case is submitted again from here too (readiness and the submit flag), like a draft.
+        $editable = $procurementCase->status->isVendorEditable();
+        $report = $editable ? $readiness->evaluate($procurementCase) : null;
 
         return Inertia::render('requests/show', [
             'case' => $this->detail($request, $procurementCase),
@@ -177,7 +183,7 @@ class RequestController extends Controller
             // TERMINAL-1: "Withdrawn" or "Not approved" and the message to the vendor; never the internal reason.
             'ended' => EndCase::vendorOutcome($procurementCase),
             'can' => $this->can($request, [
-                'submit' => $isDraft && $report->isReady()
+                'submit' => $editable && $report->isReady()
                     && Gate::allows('act', [$procurementCase, self::PERMISSION->value]),
                 // TERMINAL-1: the vendor's own withdrawal (T15V): DRAFT, SUBMITTED or CMO_INTAKE (2026-12-03).
                 'withdraw' => EndCase::canWithdraw($request->user(), $procurementCase),

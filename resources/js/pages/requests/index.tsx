@@ -2,6 +2,7 @@ import { PageContent, PageHeader } from '@/components/page-header';
 import { DeleteDraftDialog } from '@/components/requests/delete-draft-dialog';
 import { FlashMessages } from '@/components/requests/flash-messages';
 import { NewRequestButton } from '@/components/requests/new-request-button';
+import { RetractRequestDialog } from '@/components/requests/retract-request-dialog';
 import { StatusPill } from '@/components/ui/status-pill';
 import { useLiveSearch } from '@/hooks/use-live-search';
 import AppLayout from '@/layouts/app-layout';
@@ -33,7 +34,7 @@ interface Props {
         prev_page_url: string | null;
         next_page_url: string | null;
     };
-    can: { create: boolean };
+    can: { create: boolean; retract: boolean };
 }
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Requests', href: '/requests' }];
@@ -115,7 +116,17 @@ export default function Index({ title, filters, groups, requests, can }: Props) 
 
             {/* Full width beside the drawer: px-4 py-4, lg:px-6 (PageContent's md:p-6 reset to p-4 first). */}
             <PageContent className="space-y-4 px-4 py-4 md:p-4 lg:px-6">
-                <PageHeader title={title} titleClassName="capitalize" size="large" actions={can.create && <NewRequestButton />} />
+                <PageHeader
+                    title={title}
+                    titleClassName="capitalize"
+                    size="large"
+                    actions={
+                        <>
+                            {can.retract && <RetractRequestDialog />}
+                            {can.create && <NewRequestButton />}
+                        </>
+                    }
+                />
 
                 <FlashMessages />
 
@@ -212,7 +223,12 @@ export default function Index({ title, filters, groups, requests, can }: Props) 
                                                 </td>
                                                 <td>{request.item_description ?? <span className="text-base-content/70">Not described yet</span>}</td>
                                                 <td>
-                                                    <StatusPill label={request.status_label} tone={request.status_tone} inColumn />
+                                                    <StatusPill
+                                                        label={request.status_label}
+                                                        tone={request.status_tone}
+                                                        resubmitted={request.resubmitted}
+                                                        inColumn
+                                                    />
                                                 </td>
                                                 <td className="text-right whitespace-nowrap">
                                                     {request.can.edit ? (

@@ -31,6 +31,8 @@ interface StatusPillProps {
     openQuery?: boolean;
     /** V2-2c: in a table column, every pill shares a 96px min-width so the column lines up. Never in a page header. */
     inColumn?: boolean;
+    /** Kyle, 2026-12-04: re-submitted after a retraction; a second badge (tone info) sits next to the status. */
+    resubmitted?: boolean;
     className?: string;
 }
 
@@ -39,8 +41,8 @@ interface StatusPillProps {
  * radius, 12px/500, a 6px dot in the text colour, always a text label. A
  * shared min-width (96px) keeps pills in a column lined up.
  */
-export function StatusPill({ label, tone, openQuery = false, inColumn = false, className }: StatusPillProps) {
-    return (
+export function StatusPill({ label, tone, openQuery = false, inColumn = false, resubmitted = false, className }: StatusPillProps) {
+    const pill = (
         <span
             className={cn(
                 'badge h-6 justify-start gap-1.5 px-2.5 text-xs font-medium whitespace-nowrap',
@@ -57,6 +59,17 @@ export function StatusPill({ label, tone, openQuery = false, inColumn = false, c
                     <span className="sr-only">(open query)</span>
                 </>
             )}
+        </span>
+    );
+
+    if (!resubmitted) {
+        return pill;
+    }
+
+    return (
+        <span className="inline-flex flex-wrap items-center gap-1.5">
+            {pill}
+            <span className="badge badge-info badge-sm font-medium whitespace-nowrap capitalize">Re-submitted</span>
         </span>
     );
 }

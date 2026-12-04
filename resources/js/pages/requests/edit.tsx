@@ -12,6 +12,7 @@ import {
 import { FlashMessages } from '@/components/requests/flash-messages';
 import { FormActions } from '@/components/requests/form-actions';
 import { buildTabs, FormTabs } from '@/components/requests/form-tabs';
+import { RetractedNotice } from '@/components/requests/retracted-notice';
 import { RowList } from '@/components/requests/row-list';
 import { SupportingDocuments } from '@/components/requests/supporting-documents';
 import { StatusPill } from '@/components/ui/status-pill';
@@ -155,12 +156,14 @@ export default function Edit({ case: detail, readiness, config, documents, can }
                             )}
                         </p>
                     </div>
-                    <StatusPill label={detail.status_label} tone={detail.status_tone} />
+                    <StatusPill label={detail.status_label} tone={detail.status_tone} resubmitted={detail.resubmitted} />
                 </header>
 
                 <FormTabs tabs={tabs} active={active} readiness={readiness} onSelect={select} />
 
                 <FlashMessages />
+
+                {detail.retracted && <RetractedNotice />}
 
                 <div aria-live="assertive" className="empty:hidden">
                     {errorEntries.length > 0 && (

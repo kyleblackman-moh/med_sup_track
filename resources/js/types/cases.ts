@@ -13,6 +13,8 @@ export interface StaffCaseSummary {
     status: string;
     status_label: string;
     status_tone: StatusTone;
+    /** Kyle, 2026-12-04: re-submitted after a retraction (the Re-submitted badge). */
+    resubmitted: boolean;
     holder_label: string | null;
     submitted_at: string | null;
     days_since_submitted: number | null;
@@ -248,6 +250,8 @@ export interface TimelineEntry {
     acting_for: string | null;
     reason: string | null;
     at: string | null;
+    /** Kyle, 2026-12-04: a divider drawn before this row (the retraction), else null. */
+    divider: string | null;
 }
 
 export interface AssignmentEntry {

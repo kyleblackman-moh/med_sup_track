@@ -345,7 +345,12 @@ export default function CaseShow({
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                             {/* Kyle, 2026-11-24: the drug and DIN are the page title, in the reference's mono; the reference sits under it. */}
                             <h1 className="font-mono text-xl font-semibold">{title}</h1>
-                            <StatusPill label={detail.status_label} tone={detail.status_tone} className="capitalize" />
+                            <StatusPill
+                                label={detail.status_label}
+                                tone={detail.status_tone}
+                                resubmitted={detail.resubmitted}
+                                className="capitalize"
+                            />
                             {hasNextStep && (
                                 // The anchor keeps the button's place; the button itself floats once the anchor scrolls away.
                                 <div ref={anchorRef} className="ms-auto flex min-h-9 items-center">

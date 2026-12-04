@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\CaseStatus;
+use App\Enums\Role;
 use App\Models\ProcurementCase;
 use App\Workflow\CaseTransitionService;
 use Database\Seeders\ProcurementTypeSeeder;
@@ -149,4 +150,58 @@ it('answers another organisation\'s vendor with 404 on every retracted-edit rout
     $this->actingAs($other)->get(route('requests.review', $case->id))->assertNotFound();
     $this->actingAs($other)->put(route('requests.update', $case->id), ['requisition' => ['strength' => '1Fr']])->assertNotFound();
     $this->actingAs($other)->post(route('requests.documents.store', $case->id), ['purpose' => 'bids', 'file' => upload('x.pdf', pdfBytes())])->assertNotFound();
+});
+
+// Task 8: the flags the Retract button, the Re-submitted badge and the edit links read.
+
+it('sends can.retract on the vendor list as a page-level flag (vendor_applicant holds case.retract_own)', function () {
+    [, $vendor] = retractedCase();
+
+    $this->actingAs($vendor)->get(route('requests.index'))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('can.retract', true)->where('can.create', true)->where('can.requests', true));
+});
+
+it('lists a retracted request as editable, not deletable, with the Retracted pill and no re-submitted flag', function () {
+    [$case, $vendor] = retractedCase();
+
+    $this->actingAs($vendor)->get(route('requests.index'))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('requests.data.0', fn (Assert $row) => $row
+                ->where('id', $case->id)
+                ->where('status_label', 'Retracted')
+                ->where('status_tone', 'warning')
+                ->where('retracted', true)
+                ->where('resubmitted', false)
+                ->where('can', ['edit' => true, 'delete' => false])
+                ->etc()));
+});
+
+it('shows a retracted request page as Retracted with an edit path, without the draft wording', function () {
+    [$case, $vendor] = retractedCase();
+
+    $this->actingAs($vendor)->get(route('requests.show', $case->id))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('requests/show')
+            ->where('case.hero.status_label', 'Retracted')
+            ->where('case.hero.status_tone', 'warning')
+            ->where('case.hero.resubmitted', false)
+            ->where('case.retracted', true)
+            ->where('case.can.edit', true)->where('case.can.delete', false)
+            ->where('can.submit', true)
+            ->where('progress', []));
+});
+
+it('marks a re-submitted case on the vendor list, the vendor hero and the staff case header and list', function () {
+    [$case, $vendor] = retractedCase();
+    DB::table('cases')->where('id', $case->id)->update(['status' => CaseStatus::IN_REVIEW->value, 'resubmitted_at' => now()]);
+    $cmo = caseUser(Role::Cmo);
+
+    $this->actingAs($vendor)->get(route('requests.index'))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('requests.data.0.resubmitted', true)->where('requests.data.0.retracted', false));
+    $this->actingAs($vendor)->get(route('requests.show', $case->id))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('case.hero.resubmitted', true)->where('case.resubmitted', true));
+    $this->actingAs($cmo)->get(route('cases.show', $case->id))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('case.resubmitted', true));
+    $this->actingAs($cmo)->get(route('cases.index'))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('cases.data', fn ($rows) => collect($rows)->firstWhere('id', $case->id)['resubmitted'] === true));
 });

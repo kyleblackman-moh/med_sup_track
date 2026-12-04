@@ -32,6 +32,10 @@ export interface RequestSummary {
     status_group: string;
     /** UI-4: the pill's tone, decided by the server (CaseStatus::vendorTone). */
     status_tone: StatusTone;
+    /** Kyle, 2026-12-04: the vendor retracted it; edit and re-submit. */
+    retracted: boolean;
+    /** Kyle, 2026-12-04: it was re-submitted after a retraction (the Re-submitted badge). */
+    resubmitted: boolean;
     procurement_type: ProcurementTypeSummary;
     item_description: string | null;
     vendor_reference: string | null;
@@ -57,6 +61,7 @@ export interface CaseHeroView {
     type_unset_label: string;
     status_label: string;
     status_tone: StatusTone;
+    resubmitted: boolean;
     /** "Last saved" on a draft, "Submitted on" once submitted; the value is formatted by the server. */
     date: { label: string; value: string };
 }

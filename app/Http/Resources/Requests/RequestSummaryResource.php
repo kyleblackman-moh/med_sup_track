@@ -38,6 +38,9 @@ class RequestSummaryResource extends JsonResource
             'status_label' => ($owner = ActionOwner::vendor($case))['label'],
             'status_group' => $case->status->vendorGroup(),
             'status_tone' => $owner['tone'], // UI-4: the pill's tone, decided here
+            // Kyle, 2026-12-04: retracted (the page offers Edit and Re-submit) and re-submitted (the badge).
+            'retracted' => $case->status === CaseStatus::RETRACTED,
+            'resubmitted' => $case->resubmitted_at !== null,
 
             'procurement_type' => [
                 'code' => $type->code,
@@ -50,9 +53,10 @@ class RequestSummaryResource extends JsonResource
             'vendor_reference' => $requisition?->vendor_reference,
             'updated_at' => $case->updated_at?->copy()->utc()->toIso8601ZuluString(),
             'can' => [
+                // A DRAFT or a RETRACTED case is edited (a retracted one is edited and re-submitted).
                 'edit' => self::canEdit($case, $user),
-                // LIST-1: a draft can be deleted by whoever may edit it.
-                'delete' => self::canEdit($case, $user),
+                // LIST-1: only a draft can be deleted; a retracted case never.
+                'delete' => $case->status === CaseStatus::DRAFT && self::canEdit($case, $user),
             ],
         ];
     }
@@ -60,7 +64,7 @@ class RequestSummaryResource extends JsonResource
     public static function canEdit(ProcurementCase $case, ?User $user): bool
     {
         return $user !== null
-            && $case->status === CaseStatus::DRAFT
+            && $case->status->isVendorEditable()
             && Gate::forUser($user)->allows('act', [$case, Permission::CaseSubmit->value]);
     }
 }

@@ -33,6 +33,7 @@ final class StaffCaseSummary
                 ? Str::limit($case->requisition->item_description, 80)
                 : null,
             'status' => $case->status->value,
+            'resubmitted' => $case->resubmitted_at !== null,
             // Kyle, 2026-11-26: the pill names who acts next (ActionOwner), not the stage.
             ...self::pill(ActionOwner::staff($case)),
             // Kyle, 2026-11-24: every active assignment for the current stage (both desks in review), else the stage owner.

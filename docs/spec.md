@@ -262,6 +262,7 @@ Priority: **M** = must (Phase 1-2), **S** = should (Phase 3), **C** = could (Pha
 | `RETURNED_TO_CMO` | Rejected or raised by Legal/PS; awaiting CMO routing | CMO |
 | `WITHDRAWN` | Withdrawn (terminal) | none |
 | `REJECTED_FINAL` | Finally rejected (terminal; see open question Q3) | none |
+| `RETRACTED` | Retracted by the vendor; being edited for re-submission (not terminal; staff can view, not act) | none (the vendor) |
 
 **Status pill: who acts next [Decided 2026-11-26, Kyle].** Every status pill (case lists, case header, dashboard queue and board, File Tracking, the printed form) names the party who has to act, not the stage. `App\Workflow\ActionOwner` decides the label and tone; the stage label (`CaseStatus::label`) stays for history, filters and notification text.
 
@@ -345,11 +346,15 @@ Inside `IN_REVIEW`, the CMO forwards to Technocrats and CAB at the same time. Th
 | T12 | `RETURNED_TO_CMO` | `WITH_LEGAL` | CMO | Technocrat answer received and forwarded to Legal | No |
 | T13 | `NON_OBJECTION_GRANTED` | `LETTER_ISSUED` | CMO | Letter generated | No |
 | T14 | `LETTER_ISSUED` | `CLOSED` | CMO | Hardcopy dispatch confirmed | No |
-| T15V | `DRAFT`, `SUBMITTED` | `WITHDRAWN` | Vendor Applicant, own organisation (`case.withdraw_own`) | None | **Yes** |
+| T15V | `DRAFT`, `SUBMITTED`, `RETRACTED` | `WITHDRAWN` | Vendor Applicant, own organisation (`case.withdraw_own`) | None | **Yes** |
 | T15 | `SUBMITTED`, `CMO_INTAKE`, `IN_REVIEW` | `WITHDRAWN` | CMO (`case.withdraw`) | None **[Assumption: CMO_INTAKE added]** | **Yes** |
 | T16 | `WITH_PS`, `RETURNED_TO_CMO` | `REJECTED_FINAL` | CMO (`case.reject_final`), on PS instruction | "Rejected on the instruction of the Permanent Secretary" must be ticked; behind `workflow.final_reject_enabled` (default on) **[Assumption pending Q3]** | **Yes** |
+| T18 | `SUBMITTED`, `CMO_INTAKE`, `IN_REVIEW`, `READY_FOR_FILE`, `FILE_PREPARED`, `WITH_LEGAL`, `WITH_PS`, `RETURNED_TO_CMO` | `RETRACTED` | Vendor Applicant, own organisation (`case.retract_own`) | Found by Reference Number, Drug and DIN within the vendor's own organisation; not allowed once the PS has decided | No (reason optional) |
+| T19 | `RETRACTED` | `SUBMITTED` | Vendor Applicant, own organisation (`case.submit`) | Same readiness guard as T1; the automatic intake (T2) follows | No |
 
-> **TERMINAL-1 (T15, T15V, T16).** The reason is internal (`case_transitions.reason`). An optional *message to the vendor* is stored on the same row (`external_message`); it is the only text the vendor sees, and "No further details provided." when empty. T16 also stores `on_ps_instruction`. `WITHDRAWN` and `REJECTED_FINAL` are terminal: `CaseTransitionService` refuses any transition out of a terminal status, whatever the rules list. On entry, in the same transaction, every query that has not ended becomes `CANCELLED` (`cancel_reason` "Case withdrawn" / "Case rejected") and every active assignment is cancelled, each audit-logged. **[Assumption pending Q3]** No resubmission: a withdrawn or rejected case is never reopened. The audit row carries flags and lengths only.
+> **TERMINAL-1 (T15, T15V, T16).** The reason is internal (`case_transitions.reason`). An optional *message to the vendor* is stored on the same row (`external_message`); it is the only text the vendor sees, and "No further details provided." when empty. T16 also stores `on_ps_instruction`. `WITHDRAWN` and `REJECTED_FINAL` are terminal: `CaseTransitionService` refuses any transition out of a terminal status, whatever the rules list. On entry, in the same transaction, every query that has not ended becomes `CANCELLED` (`cancel_reason` "Case withdrawn" / "Case rejected") and every active assignment is cancelled, each audit-logged. **[Assumption pending Q3]** No resubmission after a withdrawal or a final rejection: such a case is never reopened (a vendor who wants to change an application the PS has not yet decided uses retraction, T18). The audit row carries flags and lengths only.
+
+> **Retraction (T18, T19; Kyle, 2026-12-04).** A vendor may retract an application and re-submit it any time until the PS decides. It is the same case with the same reference number; its status is `Retracted` (not terminal, no holder, visible to staff, who can view but not act). The vendor gets the same form back, editable, with everything already in it, and the case page shows a *Re-submitted* badge once it has been re-submitted. The optional reason is stored on the transition (`case_transitions.reason`); the audit row carries `has_reason` and `reason_length` only. Reviews, assignments and open queries from before the retraction are closed or ignored by the gate; the clock (age, SLA) stops while retracted and restarts from the re-submission. Hardcopy is out of scope: retraction and re-submission never change it. Staff and the vendor are notified of both steps. A retracted application can still be withdrawn (T15V).
 
 > **Assumption A1.** After a PS query is answered, the case returns to `WITH_PS`. This path needs a transition (T17: `RETURNED_TO_CMO → WITH_PS`, CMO) that the current diagram implies but does not show. Confirm in Q2/Q3.
 
@@ -937,7 +942,7 @@ No SLAs exist. After 4-6 weeks of live timestamps, review per-stage durations an
 |---|---|---|---|
 | Q1 | Is the staff directory AD/Entra (SAML2/OIDC possible) or LDAP only? | MOH ICT | Choice of auth driver only |
 | Q2 | When Technocrats answer a Legal or PS query, does the answer return via CMO? (Assumed yes.) | CMO's Office | Routes and transitions T11/T12/T17 |
-| Q3 | Can a PS rejection end the case (`REJECTED_FINAL`), or does it always loop to the CMO team? Is the vendor notified of a final rejection, and can it resubmit? | CMO's Office, PS | T16, resubmission path |
+| Q3 | Can a PS rejection end the case (`REJECTED_FINAL`), or does it always loop to the CMO team? Is the vendor notified of a final rejection, and can it resubmit? **Answered in part (Kyle, 2026-12-04):** a vendor may retract and re-submit until the PS decides (same case, same reference, status `Retracted`; T18/T19, 6.5). Still open: whether a final rejection can be re-submitted. | CMO's Office, PS | T16, resubmission path |
 | Q4 | Who can mark hardcopy received: Registry only, or any CMO staff? | CMO's Office | Permission `hardcopy.confirm` |
 | Q5 | Is the HE:8/2/50 file number a fixed series with running number, or entered manually? | CMO's Office | Number generator |
 | Q6 | How many NIPDEC users, and does NIPDEC have an IT team or identity provider? | NIPDEC | Account model, future federation |

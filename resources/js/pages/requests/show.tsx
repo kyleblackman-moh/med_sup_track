@@ -71,7 +71,7 @@ export default function Show({ case: detail, documents, readiness, can, ended, s
                         {detail.can.edit && (
                             <Link href={route('requests.edit', detail.id)} className="btn btn-sm capitalize">
                                 <FilePen className="size-4" aria-hidden="true" />
-                                Edit Draft
+                                {detail.retracted ? 'Edit and Re-submit' : 'Edit Draft'}
                             </Link>
                         )}
                         {detail.reference_no && (
@@ -148,7 +148,7 @@ export default function Show({ case: detail, documents, readiness, can, ended, s
 
                 <VendorQueries caseId={detail.id} queries={queries} />
 
-                {readiness && <SubmitPanel caseId={detail.id} readiness={readiness} canSubmit={can.submit} />}
+                {readiness && <SubmitPanel caseId={detail.id} readiness={readiness} canSubmit={can.submit} resubmit={detail.retracted} />}
 
                 <div className="min-w-0">
                     <Tabs tabs={tabs} active={tab} onSelect={setTab} label="Request sections" />
