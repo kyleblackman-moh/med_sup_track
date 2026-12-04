@@ -60,6 +60,7 @@ it('puts each status in its group, the hardcopy deciding between Hardcopy due an
         ->and(RequestGroups::of($status, true))->toBe($with);
 })->with([
     [CaseStatus::DRAFT, 'drafts', 'drafts'],
+    [CaseStatus::RETRACTED, 'drafts', 'drafts'], // waiting on the vendor (Kyle, 2026-12-04)
     [CaseStatus::SUBMITTED, 'hardcopy_due', 'in_progress'],
     [CaseStatus::CMO_INTAKE, 'hardcopy_due', 'in_progress'],
     [CaseStatus::IN_REVIEW, 'hardcopy_due', 'in_progress'],
@@ -77,7 +78,7 @@ it('puts each status in its group, the hardcopy deciding between Hardcopy due an
 
 it('covers every status exactly once in the mapping', function () {
     foreach (CaseStatus::cases() as $status) {
-        $listed = (int) ($status === CaseStatus::DRAFT)
+        $listed = (int) ($status === CaseStatus::DRAFT || $status === CaseStatus::RETRACTED)
             + (int) in_array($status, RequestGroups::OPEN, true)
             + (int) in_array($status, RequestGroups::GRANTED_STATUSES, true);
         expect($listed)->toBeLessThanOrEqual(1, $status->value);
@@ -89,7 +90,7 @@ it('covers every status exactly once in the mapping', function () {
 it('counts the four groups for the vendor\'s own organisation only, in card order', function () {
     $vendor = vendorUser(vendorOrg());
     groupedRequest($vendor, CaseStatus::DRAFT);
-    groupedRequest($vendor, CaseStatus::DRAFT);
+    groupedRequest($vendor, CaseStatus::RETRACTED);                  // counts as a draft
     groupedRequest($vendor, CaseStatus::SUBMITTED);                  // hardcopy due
     groupedRequest($vendor, CaseStatus::IN_REVIEW, hardcopy: true);  // in progress
     groupedRequest($vendor, CaseStatus::WITH_PS, hardcopy: true);    // in progress
@@ -106,7 +107,7 @@ it('counts the four groups for the vendor\'s own organisation only, in card orde
     $props = requestsPage($this, $vendor);
 
     expect($props['groups'])->toBe([
-        ['key' => 'drafts', 'label' => 'Drafts', 'count' => 2],
+        ['key' => 'drafts', 'label' => 'Drafts', 'count' => 3],
         ['key' => 'in_progress', 'label' => 'In Progress', 'count' => 2],
         ['key' => 'hardcopy_due', 'label' => 'Hardcopy Due', 'count' => 1],
         ['key' => 'granted', 'label' => 'Granted', 'count' => 2],

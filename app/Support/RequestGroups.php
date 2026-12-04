@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
  * UI-4: the vendor Requests page's four count cards. Every request is in at
  * most one group (WITHDRAWN and REJECTED_FINAL are in none):
  *
- * - Drafts: DRAFT.
+ * - Drafts: DRAFT and RETRACTED (waiting on the vendor; Kyle, 2026-12-04).
  * - Hardcopy due: submitted and still open, the hardcopy not received yet
  *   (hardcopy_received_on IS NULL). No claim about any deadline.
  * - In progress: submitted and still open, the hardcopy received. This
@@ -49,7 +49,7 @@ final class RequestGroups
     public static function of(S $status, bool $hardcopyReceived): ?string
     {
         return match (true) {
-            $status === S::DRAFT => self::DRAFTS,
+            $status === S::DRAFT || $status === S::RETRACTED => self::DRAFTS,
             in_array($status, self::GRANTED_STATUSES, true) => self::GRANTED,
             in_array($status, self::OPEN, true) => $hardcopyReceived ? self::IN_PROGRESS : self::HARDCOPY_DUE,
             default => null,
@@ -60,7 +60,7 @@ final class RequestGroups
     public static function apply(Builder $query, string $group): Builder
     {
         return match ($group) {
-            self::DRAFTS => $query->where('cases.status', S::DRAFT->value),
+            self::DRAFTS => $query->whereIn('cases.status', [S::DRAFT->value, S::RETRACTED->value]),
             self::GRANTED => $query->whereIn('cases.status', self::values(self::GRANTED_STATUSES)),
             self::HARDCOPY_DUE => $query->whereIn('cases.status', self::values(self::OPEN))->whereNull('cases.hardcopy_received_on'),
             self::IN_PROGRESS => $query->whereIn('cases.status', self::values(self::OPEN))->whereNotNull('cases.hardcopy_received_on'),
@@ -79,7 +79,7 @@ final class RequestGroups
         // inlined: SQL Server needs the GROUP BY expression to match the SELECT exactly.
         $in = fn (array $statuses) => "cases.status IN ('".implode("','", self::values($statuses))."')";
         $group = 'CASE'
-            ." WHEN cases.status = '".S::DRAFT->value."' THEN '".self::DRAFTS."'"
+            ." WHEN cases.status IN ('".S::DRAFT->value."','".S::RETRACTED->value."') THEN '".self::DRAFTS."'"
             .' WHEN '.$in(self::GRANTED_STATUSES)." THEN '".self::GRANTED."'"
             .' WHEN '.$in(self::OPEN)." AND cases.hardcopy_received_on IS NULL THEN '".self::HARDCOPY_DUE."'"
             .' WHEN '.$in(self::OPEN)." THEN '".self::IN_PROGRESS."'"
