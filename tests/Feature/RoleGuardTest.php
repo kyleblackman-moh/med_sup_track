@@ -16,6 +16,7 @@ const VENDOR_PERMISSIONS = [
     'case.submit',
     'case.view_assigned',
     'case.withdraw_own',
+    'case.retract_own',
     'document.upload',
     'document.download',
 ];

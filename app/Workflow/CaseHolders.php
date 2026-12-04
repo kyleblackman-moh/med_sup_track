@@ -37,7 +37,7 @@ final class CaseHolders
         'RETURNED_TO_CMO' => 'cmo',
     ];
 
-    private const NO_HOLDER = [CaseStatus::CLOSED, CaseStatus::WITHDRAWN, CaseStatus::REJECTED_FINAL, CaseStatus::DRAFT];
+    private const NO_HOLDER = [CaseStatus::CLOSED, CaseStatus::WITHDRAWN, CaseStatus::REJECTED_FINAL, CaseStatus::DRAFT, CaseStatus::RETRACTED];
 
     /** @return list<array{role: string, label: string, name: string|null}> */
     public static function for(ProcurementCase $case): array

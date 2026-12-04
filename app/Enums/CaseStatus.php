@@ -23,6 +23,7 @@ enum CaseStatus: string
     case RETURNED_TO_CMO = 'RETURNED_TO_CMO';
     case WITHDRAWN = 'WITHDRAWN';
     case REJECTED_FINAL = 'REJECTED_FINAL';
+    case RETRACTED = 'RETRACTED'; // Kyle, 2026-12-04: the vendor took a submitted request back to edit and re-submit
 
     /** Internal (staff) label for every status. Draft wording, confirm with the CMO's office. */
     public function label(): string
@@ -42,6 +43,7 @@ enum CaseStatus: string
             self::RETURNED_TO_CMO => 'Returned to CMO',
             self::WITHDRAWN => 'Withdrawn',
             self::REJECTED_FINAL => 'Rejected (final)',
+            self::RETRACTED => 'Retracted',
         };
     }
 
@@ -66,7 +68,7 @@ enum CaseStatus: string
             self::NON_OBJECTION_GRANTED => 'success',
             self::LETTER_ISSUED => 'lime',
             self::CLOSED => 'slate',
-            self::RETURNED_TO_CMO => 'warning',
+            self::RETURNED_TO_CMO, self::RETRACTED => 'warning',
             self::REJECTED_FINAL => 'danger',
         };
     }
@@ -79,6 +81,11 @@ enum CaseStatus: string
      */
     public function vendorTone(): string
     {
+        // Kyle, 2026-12-04: a retracted request waits on the vendor, so it is a warning, not a draft's neutral.
+        if ($this === self::RETRACTED) {
+            return 'warning';
+        }
+
         return match ($this->vendorGroup()) {
             'DRAFT', 'WITHDRAWN' => 'neutral',
             'SUBMITTED' => 'info',
@@ -110,6 +117,10 @@ enum CaseStatus: string
      */
     public function vendorLabel(): string
     {
+        if ($this === self::RETRACTED) {
+            return 'Retracted'; // Kyle, 2026-12-04: same vendor group as a draft, its own word
+        }
+
         return match ($this->vendorGroup()) {
             'DRAFT' => 'Draft',
             'SUBMITTED' => 'Submitted',
@@ -126,7 +137,8 @@ enum CaseStatus: string
     public function vendorGroup(): string
     {
         return match ($this) {
-            self::DRAFT => 'DRAFT',
+            // Kyle, 2026-12-04: RETRACTED waits on the vendor, like a draft.
+            self::DRAFT, self::RETRACTED => 'DRAFT',
             self::SUBMITTED => 'SUBMITTED',
             self::CMO_INTAKE, self::IN_REVIEW, self::READY_FOR_FILE, self::FILE_PREPARED,
             self::WITH_LEGAL, self::WITH_PS, self::RETURNED_TO_CMO, self::NON_OBJECTION_GRANTED => 'UNDER_REVIEW',
@@ -134,6 +146,22 @@ enum CaseStatus: string
             self::CLOSED => 'CLOSED',
             self::WITHDRAWN => 'WITHDRAWN',
             self::REJECTED_FINAL => 'NOT_APPROVED',
+        };
+    }
+
+    /** Kyle, 2026-12-04: the vendor may edit the request form (a draft, or a retracted request). */
+    public function isVendorEditable(): bool
+    {
+        return $this === self::DRAFT || $this === self::RETRACTED;
+    }
+
+    /** Kyle, 2026-12-04: T18's from-list, every status before the PS decides. */
+    public function isRetractable(): bool
+    {
+        return match ($this) {
+            self::SUBMITTED, self::CMO_INTAKE, self::IN_REVIEW, self::READY_FOR_FILE, self::FILE_PREPARED,
+            self::WITH_LEGAL, self::WITH_PS, self::RETURNED_TO_CMO => true,
+            default => false,
         };
     }
 

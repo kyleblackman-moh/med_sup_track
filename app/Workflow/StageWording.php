@@ -108,6 +108,11 @@ final class StageWording
             'holder' => null,
             'instruction' => 'This request was rejected. Nothing more is needed.',
         ],
+        S::RETRACTED->value => [
+            'stage' => 'Retracted',
+            'holder' => self::VENDOR,
+            'instruction' => 'The vendor retracted this request to edit it. It comes back when the vendor re-submits.',
+        ],
     ];
 
     /** RETURNED_TO_CMO, by who sent it back (the from_status of the return). */

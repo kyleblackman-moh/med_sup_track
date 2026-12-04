@@ -129,7 +129,7 @@ final class TransitionRules
             // Kyle, 2026-12-03: intake is now automatic, so a submitted case is at CMO_INTAKE at once.
             // ASSUMPTION: the vendor may still withdraw it there, until the CMO sends it for review
             // (as before, when it waited at SUBMITTED for intake).
-            new TransitionRule('T15V', [S::DRAFT, S::SUBMITTED, S::CMO_INTAKE], S::WITHDRAWN, P::CaseWithdrawOwn->value,
+            new TransitionRule('T15V', [S::DRAFT, S::SUBMITTED, S::CMO_INTAKE, S::RETRACTED], S::WITHDRAWN, P::CaseWithdrawOwn->value,
                 requiresReason: true, holderRole: null),
 
             // ASSUMPTION (TERMINAL-1): spec T15 omits CMO_INTAKE; the CMO may withdraw there too.
@@ -146,6 +146,15 @@ final class TransitionRules
             // Slice 10e: only a case the PS returned can go back to the PS.
             new TransitionRule('T17', [S::RETURNED_TO_CMO], S::WITH_PS, P::QueryForward->value,
                 requiresReason: true, holderRole: 'ps_office', guard: self::returnedByPsGuard(...)),
+
+            // Kyle, 2026-12-04: the vendor retracts its own request any time before the PS
+            // decides, edits it, then re-submits it (T19, the same guard as T1).
+            new TransitionRule('T18', [S::SUBMITTED, S::CMO_INTAKE, S::IN_REVIEW, S::READY_FOR_FILE, S::FILE_PREPARED, S::WITH_LEGAL, S::WITH_PS, S::RETURNED_TO_CMO], S::RETRACTED, P::CaseRetractOwn->value,
+                requiresReason: false, holderRole: null),
+
+            // Kyle, 2026-12-04: re-submission of a retracted request.
+            new TransitionRule('T19', [S::RETRACTED], S::SUBMITTED, P::CaseRetractOwn->value,
+                holderRole: 'cmo_registry', guard: self::submitGuard(...)),
         ];
     }
 

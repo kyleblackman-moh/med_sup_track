@@ -48,7 +48,7 @@ enum Role: string
         return match ($this) {
             self::VendorApplicant => [
                 P::CaseSubmit, P::CaseViewAssigned, P::DocumentUpload, P::DocumentDownload,
-                P::CaseWithdrawOwn,
+                P::CaseWithdrawOwn, P::CaseRetractOwn, // CaseRetractOwn: Kyle, 2026-12-04
             ],
             self::CmoRegistry => [
                 P::CaseViewAssigned, P::DocumentUpload, P::DocumentDownload, P::HardcopyConfirm,

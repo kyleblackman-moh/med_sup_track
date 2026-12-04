@@ -9,6 +9,7 @@ use App\Enums\VariationRowKind;
 use App\Models\Scopes\VisibleToUserScope;
 use App\Support\Decimal;
 use App\Support\QuotationPrice;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -82,6 +83,12 @@ class ProcurementCase extends Model
         }
     }
 
+    /** When the CMO's office last received it: the re-submission if there was one, else the first submission. */
+    public function latestSubmittedAt(): ?CarbonInterface
+    {
+        return $this->resubmitted_at ?? $this->submitted_at;
+    }
+
     protected function casts(): array
     {
         return [
@@ -95,6 +102,8 @@ class ProcurementCase extends Model
             'technical_completed_at' => 'datetime',
             'funding_completed_at' => 'datetime',
             'submitted_at' => 'datetime',
+            'resubmitted_at' => 'datetime', // Kyle, 2026-12-04
+            'retraction_count' => 'integer',
             'status_changed_at' => 'datetime',
             'file_prepared_at' => 'datetime',
             'closed_at' => 'datetime',

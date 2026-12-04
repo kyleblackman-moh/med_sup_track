@@ -502,11 +502,11 @@ it('returns 403 to staff without document.download', function () {
 
 // 6. Props and source guards ------------------------------------------------------
 
-it('gives every one of the 14 statuses a distinct staff label', function () {
+it('gives every one of the 15 statuses a distinct staff label', function () {
     $labels = array_map(fn (CaseStatus $s) => $s->label(), CaseStatus::cases());
 
-    expect($labels)->toHaveCount(14)
-        ->and(array_unique($labels))->toHaveCount(14);
+    expect($labels)->toHaveCount(15)
+        ->and(array_unique($labels))->toHaveCount(15);
 });
 
 it('never puts raw model or storage internals in the props', function () {

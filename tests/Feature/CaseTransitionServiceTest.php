@@ -61,10 +61,13 @@ const EXPECTED_RULES = [
     'T13' => [['NON_OBJECTION_GRANTED'], 'LETTER_ISSUED'],
     'T14' => [['LETTER_ISSUED'], 'CLOSED'],
     // TERMINAL-1: the vendor's own withdrawal and the staff one are separate rules.
-    'T15V' => [['DRAFT', 'SUBMITTED'], 'WITHDRAWN'],
+    'T15V' => [['DRAFT', 'SUBMITTED', 'CMO_INTAKE', 'RETRACTED'], 'WITHDRAWN'],
     'T15' => [['SUBMITTED', 'CMO_INTAKE', 'IN_REVIEW'], 'WITHDRAWN'],
     'T16' => [['WITH_PS', 'RETURNED_TO_CMO'], 'REJECTED_FINAL'],
     'T17' => [['RETURNED_TO_CMO'], 'WITH_PS'],
+    // Kyle, 2026-12-04: the vendor retracts a submitted request and re-submits it.
+    'T18' => [['SUBMITTED', 'CMO_INTAKE', 'IN_REVIEW', 'READY_FOR_FILE', 'FILE_PREPARED', 'WITH_LEGAL', 'WITH_PS', 'RETURNED_TO_CMO'], 'RETRACTED'],
+    'T19' => [['RETRACTED'], 'SUBMITTED'],
 ];
 
 /** Expected new current_holder_role per rule (spec 6.2). */
@@ -72,7 +75,7 @@ const EXPECTED_HOLDERS = [
     'T1' => 'cmo_registry', 'T2' => 'cmo', 'T3' => null, 'T4' => 'cmo', 'T5' => 'cmo',
     'T6' => 'legal_officer', 'T7' => 'ps_office', 'T8' => 'cmo', 'T9' => 'cmo', 'T10' => 'cmo',
     'T11' => null, 'T12' => 'legal_officer', 'T13' => 'cmo', 'T14' => null, 'T15V' => null, 'T15' => null,
-    'T16' => null, 'T17' => 'ps_office',
+    'T16' => null, 'T17' => 'ps_office', 'T18' => null, 'T19' => 'cmo_registry',
 ];
 
 const EXPECTED_PENDING_GUARDS = [
@@ -94,6 +97,8 @@ const EXPECTED_PENDING_GUARDS = [
     'T15' => [],
     'T16' => [],
     'T17' => [], // slice 10e: replaced by the real returned-by-PS guard
+    'T18' => [],
+    'T19' => [], // the same real guard as T1
 ];
 
 function rule(string $code): TransitionRule
@@ -140,9 +145,13 @@ function caseFor(TransitionRule $rule, array $attributes = []): ProcurementCase
 {
     // Slice 8d: T1 is guarded (clean readiness and a reference number), so its
     // case is a ready draft with a reference, as SubmitCase would prepare it.
-    if ($rule->code === 'T1' && $attributes === []) {
+    // Kyle, 2026-12-04: T19 (re-submission) has the same guard, so its case is the same ready draft, retracted.
+    if (in_array($rule->code, ['T1', 'T19'], true) && $attributes === []) {
         [$case] = readyDraft();
-        DB::table('cases')->where('id', $case->id)->update(['reference_no' => 'NR-1999-'.Str::upper(Str::random(6))]);
+        DB::table('cases')->where('id', $case->id)->update([
+            'reference_no' => 'NR-1999-'.Str::upper(Str::random(6)),
+            'status' => $rule->from[0]->value,
+        ]);
 
         return ProcurementCase::withoutGlobalScopes()->findOrFail($case->id);
     }
@@ -243,7 +252,7 @@ function expectNothingWritten(ProcurementCase $case, string $status): void
 
 // 1. Registry -------------------------------------------------------------------
 
-it('defines T1-T17 with the expected from and to statuses', function () {
+it('defines T1-T19 with the expected from and to statuses', function () {
     $actual = collect(TransitionRules::all())->mapWithKeys(fn (TransitionRule $r) => [
         $r->code => [array_map(fn (CaseStatus $s) => $s->value, $r->from), $r->to->value],
     ])->all();
@@ -370,7 +379,7 @@ it('rejects every status pair without an enabled rule', function () {
         }
     }
 
-    expect($checked)->toBe(14 * 14 - count($enabled))
+    expect($checked)->toBe(15 * 15 - count($enabled))
         ->and(transitionRows($case))->toBe(0)
         ->and(auditRows($case))->toBe(0);
 });
@@ -533,6 +542,40 @@ it('refuses any transition out of a terminal status', function (CaseStatus $term
     }
     expectNothingWritten($case, $terminal->value);
 })->with([CaseStatus::CLOSED, CaseStatus::WITHDRAWN, CaseStatus::REJECTED_FINAL]);
+
+// 9b. Retraction (Kyle, 2026-12-04) -------------------------------------------------
+
+it('lets the vendor retract from each status before the PS decides', function (CaseStatus $from) {
+    $org = vendorOrg();
+    $case = makeCase(['org_id' => $org->id, 'status' => $from]);
+
+    $result = service()->transition($case, CaseStatus::RETRACTED, vendorUser($org));
+
+    expect($result->status)->toBe(CaseStatus::RETRACTED)
+        ->and(statusInDb($case))->toBe('RETRACTED')
+        ->and(DB::table('case_transitions')->where('case_id', $case->id)->where('to_status', 'RETRACTED')
+            ->where('from_status', $from->value)->count())->toBe(1)
+        ->and(rule('T18')->code)->toBe('T18');
+})->with(fn () => array_values(array_filter(CaseStatus::cases(), fn (CaseStatus $s) => $s->isRetractable())));
+
+it('refuses retraction after the PS decides', function (CaseStatus $from) {
+    $org = vendorOrg();
+    $case = makeCase(['org_id' => $org->id, 'status' => $from]);
+
+    expect(fn () => service()->transition($case, CaseStatus::RETRACTED, vendorUser($org)))
+        ->toThrow(InvalidTransition::class);
+    expectNothingWritten($case, $from->value);
+})->with([CaseStatus::NON_OBJECTION_GRANTED, CaseStatus::REJECTED_FINAL, CaseStatus::WITHDRAWN, CaseStatus::DRAFT]);
+
+it('lets the vendor withdraw a retracted case', function () {
+    $org = vendorOrg();
+    $case = makeCase(['org_id' => $org->id, 'status' => CaseStatus::RETRACTED]);
+
+    $result = service()->transition($case, CaseStatus::WITHDRAWN, vendorUser($org), 'No longer needed');
+
+    expect($result->status)->toBe(CaseStatus::WITHDRAWN)
+        ->and(statusInDb($case))->toBe('WITHDRAWN');
+});
 
 // 10. Withdrawal --------------------------------------------------------------------
 

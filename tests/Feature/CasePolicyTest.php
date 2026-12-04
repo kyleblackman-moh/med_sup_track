@@ -160,10 +160,10 @@ it('casts ProcurementType category and is_active', function () {
         ->and($type->is_active)->toBeTrue();
 });
 
-it('has exactly 14 statuses and three terminal ones', function () {
+it('has exactly 15 statuses and three terminal ones', function () {
     $terminal = collect(CaseStatus::cases())->filter->isTerminal()->map->value->sort()->values()->all();
 
-    expect(CaseStatus::cases())->toHaveCount(14)
+    expect(CaseStatus::cases())->toHaveCount(15) // Kyle, 2026-12-04: RETRACTED
         ->and(collect(CaseStatus::cases())->every(fn ($s) => $s->name === $s->value))->toBeTrue()
         ->and($terminal)->toBe(['CLOSED', 'REJECTED_FINAL', 'WITHDRAWN']);
 });

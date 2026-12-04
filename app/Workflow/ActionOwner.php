@@ -24,7 +24,7 @@ use Illuminate\Database\Eloquent\Builder;
  * - IN_REVIEW: the desks still to record ("Technocrats", "CAB", or both);
  *   when neither is (the gate or a negative outcome): "CMO to Action"
  * - WITH_LEGAL: "Legal to Action"; WITH_PS: "PS to Action / Non-Objection"
- * - LETTER_ISSUED, CLOSED, WITHDRAWN, REJECTED_FINAL, DRAFT: the stage label
+ * - LETTER_ISSUED, CLOSED, WITHDRAWN, REJECTED_FINAL, DRAFT, RETRACTED: the stage label
  *
  * Vendor: CaseStatus::vendorLabel ("Under review" for every internal stage),
  * except "Vendor to view" while a query to the vendor is open.
@@ -115,7 +115,7 @@ final class ActionOwner
     /** Statuses that are an outcome, not a step: the pill keeps the stage label. */
     private static function isOutcome(CaseStatus $status): bool
     {
-        return in_array($status, [CaseStatus::DRAFT, CaseStatus::LETTER_ISSUED, CaseStatus::CLOSED, CaseStatus::WITHDRAWN, CaseStatus::REJECTED_FINAL], true);
+        return in_array($status, [CaseStatus::DRAFT, CaseStatus::RETRACTED, CaseStatus::LETTER_ISSUED, CaseStatus::CLOSED, CaseStatus::WITHDRAWN, CaseStatus::REJECTED_FINAL], true);
     }
 
     /** @return array{label: string, tone: string} */

@@ -459,7 +459,7 @@ it('never sends internal status values to the vendor', function () {
     $cases = collect(CaseStatus::cases())->map(fn ($s) => makeCase(['org_id' => $org->id, 'status' => $s]));
 
     $index = $this->actingAs($vendor)->get('/requests')->assertOk();
-    expect(pageProps($index)['requests']['data'])->toHaveCount(14);
+    expect(pageProps($index)['requests']['data'])->toHaveCount(15);
     expectVendorSafe(pageProps($index));
 
     foreach ($cases as $case) {

@@ -12,7 +12,7 @@ use Spatie\Permission\Models\Role;
 
 /** The expected matrix, written out independently of App\Enums\Role::permissions(). */
 const EXPECTED_ROLE_PERMISSIONS = [
-    'vendor_applicant' => ['case.submit', 'case.view_assigned', 'document.upload', 'document.download', 'case.withdraw_own'],
+    'vendor_applicant' => ['case.submit', 'case.view_assigned', 'document.upload', 'document.download', 'case.withdraw_own', 'case.retract_own'],
     // Kyle, 2026-12-03 (Group E): the CMO's Office keeps History.
     'cmo_registry' => ['case.view_assigned', 'document.upload', 'document.download', 'hardcopy.confirm', 'case.intake', 'case.history.view', 'cases.list', 'tracking.view'],
     'cmo' => [
