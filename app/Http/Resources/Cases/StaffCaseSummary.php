@@ -21,7 +21,8 @@ final class StaffCaseSummary
     public static function fields(ProcurementCase $case, ?CarbonImmutable $today = null): array
     {
         $today ??= CarbonImmutable::now(self::TIMEZONE)->startOfDay();
-        $submitted = $case->submitted_at?->copy()->setTimezone(self::TIMEZONE);
+        // Kyle, 2026-12-04: age counts from the latest submission (resubmitted_at after a retraction).
+        $submitted = $case->latestSubmittedAt()?->copy()->setTimezone(self::TIMEZONE);
 
         return [
             'id' => $case->id,

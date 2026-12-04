@@ -142,7 +142,7 @@ final class NextStep
             ->where('case_id', $this->case->getKey())
             ->where('to_status', $this->case->status->value)
             ->orderByDesc('id')
-            ->value('created_at') ?? $this->case->submitted_at;
+            ->value('created_at') ?? $this->case->latestSubmittedAt();
 
         if ($at === null) {
             return null;

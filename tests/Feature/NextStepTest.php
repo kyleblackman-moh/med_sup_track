@@ -407,3 +407,16 @@ it('lays out the Next Step card buttons with Export PDF just before the primary 
         ->and(file_exists("{$root}/forward-for-review.tsx"))->toBeFalse()
         ->and(file_exists("{$root}/send-to-unit.tsx"))->toBeTrue();
 });
+
+it('counts waiting since from the latest submission when no transition has the current status', function () {
+    $actors = nsActors();
+    $case = nsCase(S::SUBMITTED, $actors, [
+        'submitted_at' => CarbonImmutable::parse('2026-03-01 15:00:00', 'UTC'),
+        'resubmitted_at' => CarbonImmutable::parse('2026-03-12 15:00:00', 'UTC'),
+    ]);
+
+    $next = NextStep::for($case, $actors['cmo']);
+
+    expect($next['since'])->toBe('2026-03-12')
+        ->and($next['since_label'])->toBe('12 Mar 2026');
+});

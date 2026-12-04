@@ -195,3 +195,22 @@ it('rejects filters that are not dates or not a request type', function (array $
     'unknown type' => [['type' => 999999999], 'type'],
     'type not a number' => [['type' => 'abc'], 'type'],
 ]);
+
+it('charges no unit for the days a case was retracted', function () {
+    // In review 1 to 4 March (3 days), retracted 4 to 9 March (5 days), back with the CMO and withdrawn on 10 March.
+    $case = dwellFixtureCase([
+        [S::SUBMITTED, '1999-03-01 14:00'], [S::IN_REVIEW, '1999-03-01 15:00'], [S::RETRACTED, '1999-03-04 14:00'],
+        [S::SUBMITTED, '1999-03-09 14:00'], [S::WITHDRAWN, '1999-03-10 14:00'],
+    ]);
+    // The old round's technical row was cancelled by the retraction (RetractCase).
+    (new CaseAssignment)->forceFill([
+        'case_id' => $case->id, 'role' => Role::Technocrat->value, 'purpose' => 'technical',
+        'assigned_at' => dwellAt('1999-03-01 15:00'), 'cancelled_at' => dwellAt('1999-03-04 14:00'),
+    ])->save();
+
+    $units = dwellUnits(dwellProps(['from' => '1999-03-01', 'to' => '1999-03-01']));
+
+    expect($units['technocrats']['average'])->toBe(3.0)
+        ->and($units['cmo']['average'])->toBe(1.0) // 1 March (SUBMITTED to IN_REVIEW the same day: 0) plus 9 to 10 March
+        ->and($units['legal']['cases'])->toBe(0);
+});

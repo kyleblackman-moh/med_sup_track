@@ -40,7 +40,7 @@ class StaffCaseController extends Controller
 {
     private const PER_PAGE = 25;
 
-    /** 'days' is days since submission: submitted_at in the opposite direction. */
+    /** 'days' is days since the latest submission: that date in the opposite direction. */
     private const SORTS = ['submitted_at', 'reference_no', 'status', 'days'];
 
     public function index(Request $request): Response|RedirectResponse
@@ -75,7 +75,7 @@ class StaffCaseController extends Controller
         $sort = $filters['sort'] ?? 'submitted_at';
         $dir = $filters['dir'] ?? 'desc';
         [$column, $columnDir] = $sort === 'days'
-            ? ['submitted_at', $dir === 'asc' ? 'desc' : 'asc']
+            ? ['latest_submission', $dir === 'asc' ? 'desc' : 'asc']
             : [$sort, $dir];
 
         // Every filter except the status ones (status, awaiting): the page and the status chips' counts share it.
@@ -100,7 +100,10 @@ class StaffCaseController extends Controller
             ])
             ->when($filters['status'] ?? null, fn ($q, $v) => $q->where('cases.status', $v))
             ->when(($filters['awaiting'] ?? null) === 'funding', fn ($q) => self::awaitingFunding($q))
-            ->orderBy("cases.{$column}", $columnDir)
+            // Kyle, 2026-12-04: 'days' follows the latest submission (resubmitted_at, else submitted_at).
+            ->when($column === 'latest_submission',
+                fn ($q) => $q->orderByRaw('COALESCE(cases.resubmitted_at, cases.submitted_at) '.($columnDir === 'asc' ? 'asc' : 'desc')),
+                fn ($q) => $q->orderBy("cases.{$column}", $columnDir))
             ->orderBy('cases.id', $columnDir)
             ->paginate(self::PER_PAGE)
             ->withQueryString();

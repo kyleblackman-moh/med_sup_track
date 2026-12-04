@@ -215,6 +215,19 @@ it('lists the expected columns, without drafts', function () {
         ->and($row['days_since_submitted'])->toBe(3);
 });
 
+it('counts a resubmitted case\'s age, and the days sort, from the latest submission', function () {
+    $org = vendorOrg();
+    $cmo = caseUser(Role::Cmo);
+    $old = staffCase(['org_id' => $org->id, 'submitted_at' => now()->subDays(10)]);
+    $resubmitted = staffCase(['org_id' => $org->id, 'submitted_at' => now()->subDays(20), 'resubmitted_at' => now()->subDays(2)]);
+
+    $rows = collect(pageProps($this->actingAs($cmo)->get(route('cases.index', ['org' => $org->id])))['cases']['data'])->keyBy('id');
+
+    expect($rows[$resubmitted->id]['days_since_submitted'])->toBe(2)
+        ->and($rows[$old->id]['days_since_submitted'])->toBe(10)
+        ->and(listedIds($cmo, $org, ['sort' => 'days', 'dir' => 'desc']))->toBe([$old->id, $resubmitted->id]);
+});
+
 it('truncates the item description on the server', function () {
     $org = vendorOrg();
     $case = staffCase(['org_id' => $org->id]);

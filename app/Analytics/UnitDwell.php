@@ -143,6 +143,36 @@ final class UnitDwell
     }
 
     /**
+     * The spans with the cut spans removed (both lists already merged).
+     *
+     * @param  list<array{0: CarbonImmutable, 1: CarbonImmutable}>  $spans
+     * @param  list<array{0: CarbonImmutable, 1: CarbonImmutable}>  $cuts
+     * @return list<array{0: CarbonImmutable, 1: CarbonImmutable}>
+     */
+    public static function subtract(array $spans, array $cuts): array
+    {
+        foreach ($cuts as [$cutStart, $cutEnd]) {
+            $next = [];
+            foreach ($spans as [$start, $end]) {
+                if ($cutEnd->lessThanOrEqualTo($start) || $cutStart->greaterThanOrEqualTo($end)) {
+                    $next[] = [$start, $end];
+
+                    continue;
+                }
+                if ($start->lessThan($cutStart)) {
+                    $next[] = [$start, $cutStart];
+                }
+                if ($end->greaterThan($cutEnd)) {
+                    $next[] = [$cutEnd, $end];
+                }
+            }
+            $spans = $next;
+        }
+
+        return $spans;
+    }
+
+    /**
      * The summary from plain per-case data (no database), for summarise()'s
      * callers and the unit tests. Each case:
      *
@@ -195,8 +225,18 @@ final class UnitDwell
                 }
             }
 
+            // Kyle, 2026-12-04: the clock stops while the case is RETRACTED (the vendor has it).
+            // RETRACTED maps to no unit, so no status stay is charged; assignment and query
+            // spans are cut by it too, in case a row outlived the retraction.
+            $retracted = [];
+            foreach ($statusStays as $stay) {
+                if ($stay['status'] === CaseStatus::RETRACTED) {
+                    $retracted[] = [$stay['entered'], $stay['left'] ?? $end];
+                }
+            }
+
             foreach ($spans as $unit => $unitSpans) {
-                $merged = self::merge($unitSpans);
+                $merged = self::subtract(self::merge($unitSpans), self::merge($retracted));
                 if ($merged === []) {
                     continue;
                 }

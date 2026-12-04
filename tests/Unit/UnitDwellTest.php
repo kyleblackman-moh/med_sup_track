@@ -190,6 +190,52 @@ it('stops open spans at a closed case and runs them to now on a live one', funct
         ->and($units['cmo'])->toMatchArray(['average' => 2.0, 'median' => 2.0, 'cases' => 2]);
 });
 
+it('charges no unit for the time a case spends retracted', function () {
+    $now = utcAt('2026-12-10 16:00');
+    // In review 1 to 4 Nov (3 days), retracted 4 to 9 Nov (5 days, charged to nobody), back in review from 9 Nov.
+    $moves = [
+        [S::SUBMITTED, utcAt('2026-11-01 14:00')],
+        [S::IN_REVIEW, utcAt('2026-11-01 14:00')],
+        [S::RETRACTED, utcAt('2026-11-04 14:00')],
+        [S::SUBMITTED, utcAt('2026-11-09 14:00')],
+        [S::WITH_LEGAL, utcAt('2026-11-09 15:00')],
+        [S::WITHDRAWN, utcAt('2026-11-10 14:00')],
+    ];
+    $reviewed = dwellCase('A', $moves, [
+        // An old-round row never closed (defensive): still stops at the retraction, not the case's end.
+        'assignments' => [['purpose' => 'technical', 'assigned_at' => utcAt('2026-11-01 14:00'), 'completed_at' => null, 'cancelled_at' => null]],
+        'vendor_queries' => [['start' => utcAt('2026-11-02 14:00'), 'end' => null]],
+    ]);
+
+    $summary = UnitDwell::summarise([$reviewed], $now);
+    $units = unitsByKey($summary);
+
+    // The open row runs 1 to 4 Nov (3) and 9 to 10 Nov (1); the 5 retracted days are cut. Never 9.
+    expect($units['technocrats'])->toMatchArray(['average' => 4.0, 'cases' => 1])
+        // The query to the vendor, open from 2 Nov: 2 to 4 Nov (2) and 9 to 10 Nov (1).
+        ->and($units['vendor'])->toMatchArray(['average' => 3.0, 'cases' => 1])
+        // Status stays: nothing is charged to the CMO's Office for the retracted days; Legal has 9 to 10 Nov.
+        ->and($units['cmo']['average'])->toBe(0.0)
+        ->and($units['legal']['average'])->toBe(1.0);
+});
+
+it('ends the stay before a retraction at the retraction and stops a retracted case there', function () {
+    $now = utcAt('2026-12-10 16:00');
+    $retracted = dwellCase('R', [
+        [S::SUBMITTED, utcAt('2026-11-01 14:00')],
+        [S::IN_REVIEW, utcAt('2026-11-02 14:00')],
+        [S::RETRACTED, utcAt('2026-11-05 14:00')],
+    ], [
+        'assignments' => [['purpose' => 'funding', 'assigned_at' => utcAt('2026-11-02 14:00'), 'completed_at' => null, 'cancelled_at' => null]],
+    ]);
+
+    $units = unitsByKey(UnitDwell::summarise([$retracted], $now));
+
+    // Still retracted at "now" (10 Dec): the open funding row stops on 5 Nov, 3 days, not 38.
+    expect($units['cab'])->toMatchArray(['average' => 3.0, 'cases' => 1])
+        ->and($units['cmo']['average'])->toBe(1.0);
+});
+
 it('counts a final rejection as the decision, never a withdrawal or a return to the CMO', function () {
     $now = utcAt('2026-12-03 16:00');
     $rejected = dwellCase('R', [

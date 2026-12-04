@@ -211,7 +211,8 @@ final class WorkQueue
                     continue;
                 }
 
-                $since = $from === 'submitted' ? $case->submitted_at : ($case->entered_status_at ?? $case->submitted_at);
+                // Kyle, 2026-12-04: the clock counts from the latest submission (a retraction starts a new round).
+                $since = $from === 'submitted' ? $case->latestSubmittedAt() : ($case->entered_status_at ?? $case->latestSubmittedAt());
                 $since = $since !== null ? CarbonImmutable::parse($since)->utc() : null;
 
                 $items[] = [
