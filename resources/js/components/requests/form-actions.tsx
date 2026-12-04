@@ -11,6 +11,8 @@ interface FormActionsProps {
     onNext: () => void;
     /** Opens the shared delete confirmation; omitted when the draft cannot be deleted. */
     onDelete?: () => void;
+    /** A retracted request is no longer a draft: its save button reads Save Changes. */
+    retracted?: boolean;
 }
 
 /**
@@ -19,7 +21,7 @@ interface FormActionsProps {
  * (secondary first, primary last). Form actions never go in the page header
  * (CLAUDE.md, UI).
  */
-export function FormActions({ isFirst, isLast, dirty, processing, onBack, onSave, onNext, onDelete }: FormActionsProps) {
+export function FormActions({ isFirst, isLast, dirty, processing, onBack, onSave, onNext, onDelete, retracted = false }: FormActionsProps) {
     return (
         <div className="bg-base-100 border-base-300 sticky bottom-0 z-10 -mx-4 border-t px-4 py-3 lg:-mx-6 lg:px-6">
             <div className="flex flex-wrap items-center gap-2 [&_.btn]:capitalize">
@@ -43,7 +45,7 @@ export function FormActions({ isFirst, isLast, dirty, processing, onBack, onSave
                 </span>
                 <button type="button" className="btn btn-sm" onClick={onSave} disabled={!dirty || processing}>
                     <Save className="size-4" aria-hidden="true" />
-                    Save Draft
+                    {retracted ? 'Save Changes' : 'Save Draft'}
                 </button>
                 <button type="button" className="btn btn-sm btn-primary" onClick={onNext} disabled={processing}>
                     {isLast ? 'Review and Submit' : 'Next'}

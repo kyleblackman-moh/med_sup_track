@@ -443,7 +443,7 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
                             {can.edit && (
                                 <BarButton variant="outline" disabled={savingDraft} onClick={() => void saveDraft()}>
                                     <Save aria-hidden="true" className="size-4" />
-                                    {savingDraft ? 'Saving…' : 'Save Draft'}
+                                    {savingDraft ? 'Saving…' : detail.retracted ? 'Save Changes' : 'Save Draft'}
                                 </BarButton>
                             )}
                             {/* v0.4: while anything blocks, the count links to the first problem and Review and Submit waits. */}

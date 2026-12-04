@@ -139,7 +139,7 @@ export default function Edit({ case: detail, readiness, config, documents, can }
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Edit Draft Request" />
+            <Head title={detail.retracted ? 'Edit Request' : 'Edit Draft Request'} />
 
             <div className="w-full min-w-0 space-y-4 px-4 pt-4 lg:px-6">
                 {/* Status only: the form's actions are in the footer row at the bottom (CLAUDE.md, UI). */}
@@ -244,6 +244,7 @@ export default function Edit({ case: detail, readiness, config, documents, can }
                     onSave={() => saveThen()}
                     onNext={goNext}
                     onDelete={can.delete ? () => setDeleting(true) : undefined}
+                    retracted={detail.retracted}
                 />
             </div>
             <DeleteDraftDialog caseId={deleting ? detail.id : null} onClose={() => setDeleting(false)} />

@@ -5,7 +5,6 @@ namespace App\Submissions;
 use App\Enums\AuditAction;
 use App\Enums\CaseStatus;
 use App\Enums\OrderKind;
-use App\Enums\Permission;
 use App\Enums\RfqAudience;
 use App\Enums\TrackStatus;
 use App\Enums\VariationRowKind;
@@ -60,7 +59,7 @@ final class SubmitCase
             $from = $locked->status;
             $resubmit = $from === CaseStatus::RETRACTED;
 
-            Gate::forUser($actor)->authorize('act', [$locked, $resubmit ? Permission::CaseRetractOwn->value : Permission::CaseSubmit->value]);
+            Gate::forUser($actor)->authorize('act', [$locked, $locked->submitPermission()]);
 
             // Slice V2-1: data in a section this type hides is discarded, so staff
             // never see stale data. Rolled back with everything else if the submit

@@ -76,7 +76,8 @@ final class SaveRequisition
             throw new DraftNotEditable($case->status instanceof CaseStatus ? $case->status : null);
         }
 
-        $gate->authorize('act', [$case, Permission::CaseSubmit->value]);
+        // The same status-chosen permission as SubmitCase: case.retract_own for a RETRACTED case.
+        $gate->authorize('act', [$case, $case->submitPermission()]);
 
         $idMap = [];
         $rowIds = [];

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\CaseStatus;
 use App\Enums\OrderKind;
+use App\Enums\Permission;
 use App\Enums\TrackStatus;
 use App\Enums\VariationRowKind;
 use App\Models\Scopes\VisibleToUserScope;
@@ -81,6 +82,15 @@ class ProcurementCase extends Model
         } finally {
             self::$statusWriteDepth--;
         }
+    }
+
+    /**
+     * The permission that edits and submits this case, as SubmitCase checks it: a RETRACTED
+     * case is re-submitted under case.retract_own (T19), a DRAFT under case.submit (T1).
+     */
+    public function submitPermission(): string
+    {
+        return ($this->status === CaseStatus::RETRACTED ? Permission::CaseRetractOwn : Permission::CaseSubmit)->value;
     }
 
     /** When the CMO's office last received it: the re-submission if there was one, else the first submission. */
