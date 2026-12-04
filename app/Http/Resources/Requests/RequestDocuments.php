@@ -3,6 +3,7 @@
 namespace App\Http\Resources\Requests;
 
 use App\Documents\DocumentAccess;
+use App\Enums\CaseStatus;
 use App\Models\Document;
 use App\Models\ProcurementCase;
 use App\Models\ProcurementTypeDocument;
@@ -42,7 +43,8 @@ final class RequestDocuments
             'status_label' => $d->scan_status->label(),
             'can_download' => $gate->allows('download', $d),
             'can_replace' => $editable,
-            'can_withdraw' => $editable,
+            // Kyle, 2026-12-04: not for a document from the submitted application of a retracted case.
+            'can_withdraw' => $editable && ($case->status !== CaseStatus::RETRACTED || ! DocumentAccess::fromSubmittedApplication($d)),
         ];
 
         $groups = $configured->map(fn (ProcurementTypeDocument $requirement) => [

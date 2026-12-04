@@ -72,7 +72,7 @@ final class SaveRequisition
         // Visibility first, so users who cannot see the case learn nothing about it.
         $gate->authorize('view', $case);
 
-        if ($case->status !== CaseStatus::DRAFT) {
+        if (! $case->status->isVendorEditable()) {
             throw new DraftNotEditable($case->status instanceof CaseStatus ? $case->status : null);
         }
 
@@ -85,7 +85,7 @@ final class SaveRequisition
         DB::transaction(function () use ($case, $user, $data, $lenient, $alreadyDropped, &$idMap, &$rowIds, &$dropped) {
             $locked = ProcurementCase::withoutGlobalScopes()->whereKey($case->getKey())->lockForUpdate()->firstOrFail();
 
-            if ($locked->status !== CaseStatus::DRAFT) {
+            if (! $locked->status->isVendorEditable()) {
                 throw new DraftNotEditable($locked->status instanceof CaseStatus ? $locked->status : null);
             }
 

@@ -423,7 +423,7 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
                 {/* V2-4: the white card action bar at the end of the content (design.md section 7). */}
                 <StickyActionBar
                     left={
-                        can.edit && (
+                        can.delete && (
                             <BarButton variant="outline" className="btn-error" onClick={() => setDeleting(true)}>
                                 <Trash2 aria-hidden="true" className="size-4" />
                                 Delete Draft

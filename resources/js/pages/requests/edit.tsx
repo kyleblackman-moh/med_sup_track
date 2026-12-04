@@ -27,7 +27,7 @@ interface Props {
     readiness: Readiness;
     config: FormConfig & { uploads: UploadRules };
     documents: DocumentGroup[];
-    can: { edit: boolean };
+    can: { edit: boolean; delete: boolean };
 }
 
 type FormData = { requisition: Record<string, string> };
@@ -240,7 +240,7 @@ export default function Edit({ case: detail, readiness, config, documents, can }
                     onBack={goBack}
                     onSave={() => saveThen()}
                     onNext={goNext}
-                    onDelete={can.edit ? () => setDeleting(true) : undefined}
+                    onDelete={can.delete ? () => setDeleting(true) : undefined}
                 />
             </div>
             <DeleteDraftDialog caseId={deleting ? detail.id : null} onClose={() => setDeleting(false)} />

@@ -233,7 +233,7 @@ class RequestController extends Controller
     {
         Gate::authorize('view', $procurementCase);
 
-        if ($procurementCase->status !== CaseStatus::DRAFT) {
+        if (! $procurementCase->status->isVendorEditable()) {
             return to_route('requests.show', $procurementCase);
         }
 
@@ -249,7 +249,8 @@ class RequestController extends Controller
             'readiness' => (new ReadinessResource($readiness->evaluate($procurementCase)))->resolve($request),
             'config' => [...FormConfig::for($procurementCase->procurementType), 'uploads' => RequestDocuments::uploadRules()],
             'documents' => RequestDocuments::for($procurementCase, $request->user()),
-            'can' => $this->can($request, ['edit' => true]),
+            // Delete stays DRAFT only: a retracted request is edited, never deleted.
+            'can' => $this->can($request, ['edit' => true, 'delete' => $procurementCase->status === CaseStatus::DRAFT]),
         ]);
     }
 
@@ -265,7 +266,7 @@ class RequestController extends Controller
     {
         Gate::authorize('view', $procurementCase);
 
-        if ($procurementCase->status !== CaseStatus::DRAFT) {
+        if (! $procurementCase->status->isVendorEditable()) {
             return to_route('requests.show', $procurementCase);
         }
 
@@ -299,7 +300,7 @@ class RequestController extends Controller
     {
         Gate::authorize('view', $procurementCase);
 
-        if ($procurementCase->status !== CaseStatus::DRAFT) {
+        if (! $procurementCase->status->isVendorEditable()) {
             return $this->notEditable($procurementCase);
         }
 
@@ -455,6 +456,7 @@ class RequestController extends Controller
             'hardcopy_notice' => RequestReceipt::HARDCOPY_NOTICE,
             'can' => fn () => $this->can($request, [
                 'edit' => true,
+                'delete' => $case->status === CaseStatus::DRAFT,
                 'submit' => Gate::allows('act', [$case, self::PERMISSION->value]),
             ]),
         ]);

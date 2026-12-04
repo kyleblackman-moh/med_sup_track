@@ -96,7 +96,7 @@ export interface AdHocPageProps {
     documents: DocumentGroup[];
     saved: SavedFlash | null;
     hardcopy_notice: string;
-    can: { edit: boolean; submit: boolean; requests: boolean };
+    can: { edit: boolean; delete: boolean; submit: boolean; requests: boolean };
     errors: Record<string, string>;
 }
 
