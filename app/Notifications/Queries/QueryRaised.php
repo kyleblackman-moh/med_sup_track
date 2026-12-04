@@ -14,11 +14,11 @@ final class QueryRaised extends QueryNotification
 
     protected function staffSubject(): string
     {
-        return 'Query for You on '.$this->reference();
+        return ($this->cmoCopy ? 'Query Raised on ' : 'Query for You on ').$this->reference();
     }
 
     protected function staffLine(): string
     {
-        return 'A query on this case is waiting for your answer.';
+        return $this->cmoCopy ? 'A query on this case has reached a desk and is waiting for an answer.' : 'A query on this case is waiting for your answer.';
     }
 }

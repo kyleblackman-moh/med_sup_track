@@ -62,7 +62,8 @@ abstract class StaffCaseNotification extends CaseNotification
             return null;
         }
 
-        return 'Case '.$this->reference().($this->item !== null ? ' ('.$this->item.')' : '').' is now with '.$unit.' and needs your action.';
+        // The CMO's Office copy is not the unit's action: it only says where the case now is.
+        return 'Case '.$this->reference().($this->item !== null ? ' ('.$this->item.')' : '').' is now with '.$unit.($this->cmoCopy ? '.' : ' and needs your action.');
     }
 
     /** Title Case subject for the email. */

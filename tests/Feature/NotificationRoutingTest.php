@@ -4,6 +4,7 @@ use App\Enums\CaseStatus as S;
 use App\Enums\Role;
 use App\Events\CaseTransitioned;
 use App\Events\HardcopyRecorded;
+use App\Events\PasswordChanged;
 use App\Models\CaseAssignment;
 use App\Models\ProcurementCase;
 use App\Models\QueryRoute;
@@ -43,6 +44,7 @@ use App\Workflow\TransitionRules;
 use Database\Seeders\ProcurementTypeSeeder;
 use Database\Seeders\QueryRouteSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -203,7 +205,7 @@ it('tells the CMO Legal confirmed (info) and the PS office the file arrived (act
     nrTransition($case, S::WITH_LEGAL, S::WITH_PS, $this->a['legal']);
 
     expect(nrTo(LegalConfirmed::class))->toBe(nrIds('cmo'))
-        ->and(nrTo(FileSentToPs::class))->toBe(nrIds('ps'))
+        ->and(nrTo(FileSentToPs::class))->toBe(nrIds('cmo', 'ps'))
         ->and(LegalConfirmed::for($case)->kind())->toBe(CaseNotification::INFO);
 });
 
@@ -211,7 +213,7 @@ it('does not send Legal Confirmed when a returned case goes back to the PS', fun
     nrTransition(qvCase($this->a, S::WITH_PS), S::RETURNED_TO_CMO, S::WITH_PS);
 
     expect(nrTo(LegalConfirmed::class))->toBe([])
-        ->and(nrTo(FileSentToPs::class))->toBe(nrIds('ps'));
+        ->and(nrTo(FileSentToPs::class))->toBe(nrIds('cmo', 'ps'));
 });
 
 it('tells the CMO to issue the letter (action) and the submitter it was approved', function () {
@@ -373,21 +375,66 @@ it('tells a Technocrat assigned for review, and CAB asked to confirm funding, in
         (new CaseAssignment)->forceFill(['case_id' => $case->id, 'role' => $role, 'purpose' => $purpose, 'user_id' => $this->a[$key]->id, 'assigned_at' => now()])->save();
     }
 
-    expect(nrTo(CaseAssigned::class))->toBe(nrIds('tech', 'cab'));
+    // Kyle, 2026-12-04: the CMO's Office is copied, once per unit.
+    expect(nrTo(CaseAssigned::class))->toBe(nrIds('cmo', 'tech', 'cab'));
     $titles = fn (string $k) => collect(nrReceived($this->a[$k]))->map->title()->all();
     // Kyle, 2026-12-03 (Groups C, F): the case is with a unit.
     expect($titles('tech'))->toBe(['Case '.$case->reference_no.' Is Now With Technocrats'])
-        ->and($titles('cab'))->toBe(['Case '.$case->reference_no.' Is Now With CAB']);
+        ->and($titles('cab'))->toBe(['Case '.$case->reference_no.' Is Now With CAB'])
+        ->and($titles('cmo'))->toBe(['Case '.$case->reference_no.' Is Now With Technocrats', 'Case '.$case->reference_no.' Is Now With CAB']);
+    Notification::assertSentToTimes($this->a['cmo'], CaseAssigned::class, 2);
+
+    // The unit's line is an action for the unit; the CMO's copy only says where the case is.
+    $line = fn (string $k, int $i) => nrReceived($this->a[$k])[$i]->toMail($this->a[$k])->introLines[0];
+    expect($line('tech', 0))->toEndWith('is now with Technocrats and needs your action.')
+        ->and($line('cmo', 0))->toEndWith('is now with Technocrats.')
+        ->and($line('cmo', 1))->toEndWith('is now with CAB.');
+});
+
+it('copies the CMO once per round, not once per unit member', function () {
+    $case = makeCase(['org_id' => $this->a['vendor']->org_id, 'created_by' => $this->a['vendor']->id, 'status' => S::IN_REVIEW, 'reference_no' => 'NR-NR-'.Str::upper(Str::random(6))]);
+    foreach (['tech', 'tech_named'] as $key) {
+        (new CaseAssignment)->forceFill(['case_id' => $case->id, 'role' => 'technocrat', 'purpose' => 'technical', 'user_id' => $this->a[$key]->id, 'assigned_at' => now()])->save();
+    }
+
+    expect(nrTo(CaseAssigned::class))->toBe(nrIds('cmo', 'tech', 'tech_named'));
+    Notification::assertSentToTimes($this->a['cmo'], CaseAssigned::class, 1);
+});
+
+it('notifies a CMO who is also the direct recipient once, as the recipient and not as a copy', function () {
+    $case = makeCase(['org_id' => $this->a['vendor']->org_id, 'created_by' => $this->a['vendor']->id, 'status' => S::IN_REVIEW, 'reference_no' => 'NR-NR-'.Str::upper(Str::random(6))]);
+    (new CaseAssignment)->forceFill(['case_id' => $case->id, 'role' => 'technocrat', 'purpose' => 'technical', 'user_id' => $this->a['cmo']->id, 'assigned_at' => now()])->save();
+
+    Notification::assertSentToTimes($this->a['cmo'], CaseAssigned::class, 1);
+    expect(nrReceived($this->a['cmo'])[0]->cmoCopy)->toBeFalse()
+        ->and(nrReceived($this->a['cmo'])[0]->toMail($this->a['cmo'])->introLines[0])->toEndWith('and needs your action.');
+});
+
+it('sends the CMO copy by bell and email even when the notice is info (bell only) for its own recipients', function () {
+    $case = qvCase($this->a, S::IN_REVIEW);
+    $info = new DirectQueryActivity((string) $case->id, $case->reference_no);
+
+    expect($info->kind())->toBe(CaseNotification::INFO)
+        ->and($info->via($this->a['cmo']))->toBe([CaseDatabaseChannel::class])
+        ->and($info->asCmoCopy()->via($this->a['cmo']))->toBe([CaseDatabaseChannel::class, 'mail'])
+        ->and($info->cmoCopy)->toBeFalse(); // the original is untouched
+
+    // Every case notice the CMO is copied on emails: here a Legal arrival the CMO is not otherwise told about.
+    nrTransition(qvCase($this->a, S::WITH_LEGAL), S::FILE_PREPARED, S::WITH_LEGAL);
+    $copy = collect(nrReceived($this->a['cmo']))->first(fn ($n) => $n instanceof FileSentToLegal);
+    expect($copy->cmoCopy)->toBeTrue()
+        ->and($copy->via($this->a['cmo']))->toContain('mail')
+        ->and($copy->toMail($this->a['cmo'])->introLines[0])->toEndWith('is now with Legal Unit.');
 });
 
 it('tells the assigned Legal officer the file arrived (action), else every legal.confirm holder', function () {
     nrTransition(qvCase($this->a, S::WITH_LEGAL), S::FILE_PREPARED, S::WITH_LEGAL);
-    expect(nrTo(FileSentToLegal::class))->toBe(nrIds('legal'));
+    expect(nrTo(FileSentToLegal::class))->toBe(nrIds('cmo', 'legal'));
 
     Notification::fake();
     $unassigned = makeCase(['org_id' => $this->a['vendor']->org_id, 'created_by' => $this->a['vendor']->id, 'status' => S::WITH_LEGAL, 'reference_no' => 'NR-NR-'.Str::upper(Str::random(6))]);
     nrTransition($unassigned, S::FILE_PREPARED, S::WITH_LEGAL);
-    expect(nrTo(FileSentToLegal::class))->toBe(nrIds('legal', 'legal_unassigned', 'legal_named'));
+    expect(nrTo(FileSentToLegal::class))->toBe(nrIds('cmo', 'legal', 'legal_unassigned', 'legal_named'));
 });
 
 // Queries ----------------------------------------------------------------------------------
@@ -402,15 +449,20 @@ it('holds a Legal query for the CMO and tells the Technocrats only once forwarde
 
     $held = qvHeld($query);
     $this->actingAs($this->a['cmo'])->post(route('cases.queries.forward', [$case, $query->id, $held->id]), ['officer_id' => $this->a['tech_named']->id])->assertSessionHasNoErrors();
-    expect(nrTo(QueryRaised::class))->toBe(nrIds('tech', 'tech_named'))
+    // The CMO's Office is copied on the query that reached the desk (Kyle, 2026-12-04).
+    expect(nrTo(QueryRaised::class))->toBe(nrIds('cmo', 'tech', 'tech_named'))
         ->and(nrTo(QueryRaised::class))->not->toContain($this->a['tech_unassigned']->id);
+    $copy = collect(nrReceived($this->a['cmo']))->first(fn ($n) => $n instanceof QueryRaised);
+    expect($copy->cmoCopy)->toBeTrue()
+        ->and($copy->title())->toBe('Query Raised on '.$case->reference_no)
+        ->and($copy->via($this->a['cmo']))->toContain('mail');
 
     $this->actingAs($this->a['tech_named'])->post(route('cases.queries.reply', [$case, $query->id]), ['body' => 'Answer words NR'])->assertSessionHasNoErrors();
     expect(nrTo(ForwardResponse::class))->toBe(nrIds('cmo'))
         ->and(nrTo(QueryAnswered::class))->toBe([]);
 
     $this->actingAs($this->a['cmo'])->post(route('cases.queries.forward', [$case, $query->id, qvHeld($query)->id]))->assertSessionHasNoErrors();
-    expect(nrTo(QueryAnswered::class))->toBe(nrIds('legal'));
+    expect(nrTo(QueryAnswered::class))->toBe(nrIds('cmo', 'legal'));
 
     foreach ([ForwardRequired::class, ForwardResponse::class, QueryRaised::class, QueryAnswered::class] as $class) {
         expect((new $class($case->id, $case->reference_no))->kind())->toBe(CaseNotification::ACTION);
@@ -425,11 +477,11 @@ it('holds a PS query for the CMO and tells Legal only once forwarded, then the P
         ->and(nrTo(QueryRaised::class))->toBe([]);
 
     $this->actingAs($this->a['cmo'])->post(route('cases.queries.forward', [$case, $query->id, qvHeld($query)->id]))->assertSessionHasNoErrors();
-    expect(nrTo(QueryRaised::class))->toBe(nrIds('legal'));
+    expect(nrTo(QueryRaised::class))->toBe(nrIds('cmo', 'legal'));
 
     $this->actingAs($this->a['legal'])->post(route('cases.queries.reply', [$case, $query->id]), ['body' => 'Legal answer NR'])->assertSessionHasNoErrors();
     $this->actingAs($this->a['cmo'])->post(route('cases.queries.forward', [$case, $query->id, qvHeld($query)->id]))->assertSessionHasNoErrors();
-    expect(nrTo(QueryAnswered::class))->toBe(nrIds('ps'));
+    expect(nrTo(QueryAnswered::class))->toBe(nrIds('cmo', 'ps'));
 });
 
 // Kyle, 2026-12-03 (D4): every route goes via the CMO, so a Technocrat's query to the vendor is held both ways.
@@ -451,7 +503,7 @@ it('holds a Technocrat query to the vendor for the CMO, tells the vendor once fo
         ->and(nrTo(QueryAnswered::class))->toBe([]);
 
     $this->actingAs($this->a['cmo'])->post(route('cases.queries.forward', [$case, $query->id, qvHeld($query)->id]))->assertSessionHasNoErrors();
-    expect(nrTo(QueryAnswered::class))->toBe(nrIds('tech'))
+    expect(nrTo(QueryAnswered::class))->toBe(nrIds('cmo', 'tech'))
         ->and(nrTo(DirectQueryActivity::class))->toBe([]);
 });
 
@@ -560,6 +612,28 @@ it('never puts query text, reasons or internal document names in a vendor notifi
     }
 });
 
+// Kyle, 2026-12-04: the CMO's copy covers staff case notices only.
+it('never copies the CMO on a vendor notice, an account notice or an infected-upload notice', function () {
+    $case = qvCase($this->a, S::WITH_PS);
+
+    nrTransition($case, S::WITH_PS, S::REJECTED_FINAL, $this->a['ps']);
+    PasswordChanged::dispatch((int) $this->a['vendor']->id);
+    event(new PasswordReset($this->a['tech']));
+
+    expect(nrTo(VendorApplicationRejected::class))->toBe(nrIds('vendor'))
+        ->and(nrTo(App\Notifications\PasswordChanged::class))->toBe(nrIds('tech', 'vendor'))
+        ->and(nrReceived($this->a['cmo']))->toBe([]);
+
+    // Vendor-facing query and approval notices: the CMO gets only the staff ones, never a Vendor* class.
+    qvDrive($this->a, qvCase($this->a, S::IN_REVIEW), nrRoute('technocrat', 'vendor_applicant'), 'tech', 'vendor', null, 'delivered');
+    nrTransition($case, S::WITH_PS, S::NON_OBJECTION_GRANTED, $this->a['ps']);
+    foreach (nrReceived($this->a['cmo']) as $n) {
+        expect($n)->not->toBeInstanceOf(VendorNotification::class);
+    }
+    expect(nrTo(VendorQueryReceived::class))->toBe(nrIds('vendor'))
+        ->and(nrTo(VendorApplicationApproved::class))->toBe(nrIds('vendor'));
+});
+
 // Rollback and permissions -----------------------------------------------------------------
 
 // Kyle, 2026-12-03 (Group D1): the automatic intake (T2, as the system) tells nobody more.
@@ -611,6 +685,6 @@ it('resolves recipients by permission: renaming the roles does not stop delivery
     nrTransition($case, S::WITH_LEGAL, S::WITH_PS, $this->a['legal']);
 
     expect(nrTo(CaseSubmitted::class))->toBe(nrIds('cmo', 'registry'))
-        ->and(nrTo(FileSentToLegal::class))->toBe(nrIds('legal'))
-        ->and(nrTo(FileSentToPs::class))->toBe(nrIds('ps'));
+        ->and(nrTo(FileSentToLegal::class))->toBe(nrIds('cmo', 'legal'))
+        ->and(nrTo(FileSentToPs::class))->toBe(nrIds('cmo', 'ps'));
 });

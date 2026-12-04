@@ -662,6 +662,8 @@ The vendor's request letter is generated as a PDF from the saved application (`A
 
 **Unit emails [Decided 2026-12-03, Kyle].** When a case moves to a staff unit, every active member of that unit is emailed: "Case {ref} ({item}) is now with {unit} and needs your action.", with a link to the case. These are the existing stage emails (case submitted, review requested, sent to Legal, sent to the PS Office, returned to the CMO, non-objection granted) with that sentence first. Vendor alerts are unchanged. Development: `MAIL_MAILER=log` (in `.env.example`) writes mail to the log; Mailpit (http://localhost:8025, SMTP on port 1025) is optional for seeing them as emails.
 
+**CMO's Office copied on everything [Decided 2026-12-04, Kyle].** The CMO's Office is copied on every staff case notification (bell and email), so nothing moves without them knowing. `NotificationSubscriber::send()` adds the copy: the same notification, marked `cmoCopy`, to every CMO user not already a recipient (a CMO who is the direct recipient gets it once, as the recipient). The copy always goes by bell and email, even where the notice is Info for its own recipients (Info notices the CMO receives directly keep their own channels). A line addressed to the recipient is reworded for the copy ("is now with {unit}.", "A query on this case has reached a desk"). A review-unit assignment copies the CMO once per round, not once per member. Not copied: vendor notifications, account and security notices, infected-upload notices. The CMO's own retraction line stands in for the copy on a retraction. The person who acted on a query message is never copied on it.
+
 ### 11.1 Channels
 
 - **In-app:** notification bell and inbox. Polling is acceptable for the MVP; websockets (Laravel Reverb) can follow.
@@ -690,6 +692,8 @@ Two kinds. **Action**: in-app and email. **Info**: in-app only. A notification i
 | Your query was answered (direct, or forwarded back by the CMO) | The raiser | Action |
 | File received (`WITH_LEGAL`, `WITH_PS`) | The assigned officer, else every holder of `legal.confirm` / `nonobjection.grant` | Action |
 | Case aging past threshold (Phase 3) | Holder, CMO | Not built |
+
+Every staff row above is also copied to the CMO's Office (Kyle, 2026-12-04, above).
 
 **Vendors receive exactly four notifications**, in-app and email, each one fixed sentence, sent to the user who submitted the case only:
 

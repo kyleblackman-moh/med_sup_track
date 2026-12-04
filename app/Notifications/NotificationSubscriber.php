@@ -123,7 +123,8 @@ final class NotificationSubscriber
         $this->send($cmo, CaseRetracted::for($case));
 
         foreach ($this->recipients->holdersByUnit($case, $from) as $unit => $users) {
-            $this->send($users->reject(fn (User $u) => $cmo->contains(fn (User $c) => $c->is($u)))->values(), CaseRetracted::for($case, (string) $unit));
+            // No CMO copy: the CMO's Office already got its own line above.
+            $this->send($users->reject(fn (User $u) => $cmo->contains(fn (User $c) => $c->is($u)))->values(), CaseRetracted::for($case, (string) $unit), copyCmo: false);
         }
 
         $this->sendToVendor($case, VendorApplicationRetracted::for($case));
@@ -161,8 +162,28 @@ final class NotificationSubscriber
         $case = ProcurementCase::withoutGlobalScopes()->find($assignment->case_id);
         if ($case !== null) {
             // Kyle, 2026-12-03 (Group F): named by unit ("Technocrats", "CAB").
-            $this->send($this->recipients->user((int) $assignment->user_id)->reject->isVendor(), CaseAssigned::for($case, $desk->unitName()));
+            // Every member of the unit gets a row (so this runs once per member): the
+            // CMO's Office is copied once per round, on the first row only.
+            $this->send(
+                $this->recipients->user((int) $assignment->user_id)->reject->isVendor(),
+                CaseAssigned::for($case, $desk->unitName()),
+                copyCmo: $this->isFirstOfRound($assignment),
+            );
         }
+    }
+
+    /** The lowest-id live person row of this case and desk: the one that stands for the round. */
+    private function isFirstOfRound(CaseAssignment $assignment): bool
+    {
+        $first = CaseAssignment::query()
+            ->where('case_id', $assignment->case_id)
+            ->where('purpose', $assignment->purpose)
+            ->whereNotNull('user_id')
+            ->whereNull('completed_at')
+            ->whereNull('cancelled_at')
+            ->min('id');
+
+        return $first === null || (int) $first === (int) $assignment->getKey();
     }
 
     public function onHardcopy(HardcopyRecorded $event): void
@@ -217,7 +238,7 @@ final class NotificationSubscriber
         $note = $response
             ? new ForwardResponse($case->getKey(), $case->reference_no)
             : new ForwardRequired($case->getKey(), $case->reference_no);
-        $this->send($this->recipients->forQueryMessage($case, $query, $message), $note);
+        $this->send($this->recipients->forQueryMessage($case, $query, $message), $note, notTold: (int) $message->author_id);
 
         $this->vendorReplied($case, $message);
     }
@@ -242,9 +263,9 @@ final class NotificationSubscriber
         if (QueryAccess::isVendorRole($message->recipient_role)) {
             $this->sendToVendor($case, VendorQueryReceived::for($case), $to);
         } elseif ($message->recipient_role === $query->raised_by_role) {
-            $this->send($to, new QueryAnswered($case->getKey(), $case->reference_no));
+            $this->send($to, new QueryAnswered($case->getKey(), $case->reference_no), notTold: (int) $message->author_id);
         } else {
-            $this->send($to, new QueryRaised($case->getKey(), $case->reference_no));
+            $this->send($to, new QueryRaised($case->getKey(), $case->reference_no), notTold: (int) $message->author_id);
         }
 
         $direct = ! $query->via_cmo && (QueryAccess::isVendorRole($query->raised_to_role) || QueryAccess::isVendorRole($query->raised_by_role));
@@ -253,6 +274,7 @@ final class NotificationSubscriber
             $this->send(
                 $this->recipients->queryDesk()->reject(fn (User $u) => (int) $u->getKey() === $author)->values(),
                 new DirectQueryActivity($case->getKey(), $case->reference_no),
+                notTold: $author,
             );
         }
 
@@ -322,19 +344,45 @@ final class NotificationSubscriber
         $this->send($this->recipients->user($event->userId), new PasswordChanged($event->userId));
     }
 
+    /**
+     * Kyle, 2026-12-04: the CMO's Office is copied on EVERY staff case notification
+     * (bell and email), so nothing moves without them knowing. Vendor, account and
+     * admin notices are not case-staff notices and get no copy. A CMO user who is
+     * already a recipient gets it once, as the direct recipient.
+     *
+     * @param  Collection<int, User>  $users
+     * @param  bool  $copyCmo  false only where the CMO's Office already has its own line for the event
+     * @param  int|null  $notTold  the person who did the thing: never copied on their own action
+     */
+    private function send(Collection $users, BaseNotification $notification, bool $copyCmo = true, ?int $notTold = null): void
+    {
+        $staffCase = $notification instanceof CaseNotification && ! $notification instanceof VendorNotification;
+
+        // A staff notification never reaches a vendor account, whatever a resolver returns.
+        if ($staffCase) {
+            $users = $users->reject(fn (User $u) => $u->isVendor())->values();
+        }
+
+        $this->deliver($users, $notification);
+
+        if ($staffCase && $copyCmo) {
+            $this->deliver($this->cmoCopyRecipients($users, $notTold), $notification->asCmoCopy());
+        }
+    }
+
+    /** The CMO's Office, less anyone already told this notice and the person who acted. @return Collection<int, User> */
+    private function cmoCopyRecipients(Collection $already, ?int $notTold): Collection
+    {
+        return $this->recipients->cmo()
+            ->reject(fn (User $u) => $already->contains(fn (User $a) => $a->is($u)) || (int) $u->getKey() === $notTold)
+            ->values();
+    }
+
     /** @param  Collection<int, User>  $users */
-    private function send(Collection $users, BaseNotification $notification): void
+    private function deliver(Collection $users, BaseNotification $notification): void
     {
         if ($users->isEmpty()) {
             return;
-        }
-
-        // A staff notification never reaches a vendor account, whatever a resolver returns.
-        if (! $notification instanceof VendorNotification && $notification instanceof CaseNotification) {
-            $users = $users->reject(fn (User $u) => $u->isVendor())->values();
-            if ($users->isEmpty()) {
-                return;
-            }
         }
 
         try {

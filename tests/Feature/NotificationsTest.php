@@ -106,14 +106,15 @@ it('sends Case Submitted to intake and the CMO, once each, and not to the PS off
         ->and(receivedBy(FileSentToPs::class))->toBe([]);
 });
 
-it('sends each transition email to its own people only', function (CaseStatus $to, string $class, string $who) {
+it('sends each transition email to its own people only, and the CMO a copy (once)', function (CaseStatus $to, string $class, array $who) {
     transition($this->case, $to);
 
-    expect(receivedBy($class))->toBe(onceEach($this->{$who}));
+    // Kyle, 2026-12-04: the CMO's Office is copied on every staff case notification.
+    expect(receivedBy($class))->toBe(onceEach(...array_map(fn (string $k) => $this->{$k}, $who)));
 })->with([
-    'returned to CMO' => [CaseStatus::RETURNED_TO_CMO, ReturnedToCmo::class, 'cmo'],
-    'file sent to PS' => [CaseStatus::WITH_PS, FileSentToPs::class, 'ps'],
-    'non-objection granted' => [CaseStatus::NON_OBJECTION_GRANTED, NonObjectionGranted::class, 'cmo'],
+    'returned to CMO' => [CaseStatus::RETURNED_TO_CMO, ReturnedToCmo::class, ['cmo']],
+    'file sent to PS' => [CaseStatus::WITH_PS, FileSentToPs::class, ['ps', 'cmo']],
+    'non-objection granted' => [CaseStatus::NON_OBJECTION_GRANTED, NonObjectionGranted::class, ['cmo']],
 ]);
 
 // NOTIF-2: the vendor side is the user who submitted the case (replaces FIX-2's
@@ -171,7 +172,8 @@ it('tells a named review assignee, and nobody for a pool row or another purpose'
     (new CaseAssignment)->forceFill(['case_id' => $this->case->id, 'role' => 'cab_officer', 'purpose' => 'funding', 'user_id' => null, 'assigned_at' => now()])->save();
     (new CaseAssignment)->forceFill(['case_id' => $this->case->id, 'role' => 'cmo_registry', 'purpose' => 'intake', 'user_id' => $this->registry->id, 'assigned_at' => now()])->save();
 
-    expect(receivedBy(CaseAssigned::class))->toBe(onceEach($this->technocrat));
+    // Kyle, 2026-12-04: plus the CMO's Office copy, once (for the one live named row).
+    expect(receivedBy(CaseAssigned::class))->toBe(onceEach($this->technocrat, $this->cmo));
 });
 
 it('sends Hardcopy Received to the CMO only (info), never to the vendor', function () {

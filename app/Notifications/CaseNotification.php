@@ -42,6 +42,14 @@ abstract class CaseNotification extends Notification implements ShouldQueue
     /** ACTION or INFO; a subclass overrides it. */
     protected string $kind = self::ACTION;
 
+    /**
+     * Kyle, 2026-12-04: true on the copy the CMO's Office gets of a notice that was
+     * sent to someone else (NotificationSubscriber::send). The copy is the same
+     * class and wording, except a line addressed to the recipient ("your action",
+     * "for you") is reworded for a bystander, and it always goes by bell AND email.
+     */
+    public bool $cmoCopy = false;
+
     // Not readonly: the queue restores these on a subclass, which PHP forbids for readonly.
     public function __construct(
         public string $caseId,
@@ -66,10 +74,19 @@ abstract class CaseNotification extends Notification implements ShouldQueue
         return $this->kind;
     }
 
+    /** The same notification, marked as the CMO's Office copy (a clone; the original is untouched). */
+    public function asCmoCopy(): static
+    {
+        $copy = clone $this;
+        $copy->cmoCopy = true;
+
+        return $copy;
+    }
+
     /** @return list<string> */
     public function via(object $notifiable): array
     {
-        return $this->kind === self::ACTION ? [CaseDatabaseChannel::class, 'mail'] : [CaseDatabaseChannel::class];
+        return $this->kind === self::ACTION || $this->cmoCopy ? [CaseDatabaseChannel::class, 'mail'] : [CaseDatabaseChannel::class];
     }
 
     /**
