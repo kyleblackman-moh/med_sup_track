@@ -7,6 +7,7 @@ use App\Enums\CaseStatus;
 use App\Enums\OrderKind;
 use App\Enums\Permission;
 use App\Enums\RfqAudience;
+use App\Enums\TrackStatus;
 use App\Enums\VariationRowKind;
 use App\Models\CaseAssignment;
 use App\Models\CasePurchaseOrder;
@@ -27,12 +28,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * A vendor submits a DRAFT (T1, DRAFT -> SUBMITTED), in one transaction:
+ * A vendor submits a DRAFT (T1, DRAFT -> SUBMITTED; a RETRACTED case re-submits as T19), in one transaction:
  * lock the case, re-check readiness, allocate the reference number, transition,
  * stamp submitted_at and put the case in the registry's pool.
  *
  * Any failure (including an audit write) rolls back status, reference, counter,
- * assignment and audit together. A second call on a case already past DRAFT
+ * assignment and audit together. A second call on a case already past DRAFT or RETRACTED
  * changes nothing and returns AlreadySubmitted.
  */
 final class SubmitCase
@@ -51,11 +52,15 @@ final class SubmitCase
         return DB::transaction(function () use ($case, $actor) {
             $locked = ProcurementCase::withoutGlobalScopes()->whereKey($case->getKey())->lockForUpdate()->firstOrFail();
 
-            if ($locked->status !== CaseStatus::DRAFT) {
+            if ($locked->status !== CaseStatus::DRAFT && $locked->status !== CaseStatus::RETRACTED) {
                 return SubmitResult::alreadySubmitted($locked);
             }
 
-            Gate::forUser($actor)->authorize('act', [$locked, Permission::CaseSubmit->value]);
+            // Kyle, 2026-12-04: a RETRACTED case is re-submitted under the same reference (T19).
+            $from = $locked->status;
+            $resubmit = $from === CaseStatus::RETRACTED;
+
+            Gate::forUser($actor)->authorize('act', [$locked, $resubmit ? Permission::CaseRetractOwn->value : Permission::CaseSubmit->value]);
 
             // Slice V2-1: data in a section this type hides is discarded, so staff
             // never see stale data. Rolled back with everything else if the submit
@@ -68,28 +73,53 @@ final class SubmitCase
                 throw new SubmissionNotReady($report);
             }
 
-            $reference = $this->references->allocate();
-            $locked->forceFill(['reference_no' => $reference])->save();
+            if ($resubmit) {
+                // The reference and submitted_at stay; the new round resets the review tracks.
+                // T19's guard re-checks readiness and the reference.
+                $this->transitions->transition($locked, CaseStatus::SUBMITTED, $actor);
 
-            Audit::record(
-                AuditAction::CaseReferenceAssigned,
-                ['type' => 'case', 'id' => $locked->getKey()],
-                $locked->getKey(),
-                ['reference_no' => $reference],
-                $actor,
-            );
+                $locked->refresh();
+                $locked->forceFill([
+                    'technical_track' => TrackStatus::PENDING,
+                    'funding_track' => TrackStatus::PENDING,
+                    'resubmitted_at' => CarbonImmutable::now('UTC'),
+                ])->save();
 
-            // T1's guard re-checks readiness and the reference.
-            $this->transitions->transition($locked, CaseStatus::SUBMITTED, $actor);
+                Audit::record(
+                    AuditAction::CaseResubmitted,
+                    ['type' => 'case', 'id' => $locked->getKey()],
+                    $locked->getKey(),
+                    [
+                        'case_id' => $locked->getKey(),
+                        'reference' => $locked->reference_no,
+                        'retraction_count' => (int) $locked->retraction_count,
+                    ],
+                    $actor,
+                );
+            } else {
+                $reference = $this->references->allocate();
+                $locked->forceFill(['reference_no' => $reference])->save();
 
-            $submittedAt = CaseTransition::query()
-                ->where('case_id', $locked->getKey())
-                ->where('to_status', CaseStatus::SUBMITTED->value)
-                ->orderByDesc('id')
-                ->value('created_at');
-            $locked->forceFill(['submitted_at' => $submittedAt ?? CarbonImmutable::now('UTC')])->save();
+                Audit::record(
+                    AuditAction::CaseReferenceAssigned,
+                    ['type' => 'case', 'id' => $locked->getKey()],
+                    $locked->getKey(),
+                    ['reference_no' => $reference],
+                    $actor,
+                );
 
-            $this->assignToRegistryPool($locked, $actor);
+                // T1's guard re-checks readiness and the reference.
+                $this->transitions->transition($locked, CaseStatus::SUBMITTED, $actor);
+
+                $submittedAt = CaseTransition::query()
+                    ->where('case_id', $locked->getKey())
+                    ->where('to_status', CaseStatus::SUBMITTED->value)
+                    ->orderByDesc('id')
+                    ->value('created_at');
+                $locked->forceFill(['submitted_at' => $submittedAt ?? CarbonImmutable::now('UTC')])->save();
+            }
+
+            $this->assignToRegistryPool($locked, $actor, $from);
 
             // Kyle, 2026-12-03 (Group D1): straight on to CMO intake, as the system (T2),
             // in the same transaction. The registry pool row stays active: the CMO's
@@ -97,7 +127,7 @@ final class SubmitCase
             // CaseSubmitted (T1).
             $this->transitions->transition($locked->refresh(), CaseStatus::CMO_INTAKE, $actor, system: true);
 
-            return SubmitResult::submitted($locked->refresh());
+            return SubmitResult::submitted($locked->refresh(), $resubmit);
         });
     }
 
@@ -194,12 +224,12 @@ final class SubmitCase
     }
 
     /**
-     * T1 only: one active pool row for the role that now holds the case
+     * T1 or T19: one active pool row for the role that now holds the case
      * (T1's holderRole), so its users can see it through VisibleToUserScope.
      */
-    private function assignToRegistryPool(ProcurementCase $case, User $actor): void
+    private function assignToRegistryPool(ProcurementCase $case, User $actor, CaseStatus $from): void
     {
-        $role = TransitionRules::find(CaseStatus::DRAFT, CaseStatus::SUBMITTED)?->holderRole;
+        $role = TransitionRules::find($from, CaseStatus::SUBMITTED)?->holderRole;
         if ($role === null) {
             return;
         }

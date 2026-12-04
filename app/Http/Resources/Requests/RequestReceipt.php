@@ -58,6 +58,7 @@ final class RequestReceipt
             'procurement_type' => $case->procurementType?->name,
             'item_description' => CaseRequisition::withoutGlobalScopes()->where('case_id', $case->getKey())->value('item_description'),
             'submitted_at' => $case->submitted_at?->copy()->utc()->toIso8601ZuluString(),
+            'resubmitted_at' => $case->resubmitted_at?->copy()->utc()->toIso8601ZuluString(),
             'submitted_by' => $submission?->actor?->name,
             'documents' => $documents,
             'hardcopy_notice' => self::RECEIPT_NOTICE,

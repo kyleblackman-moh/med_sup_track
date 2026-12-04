@@ -5,16 +5,21 @@ use App\Documents\Exceptions\UploadNotAllowed;
 use App\Documents\WithdrawDocument;
 use App\Enums\CaseStatus;
 use App\Enums\DocumentPurpose;
+use App\Enums\QueryStatus;
 use App\Enums\Role;
 use App\Enums\ScanStatus;
 use App\Enums\TechnicalStatus;
+use App\Http\Resources\Cases\StaffCaseDetail;
+use App\Models\CaseQuery;
 use App\Models\CaseQuotation;
 use App\Models\Document;
 use App\Models\ProcurementCase;
+use App\Models\QueryRoute;
 use App\Models\Scopes\VisibleToUserScope;
 use App\Models\User;
 use App\Submissions\Exceptions\DraftNotEditable;
 use App\Submissions\Exceptions\SubmissionNotReady;
+use App\Submissions\RetractCase;
 use App\Submissions\SubmitCase;
 use App\Workflow\CaseTransitionService;
 use App\Workflow\Exceptions\GateNotPassed;
@@ -400,4 +405,118 @@ it('freezes the request content and documents once submitted', function () {
         ->toThrow(UploadNotAllowed::class);
 
     expect(documentsDisk()->allFiles())->toHaveCount(count(requiredPurposes($case)));
+});
+
+// Kyle, 2026-12-04: re-submission of a RETRACTED case (T19, then T2) -----------------------
+
+/** A submitted case, retracted by its vendor. @return array{0: ProcurementCase, 1: User} */
+function retractedCase(): array
+{
+    [$case, $vendor] = readyDraft();
+    submitter()->handle($case, $vendor);
+    app(RetractCase::class)->handle(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id), $vendor, null);
+
+    return [ProcurementCase::withoutGlobalScopes()->findOrFail($case->id), $vendor];
+}
+
+it('re-submits a retracted case under the same reference', function () {
+    [$case, $vendor] = readyDraft();
+    submitter()->handle($case, $vendor);
+    $first = rawCaseRow($case);
+    DB::table('cases')->where('id', $case->id)->update(['technical_track' => 'FAVOURABLE', 'funding_track' => 'CONFIRMED']);
+    app(RetractCase::class)->handle(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id), $vendor, null);
+    $year = localYear();
+    $counter = counterFor($year);
+
+    $result = submitter()->handle(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id), $vendor);
+
+    $row = rawCaseRow($case);
+    expect($result->alreadySubmitted)->toBeFalse()
+        ->and($result->resubmitted)->toBeTrue()
+        ->and($row->status)->toBe('CMO_INTAKE')
+        ->and($row->current_holder_role)->toBe('cmo')
+        ->and($row->reference_no)->toBe($first->reference_no)
+        ->and(counterFor($year))->toBe($counter)
+        ->and($row->resubmitted_at)->not->toBeNull()
+        ->and($row->submitted_at)->toBe($first->submitted_at)
+        ->and($row->technical_track)->toBe('PENDING')
+        ->and($row->funding_track)->toBe('PENDING');
+
+    $path = DB::table('case_transitions')->where('case_id', $case->id)->orderBy('id')
+        ->get()->map(fn ($t) => "{$t->from_status}>{$t->to_status}")->all();
+    expect(array_slice($path, -3))->toBe(['CMO_INTAKE>RETRACTED', 'RETRACTED>SUBMITTED', 'SUBMITTED>CMO_INTAKE']);
+    expect(DB::table('case_transitions')->where('case_id', $case->id)->where('to_status', 'SUBMITTED')->orderByDesc('id')->value('actor_id'))
+        ->toBe($vendor->id);
+
+    $audit = DB::table('audit_logs')->where('case_id', $case->id)->where('action', 'case.resubmitted')->sole();
+    expect(json_decode($audit->metadata, true))->toBe([
+        'case_id' => $case->id, 'reference' => $first->reference_no, 'retraction_count' => 1,
+    ]);
+    expect(activePoolRows(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id)))->toBe(1);
+});
+
+it('keeps the file number for the next round', function () {
+    [$case, $vendor] = readyDraft();
+    submitter()->handle($case, $vendor);
+    DB::table('cases')->where('id', $case->id)->update(['file_no' => 'HE:8/2/50/0042']);
+    app(RetractCase::class)->handle(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id), $vendor, null);
+
+    submitter()->handle(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id), $vendor);
+
+    expect(rawCaseRow($case)->file_no)->toBe('HE:8/2/50/0042');
+
+    // The Create File Number form starts from the stored number (as for a second Legal round).
+    DB::table('cases')->where('id', $case->id)->update(['status' => 'READY_FOR_FILE']);
+    $fresh = ProcurementCase::withoutGlobalScopes()->findOrFail($case->id);
+    expect(StaffCaseDetail::for($fresh, caseUser(Role::Cmo))['file_no_default'])->toBe('HE:8/2/50/0042');
+});
+
+it('keeps the case retracted when the edited form is not ready', function () {
+    [$case, $vendor] = retractedCase();
+    DB::table('case_requisitions')->where('case_id', $case->id)->update(['item_description' => null]);
+
+    try {
+        submitter()->handle($case, $vendor);
+        $this->fail('re-submitted');
+    } catch (SubmissionNotReady $e) {
+        expect(collect($e->report->errors)->pluck('key'))->toContain('requisition.item_description');
+    }
+
+    $row = rawCaseRow($case);
+    expect($row->status)->toBe('RETRACTED')->and($row->resubmitted_at)->toBeNull();
+    expect(DB::table('case_transitions')->where('case_id', $case->id)->where('from_status', 'RETRACTED')->count())->toBe(0);
+});
+
+it('answers a second re-submit as already submitted', function () {
+    [$case, $vendor] = retractedCase();
+    submitter()->handle($case, $vendor);
+
+    $again = submitter()->handle($case, $vendor);
+
+    expect($again->alreadySubmitted)->toBeTrue()->and($again->resubmitted)->toBeFalse();
+    expect(DB::table('case_transitions')->where('case_id', $case->id)->where('from_status', 'RETRACTED')->count())->toBe(1)
+        ->and(DB::table('audit_logs')->where('case_id', $case->id)->where('action', 'case.resubmitted')->count())->toBe(1);
+});
+
+// Moved from the retraction task: a thread open at retraction was closed then, so it does not
+// stand in the way of the next round. No code enforces T7/T9's open-query guard yet (they are
+// pendingGuards), so this checks the data such a guard would read: no thread is left open.
+it('leaves no open query thread from the retracted round', function () {
+    [$case, $vendor] = readyDraft();
+    submitter()->handle($case, $vendor);
+    DB::table('cases')->where('id', $case->id)->update(['status' => 'WITH_PS']);
+    $route = QueryRoute::query()->where('from_role', Role::PsOffice->value)->firstOrFail();
+    $query = (new CaseQuery)->forceFill([
+        'case_id' => $case->id, 'type' => $route->query_type, 'subject' => $route->query_type->label(),
+        'raised_by_role' => $route->from_role, 'raised_by_user_id' => caseUser(Role::PsOffice)->id, 'raised_to_role' => $route->to_role,
+        'via_cmo' => false, 'status' => QueryStatus::OPEN,
+    ]);
+    $query->save();
+    app(RetractCase::class)->handle(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id), $vendor, null);
+
+    submitter()->handle(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id), $vendor);
+
+    expect(CaseQuery::withoutGlobalScopes()->findOrFail($query->id)->status)->toBe(QueryStatus::CLOSED)
+        ->and(CaseQuery::withoutGlobalScopes()->where('case_id', $case->id)
+            ->whereNotIn('status', QueryStatus::endedValues())->count())->toBe(0);
 });

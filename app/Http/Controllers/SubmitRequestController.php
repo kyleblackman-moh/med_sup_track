@@ -32,6 +32,10 @@ class SubmitRequestController extends Controller
             return to_route('requests.show', $procurementCase);
         }
 
+        if ($result->resubmitted) {
+            return to_route('requests.show', $procurementCase)->with('success', 'Request re-submitted.');
+        }
+
         return to_route('requests.show', $procurementCase)
             ->with('success', "Request submitted. Your reference number is {$result->case->reference_no}. Deliver the hardcopy to the CMO's Office quoting this number.");
     }

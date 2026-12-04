@@ -1,6 +1,8 @@
 <?php
 
 use App\Enums\Role;
+use App\Models\ProcurementCase;
+use App\Submissions\RetractCase;
 use Database\Seeders\ProcurementTypeSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\DB;
@@ -202,4 +204,32 @@ it('lists every category with files on the receipt, in the type order, earlier u
         ['Evidence', 'usage.pdf'],
         ['Earlier Uploads', 'old-rfq.pdf'],
     ]);
+});
+
+// Kyle, 2026-12-04: re-submitting a retracted request.
+it('re-submits a retracted request with its own flash and shows it on the receipt', function () {
+    [$case, $vendor] = readyDraft();
+    $this->actingAs($vendor)->post("/requests/{$case->id}/submit");
+    $reference = caseRow($case->id)->reference_no;
+    app(RetractCase::class)->handle(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id), $vendor, null);
+
+    $this->actingAs($vendor)->post("/requests/{$case->id}/submit")
+        ->assertRedirect("/requests/{$case->id}")
+        ->assertSessionHas('success', 'Request re-submitted.');
+
+    expect(caseRow($case->id)->status)->toBe('CMO_INTAKE')->and(caseRow($case->id)->reference_no)->toBe($reference);
+
+    $this->actingAs($vendor)->get("/requests/{$case->id}/receipt")->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('requests/receipt')
+            ->where('receipt.reference_no', $reference)
+            ->where('receipt.resubmitted_at', fn ($v) => is_string($v) && str_ends_with($v, 'Z')));
+});
+
+it('gives no re-submitted date on the receipt of a first submission', function () {
+    [$case, $vendor] = readyDraft();
+    $this->actingAs($vendor)->post("/requests/{$case->id}/submit");
+
+    $this->actingAs($vendor)->get("/requests/{$case->id}/receipt")->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('receipt.resubmitted_at', null));
 });

@@ -16,6 +16,7 @@ interface Receipt {
     procurement_type: string | null;
     item_description: string | null;
     submitted_at: string | null;
+    resubmitted_at: string | null;
     submitted_by: string | null;
     documents: ReceiptDocument[];
     hardcopy_notice: string;
@@ -83,6 +84,11 @@ export default function ReceiptPage({ receipt }: { receipt: Receipt }) {
                             <Item label="Submitted">
                                 <span className="tabular-nums">{localDateTime(receipt.submitted_at)}</span>
                             </Item>
+                            {receipt.resubmitted_at && (
+                                <Item label="Re-submitted">
+                                    <span className="tabular-nums">{localDateTime(receipt.resubmitted_at)}</span>
+                                </Item>
+                            )}
                             <Item label="Submitted by">{receipt.submitted_by ?? '—'}</Item>
                         </dl>
 
