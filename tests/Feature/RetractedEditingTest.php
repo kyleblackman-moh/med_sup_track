@@ -4,6 +4,7 @@ use App\Enums\CaseStatus;
 use App\Enums\Role;
 use App\Models\ProcurementCase;
 use App\Workflow\CaseTransitionService;
+use Carbon\CarbonImmutable;
 use Database\Seeders\ProcurementTypeSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\DB;
@@ -32,7 +33,7 @@ afterEach(function () {
  * The submitted application's documents and the retraction are dated in the past, so
  * anything made in the test body is after the retraction.
  */
-function retractedCase(string $code = 'AD_HOC_TENDER_UNABLE'): array
+function reRetractedCase(string $code = 'AD_HOC_TENDER_UNABLE'): array
 {
     [$case, $vendor] = readyDraft($code);
 
@@ -40,14 +41,20 @@ function retractedCase(string $code = 'AD_HOC_TENDER_UNABLE'): array
     DB::table('documents')->where('case_id', $case->id)->update(['created_at' => now()->subHours(2)]);
 
     $case = ProcurementCase::withoutGlobalScopes()->findOrFail($case->id);
-    app(CaseTransitionService::class)->transition($case, CaseStatus::RETRACTED, $vendor);
-    DB::table('case_transitions')->where('case_id', $case->id)->where('to_status', 'RETRACTED')->update(['created_at' => now()->subHour()]);
+    // case_transitions is append-only (trigger), so the retraction is dated an hour back
+    // by freezing the clock around it, never by updating the row afterwards.
+    CarbonImmutable::setTestNow(CarbonImmutable::now('UTC')->subHour());
+    try {
+        app(CaseTransitionService::class)->transition($case, CaseStatus::RETRACTED, $vendor);
+    } finally {
+        CarbonImmutable::setTestNow();
+    }
 
     return [ProcurementCase::withoutGlobalScopes()->findOrFail($case->id), $vendor];
 }
 
 it('opens the edit page on a retracted request with the saved values', function () {
-    [$case, $vendor] = retractedCase();
+    [$case, $vendor] = reRetractedCase();
 
     expect($case->status)->toBe(CaseStatus::RETRACTED);
 
@@ -60,14 +67,14 @@ it('opens the edit page on a retracted request with the saved values', function 
 });
 
 it('opens the review page on a retracted request', function () {
-    [$case, $vendor] = retractedCase();
+    [$case, $vendor] = reRetractedCase();
 
     $this->actingAs($vendor)->get(route('requests.review', $case->id))->assertOk()
         ->assertInertia(fn (Assert $page) => $page->component('requests/review')->has('summary'));
 });
 
 it('saves a changed field and removes a row on a retracted request', function () {
-    [$case, $vendor] = retractedCase();
+    [$case, $vendor] = reRetractedCase();
     $rows = DB::table('case_quotations')->where('case_id', $case->id)->orderBy('sort_order')->pluck('id')->all();
     expect(count($rows))->toBeGreaterThan(1);
 
@@ -82,7 +89,7 @@ it('saves a changed field and removes a row on a retracted request', function ()
 });
 
 it('refuses a status other than draft or retracted on the same routes', function () {
-    [$case, $vendor] = retractedCase();
+    [$case, $vendor] = reRetractedCase();
     DB::table('cases')->where('id', $case->id)->update(['status' => CaseStatus::SUBMITTED->value]);
 
     $this->actingAs($vendor)->put(route('requests.update', $case->id), ['requisition' => ['strength' => '9Fr']])
@@ -92,7 +99,7 @@ it('refuses a status other than draft or retracted on the same routes', function
 });
 
 it('keeps change type and delete draft only', function () {
-    [$case, $vendor] = retractedCase();
+    [$case, $vendor] = reRetractedCase();
 
     $this->actingAs($vendor)->put(route('requests.type', $case->id), ['procurement_type' => 'AD_HOC_EMERGENCY'])->assertForbidden();
     $this->actingAs($vendor)->delete(route('requests.destroy', $case->id))->assertForbidden();
@@ -102,7 +109,7 @@ it('keeps change type and delete draft only', function () {
 });
 
 it('lets the vendor upload a document to a retracted request', function () {
-    [$case, $vendor] = retractedCase();
+    [$case, $vendor] = reRetractedCase();
     $before = DB::table('documents')->where('case_id', $case->id)->count();
 
     $this->actingAs($vendor)->post(route('requests.documents.store', $case->id), ['purpose' => 'bids', 'file' => upload('new.pdf', pdfBytes())])
@@ -112,7 +119,7 @@ it('lets the vendor upload a document to a retracted request', function () {
 });
 
 it('refuses to withdraw a document from the submitted application, and allows one added after the retraction', function () {
-    [$case, $vendor] = retractedCase();
+    [$case, $vendor] = reRetractedCase();
     $old = DB::table('documents')->where('case_id', $case->id)->value('id');
 
     $this->actingAs($vendor)->post(route('requests.documents.withdraw', [$case->id, $old]))
@@ -129,7 +136,7 @@ it('refuses to withdraw a document from the submitted application, and allows on
 });
 
 it('flags can_withdraw per document in the documents prop', function () {
-    [$case, $vendor] = retractedCase();
+    [$case, $vendor] = reRetractedCase();
     $this->actingAs($vendor)->post(route('requests.documents.store', $case->id), ['purpose' => 'bids', 'file' => upload('after.pdf', pdfBytes())]);
 
     $this->actingAs($vendor)->get(route('requests.edit', $case->id))->assertOk()
@@ -143,7 +150,7 @@ it('flags can_withdraw per document in the documents prop', function () {
 });
 
 it('answers another organisation\'s vendor with 404 on every retracted-edit route', function () {
-    [$case] = retractedCase();
+    [$case] = reRetractedCase();
     $other = vendorUser(vendorOrg());
 
     $this->actingAs($other)->get(route('requests.edit', $case->id))->assertNotFound();
@@ -155,14 +162,14 @@ it('answers another organisation\'s vendor with 404 on every retracted-edit rout
 // Task 8: the flags the Retract button, the Re-submitted badge and the edit links read.
 
 it('sends can.retract on the vendor list as a page-level flag (vendor_applicant holds case.retract_own)', function () {
-    [, $vendor] = retractedCase();
+    [, $vendor] = reRetractedCase();
 
     $this->actingAs($vendor)->get(route('requests.index'))->assertOk()
         ->assertInertia(fn (Assert $page) => $page->where('can.retract', true)->where('can.create', true)->where('can.requests', true));
 });
 
 it('lists a retracted request as editable, not deletable, with the Retracted pill and no re-submitted flag', function () {
-    [$case, $vendor] = retractedCase();
+    [$case, $vendor] = reRetractedCase();
 
     $this->actingAs($vendor)->get(route('requests.index'))->assertOk()
         ->assertInertia(fn (Assert $page) => $page
@@ -177,7 +184,7 @@ it('lists a retracted request as editable, not deletable, with the Retracted pil
 });
 
 it('shows a retracted request page as Retracted with an edit path, without the draft wording', function () {
-    [$case, $vendor] = retractedCase();
+    [$case, $vendor] = reRetractedCase();
 
     $this->actingAs($vendor)->get(route('requests.show', $case->id))->assertOk()
         ->assertInertia(fn (Assert $page) => $page
@@ -192,7 +199,7 @@ it('shows a retracted request page as Retracted with an edit path, without the d
 });
 
 it('marks a re-submitted case on the vendor list, the vendor hero and the staff case header and list', function () {
-    [$case, $vendor] = retractedCase();
+    [$case, $vendor] = reRetractedCase();
     DB::table('cases')->where('id', $case->id)->update(['status' => CaseStatus::IN_REVIEW->value, 'resubmitted_at' => now()]);
     $cmo = caseUser(Role::Cmo);
 
@@ -207,7 +214,7 @@ it('marks a re-submitted case on the vendor list, the vendor hero and the staff 
 });
 
 it('flags re-submit by case.retract_own, the permission SubmitCase checks for T19, not case.submit', function () {
-    [$case, $vendor] = retractedCase();
+    [$case, $vendor] = reRetractedCase();
     // Rolled back with the transaction: a role that may retract but not submit a draft.
     Spatie\Permission\Models\Role::findByName('vendor_applicant')->revokePermissionTo('case.submit');
     app(PermissionRegistrar::class)->forgetCachedPermissions();

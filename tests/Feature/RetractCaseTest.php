@@ -33,14 +33,15 @@ afterEach(function () {
     app(PermissionRegistrar::class)->forgetCachedPermissions();
 });
 
-function rcCase($t, S $status = S::IN_REVIEW, ?string $din = '02', string $drug = 'Paracetamol', $org = null): ProcurementCase
+/** reference_no has a filtered unique index (cases_reference_no_unique): one reference per case. */
+function rcCase($t, S $status = S::IN_REVIEW, ?string $din = '02', string $drug = 'Paracetamol', $org = null, string $reference = 'ABC-123'): ProcurementCase
 {
     $org ??= $t->org;
     $case = makeCase([
         'org_id' => $org->id,
         'created_by' => $t->vendor->id,
         'status' => $status,
-        'reference_no' => 'ABC-123',
+        'reference_no' => $reference,
         'submitted_at' => now()->subDays(2),
     ]);
     (new CaseRequisition)->forceFill(['case_id' => $case->id, 'item_description' => $drug, 'din' => $din])->save();
@@ -112,12 +113,9 @@ it('matches a blank DIN only when the application has none', function () {
 });
 
 it('gives the same message for another organisation, a wrong drug and a decided case', function () {
-    $mine = rcCase($this, S::IN_REVIEW);
-    $other = vendorOrg();
-    DB::table('cases')->where('id', $mine->id)->update(['reference_no' => 'ABC-999']);
-    rcCase($this, S::IN_REVIEW, '02', 'Paracetamol', $other); // ABC-123 in another org
-    $decided = rcCase($this, S::CLOSED, '02', 'Ibuprofen');
-    DB::table('cases')->where('id', $decided->id)->update(['reference_no' => 'ABC-777']);
+    $mine = rcCase($this, S::IN_REVIEW, reference: 'ABC-999');
+    rcCase($this, S::IN_REVIEW, '02', 'Paracetamol', vendorOrg()); // ABC-123 in another org
+    $decided = rcCase($this, S::CLOSED, '02', 'Ibuprofen', reference: 'ABC-777');
 
     $messages = [];
     foreach ([

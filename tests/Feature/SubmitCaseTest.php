@@ -410,7 +410,7 @@ it('freezes the request content and documents once submitted', function () {
 // Kyle, 2026-12-04: re-submission of a RETRACTED case (T19, then T2) -----------------------
 
 /** A submitted case, retracted by its vendor. @return array{0: ProcurementCase, 1: User} */
-function retractedCase(): array
+function scRetractedCase(): array
 {
     [$case, $vendor] = readyDraft();
     submitter()->handle($case, $vendor);
@@ -472,7 +472,7 @@ it('keeps the file number for the next round', function () {
 });
 
 it('keeps the case retracted when the edited form is not ready', function () {
-    [$case, $vendor] = retractedCase();
+    [$case, $vendor] = scRetractedCase();
     DB::table('case_requisitions')->where('case_id', $case->id)->update(['item_description' => null]);
 
     try {
@@ -488,7 +488,7 @@ it('keeps the case retracted when the edited form is not ready', function () {
 });
 
 it('answers a second re-submit as already submitted', function () {
-    [$case, $vendor] = retractedCase();
+    [$case, $vendor] = scRetractedCase();
     submitter()->handle($case, $vendor);
 
     $again = submitter()->handle($case, $vendor);

@@ -85,7 +85,8 @@ function wrQuery(ProcurementCase $case, QueryStatus $status): string
 it('allows withdraw and final reject exactly as the rules say, for every role and status', function () {
     $withdraw = [
         // Kyle, 2026-12-03: intake is automatic, so the vendor may still withdraw at CMO_INTAKE.
-        Role::VendorApplicant->value => [S::DRAFT, S::SUBMITTED, S::CMO_INTAKE],
+        // Kyle, 2026-12-04: T15V also accepts RETRACTED, so a vendor can give up a retracted application.
+        Role::VendorApplicant->value => [S::DRAFT, S::SUBMITTED, S::CMO_INTAKE, S::RETRACTED],
         Role::Cmo->value => [S::SUBMITTED, S::CMO_INTAKE, S::IN_REVIEW],
     ];
     $reject = [Role::Cmo->value => [S::WITH_PS, S::RETURNED_TO_CMO]];
