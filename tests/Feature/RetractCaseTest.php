@@ -7,7 +7,6 @@ use App\Models\CaseQuery;
 use App\Models\CaseRequisition;
 use App\Models\ProcurementCase;
 use App\Models\QueryRoute;
-use App\Queries\QueryService;
 use App\Submissions\RetractCase;
 use Database\Seeders\ProcurementTypeSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -148,11 +147,15 @@ it('closes open query threads so they stay readable', function () {
     ]);
     $query->save();
 
+    $before = DB::table('query_messages')->where('query_id', $query->id)->count();
+
     $this->actingAs($this->vendor)->post(route('requests.retract'), rcBody())->assertSessionHasNoErrors();
 
-    $fresh = CaseQuery::withoutGlobalScopes()->findOrFail($query->id);
-    expect($fresh->status)->toBe(QueryStatus::CLOSED);
-    expect(DB::table('query_messages')->where('query_id', $query->id)->where('body', QueryService::RETRACTED_LINE)->count())->toBe(1);
+    expect(CaseQuery::withoutGlobalScopes()->findOrFail($query->id)->status)->toBe(QueryStatus::CLOSED)
+        ->and(DB::table('query_messages')->where('query_id', $query->id)->count())->toBe($before);
+
+    $audit = DB::table('audit_logs')->where('case_id', $case->id)->where('action', 'query.closed')->sole();
+    expect(json_decode($audit->metadata, true)['cause'])->toBe('retracted');
 });
 
 it('answers a second retract with the neutral message', function () {

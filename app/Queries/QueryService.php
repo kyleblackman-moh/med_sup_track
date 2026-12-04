@@ -3,8 +3,8 @@
 namespace App\Queries;
 
 use App\Enums\AuditAction;
+use App\Enums\CaseStatus;
 use App\Enums\QueryStatus;
-use App\Enums\Role;
 use App\Enums\UserType;
 use App\Events\QueryMessageDelivered;
 use App\Events\QueryMessageHeld;
@@ -165,16 +165,13 @@ final class QueryService
         });
     }
 
-    public const RETRACTED_LINE = 'Closed: the application was retracted';
-
     /**
      * Kyle, 2026-12-04: the vendor retracted the application. Every thread that
-     * has not ended is closed, with a closing line so the history says why; the
-     * threads stay readable and nothing is deleted. No permission check of its
-     * own: the caller (RetractCase) holds the case lock in its transaction.
-     * The line is authored by the retracting vendor and is external only when
-     * the thread already involves the vendor side, so no staff-only thread
-     * becomes visible to the vendor. Returns the number of threads closed.
+     * has not ended is closed the way TerminalCloseOut ends one: status only, no
+     * message added, nothing deleted, so threads stay readable and no authorship
+     * is invented. The cause is a fixed code in the query.closed audit row. No
+     * permission check of its own: the caller (RetractCase) holds the case lock
+     * in its transaction. Returns the number of threads closed.
      */
     public function closeForRetraction(ProcurementCase $case, User $actor): int
     {
@@ -185,18 +182,7 @@ final class QueryService
             ->get();
 
         foreach ($queries as $query) {
-            $to = QueryAccess::isVendorRole($query->raised_to_role) ? $query->raised_by_role : $query->raised_to_role;
-            $external = QueryAccess::isVendorRole($query->raised_by_role) || QueryAccess::isVendorRole($query->raised_to_role);
-
-            (new QueryMessage)->forceFill([
-                'query_id' => $query->getKey(),
-                'author_id' => $actor->getKey(),
-                'author_role' => Role::VendorApplicant->value,
-                'recipient_role' => $to,
-                'body' => self::RETRACTED_LINE,
-                'visibility' => $external ? QueryMessage::VISIBILITY_EXTERNAL : QueryMessage::VISIBILITY_INTERNAL,
-                'requires_forward' => false,
-            ])->save();
+            $previous = $query->status;
 
             $query->forceFill([
                 'status' => QueryStatus::CLOSED,
@@ -205,8 +191,9 @@ final class QueryService
             ])->save();
 
             Audit::record(AuditAction::QueryClosed, ['type' => 'query', 'id' => $query->getKey()], $case->getKey(), [
-                'messages' => $query->messages()->count(),
-                'reason' => 'retracted',
+                'from' => $previous?->value,
+                'cause' => 'retracted',
+                'case_status' => CaseStatus::RETRACTED->value,
             ], $actor);
         }
 
