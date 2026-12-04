@@ -137,6 +137,7 @@ export default function Review({ case: detail, summary, blockers, issue_heading,
                 onOpenChange={setConfirming}
                 hardcopyNotice={hardcopy_notice}
                 resubmit={detail.retracted}
+                reference={detail.reference_no}
                 submitting={submitting}
                 onConfirm={submit}
             />

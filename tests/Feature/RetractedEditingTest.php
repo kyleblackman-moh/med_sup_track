@@ -205,3 +205,15 @@ it('marks a re-submitted case on the vendor list, the vendor hero and the staff 
     $this->actingAs($cmo)->get(route('cases.index'))->assertOk()
         ->assertInertia(fn (Assert $page) => $page->where('cases.data', fn ($rows) => collect($rows)->firstWhere('id', $case->id)['resubmitted'] === true));
 });
+
+it('flags re-submit by case.retract_own, the permission SubmitCase checks for T19, not case.submit', function () {
+    [$case, $vendor] = retractedCase();
+    // Rolled back with the transaction: a role that may retract but not submit a draft.
+    Spatie\Permission\Models\Role::findByName('vendor_applicant')->revokePermissionTo('case.submit');
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+    $this->actingAs($vendor->fresh())->get(route('requests.show', $case->id))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('can.submit', true)->where('case.can.edit', true));
+    $this->actingAs($vendor->fresh())->get(route('requests.review', $case->id))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('can.submit', true));
+});

@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { xsrfToken } from '@/lib/notifications';
 import { router } from '@inertiajs/react';
 import { Undo2 } from 'lucide-react';
-import { type FormEvent, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 
 // RequestController::retract (EndCase::REASON_MAX).
 const REASON_MAX = 2000;
@@ -38,6 +38,15 @@ export function RetractRequestDialog() {
     const [match, setMatch] = useState<Match | null>(null);
     const [busy, setBusy] = useState(false);
     const referenceRef = useRef<HTMLInputElement>(null);
+    const confirmCancelRef = useRef<HTMLButtonElement>(null);
+    // Focus follows the step: Cancel on the confirm step, Reference when a failed retract returns to the form.
+    const [focusStep, setFocusStep] = useState<Step | null>(null);
+
+    useEffect(() => {
+        if (focusStep === 'confirm') confirmCancelRef.current?.focus();
+        if (focusStep === 'form') referenceRef.current?.focus();
+        if (focusStep !== null) setFocusStep(null);
+    }, [focusStep, step]);
 
     const set = (key: keyof typeof EMPTY, value: string) => setData((d) => ({ ...d, [key]: value }));
 
@@ -72,6 +81,7 @@ export function RetractRequestDialog() {
             if (response.ok) {
                 setMatch(((await response.json()) as { match: Match }).match);
                 setStep('confirm');
+                setFocusStep('confirm');
             } else if (response.status === 422) {
                 const body = (await response.json()) as { errors?: Record<string, string[]> };
                 setErrors(Object.fromEntries(Object.entries(body.errors ?? {}).map(([key, messages]) => [key, messages[0]])));
@@ -95,6 +105,7 @@ export function RetractRequestDialog() {
                 onError: (serverErrors) => {
                     setErrors(serverErrors as Errors);
                     setStep('form');
+                    setFocusStep('form');
                 },
                 onSuccess: () => {
                     setOpen(false);
@@ -109,7 +120,8 @@ export function RetractRequestDialog() {
 
     const field = (key: 'reference' | 'drug' | 'din') => ({
         'aria-invalid': errors[key] ? true : undefined,
-        'aria-describedby': errors[key] ? `retract-${key}-error` : key === 'din' ? 'retract-din-hint' : undefined,
+        'aria-describedby':
+            [errors[key] ? `retract-${key}-error` : null, key === 'din' ? 'retract-din-hint' : null].filter(Boolean).join(' ') || undefined,
     });
 
     return (
@@ -200,7 +212,7 @@ export function RetractRequestDialog() {
                                         value={data.reason}
                                         onChange={(e) => set('reason', e.target.value)}
                                         aria-invalid={errors.reason ? true : undefined}
-                                        aria-describedby={errors.reason ? 'retract-reason-error' : 'retract-reason-hint'}
+                                        aria-describedby={errors.reason ? 'retract-reason-error retract-reason-hint' : 'retract-reason-hint'}
                                     />
                                     <p id="retract-reason-hint" className="label text-helper">
                                         Optional. The Ministry sees it on the application's history.
@@ -233,7 +245,7 @@ export function RetractRequestDialog() {
                                 </DialogDescription>
                             </DialogHeader>
 
-                            <dl className="border-base-300 grid gap-2 rounded-md border p-3 text-sm">
+                            <dl className="border-base-300 rounded-box grid gap-2 border p-3 text-sm">
                                 <div>
                                     <dt className="text-base-content/70 capitalize">Application</dt>
                                     <dd className="font-medium">{match.item ?? 'Not described yet'}</dd>
@@ -247,7 +259,13 @@ export function RetractRequestDialog() {
                             <p className="text-sm">This takes the application back from the Ministry. You can edit it and re-submit it.</p>
 
                             <DialogFooter>
-                                <button type="button" className="btn btn-sm capitalize max-md:h-11" onClick={close} disabled={busy}>
+                                <button
+                                    ref={confirmCancelRef}
+                                    type="button"
+                                    className="btn btn-sm capitalize max-md:h-11"
+                                    onClick={close}
+                                    disabled={busy}
+                                >
                                     Cancel
                                 </button>
                                 <button

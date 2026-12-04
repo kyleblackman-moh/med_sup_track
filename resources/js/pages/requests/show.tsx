@@ -148,7 +148,15 @@ export default function Show({ case: detail, documents, readiness, can, ended, s
 
                 <VendorQueries caseId={detail.id} queries={queries} />
 
-                {readiness && <SubmitPanel caseId={detail.id} readiness={readiness} canSubmit={can.submit} resubmit={detail.retracted} />}
+                {readiness && (
+                    <SubmitPanel
+                        caseId={detail.id}
+                        readiness={readiness}
+                        canSubmit={can.submit}
+                        resubmit={detail.retracted}
+                        reference={detail.reference_no}
+                    />
+                )}
 
                 <div className="min-w-0">
                     <Tabs tabs={tabs} active={tab} onSelect={setTab} label="Request sections" />

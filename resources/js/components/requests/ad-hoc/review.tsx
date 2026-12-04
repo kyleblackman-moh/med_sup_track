@@ -162,21 +162,29 @@ interface SubmitDialogProps {
     onConfirm: () => void;
     /** A retracted application: the wording says re-submit. */
     resubmit?: boolean;
+    /** The case's reference, kept on a re-submission. */
+    reference?: string | null;
 }
 
 /** Confirm before submitting. Reuses the server's hardcopy wording (no deadline). */
-export function SubmitDialog({ open, onOpenChange, hardcopyNotice, submitting, onConfirm, resubmit = false }: SubmitDialogProps) {
+export function SubmitDialog({ open, onOpenChange, hardcopyNotice, submitting, onConfirm, resubmit = false, reference = null }: SubmitDialogProps) {
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle className="capitalize">{resubmit ? 'Re-submit this request?' : 'Submit this request?'}</DialogTitle>
-                    <DialogDescription>Once submitted, the request can no longer be changed. You will get a reference number.</DialogDescription>
+                    <DialogDescription>
+                        {resubmit
+                            ? `Your application goes back to the Ministry under the same reference${reference ? `, ${reference}` : ''}.`
+                            : 'Once submitted, the request can no longer be changed. You will get a reference number.'}
+                    </DialogDescription>
                 </DialogHeader>
-                <div className="alert bg-base-100 border-base-300 text-sm font-medium">
-                    <Mailbox className="text-base-content/70 size-5 shrink-0" aria-hidden="true" />
-                    <p>{hardcopyNotice}</p>
-                </div>
+                {!resubmit && (
+                    <div className="alert bg-base-100 border-base-300 text-sm font-medium">
+                        <Mailbox className="text-base-content/70 size-5 shrink-0" aria-hidden="true" />
+                        <p>{hardcopyNotice}</p>
+                    </div>
+                )}
                 <DialogFooter>
                     <button type="button" className="btn btn-sm capitalize max-md:h-11" onClick={() => onOpenChange(false)} disabled={submitting}>
                         Cancel

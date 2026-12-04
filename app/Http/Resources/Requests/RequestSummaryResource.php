@@ -61,10 +61,19 @@ class RequestSummaryResource extends JsonResource
         ];
     }
 
+    /**
+     * The permission that edits and submits this case, matching SubmitCase: a RETRACTED case
+     * is re-submitted under case.retract_own (T19), a DRAFT under case.submit (T1).
+     */
+    public static function submitPermission(ProcurementCase $case): string
+    {
+        return ($case->status === CaseStatus::RETRACTED ? Permission::CaseRetractOwn : Permission::CaseSubmit)->value;
+    }
+
     public static function canEdit(ProcurementCase $case, ?User $user): bool
     {
         return $user !== null
             && $case->status->isVendorEditable()
-            && Gate::forUser($user)->allows('act', [$case, Permission::CaseSubmit->value]);
+            && Gate::forUser($user)->allows('act', [$case, self::submitPermission($case)]);
     }
 }

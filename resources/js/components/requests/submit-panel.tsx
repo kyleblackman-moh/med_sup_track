@@ -9,6 +9,8 @@ interface Props {
     canSubmit: boolean;
     /** Kyle, 2026-12-04: a retracted application is re-submitted; the wording follows. */
     resubmit?: boolean;
+    /** The case's reference, kept on a re-submission. */
+    reference?: string | null;
 }
 
 /**
@@ -16,7 +18,7 @@ interface Props {
  * only shows its answer and asks for a second, inline confirmation. The
  * buttons sit in the panel's footer row (secondary first, primary last).
  */
-export function SubmitPanel({ caseId, readiness, canSubmit, resubmit = false }: Props) {
+export function SubmitPanel({ caseId, readiness, canSubmit, resubmit = false, reference = null }: Props) {
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
     const [confirming, setConfirming] = useState(false);
     const [processing, setProcessing] = useState(false);
@@ -74,8 +76,9 @@ export function SubmitPanel({ caseId, readiness, canSubmit, resubmit = false }: 
                 ) : (
                     <div className="space-y-3" role="group" aria-labelledby="submit-confirm-text">
                         <p id="submit-confirm-text" className="text-sm font-medium">
-                            After you submit you cannot edit this request. You must also deliver the hardcopy to the CMO's Office quoting the
-                            reference number.
+                            {resubmit
+                                ? `Your application goes back to the Ministry under the same reference${reference ? `, ${reference}` : ''}.`
+                                : "After you submit you cannot edit this request. You must also deliver the hardcopy to the CMO's Office quoting the reference number."}
                         </p>
                         <div className="card-actions justify-end">
                             <button

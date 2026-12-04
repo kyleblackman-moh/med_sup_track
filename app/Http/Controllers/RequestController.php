@@ -184,7 +184,7 @@ class RequestController extends Controller
             'ended' => EndCase::vendorOutcome($procurementCase),
             'can' => $this->can($request, [
                 'submit' => $editable && $report->isReady()
-                    && Gate::allows('act', [$procurementCase, self::PERMISSION->value]),
+                    && Gate::allows('act', [$procurementCase, RequestSummaryResource::submitPermission($procurementCase)]),
                 // TERMINAL-1: the vendor's own withdrawal (T15V): DRAFT, SUBMITTED or CMO_INTAKE (2026-12-03).
                 'withdraw' => EndCase::canWithdraw($request->user(), $procurementCase),
             ]),
@@ -298,7 +298,7 @@ class RequestController extends Controller
             return to_route('requests.show', $procurementCase);
         }
 
-        Gate::authorize('act', [$procurementCase, self::PERMISSION->value]);
+        Gate::authorize('act', [$procurementCase, RequestSummaryResource::submitPermission($procurementCase)]);
 
         // Slice F2: an AD_HOC draft always gets the single-page form, never the old one.
         if (ProcurementTypeProfile::for($procurementCase->procurementType)->isAdHocForm()) {
@@ -331,7 +331,7 @@ class RequestController extends Controller
             return to_route('requests.show', $procurementCase);
         }
 
-        Gate::authorize('act', [$procurementCase, self::PERMISSION->value]);
+        Gate::authorize('act', [$procurementCase, RequestSummaryResource::submitPermission($procurementCase)]);
 
         if (! ProcurementTypeProfile::for($procurementCase->procurementType)->isAdHocForm()) {
             return to_route('requests.edit', $procurementCase);
@@ -352,7 +352,7 @@ class RequestController extends Controller
             'not_ready_reason' => $ready ? null : RequestReview::NOT_READY_REASON,
             'hardcopy_notice' => RequestReceipt::HARDCOPY_NOTICE,
             'can' => $this->can($request, [
-                'submit' => $ready && Gate::allows('act', [$procurementCase, self::PERMISSION->value]),
+                'submit' => $ready && Gate::allows('act', [$procurementCase, RequestSummaryResource::submitPermission($procurementCase)]),
             ]),
         ]);
     }
@@ -365,7 +365,7 @@ class RequestController extends Controller
             return $this->notEditable($procurementCase);
         }
 
-        Gate::authorize('act', [$procurementCase, self::PERMISSION->value]);
+        Gate::authorize('act', [$procurementCase, RequestSummaryResource::submitPermission($procurementCase)]);
 
         $payload = $request->except(['_token', '_method']);
         $adHocForm = ProcurementTypeProfile::for($procurementCase->procurementType)->isAdHocForm();
@@ -518,7 +518,7 @@ class RequestController extends Controller
             'can' => fn () => $this->can($request, [
                 'edit' => true,
                 'delete' => $case->status === CaseStatus::DRAFT,
-                'submit' => Gate::allows('act', [$case, self::PERMISSION->value]),
+                'submit' => Gate::allows('act', [$case, RequestSummaryResource::submitPermission($case)]),
             ]),
         ]);
     }
