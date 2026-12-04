@@ -77,6 +77,9 @@ Route::middleware(['auth', 'case.area', 'can:'.Permission::CaseSubmit->value])
         // V2-1b: New request posts here and lands on the new draft's form; there is
         // no create page (GET /requests/create is 404: no case has that id).
         Route::post('/', 'store')->middleware('throttle:create-request')->name('store'); // SEC-1 (RateLimits)
+        // Kyle, 2026-12-04: retract by reference, drug and DIN (before the {procurementCase} routes).
+        Route::post('retract/lookup', 'retractLookup')->middleware(['can:'.Permission::CaseRetractOwn->value, 'throttle:10,1'])->name('retract.lookup');
+        Route::post('retract', 'retract')->middleware(['can:'.Permission::CaseRetractOwn->value, 'throttle:10,1'])->name('retract');
         Route::get('{procurementCase}', 'show')->name('show');
         Route::get('{procurementCase}/edit', 'edit')->name('edit');
         // OVERNIGHT-3 (A1): Review as its own page; Submit Request posts to requests.submit.

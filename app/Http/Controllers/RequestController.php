@@ -32,6 +32,7 @@ use App\Submissions\FormWording;
 use App\Submissions\ProcurementTypeProfile;
 use App\Submissions\RequestSections;
 use App\Submissions\RequisitionData;
+use App\Submissions\RetractCase;
 use App\Submissions\SaveRequisition;
 use App\Submissions\SubmissionReadiness;
 use App\Support\RequestGroups;
@@ -40,10 +41,12 @@ use App\Workflow\ActionOwner;
 use App\Workflow\Actions\EndCase;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -204,6 +207,58 @@ class RequestController extends Controller
         }
 
         return to_route('requests.show', $procurementCase)->with('success', 'Request withdrawn.');
+    }
+
+    /**
+     * Kyle, 2026-12-04: the Retract dialog's first step. Reference, drug and DIN
+     * must name one of this organisation's retractable applications. Success
+     * returns the match as JSON; every failure is the same neutral 422 on
+     * reference (no 403, no hint that the reference exists).
+     */
+    public function retractLookup(Request $request, RetractCase $retract): JsonResponse
+    {
+        $case = $retract->find($request->user(), ...array_values($this->retractInput($request)));
+
+        if ($case === null) {
+            throw ValidationException::withMessages(['reference' => RetractCase::NO_MATCH]);
+        }
+
+        return response()->json(['match' => [
+            'id' => $case->getKey(),
+            'reference' => $case->reference_no,
+            'item' => $case->requisition?->item_description,
+            'vendor_status_label' => $case->status->vendorLabel(),
+        ]]);
+    }
+
+    /** Retract the matched application, then open it for editing. */
+    public function retract(Request $request, RetractCase $retract): RedirectResponse
+    {
+        $request->validate([
+            'reason' => ['nullable', 'string', 'max:'.EndCase::REASON_MAX],
+        ], ['reason.max' => 'Reason needs to be '.EndCase::REASON_MAX.' characters or fewer.']);
+
+        $vendor = $request->user();
+        $case = $retract->find($vendor, ...array_values($this->retractInput($request)));
+        $result = $case === null ? null : $retract->handle($case, $vendor, $request->input('reason'));
+
+        if ($result === null || ! $result->matched) {
+            throw ValidationException::withMessages(['reference' => RetractCase::NO_MATCH]);
+        }
+
+        return to_route('requests.edit', $result->case)->with('success', 'Application retracted. Make your changes, then re-submit.');
+    }
+
+    /** @return array{reference: string, drug: string, din: ?string} */
+    private function retractInput(Request $request): array
+    {
+        $v = $request->validate([
+            'reference' => ['required', 'string', 'max:40'],
+            'drug' => ['required', 'string', 'max:255'],
+            'din' => ['nullable', 'string', 'max:40'],
+        ]);
+
+        return ['reference' => $v['reference'], 'drug' => $v['drug'], 'din' => $v['din'] ?? null];
     }
 
     /** Printable submission receipt. Drafts have none (404). */

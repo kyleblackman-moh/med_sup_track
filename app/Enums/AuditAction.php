@@ -47,6 +47,8 @@ enum AuditAction: string
     case CaseLetterIssued = 'case.letter_issued';
     case CaseClosed = 'case.closed';
     case CaseAssignmentCancelled = 'case.assignment_cancelled'; // TERMINAL-1: the case was withdrawn or rejected
+    case CaseRetracted = 'case.retracted'; // Kyle, 2026-12-04: the vendor took a submitted request back to edit
+    case CaseResubmitted = 'case.resubmitted'; // Kyle, 2026-12-04: a retracted request was submitted again
 
     // OVERNIGHT-2 (D2): query loops. Ids, counts and fixed codes only, never the message text.
     case QueryRaised = 'query.raised';
