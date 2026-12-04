@@ -52,6 +52,9 @@ use Illuminate\Support\Str;
  */
 final class StaffCaseDetail
 {
+    /** Kyle, 2026-12-04: the History divider text at the retraction row (Task 8 draws it). */
+    public const RETRACTED_DIVIDER = 'Retracted by the vendor, earlier round above';
+
     public static function for(ProcurementCase $case, User $user): array
     {
         $case->loadMissing([
@@ -636,6 +639,9 @@ final class StaffCaseDetail
                 'actor' => $t->actor?->name,
                 'acting_for' => $t->actingFor?->name,
                 'reason' => $t->reason,
+                // Kyle, 2026-12-04: the row where the vendor took the request back. The earlier
+                // round stays above it; Task 8 draws the divider from this text.
+                'divider' => $t->to_status === CaseStatus::RETRACTED ? self::RETRACTED_DIVIDER : null,
                 'at' => $t->created_at?->copy()->utc()->toIso8601ZuluString(),
             ])->values()->all();
     }

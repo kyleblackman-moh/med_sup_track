@@ -220,10 +220,15 @@ final class QueryAccess
             ->values();
     }
 
-    /** Is the case still open for query work? (Not a draft, not closed, withdrawn or rejected.) */
+    /**
+     * Is the case still open for query work? (Not a draft, not closed, withdrawn or rejected,
+     * and not retracted: Kyle, 2026-12-04, staff can view a retracted case but not act on it.)
+     */
     public static function caseOpen(ProcurementCase $case): bool
     {
-        return $case->status !== CaseStatus::DRAFT && ! $case->status->isTerminal();
+        return $case->status !== CaseStatus::DRAFT
+            && $case->status !== CaseStatus::RETRACTED
+            && ! $case->status->isTerminal();
     }
 
     /**
