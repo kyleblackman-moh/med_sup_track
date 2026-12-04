@@ -298,7 +298,24 @@ it('tells the Legal officer when the vendor retracts a case that is with Legal',
 
     app(RetractCase::class)->handle($case, $this->a['vendor'], null);
 
-    expect(nrTo(CaseRetracted::class))->toBe(nrIds('cmo', 'tech', 'cab', 'legal'));
+    // Only the assigned Legal officer: not the rest of the Legal Unit, not the earlier review desks.
+    expect(nrTo(CaseRetracted::class))->toBe(nrIds('cmo', 'legal'));
+    $line = collect(nrReceived($this->a['legal']))->first(fn ($x) => $x instanceof CaseRetracted)->toMail($this->a['legal'])->introLines[0];
+    expect($line)->toBe('Case '.$case->reference_no.' has been retracted by the vendor and is no longer with Legal Unit.');
+});
+
+it('does not tell Technocrats or CAB whose review rows are still active when a case with Legal is retracted', function () {
+    $case = qvCase($this->a, S::WITH_LEGAL);
+    // Production: AssignmentRound does not complete the review rows when the case moves on.
+    DB::table('case_assignments')->where('case_id', $case->id)->whereIn('purpose', ['technical', 'funding'])->update(['completed_at' => null]);
+
+    app(RetractCase::class)->handle($case, $this->a['vendor'], null);
+
+    // RetractCase cancels the still-active review rows too, but only Legal held the file.
+    expect(CaseAssignment::query()->where('case_id', $case->id)->whereIn('purpose', ['technical', 'funding'])->whereNull('cancelled_at')->count())->toBe(0)
+        ->and(nrTo(CaseRetracted::class))->toBe(nrIds('cmo', 'legal'))
+        ->and(nrReceived($this->a['tech']))->toBe([])
+        ->and(nrReceived($this->a['cab']))->toBe([]);
 });
 
 it('gives every active assignment one identical cancelled_at and tells both their users', function () {

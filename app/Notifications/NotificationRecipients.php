@@ -14,6 +14,7 @@ use App\Models\ProcurementCase;
 use App\Models\QueryMessage;
 use App\Models\User;
 use App\Queries\QueryAccess;
+use App\Workflow\CaseHolders;
 use App\Workflow\StageWording;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -116,9 +117,15 @@ final class NotificationRecipients
      *    that value falls within 30 seconds before the latest T18 transition. The
      *    guard stops an older cancellation (a reassignment, an earlier retraction)
      *    being read as this one when nothing was cancelled this time. Their
-     *    active users are the holders; the unit comes from the assignment's purpose.
-     * 2. The from-status holder: WITH_LEGAL adds legal.confirm holders (the
-     *    assigned officer, else all), WITH_PS the non-objection.grant holders.
+     *    active users are the holders, but only for an assignment whose purpose
+     *    works the from-status's stage (CaseHolders::stagePurposes): Technocrat and
+     *    CAB rows stay active after review, so a retraction at WITH_LEGAL cancels
+     *    them too, yet only Legal held the file. The unit comes from the purpose.
+     * 2. A stage worked by a desk, not an assignment (WITH_PS): the desk's role
+     *    (CaseHolders::stageOwnerRole) and its active staff who can see the case.
+     *    The CMO's Office's own stages are left out: the CMO is told separately.
+     *    No permission-wide fallback: after commit the stage's rows are already
+     *    cancelled, so forStage() would name the whole desk.
      *
      * The event is dispatched after commit, so the cancelled rows are visible.
      * A person is listed under one unit, once.
@@ -154,8 +161,11 @@ final class NotificationRecipients
                 ->get();
             $latest = $cancelled->max('cancelled_at');
 
+            $purposes = CaseHolders::stagePurposes($from);
+
             if ($latest !== null && $latest->greaterThanOrEqualTo($retractedAt->subSeconds(30))) {
-                foreach ($cancelled->filter(fn (CaseAssignment $a) => $a->cancelled_at->equalTo($latest)) as $assignment) {
+                $held = $cancelled->filter(fn (CaseAssignment $a) => $a->cancelled_at->equalTo($latest) && in_array($a->purpose, $purposes, true));
+                foreach ($held as $assignment) {
                     $unit = ReviewDesk::tryFrom((string) $assignment->purpose)?->unitName()
                         ?? ($assignment->purpose === 'legal' ? StageWording::LEGAL_UNIT : null);
                     // Intake (the registry) and any other purpose sit in the CMO's Office, told separately.
@@ -166,11 +176,10 @@ final class NotificationRecipients
             }
         }
 
-        match ($from) {
-            CaseStatus::WITH_LEGAL => $add(StageWording::LEGAL_UNIT, $this->forStage($case, Permission::LegalConfirm)),
-            CaseStatus::WITH_PS => $add(StageWording::PS_OFFICE, $this->forStage($case, Permission::NonObjectionGrant)),
-            default => null,
-        };
+        $owner = CaseHolders::stageOwnerRole($from);
+        if ($owner !== null && CaseHolders::unitLabel($owner) !== StageWording::CMO_OFFICE) {
+            $add(CaseHolders::unitLabel($owner), $this->roleOnCase($owner, $case));
+        }
 
         return $byUnit;
     }

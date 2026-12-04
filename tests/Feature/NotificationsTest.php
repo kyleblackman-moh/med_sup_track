@@ -267,7 +267,9 @@ it('keeps every staff case email to the reference, request type, status and link
     expect($mail->actionUrl)->toBe(route('cases.show', $this->case->id));
     if ($unitLine !== null) {
         expect($mail->introLines[0])->toBe($unitLine)
-            ->and($unitLine)->toStartWith('Case '.$this->case->reference_no.' (Secretamol 500mg) is now with ')
+            // A retraction's unit line says the case has left the unit rather than arrived.
+            ->and($unitLine)->toStartWith('Case '.$this->case->reference_no.' (Secretamol 500mg) '
+                .($class === CaseRetracted::class ? 'has been retracted by the vendor' : 'is now with '))
             ->and($unitLine)->not->toContain($this->vendor->organisation->name)
             ->and($unitLine)->not->toContain('Private Title Words');
     }

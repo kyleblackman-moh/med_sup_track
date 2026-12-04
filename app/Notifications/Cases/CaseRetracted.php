@@ -8,7 +8,8 @@ use App\Notifications\Channels\CaseDatabaseChannel;
  * Kyle, 2026-12-04: the vendor retracted a submitted case. Told: the CMO's
  * Office and every unit that held the file. $detail is the unit that no longer
  * has it (a fixed unit name from StageWording); null for the CMO's Office,
- * whose line ends at "by the vendor". Never carries the retraction reason.
+ * whose unit line ends at "by the vendor". The item is named only in the unit
+ * line (Group F); the staff line stays generic. Never carries the retraction reason.
  * Info (no action needed), but an email as well as the bell, as the units need to hear.
  */
 final class CaseRetracted extends StaffCaseNotification
@@ -31,9 +32,19 @@ final class CaseRetracted extends StaffCaseNotification
         return 'Request '.$this->reference().' Retracted';
     }
 
-    protected function staffLine(): string
+    /**
+     * Group F rule: only the unit line names the item. "Case {ref} ({item}) has been
+     * retracted by the vendor and is no longer with {unit}."; the CMO's Office (no
+     * unit) gets the sentence without the "no longer with" part.
+     */
+    public function unitLine(): ?string
     {
         return 'Case '.$this->reference().($this->item !== null ? ' ('.$this->item.')' : '')
             .' has been retracted by the vendor'.($this->detail !== null ? ' and is no longer with '.$this->detail : '').'.';
+    }
+
+    protected function staffLine(): string
+    {
+        return 'The vendor has retracted this request.';
     }
 }

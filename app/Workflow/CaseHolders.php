@@ -116,6 +116,26 @@ final class CaseHolders
         };
     }
 
+    /**
+     * Kyle, 2026-12-04: the desk role that holds a stage no assignment works
+     * (stagePurposes() is empty), e.g. ps_office for WITH_PS: the holderRole the
+     * transition rules into $status write to cases.current_holder_role. Null for
+     * a stage worked by assignments, or when the rules give none or disagree.
+     */
+    public static function stageOwnerRole(CaseStatus $status): ?string
+    {
+        if (self::stagePurposes($status) !== []) {
+            return null;
+        }
+
+        $roles = array_values(array_unique(array_filter(array_map(
+            fn (TransitionRule $rule) => $rule->to === $status && $rule->isEnabled() ? $rule->holderRole : null,
+            TransitionRules::all(),
+        ))));
+
+        return count($roles) === 1 ? $roles[0] : null;
+    }
+
     /** @return list<string> the assignment purposes that hold the case at its current stage, in display order */
     private static function purposes(ProcurementCase $case): array
     {
