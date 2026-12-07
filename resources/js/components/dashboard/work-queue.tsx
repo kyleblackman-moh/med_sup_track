@@ -8,7 +8,20 @@ import { rowLink } from '@/lib/row-link';
 import { cn } from '@/lib/utils';
 import { type ExpiryFlag as ExpiryFlagData, type StatusTone } from '@/types/cases';
 import { Link } from '@inertiajs/react';
-import { ArrowRight, FileClock, Search, Siren, Undo2, type LucideIcon } from 'lucide-react';
+import {
+    ArrowRight,
+    Clock3,
+    FileClock,
+    FlaskConical,
+    HandCoins,
+    Landmark,
+    Scale,
+    Search,
+    Siren,
+    Stethoscope,
+    Undo2,
+    type LucideIcon,
+} from 'lucide-react';
 
 /** One WorkQueue item (WorkQueue::for), as the "workQueue" prop sends it. */
 export interface WorkQueueItem {
@@ -84,10 +97,19 @@ const TAG_ICONS: Record<string, LucideIcon> = {
     siren: Siren,
 };
 
+/** Display only: an icon per desk heading (WorkQueue::DESKS keys). Unknown keys get none. */
+export const DESK_ICONS: Record<string, LucideIcon> = {
+    cmo: Stethoscope,
+    technocrats: FlaskConical,
+    cab: HandCoins,
+    legal: Scale,
+    ps: Landmark,
+};
+
 const HEADERS = ['Reference', 'Request', 'Status', 'Waiting', 'Action'] as const;
 
 /** The row's action: a real link to the case page (the same place the row opens). */
-const ACTION_BTN = 'btn btn-sm whitespace-nowrap capitalize transition-transform active:scale-[0.97]';
+const ACTION_BTN = 'btn btn-sm btn-primary gap-1.5 whitespace-nowrap capitalize shadow-sm transition-transform active:scale-[0.97]';
 
 function Tag({ tag }: { tag: QueueTag }) {
     const Icon = TAG_ICONS[tag.icon];
@@ -103,7 +125,7 @@ function Tag({ tag }: { tag: QueueTag }) {
 /** The second line of a row: the tags, then the request type and organisation. */
 function RowMeta({ item }: { item: QueueRow }) {
     return (
-        <span className="text-base-content/60 flex min-w-0 items-center gap-1.5 text-xs">
+        <span className="text-base-content/70 mt-0.5 flex min-w-0 items-center gap-1.5 text-xs">
             {item.tags.map((tag) => (
                 <Tag key={tag.key} tag={tag} />
             ))}
@@ -122,17 +144,25 @@ interface WorkQueueProps {
 /** One desk's tasks: the table (md and up) or a list (phones). */
 function QueueSection({ section }: { section: DashboardQueue['sections'][number] }) {
     // OVERNIGHT-3 (B2): the shared DataTable; queue rows are 56px (two lines).
-    const cell = 'h-14 px-4';
+    const cell = 'h-16 px-4';
     const headingId = `todo-${section.key}-heading`;
+    const Icon = DESK_ICONS[section.key];
 
     return (
         <section aria-labelledby={headingId} className="border-base-300 border-t first:border-t-0">
             <h2
                 id={headingId}
-                className="bg-primary/8 border-b-primary/40 flex items-center gap-2 border-b px-4 py-2 text-sm font-semibold capitalize sm:px-6"
+                className="bg-accent text-accent-content border-l-primary flex scroll-mt-4 items-center gap-3 border-l-4 px-4 py-3 text-base font-bold capitalize sm:px-6"
             >
+                {Icon && (
+                    <span className="avatar avatar-placeholder">
+                        <span className="bg-primary text-primary-content w-8 rounded-lg">
+                            <Icon className="size-4" aria-hidden="true" />
+                        </span>
+                    </span>
+                )}
                 {section.label}
-                <span className="badge badge-ghost badge-sm tabular-nums">
+                <span className="badge badge-primary badge-sm font-bold tabular-nums">
                     {section.items.length}
                     <span className="sr-only"> {section.items.length === 1 ? 'task' : 'tasks'}</span>
                 </span>
@@ -148,7 +178,7 @@ function QueueSection({ section }: { section: DashboardQueue['sections'][number]
                             <DataTableHeaderCell
                                 key={h}
                                 className={cn(
-                                    'bg-base-200 text-base-content/70 border-base-300 px-4',
+                                    'bg-base-200 text-base-content/70 border-base-300 px-4 text-xs font-semibold tracking-wide uppercase',
                                     h === 'Request' && 'w-full',
                                     (h === 'Waiting' || h === 'Action') && 'text-right',
                                 )}
@@ -163,13 +193,13 @@ function QueueSection({ section }: { section: DashboardQueue['sections'][number]
                         // The reference link covers the row (rowLink); no onClick on the row.
                         <DataTableRow key={item.id} linked>
                             <DataTableCell className={cn(cell, 'border-base-300 whitespace-nowrap')}>
-                                <Link href={item.href} className={cn(dataTableRefClass, rowLink)}>
+                                <Link href={item.href} className={cn(dataTableRefClass, 'text-primary text-sm font-semibold', rowLink)}>
                                     {item.reference_no ?? '—'}
                                     <span className="sr-only">: {item.action}</span>
                                 </Link>
                             </DataTableCell>
                             <DataTableCell className={cn(cell, 'border-base-300 max-w-0')}>
-                                <span className="block truncate font-semibold" title={item.item_description ?? undefined}>
+                                <span className="text-base-content block truncate text-base font-bold" title={item.item_description ?? undefined}>
                                     {item.item_description ?? '—'}
                                 </span>
                                 <RowMeta item={item} />
@@ -178,12 +208,16 @@ function QueueSection({ section }: { section: DashboardQueue['sections'][number]
                                 <StatusPill label={item.status_label} tone={item.status_tone} inColumn className="capitalize" />
                             </DataTableCell>
                             <DataTableCell className={cn(cell, 'border-base-300 text-right whitespace-nowrap tabular-nums')}>
-                                {item.waiting}
+                                <span className="text-base-content inline-flex items-center gap-1.5 font-medium">
+                                    <Clock3 className="text-base-content/60 size-4" aria-hidden="true" />
+                                    {item.waiting}
+                                </span>
                             </DataTableCell>
                             <DataTableCell className={cn(cell, 'border-base-300 text-right whitespace-nowrap')}>
                                 {/* A real link to the same case page, above the row overlay. */}
                                 <Link href={item.href} tabIndex={-1} className={cn(ACTION_BTN, 'relative z-10')}>
                                     {item.action}
+                                    <ArrowRight className="size-4" aria-hidden="true" />
                                 </Link>
                             </DataTableCell>
                         </DataTableRow>
@@ -196,11 +230,11 @@ function QueueSection({ section }: { section: DashboardQueue['sections'][number]
                 {section.items.map((item) => (
                     <li key={item.id} className="list-row hover:bg-base-200 focus-within:bg-base-200 relative items-center transition-colors">
                         <div className="list-col-grow min-w-0">
-                            <Link href={item.href} className={cn(dataTableRefClass, rowLink)}>
+                            <Link href={item.href} className={cn(dataTableRefClass, 'text-primary text-sm font-semibold', rowLink)}>
                                 {item.reference_no ?? '—'}
                                 <span className="sr-only">: {item.action}</span>
                             </Link>
-                            <div className="truncate text-sm font-semibold">{item.item_description ?? '—'}</div>
+                            <div className="text-base-content truncate text-base font-bold">{item.item_description ?? '—'}</div>
                             <RowMeta item={item} />
                             <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
                                 <StatusPill label={item.status_label} tone={item.status_tone} className="capitalize" />
@@ -209,6 +243,7 @@ function QueueSection({ section }: { section: DashboardQueue['sections'][number]
                         </div>
                         <Link href={item.href} tabIndex={-1} className={cn(ACTION_BTN, 'relative z-10')}>
                             {item.action}
+                            <ArrowRight className="size-4" aria-hidden="true" />
                         </Link>
                     </li>
                 ))}
@@ -238,10 +273,10 @@ export function WorkQueue({ queue, casesHref = null }: WorkQueueProps) {
     });
 
     return (
-        <div className="card bg-base-100 border-base-300 min-w-0 overflow-hidden border shadow-xs transition-shadow duration-200 hover:shadow-md">
+        <div className="card bg-base-100 border-base-300 min-w-0 overflow-hidden border shadow-sm">
             {queue.total > 0 && (
-                <div className="border-base-300 flex flex-wrap items-center justify-between gap-3 border-b p-4 sm:px-6">
-                    <p className="text-base-content/70 text-sm">Most recent first</p>
+                <div className="border-base-300 bg-base-200 flex flex-wrap items-center justify-between gap-3 border-b p-4 sm:px-6">
+                    <p className="text-base-content text-sm font-semibold">Most recent first</p>
                     <label className={search.searching ? 'input input-sm w-full opacity-70 sm:w-72' : 'input input-sm w-full sm:w-72'}>
                         <Search className="text-base-content/60 size-4 shrink-0" aria-hidden="true" />
                         <input

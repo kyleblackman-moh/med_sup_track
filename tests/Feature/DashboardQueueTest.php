@@ -425,8 +425,8 @@ it('builds the queue table from real table cells, with a stretched row link and 
         ->toContain("const HEADERS = ['Reference', 'Request', 'Status', 'Waiting', 'Action'] as const;")
         ->toContain('<DataTableRow key={item.id} linked>')
         ->toContain('<DataTable')
-        ->toContain('h-14')
-        ->toContain('cn(dataTableRefClass, rowLink)')
+        ->toContain('h-16') // Kyle, 2026-12-07: taller rows for the bolder 16px item name.
+        ->toContain("cn(dataTableRefClass, 'text-primary text-sm font-semibold', rowLink)")
         ->toContain('relative z-10')
         ->toContain('queue.sections.map')
         ->not->toContain('<FilterChips')

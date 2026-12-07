@@ -1,10 +1,10 @@
 import { RISE } from '@/components/dashboard/motion';
-import { WorkQueue, type DashboardQueue, type WorkQueueData } from '@/components/dashboard/work-queue';
-import { PageHeader } from '@/components/page-header';
+import { DESK_ICONS, WorkQueue, type DashboardQueue, type WorkQueueData } from '@/components/dashboard/work-queue';
 import { FlashMessages } from '@/components/requests/flash-messages';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, usePage } from '@inertiajs/react';
+import { CircleCheck, ListTodo } from 'lucide-react';
 
 interface Props {
     /** Every staff user's queue (empty without queue permissions); null only for a vendor. */
@@ -15,6 +15,71 @@ interface Props {
     requestTypes: Record<string, string>;
     /** The To Do card after the server applied the search; null without a queue. */
     queue: DashboardQueue | null;
+}
+
+/**
+ * Kyle, 2026-12-07 ("too bland … the colours, text don't pop"): the page
+ * header is a primary-blue band. It holds the h1, the server's summary, the
+ * task count in large type, and one chip per desk heading that jumps to that
+ * desk's table. Every number is the server's (queue.total, the sections' rows);
+ * the band only lays them out.
+ */
+function TodoHero({ summary, queue }: { summary: string | null; queue: DashboardQueue | null }) {
+    const total = queue?.total ?? 0;
+
+    return (
+        <header className="card from-primary to-accent-content text-primary-content overflow-hidden bg-linear-to-br shadow-md">
+            <div className="card-body gap-4 p-5 sm:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex min-w-0 items-center gap-4">
+                        <div className="avatar avatar-placeholder shrink-0">
+                            <div className="bg-primary-content/15 text-primary-content ring-primary-content/25 w-12 rounded-xl ring-1">
+                                <ListTodo className="size-6" aria-hidden="true" />
+                            </div>
+                        </div>
+                        <div className="min-w-0">
+                            <h1 className="text-2xl font-bold tracking-tight capitalize sm:text-3xl">To Do</h1>
+                            {summary && <p className="text-primary-content/85 text-sm sm:text-base">{summary}</p>}
+                        </div>
+                    </div>
+                    {queue && (
+                        <div className="flex items-baseline gap-2" aria-hidden="true">
+                            {total === 0 ? (
+                                <CircleCheck className="size-10" />
+                            ) : (
+                                <>
+                                    <span className="text-5xl leading-none font-extrabold tabular-nums">{total}</span>
+                                    <span className="text-primary-content/85 text-sm font-medium">{total === 1 ? 'task' : 'tasks'}</span>
+                                </>
+                            )}
+                        </div>
+                    )}
+                </div>
+
+                {queue && queue.sections.length > 0 && (
+                    <nav aria-label="Jump to a desk" className="flex flex-wrap gap-2">
+                        {queue.sections.map((section) => {
+                            const Icon = DESK_ICONS[section.key];
+
+                            return (
+                                <a
+                                    key={section.key}
+                                    href={`#todo-${section.key}-heading`}
+                                    className="badge badge-lg bg-primary-content/15 text-primary-content border-primary-content/25 hover:bg-primary-content/25 gap-1.5 font-medium capitalize transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+                                >
+                                    {Icon && <Icon className="size-4 shrink-0" aria-hidden="true" />}
+                                    {section.label}
+                                    <span className="bg-primary-content text-primary rounded-full px-1.5 text-xs font-bold tabular-nums">
+                                        {section.items.length}
+                                    </span>
+                                </a>
+                            );
+                        })}
+                    </nav>
+                )}
+            </div>
+        </header>
+    );
 }
 
 /**
@@ -33,14 +98,16 @@ export default function Dashboard({ summary, queue }: Props) {
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="To Do" />
-            <div className="flex w-full min-w-0 flex-1 flex-col gap-4 px-4 py-4 lg:px-6">
-                <PageHeader className={RISE[0]} title="To Do" titleClassName="capitalize" subtitle={summary ?? undefined} />
+            <div className="flex w-full min-w-0 flex-1 flex-col gap-5 px-4 py-4 lg:px-6">
+                <div className={RISE[1]}>
+                    <TodoHero summary={summary} queue={queue} />
+                </div>
 
                 {/* Kyle, 2026-11-26: a reviewer or Legal officer lands here after recording their part. */}
                 <FlashMessages />
 
                 {queue && (
-                    <div className={RISE[1]}>
+                    <div className={RISE[2]}>
                         <WorkQueue queue={queue} casesHref={can?.cases ? route('cases.index') : null} />
                     </div>
                 )}
