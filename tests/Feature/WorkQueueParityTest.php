@@ -64,8 +64,6 @@ function paritySample(): ProcurementCase
  * Queue step => is it due, by the case page's action flags.
  *
  * PARITY EXCEPTIONS (documented; each adds a condition on top of the flag):
- *   - hardcopy: the case page also offers a correction once received; the
- *     queue only shows it while not yet received.
  *   - gate ("Create File Number", Kyle 2026-12-03): none any more. The case
  *     page offers prepare_file on IN_REVIEW only once the gate passes (and on
  *     READY_FOR_FILE), which is exactly when the queue shows it.
@@ -87,7 +85,6 @@ function stepsByDetailFlags(ProcurementCase $case, array $dto): array
         'funding' => $can['record_review'] && $pendingReview('funding'),
         'legal_decision' => $can['record_legal_decision'],
         'ps_decision' => $can['record_ps_decision'],
-        'hardcopy' => $can['record_hardcopy'] && ! $case->hardcopyReceived(),
         'forward' => $can['forward_for_review'],
         'gate' => $can['prepare_file'],
         'legal' => $can['send_to_legal'],

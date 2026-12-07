@@ -63,7 +63,7 @@ enum Role: string
                 P::FilePrepare, P::LetterIssue, P::CaseHistoryView, P::UsersInviteVendor,
                 P::AssignmentReassign, P::DelegationManage, P::CaseWithdraw, P::CaseRejectFinal,
                 // No users.mfa.reset: a lost phone goes to ICT (Kyle, 2026-12-03)
-                P::AuditView, // IT-ADMIN: the audit log is for the CMO, Legal and ICT (Kyle, 2026-11-22)
+                // Kyle, 2026-12-07: no audit.view; the audit log is for ICT only.
                 P::CasesList, P::TrackingView, P::AnalyticsView, // 2026-11-24: sidebar pages
             ],
             self::Technocrat => [
@@ -77,7 +77,7 @@ enum Role: string
             ],
             self::LegalOfficer => [
                 P::CaseViewAssigned, P::DocumentUpload, P::DocumentDownload, P::LegalConfirm,
-                P::AuditView, // IT-ADMIN (Kyle, 2026-11-22)
+                // Kyle, 2026-12-07: no audit.view; the audit log is for ICT only.
                 P::CasesList, // their assigned cases only. No tracking.view (Kyle, 2026-12-03, Group E)
             ],
             self::PsOffice => [

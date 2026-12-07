@@ -44,7 +44,6 @@ final class DashboardView
     public const FILTERS = [
         // Kyle, 2026-12-03: intake is automatic (no New Submissions step); the CMO's next desk step is the file number.
         'gate' => 'File Numbers to Create',
-        'hardcopy' => 'Hardcopy Pending',
         'returned' => 'Returned to CMO',
         'letter' => 'Letters to Draft',
         'queries' => 'Queries',

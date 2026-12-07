@@ -84,6 +84,6 @@ it('shares the IT Admin sidebar entries by permission', function () {
     $nav = fn ($user) => pageProps($this->actingAs($user)->get(route('profile.edit'))->assertOk())['nav'];
 
     expect($nav($admin))->toMatchArray(['it_health' => true, 'audit' => true, 'audit_url' => '/admin/audit'])
-        ->and($nav($cmo))->toMatchArray(['it_health' => false, 'audit' => true, 'audit_url' => '/audit'])
+        ->and($nav($cmo))->toMatchArray(['it_health' => false, 'audit' => false, 'audit_url' => null]) // Kyle, 2026-12-07: ICT only
         ->and($nav($tech))->toMatchArray(['it_health' => false, 'audit' => false, 'audit_url' => null]);
 });

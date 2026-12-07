@@ -386,7 +386,8 @@ it('rejects every status pair without an enabled rule', function () {
 
 // 5. Gate ---------------------------------------------------------------------------
 
-it('passes the T4 gate only when all three conditions hold', function (bool $technical, bool $funding, bool $hardcopy) {
+// Kyle, 2026-12-07: the hardcopy is not part of the gate.
+it('passes the T4 gate when technical and funding hold, hardcopy or not', function (bool $technical, bool $funding, bool $hardcopy) {
     $case = makeCase([
         'status' => CaseStatus::IN_REVIEW,
         'technical_track' => $technical ? TrackStatus::FAVOURABLE : TrackStatus::PENDING,
@@ -395,7 +396,7 @@ it('passes the T4 gate only when all three conditions hold', function (bool $tec
     ]);
     $cmo = caseUser(Role::Cmo);
 
-    if ($technical && $funding && $hardcopy) {
+    if ($technical && $funding) {
         expect(service()->transition($case, CaseStatus::READY_FOR_FILE, $cmo)->status)->toBe(CaseStatus::READY_FOR_FILE);
 
         return;
@@ -404,7 +405,6 @@ it('passes the T4 gate only when all three conditions hold', function (bool $tec
     $expectedMissing = array_values(array_filter([
         $technical ? null : 'technical',
         $funding ? null : 'funding',
-        $hardcopy ? null : 'hardcopy',
     ]));
 
     try {

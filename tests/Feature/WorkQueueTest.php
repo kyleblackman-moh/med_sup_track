@@ -61,9 +61,10 @@ it('puts each CMO step on the queue for the matching status', function (CaseStat
     expect(queueSteps(caseUser(Role::Cmo), $case))->toBe($steps);
 })->with([
     // Kyle, 2026-12-03 (Group D): no intake step (automatic on submit); one Create File Number step.
-    'submitted without hardcopy' => [CaseStatus::SUBMITTED, [], ['hardcopy']],
+    // Kyle, 2026-12-07: no Hardcopy Pending step; a new case shows once, as To Forward for Review.
+    'submitted without hardcopy' => [CaseStatus::SUBMITTED, [], []],
     'submitted with hardcopy' => [CaseStatus::SUBMITTED, fn () => withHardcopy(), []],
-    'intake without hardcopy' => [CaseStatus::CMO_INTAKE, [], ['forward', 'hardcopy']],
+    'intake without hardcopy' => [CaseStatus::CMO_INTAKE, [], ['forward']],
     'intake, to forward' => [CaseStatus::CMO_INTAKE, fn () => withHardcopy(), ['forward']],
     'file number to create (Ready for File)' => [CaseStatus::READY_FOR_FILE, [], ['gate']],
     'to send to Legal' => [CaseStatus::FILE_PREPARED, [], ['legal']],
@@ -75,7 +76,7 @@ it('puts each CMO step on the queue for the matching status', function (CaseStat
     'closed' => [CaseStatus::CLOSED, [], []],
 ]);
 
-it('shows the gate step only when all three tracks are complete', function (TrackStatus $technical, TrackStatus $funding, bool $hardcopy, bool $expected) {
+it('shows the gate step once technical and funding are complete, hardcopy or not', function (TrackStatus $technical, TrackStatus $funding, bool $hardcopy, bool $expected) {
     $case = queueCase([
         'status' => CaseStatus::IN_REVIEW,
         'technical_track' => $technical,
@@ -88,14 +89,14 @@ it('shows the gate step only when all three tracks are complete', function (Trac
     'all complete' => [TrackStatus::FAVOURABLE, TrackStatus::CONFIRMED, true, true],
     'technical pending' => [TrackStatus::PENDING, TrackStatus::CONFIRMED, true, false],
     'funding pending' => [TrackStatus::FAVOURABLE, TrackStatus::PENDING, true, false],
-    'no hardcopy' => [TrackStatus::FAVOURABLE, TrackStatus::CONFIRMED, false, false],
+    'no hardcopy' => [TrackStatus::FAVOURABLE, TrackStatus::CONFIRMED, false, true], // Kyle, 2026-12-07
 ]);
 
 it('gives the registry only the steps its permissions allow', function () {
     $case = queueCase(['status' => CaseStatus::SUBMITTED]);
     assign($case, Role::CmoRegistry);
 
-    expect(queueSteps(caseUser(Role::CmoRegistry), $case))->toBe(['hardcopy']);
+    expect(queueSteps(caseUser(Role::CmoRegistry), $case))->toBe([]); // Kyle, 2026-12-07: the hardcopy is not a queue step
 });
 
 // Backlog, 2026-11-25: "Needs My Action" for every staff user; without queue permissions it is empty.

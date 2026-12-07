@@ -125,7 +125,7 @@ The process diagram has one main process and three query sub-processes, all in s
 
 | Constraint | Source | Implication |
 |---|---|---|
-| Hardcopy is mandatory | **[Decided]** Confirmed by the business | Hardcopy receipt is a hard gate, not an advisory flag |
+| Hardcopy is mandatory | **[Changed by Kyle, 2026-12-07]** The hardcopy is still recorded, but the application moves forward whether or not it has arrived | Hardcopy receipt is information on the checklist, not a gate |
 | Public-facing deployment | **[Decided]** | Hardening is part of Phase 1 |
 | MOH staff have existing accounts | **[Decided]** | Staff use SSO; no local staff passwords |
 | Vendor identity setup unknown | **[Decided]** | Local, invite-only accounts; no federation yet |
@@ -318,7 +318,7 @@ Inside `IN_REVIEW`, the CMO forwards to Technocrats and CAB at the same time. Th
 | Funding | CAB | Funding availability confirmed | `cases.funding_track` |
 | Hardcopy | CMO Registry | Hardcopy physically received and logged | `cases.hardcopy_received_on` (the date received), plus `hardcopy_received_by` and `hardcopy_received_at` (who recorded it, and when) |
 
-**Gate rule.** `IN_REVIEW → READY_FOR_FILE` is allowed only when `technical_track = favourable` AND `funding_track = confirmed` AND `hardcopy_received_on IS NOT NULL`. The transition guard enforces this server-side. The UI shows three ticks.
+**Gate rule.** `IN_REVIEW → READY_FOR_FILE` is allowed only when `technical_track = favourable` AND `funding_track = confirmed`. The transition guard enforces this server-side. **Kyle, 2026-12-07:** the hardcopy is no longer part of the gate; its tick still shows as information. It can be recorded (or corrected) in the Next Step panel at any status from Submitted until the case closes (not while Retracted), with any past date (never a future one), including a date before the online submission.
 
 **Hardcopy single source (slice 10c).** "Hardcopy received" means `hardcopy_received_on IS NOT NULL`, and nothing else. The gate, the staff case page and the vendor page all read it through `ProcurementCase::hardcopyReceived()`. The CHECK constraint `ck_cases_hardcopy_all_or_none` keeps the three hardcopy columns either all set or all null.
 
@@ -335,7 +335,7 @@ Inside `IN_REVIEW`, the CMO forwards to Technocrats and CAB at the same time. Th
 | T1 | `DRAFT` | `SUBMITTED` | Vendor Applicant (own org) | Required documents present and scanned clean | No |
 | T2 | `SUBMITTED` | `CMO_INTAKE` | System, on submit (2026-12-03; was CMO Registry, CMO `case.intake`) | Intake logged (actor: system) | No |
 | T3 | `CMO_INTAKE` | `IN_REVIEW` | CMO (`case.route_to_review`) | Creates Technocrat and CAB assignments; tracks set to `pending` | No |
-| T4 | `IN_REVIEW` | `READY_FOR_FILE` | System (automatic) or CMO | **Gate: all three tracks complete** | No |
+| T4 | `IN_REVIEW` | `READY_FOR_FILE` | System (automatic) or CMO | **Gate: technical favourable and funding confirmed** (hardcopy not required, Kyle 2026-12-07) | No |
 | T5 | `READY_FOR_FILE` | `FILE_PREPARED` | CMO | File number generated | No |
 | T6 | `FILE_PREPARED` | `WITH_LEGAL` | CMO | File assembled | No |
 | T7 | `WITH_LEGAL` | `WITH_PS` | Legal Officer | Contractual confirmation = yes; no open Legal queries | No |
@@ -501,7 +501,7 @@ Layers 1-3 are static and seeded. Layers 4-5 are where most access bugs appear a
 | Grant non-objection | | | | | | | ✔ | | |
 | Generate and issue letter | | | ✔ | | | | | | |
 | View case timeline | own (simplified) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ |
-| View audit log (`audit.view`) **[Decided 2026-11-22]** | | | ✔ | | | ✔ | | ✔ | |
+| View audit log (`audit.view`) **[Changed by Kyle, 2026-12-07: ICT only]** | | | | | | | | ✔ | |
 | Manage users and roles | | | | | | | | ✔ | |
 | Configure routes and templates | | | | | | | | ✔ | |
 | Reassign (`assignment.reassign`) / delegate **[Decided 2026-11-23: not the System Admin]** | | | ✔ | | | | | | |
@@ -679,7 +679,7 @@ Two kinds. **Action**: in-app and email. **Info**: in-app only. A notification i
 | Hardcopy received | CMO | Info |
 | Technical review outcome recorded | CMO | Info |
 | Funding confirmed / not confirmed | CMO | Info |
-| All three gates met (technical favourable, funding confirmed, hardcopy received) | CMO | Action ("Ready to prepare file") |
+| Both gates met (technical favourable, funding confirmed; the hardcopy is not a gate since 2026-12-07) | CMO | Action ("Ready to prepare file") |
 | Query held on a via-CMO route (**forward required**) | CMO's desk (`query.forward`) | Action |
 | Answer to a via-CMO query held (forward response) | CMO's desk | Action |
 | Direct Technocrat–vendor query opened or answered | CMO's desk (watchlist) | Info |
@@ -726,7 +726,7 @@ The CMO is the router and gatekeeper, so the dashboard is an **action-first inbo
 
 | ID | Component | Content | Phase |
 |---|---|---|---|
-| A | **Needs my action** queue (core) | Rows by type: new submission, hardcopy pending, query to forward, returned to CMO, gate passed, non-objection granted; case ref, category, age in stage, one primary button; oldest first | 1-2 |
+| A | **Needs my action** queue (core) | Rows by type: new submission, query to forward (no hardcopy-pending rows since Kyle, 2026-12-07; the hardcopy is recorded in Next Step only), returned to CMO, gate passed, non-objection granted; case ref, category, age in stage, one primary button; oldest first | 1-2 |
 | B | Pipeline by stage | Counts per status; click for filtered list | 1-2 |
 | C | Gate tracker | Per In Review case: ticks for Technical, Funding, Hardcopy, plus owner of the blocker | 1-2 |
 | KPI | KPI strip | Awaiting me, aging, open queries, letters pending, average turnaround | 1-2 |

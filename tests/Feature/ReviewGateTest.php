@@ -341,7 +341,8 @@ it('ignores the outcome of a reviewer who is no longer actively assigned', funct
 
 // 4. Gate (T4) -------------------------------------------------------------------
 
-it('passes the gate only when all three conditions hold', function (bool $technical, bool $funding, bool $hardcopy) {
+// Kyle, 2026-12-07: the hardcopy is shown but never blocks.
+it('passes the gate when technical and funding hold, hardcopy or not', function (bool $technical, bool $funding, bool $hardcopy) {
     [$case] = reviewCase10b();
     setGate10b($case, $technical, $funding, $hardcopy);
     $cmo = caseUser(Role::Cmo);
@@ -353,7 +354,6 @@ it('passes the gate only when all three conditions hold', function (bool $techni
     $missing = array_values(array_filter([
         $technical ? null : 'Technical review is not favourable yet',
         $funding ? null : 'Funding is not confirmed yet',
-        $hardcopy ? null : 'Hardcopy has not been received',
     ]));
 
     expect($props['gate']['open'])->toBe($missing === [])
@@ -413,7 +413,7 @@ it('has no separate Mark Ready for File route', function () {
         ->and(class_exists('App\\Workflow\\Actions\\MarkReadyForFile'))->toBeFalse();
 });
 
-it('closes recording and keeps hardcopy correction blocked once the file number is created', function () {
+it('closes review recording once the file number is created (the hardcopy can still be corrected, Kyle 2026-12-07)', function () {
     [$case, $tech, $cab] = reviewCase10b();
     $cmo = caseUser(Role::Cmo);
     setGate10b($case, true, true, true);
@@ -425,8 +425,6 @@ it('closes recording and keeps hardcopy correction blocked once the file number 
         ->assertSessionHasErrors('review');
     $this->actingAs($cab)->post(route('cases.funding', $case), [...boxes10b(virement: true), 'reason' => 'Changing my mind now.'])
         ->assertSessionHasErrors('review');
-    $this->actingAs($cmo)->post(route('cases.hardcopy.reverse', $case), ['reason' => 'Trying to correct it now'])
-        ->assertSessionHasErrors('hardcopy');
 
     $row = row10b($case);
     expect(events10b($case))->toBe($before)

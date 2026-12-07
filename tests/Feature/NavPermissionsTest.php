@@ -27,7 +27,7 @@ it('grants the sidebar permissions to the roles that could open each page', func
 })->with([
     'cases.list' => [Permission::CasesList, NAV_STAFF_CASE_ROLES],
     'analytics.view' => [Permission::AnalyticsView, ['cmo', 'ps_office']],
-    'audit.view' => [Permission::AuditView, ['cmo', 'legal_officer', 'system_admin']],
+    'audit.view' => [Permission::AuditView, ['system_admin']], // Kyle, 2026-12-07: ICT only
     'users.view' => [Permission::UsersView, ['system_admin']],
     'system.health.view' => [Permission::SystemHealthView, ['system_admin']],
 ]);
@@ -41,7 +41,7 @@ it('shares a nav flag per sidebar item, matching the routes', function (string $
     $this->actingAs($user)->get(route('cases.index'))->assertStatus($flags['cases'] ? 200 : 403);
     $this->actingAs($user)->get(route('analytics'))->assertStatus($flags['analytics'] ? 200 : 403);
 })->with([
-    'cmo' => ['cmo', ['cases' => true, 'queries' => true, 'analytics' => true, 'audit' => true, 'users' => false, 'it_health' => false]],
+    'cmo' => ['cmo', ['cases' => true, 'queries' => true, 'analytics' => true, 'audit' => false, 'users' => false, 'it_health' => false]],
     'technocrat' => ['technocrat', ['cases' => true, 'queries' => true, 'analytics' => false, 'audit' => false, 'users' => false, 'it_health' => false]],
     'ps_office' => ['ps_office', ['cases' => true, 'queries' => true, 'analytics' => true, 'audit' => false, 'users' => false, 'it_health' => false]],
     'vendor' => ['vendor_applicant', ['cases' => false, 'queries' => true, 'analytics' => false, 'audit' => false, 'users' => false, 'it_health' => false]],

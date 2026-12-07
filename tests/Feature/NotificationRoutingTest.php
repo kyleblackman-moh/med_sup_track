@@ -179,7 +179,8 @@ it('tells the CMO each review outcome (info), then Ready to Prepare File (action
         ->and(ReadyToPrepareFile::for($case)->kind())->toBe(CaseNotification::ACTION);
 });
 
-it('tells the CMO Ready to Prepare File when the hardcopy is the last gate to arrive', function () {
+// Kyle, 2026-12-07: the hardcopy is not part of the gate, so recording it never sends Ready to Prepare File.
+it('does not send Ready to Prepare File when the hardcopy arrives', function () {
     $case = qvCase($this->a, S::IN_REVIEW);
     DB::table('cases')->where('id', $case->id)->update([
         'technical_track' => 'FAVOURABLE', 'funding_track' => 'CONFIRMED',
@@ -188,7 +189,7 @@ it('tells the CMO Ready to Prepare File when the hardcopy is the last gate to ar
     ]);
     HardcopyRecorded::dispatch($case->id);
 
-    expect(nrTo(ReadyToPrepareFile::class))->toBe(nrIds('cmo'));
+    expect(nrTo(ReadyToPrepareFile::class))->toBe([]);
 });
 
 it('tells the CMO a case was returned (action), naming who returned it', function (S $from, string $by) {

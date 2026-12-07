@@ -200,8 +200,7 @@ final class NotificationSubscriber
         }
 
         $this->send($this->recipients->cmo(), HardcopyReceived::for($case));
-        // The hardcopy was missing until now, so a complete gate is newly complete.
-        $this->gateIfMet($case);
+        // Kyle, 2026-12-07: the hardcopy is not part of the gate, so recording it never completes it.
     }
 
     public function onReviewOutcome(ReviewOutcomeRecorded $event): void
@@ -221,7 +220,7 @@ final class NotificationSubscriber
         }
     }
 
-    /** All three gate conditions met on a case in review: the CMO can prepare the file (spec 6.4). */
+    /** Both gate conditions (technical and funding) met on a case in review: the CMO can prepare the file (spec 6.4). */
     private function gateIfMet(ProcurementCase $case): void
     {
         if ($case->status === CaseStatus::IN_REVIEW && TransitionRules::gateMissing($case) === []) {

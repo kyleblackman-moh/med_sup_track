@@ -14,8 +14,8 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Spatie\Permission\PermissionRegistrar;
 
-// IT-ADMIN Part 2: the audit log viewer. audit.view only (CMO, Legal, System
-// Admin; not the Auditor); everyone else 404. Read-only. Rows are written to
+// IT-ADMIN Part 2: the audit log viewer. audit.view only (Kyle, 2026-12-07: ICT,
+// the System Admin, only; was also the CMO and Legal); everyone else 404. Read-only. Rows are written to
 // the shared dev database inside the test transaction, so each test narrows
 // the list to rows it made (by actor, case or action).
 
@@ -56,13 +56,10 @@ function newViewedRows(): Collection
     return DB::table('audit_logs')->where('id', '>', test()->auditStart)->where('action', 'log.viewed')->get();
 }
 
-it('opens for the System Admin in the console, and for the CMO and Legal on /audit', function () {
+it('opens for the System Admin, in the console and on /audit', function () {
     $this->actingAs(caseUser(Role::SystemAdmin))->get(route('admin.audit.index'))->assertOk()
         ->assertInertia(fn ($page) => $page->component('audit/index', false)->where('route_base', 'admin.audit'));
     $this->actingAs(caseUser(Role::SystemAdmin))->get(route('audit.index'))->assertOk();
-    $this->actingAs(caseUser(Role::Cmo))->get(route('audit.index'))->assertOk()
-        ->assertInertia(fn ($page) => $page->component('audit/index', false)->where('route_base', 'audit'));
-    $this->actingAs(caseUser(Role::LegalOfficer))->get(route('audit.index'))->assertOk();
 });
 
 it('answers 404 to everyone else, the Auditor included', function (Role $role) {
@@ -73,11 +70,9 @@ it('answers 404 to everyone else, the Auditor included', function (Role $role) {
     $this->actingAs($user)->get(route('audit.show', $id))->assertNotFound();
     $this->actingAs($user)->get(route('admin.audit.index'))->assertNotFound();
     $this->actingAs($user)->get(route('admin.audit.show', $id))->assertNotFound();
-})->with([Role::Auditor, Role::VendorApplicant, Role::Technocrat, Role::CabOfficer, Role::PsOffice, Role::CmoRegistry]);
-
-it('keeps the console door closed to the CMO and Legal (no admin.access)', function (Role $role) {
-    $this->actingAs(caseUser($role))->get(route('admin.audit.index'))->assertNotFound();
-})->with([Role::Cmo, Role::LegalOfficer]);
+})->with([Role::Auditor, Role::VendorApplicant, Role::Technocrat, Role::CabOfficer, Role::PsOffice, Role::CmoRegistry,
+    // Kyle, 2026-12-07: the CMO's Office and the Legal Unit no longer see the audit log.
+    Role::Cmo, Role::LegalOfficer]);
 
 it('lists newest first with time, actor, action, category, outcome, subject, case and ip', function () {
     $actor = caseUser(Role::Cmo, ['name' => 'Audit Actor']);
@@ -139,8 +134,8 @@ it('filters by case reference, whatever the case status', function () {
     $draft = makeCase(['org_id' => vendorOrg()->id, 'status' => CaseStatus::SUBMITTED, 'submitted_at' => now(), 'reference_no' => 'NR-AUD-'.Str::upper(Str::random(6))]);
     $row = auditRow(['action' => 'case.transitioned', 'case_id' => $draft->id]);
 
-    expect(collect(auditViewerRows(caseUser(Role::Cmo), ['case' => $draft->reference_no], 'audit.index'))->pluck('id')->all())->toBe([$row])
-        ->and(auditViewerRows(caseUser(Role::Cmo), ['case' => 'NR-NOPE-'.Str::random(6)], 'audit.index'))->toBe([]);
+    expect(collect(auditViewerRows(caseUser(Role::SystemAdmin), ['case' => $draft->reference_no], 'audit.index'))->pluck('id')->all())->toBe([$row])
+        ->and(auditViewerRows(caseUser(Role::SystemAdmin), ['case' => 'NR-NOPE-'.Str::random(6)], 'audit.index'))->toBe([]);
 });
 
 it('reports a bad filter instead of ignoring it', function (array $query, string $key) {

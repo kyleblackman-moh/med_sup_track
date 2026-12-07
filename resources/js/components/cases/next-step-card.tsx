@@ -117,8 +117,9 @@ function ConfirmAction({
  * NEXT-STEP-1: what happens next, what is missing, and the actions this user
  * may take now, at the top of the staff case page's action column on every tab
  * (ActionPanel, buttons in its footer). Every word comes from the server's
- * NextStep DTO; this only renders it. A user without the permission sees the
- * instruction but no button. Disabled actions stay visible with their reason.
+ * NextStep DTO; this only renders it. A user without the permission sees no
+ * button. Disabled actions stay visible with their reason. Kyle, 2026-12-07:
+ * the instruction sentence is not shown; the buttons are the step.
  * Kyle, 2026-12-03 (D5): no "Where this file is" block; Export PDF sits right
  * beside the primary action. The cover sheet is gone (D6).
  */
@@ -232,8 +233,7 @@ export function NextStepCard({
                     </>
                 }
             >
-                <p className="text-sm">{next.instruction}</p>
-
+                {/* Kyle, 2026-12-07: no explaining sentence; just the buttons (the confirmations still explain). */}
                 {next.checklist.length > 0 && (
                     <ul aria-label="Checklist" className="list border-base-300 rounded-box border">
                         {next.checklist.map((item) => (

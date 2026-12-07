@@ -26,8 +26,16 @@ final class RecordHardcopy
 {
     public const TIMEZONE = 'America/Port_of_Spain';
 
-    /** Statuses in which hardcopy can be recorded or corrected. */
-    public const STATUSES = [CaseStatus::SUBMITTED, CaseStatus::CMO_INTAKE, CaseStatus::IN_REVIEW];
+    /**
+     * Statuses in which hardcopy can be recorded or corrected. Kyle, 2026-12-07:
+     * the hardcopy no longer holds the case up, so it can be recorded at any
+     * point from submission until the case closes (not while Retracted).
+     */
+    public const STATUSES = [
+        CaseStatus::SUBMITTED, CaseStatus::CMO_INTAKE, CaseStatus::IN_REVIEW, CaseStatus::READY_FOR_FILE,
+        CaseStatus::FILE_PREPARED, CaseStatus::WITH_LEGAL, CaseStatus::WITH_PS, CaseStatus::RETURNED_TO_CMO,
+        CaseStatus::NON_OBJECTION_GRANTED, CaseStatus::LETTER_ISSUED,
+    ];
 
     public const REASON_MIN = 10;
 
@@ -123,7 +131,7 @@ final class RecordHardcopy
 
             if (! in_array($locked->status, self::STATUSES, true)) {
                 throw ValidationException::withMessages([
-                    'hardcopy' => 'The hardcopy can be recorded only while the case is Submitted, in CMO intake or In review.',
+                    'hardcopy' => 'The hardcopy can no longer be recorded on this case.',
                 ]);
             }
 
@@ -131,7 +139,7 @@ final class RecordHardcopy
         });
     }
 
-    /** Today or earlier (Port of Spain), and not before the day the case was submitted. */
+    /** Today or earlier (Port of Spain). Kyle, 2026-12-07: any past date, even before the online submission. */
     private function validDate(ProcurementCase $case, string $value): string
     {
         $date = CarbonImmutable::createFromFormat('!Y-m-d', $value, self::TIMEZONE);
@@ -142,11 +150,6 @@ final class RecordHardcopy
         $today = CarbonImmutable::now(self::TIMEZONE)->toDateString();
         if ($value > $today) {
             throw ValidationException::withMessages(['received_on' => 'The date received cannot be in the future.']);
-        }
-
-        $submitted = $case->submitted_at?->copy()->setTimezone(self::TIMEZONE)->toDateString();
-        if ($submitted !== null && $value < $submitted) {
-            throw ValidationException::withMessages(['received_on' => "The date received cannot be before the case was submitted ({$submitted})."]);
         }
 
         return $value;

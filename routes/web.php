@@ -220,7 +220,7 @@ Route::middleware(['auth', 'admin.console'])
         });
     });
 
-// IT-ADMIN Part 2: the same audit log for the CMO and Legal (audit.view; 404 otherwise).
+// IT-ADMIN Part 2: the audit log outside the admin console (audit.view, ICT only since Kyle, 2026-12-07; 404 otherwise).
 Route::middleware(['auth', 'throttle:60,1'])
     ->prefix('audit')
     ->name('audit.')

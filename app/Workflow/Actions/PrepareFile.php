@@ -38,7 +38,6 @@ final class PrepareFile
     public const GATE_MESSAGES = [
         'technical' => 'Technical review is not favourable yet',
         'funding' => 'Funding is not confirmed yet',
-        'hardcopy' => 'Hardcopy has not been received',
     ];
 
     public function __construct(private readonly CaseTransitionService $transitions) {}

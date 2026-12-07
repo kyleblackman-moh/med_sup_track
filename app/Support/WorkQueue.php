@@ -14,7 +14,6 @@ use App\Queries\QueryAccess;
 use App\Queries\QueryInbox;
 use App\Submissions\ExpiryRisk;
 use App\Workflow\ActionOwner;
-use App\Workflow\Actions\RecordHardcopy;
 use App\Workflow\Actions\RecordLegalDecision;
 use App\Workflow\Actions\RouteReturnedCase;
 use App\Workflow\TrackCalculator;
@@ -91,7 +90,7 @@ final class WorkQueue
         return [
             // Kyle, 2026-12-03 (Group D): no intake step (automatic on submit); one "Create File Number"
             // step once the gate passes (was Mark Ready for File, then Prepare File).
-            'hardcopy' => ['Hardcopy Pending', 'Record Hardcopy', [Permission::HardcopyConfirm], RecordHardcopy::STATUSES, 'submitted'],
+            // Kyle, 2026-12-07: no Hardcopy Pending step; the hardcopy is recorded in Next Step only.
             'forward' => ['To Forward for Review', 'Forward for Review', [Permission::CaseRouteToReview], [CaseStatus::CMO_INTAKE], 'status'],
             'gate' => ['File Numbers to Create', 'Create File Number', [Permission::FilePrepare], [CaseStatus::IN_REVIEW, CaseStatus::READY_FOR_FILE], 'status'],
             'legal' => ['To Send to Legal', 'Send to Legal Unit', [Permission::FilePrepare], [CaseStatus::FILE_PREPARED], 'status'],
@@ -327,14 +326,11 @@ final class WorkQueue
     }
 
     /**
-     * Conditions beyond status and permission. Hardcopy: not yet received (the
-     * case page also offers a correction once received; that is not queue work).
-     * Gate: nothing missing, by the one gate definition in TransitionRules.
+     * Conditions beyond status and permission. Gate: nothing missing, by the one gate definition in TransitionRules.
      */
     private static function stepApplies(string $key, ProcurementCase $case): bool
     {
         return match ($key) {
-            'hardcopy' => ! $case->hardcopyReceived(),
             'gate' => $case->status === CaseStatus::READY_FOR_FILE || TransitionRules::gateMissing($case) === [],
             default => true,
         };

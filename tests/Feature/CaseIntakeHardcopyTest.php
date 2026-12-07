@@ -4,6 +4,7 @@ use App\Enums\CaseStatus;
 use App\Enums\Role;
 use App\Models\ProcurementCase;
 use App\Models\User;
+use App\Workflow\Actions\RecordHardcopy;
 use App\Workflow\CaseTransitionService;
 use App\Workflow\Exceptions\InvalidTransition;
 use Carbon\CarbonImmutable;
@@ -117,8 +118,9 @@ function expectedHardcopy(string $role, CaseStatus $status): string
         $status === CaseStatus::DRAFT => 'notfound',
         ! in_array($role, ['cmo', 'cmo_registry'], true) => 'forbidden', // no hardcopy.confirm
         $status->isTerminal() => 'forbidden',
-        in_array($status, [CaseStatus::SUBMITTED, CaseStatus::CMO_INTAKE, CaseStatus::IN_REVIEW], true) => 'ok',
-        default => 'error', // READY_FOR_FILE and later
+        // Kyle, 2026-12-07: recordable from submission until the case closes (was up to In review).
+        in_array($status, RecordHardcopy::STATUSES, true) => 'ok',
+        default => 'error',
     };
 }
 
@@ -183,7 +185,7 @@ it('validates the received date', function (string $date, bool $ok) {
     ['today', true],
     ['submission day', true],
     ['tomorrow', false],
-    ['day before submission', false],
+    ['day before submission', true], // Kyle, 2026-12-07: any past date
     ['2026-02-30', false],
     ['13/11/2026', false],
     ['', false],

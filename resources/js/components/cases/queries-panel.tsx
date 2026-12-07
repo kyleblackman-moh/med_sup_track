@@ -7,7 +7,7 @@ import { StatusPill } from '@/components/ui/status-pill';
 import { cn } from '@/lib/utils';
 import { type StaffQueries, type StaffQuery, type StaffQueryMessage } from '@/types/cases';
 import { useForm } from '@inertiajs/react';
-import { MessageCircleQuestion, MessageSquarePlus, Reply } from 'lucide-react';
+import { ChevronRight, MessageSquarePlus, Reply } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 
 const BODY_MAX = 2000;
@@ -161,25 +161,33 @@ function ForwardMessage({ caseId, queryId, message }: { caseId: string; queryId:
     );
 }
 
+/** Columns in the Queries table (the detail row spans them all). */
+const COLUMNS = 6;
+
 /**
- * One query as one bar (Blueprint collapse, details/summary): the whole bar
- * opens it. The bar shows the title, status, route, date, message count and
- * "Action needed" when this user can answer or forward. Inside: the thread,
- * then the reply box behind its button, and the buttons in a footer row.
+ * One query as one table row group (Kyle, 2026-12-07: the Queries tab is a
+ * table). The row shows the title, who it is between, who holds it, the
+ * status, the date raised and the message count; the title is a button that
+ * opens a detail row under it with the thread, the reply box behind its
+ * button, and the buttons in a footer row. A query waiting on this user opens
+ * by itself.
  */
-function QueryCard({ caseId, query }: { caseId: string; query: StaffQuery }) {
+function QueryRow({ caseId, query }: { caseId: string; query: StaffQuery }) {
     const reply = useForm({ body: '' });
     const close = useForm({});
     const [confirmClose, setConfirmClose] = useState(false);
+    // Kyle, 2026-11-27: only what waits on this user (the server's rule), not every query they could add to.
+    const actionNeeded = query.needs_my_answer || query.needs_my_forward;
+    const [open, setOpen] = useState(actionNeeded);
     // Kyle, 2026-11-27: a query waiting on this user's answer opens with the answer box ready.
     const [replying, setReplying] = useState(query.needs_my_answer);
     const replyId = `query-${query.id}-reply`;
+    const detailId = `query-${query.id}-detail`;
     const forwards = query.messages.filter((m) => m.forward);
     const replyError = reply.errors.body ?? (reply.errors as Record<string, string>).reply;
     const showReply = query.can_reply && (replying || Boolean(replyError));
     const hasActions = query.can_close || query.can_reply || forwards.length > 0;
-    // Kyle, 2026-11-27: only what waits on this user (the server's rule), not every query they could add to.
-    const actionNeeded = query.needs_my_answer || query.needs_my_forward;
+    const expanded = open || Boolean(replyError);
 
     const submitReply = (e: FormEvent) => {
         e.preventDefault();
@@ -199,154 +207,194 @@ function QueryCard({ caseId, query }: { caseId: string; query: StaffQuery }) {
     };
 
     return (
-        <details
-            className={cn(
-                'collapse-arrow rounded-box bg-base-100 collapse min-w-0 border',
-                actionNeeded ? 'border-warning border-s-4' : 'border-base-300',
-            )}
-            open={actionNeeded || undefined}
-        >
-            <summary className="collapse-title hover:bg-base-200 min-h-0 py-3 ps-4 pe-10 motion-safe:transition-colors">
-                <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                    <span className="flex min-w-0 flex-1 items-center gap-2">
-                        <MessageCircleQuestion className="text-base-content/70 size-4 shrink-0" aria-hidden="true" />
-                        <span className="truncate font-medium">{query.title}</span>
-                    </span>
-                    <span className="text-base-content/70 flex flex-wrap items-center gap-2 text-sm">
-                        {actionNeeded && <span className="badge badge-soft badge-warning badge-sm capitalize">Action needed</span>}
-                        <StatusPill label={query.status_label} tone={query.status_tone} className="capitalize" />
-                        <span>{query.route_label}</span>
-                        <span className="tabular-nums">
-                            {query.messages.length} {query.messages.length === 1 ? 'message' : 'messages'}
-                        </span>
-                        {query.raised_on && <span className="tabular-nums">· {query.raised_on}</span>}
-                    </span>
-                </span>
-            </summary>
+        <tbody className="border-base-300 border-b last:border-b-0">
+            <tr className={cn('hover:bg-base-200 align-top motion-safe:transition-colors', actionNeeded && 'bg-warning/10')}>
+                <td className="min-w-56">
+                    <button
+                        type="button"
+                        className="flex w-full min-w-0 items-start gap-2 text-left font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
+                        aria-expanded={expanded}
+                        aria-controls={detailId}
+                        onClick={() => setOpen(!expanded)}
+                    >
+                        <ChevronRight
+                            className={cn('text-base-content/70 mt-0.5 size-4 shrink-0 motion-safe:transition-transform', expanded && 'rotate-90')}
+                            aria-hidden="true"
+                        />
+                        <span className="min-w-0 break-words">{query.title}</span>
+                    </button>
+                    {actionNeeded && <span className="badge badge-soft badge-warning badge-sm ms-6 mt-1 capitalize">Action needed</span>}
+                </td>
+                <td className="min-w-44">
+                    {query.thread.from} <span aria-hidden="true">→</span>
+                    <span className="sr-only">to</span> {query.thread.to}
+                </td>
+                <td className="min-w-32">{query.thread.holder ?? '—'}</td>
+                <td>
+                    <StatusPill label={query.status_label} tone={query.status_tone} className="capitalize" />
+                </td>
+                <td className="whitespace-nowrap tabular-nums">{query.raised_on ?? '—'}</td>
+                <td className="text-right tabular-nums">{query.messages.length}</td>
+            </tr>
 
-            <form onSubmit={query.can_reply ? submitReply : (e) => e.preventDefault()} noValidate className="collapse-content min-w-0 space-y-3 px-4">
-                {query.raised_by && (
-                    <p className="text-base-content/70 text-sm">
-                        Raised by {query.raised_by}
-                        {query.raised_on && ` on ${query.raised_on}`}
-                    </p>
-                )}
-                {query.waiting_on && <p className="text-sm">{query.waiting_on}</p>}
-                {query.read_only && <p className="text-base-content/70 text-sm">You can read this query. You are not one of its sides.</p>}
+            {expanded && (
+                <tr id={detailId} className="bg-base-200/50">
+                    <td colSpan={COLUMNS} className="p-0">
+                        <form onSubmit={query.can_reply ? submitReply : (e) => e.preventDefault()} noValidate className="min-w-0 space-y-3 p-4">
+                            {query.raised_by && (
+                                <p className="text-base-content/70 text-sm">
+                                    Raised by {query.raised_by}
+                                    {query.raised_on && ` on ${query.raised_on}`}
+                                </p>
+                            )}
+                            {query.waiting_on && <p className="text-sm">{query.waiting_on}</p>}
+                            {query.read_only && (
+                                <p className="text-base-content/70 text-sm">You can read this query. You are not one of its sides.</p>
+                            )}
 
-                <ol className="list bg-base-200 rounded-box">
-                    {query.messages.map((m) => (
-                        <li key={m.id} className="list-row block space-y-1 py-2.5">
-                            <p className="text-xs">
-                                <span className="font-medium">{m.from_label}</span>
-                                {m.author && <span className="text-base-content/70"> ({m.author})</span>}
-                                <span className="text-base-content/70"> to {m.to_label}</span>
-                                {m.sent_on && <span className="text-base-content/70 tabular-nums"> · {m.sent_on}</span>}
-                            </p>
-                            <p className="text-sm whitespace-pre-line">{m.body}</p>
-                            <p className="text-base-content/70 text-xs">{m.state}</p>
-                        </li>
-                    ))}
-                </ol>
-
-                {showReply && (
-                    <MessageField id={replyId} autoFocus value={reply.data.body} onChange={(v) => reply.setData('body', v)} error={replyError} />
-                )}
-
-                {hasActions && (
-                    <div className="border-base-300 flex flex-wrap items-center justify-end gap-2 border-t pt-3 [&_.btn]:capitalize">
-                        {showReply ? (
-                            <>
-                                <Button type="button" variant="ghost" size="sm" disabled={reply.processing} onClick={cancelReply}>
-                                    Cancel
-                                </Button>
-                                <Button
-                                    type="submit"
-                                    size="sm"
-                                    className="active:scale-[0.97]"
-                                    disabled={reply.processing || reply.data.body.trim() === ''}
-                                >
-                                    {reply.processing ? 'Sending…' : query.reply_label}
-                                </Button>
-                            </>
-                        ) : (
-                            <>
-                                {query.can_close && (
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        className="active:scale-[0.97]"
-                                        onClick={() => setConfirmClose(true)}
-                                    >
-                                        Close Query
-                                    </Button>
-                                )}
-                                {forwards.map((m) => (
-                                    <ForwardMessage key={m.id} caseId={caseId} queryId={query.id} message={m} />
+                            <ol className="list bg-base-100 rounded-box border-base-300 border">
+                                {query.messages.map((m) => (
+                                    <li key={m.id} className="list-row block space-y-1 py-2.5">
+                                        <p className="text-xs">
+                                            <span className="font-medium">{m.from_label}</span>
+                                            {m.author && <span className="text-base-content/70"> ({m.author})</span>}
+                                            <span className="text-base-content/70"> to {m.to_label}</span>
+                                            {m.sent_on && <span className="text-base-content/70 tabular-nums"> · {m.sent_on}</span>}
+                                        </p>
+                                        <p className="text-sm whitespace-pre-line">{m.body}</p>
+                                        <p className="text-base-content/70 text-xs">{m.state}</p>
+                                    </li>
                                 ))}
-                                {query.can_reply && (
-                                    <Button type="button" size="sm" className="active:scale-[0.97]" onClick={() => setReplying(true)}>
-                                        <Reply className="size-4" aria-hidden="true" />
-                                        {query.reply_label}
-                                    </Button>
-                                )}
-                            </>
-                        )}
-                    </div>
-                )}
-            </form>
+                            </ol>
 
-            {query.can_close && (
-                <Dialog open={confirmClose} onOpenChange={(o) => !close.processing && setConfirmClose(o)}>
-                    <DialogContent>
-                        <DialogHeader>
-                            <DialogTitle>Close this query?</DialogTitle>
-                            <DialogDescription>Nobody can add to it once it is closed. The messages stay on the case.</DialogDescription>
-                        </DialogHeader>
-                        <InputError message={(close.errors as Record<string, string>).close} />
-                        <DialogFooter className="gap-2">
-                            <Button type="button" variant="ghost" onClick={() => setConfirmClose(false)} disabled={close.processing}>
-                                Cancel
-                            </Button>
-                            <Button
-                                type="button"
-                                disabled={close.processing}
-                                onClick={() =>
-                                    close.post(route('cases.queries.close', [caseId, query.id]), {
-                                        preserveScroll: true,
-                                        onSuccess: () => setConfirmClose(false),
-                                    })
-                                }
-                            >
-                                {close.processing ? 'Closing…' : 'Close Query'}
-                            </Button>
-                        </DialogFooter>
-                    </DialogContent>
-                </Dialog>
+                            {showReply && (
+                                <MessageField
+                                    id={replyId}
+                                    autoFocus
+                                    value={reply.data.body}
+                                    onChange={(v) => reply.setData('body', v)}
+                                    error={replyError}
+                                />
+                            )}
+
+                            {hasActions && (
+                                <div className="border-base-300 flex flex-wrap items-center justify-end gap-2 border-t pt-3 [&_.btn]:capitalize">
+                                    {showReply ? (
+                                        <>
+                                            <Button type="button" variant="ghost" size="sm" disabled={reply.processing} onClick={cancelReply}>
+                                                Cancel
+                                            </Button>
+                                            <Button
+                                                type="submit"
+                                                size="sm"
+                                                className="active:scale-[0.97]"
+                                                disabled={reply.processing || reply.data.body.trim() === ''}
+                                            >
+                                                {reply.processing ? 'Sending…' : query.reply_label}
+                                            </Button>
+                                        </>
+                                    ) : (
+                                        <>
+                                            {query.can_close && (
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    className="active:scale-[0.97]"
+                                                    onClick={() => setConfirmClose(true)}
+                                                >
+                                                    Close Query
+                                                </Button>
+                                            )}
+                                            {forwards.map((m) => (
+                                                <ForwardMessage key={m.id} caseId={caseId} queryId={query.id} message={m} />
+                                            ))}
+                                            {query.can_reply && (
+                                                <Button type="button" size="sm" className="active:scale-[0.97]" onClick={() => setReplying(true)}>
+                                                    <Reply className="size-4" aria-hidden="true" />
+                                                    {query.reply_label}
+                                                </Button>
+                                            )}
+                                        </>
+                                    )}
+                                </div>
+                            )}
+                        </form>
+
+                        {query.can_close && (
+                            <Dialog open={confirmClose} onOpenChange={(o) => !close.processing && setConfirmClose(o)}>
+                                <DialogContent>
+                                    <DialogHeader>
+                                        <DialogTitle>Close this query?</DialogTitle>
+                                        <DialogDescription>Nobody can add to it once it is closed. The messages stay on the case.</DialogDescription>
+                                    </DialogHeader>
+                                    <InputError message={(close.errors as Record<string, string>).close} />
+                                    <DialogFooter className="gap-2">
+                                        <Button type="button" variant="ghost" onClick={() => setConfirmClose(false)} disabled={close.processing}>
+                                            Cancel
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            disabled={close.processing}
+                                            onClick={() =>
+                                                close.post(route('cases.queries.close', [caseId, query.id]), {
+                                                    preserveScroll: true,
+                                                    onSuccess: () => setConfirmClose(false),
+                                                })
+                                            }
+                                        >
+                                            {close.processing ? 'Closing…' : 'Close Query'}
+                                        </Button>
+                                    </DialogFooter>
+                                </DialogContent>
+                            </Dialog>
+                        )}
+                    </td>
+                </tr>
             )}
-        </details>
+        </tbody>
     );
 }
 
 /**
  * OVERNIGHT-2 (D2): the staff Queries tab. Every word comes from the server's
- * QueryView DTO; the server authorises every request again.
+ * QueryView DTO; the server authorises every request again. Kyle, 2026-12-07:
+ * Raise a Query sits above a table of the case's queries.
  */
 export function QueriesPanel({ caseId, data }: { caseId: string; data: StaffQueries }) {
     const waiting = data.queries.filter((q) => q.needs_my_answer || q.needs_my_forward).length;
 
     return (
-        <section aria-labelledby="queries-heading" className="flex flex-col gap-2">
+        <section aria-labelledby="queries-heading" className="flex min-w-0 flex-col gap-3">
             <h2 id="queries-heading" className="flex flex-wrap items-center gap-2 text-lg font-semibold capitalize">
                 Queries
                 {waiting > 0 && <span className="badge badge-soft badge-warning badge-sm capitalize">{waiting} need your action</span>}
             </h2>
-            {data.queries.length === 0 && <p className="text-base-content/70 text-sm">There are no queries on this case.</p>}
-            {data.queries.map((q) => (
-                <QueryCard key={q.id} caseId={caseId} query={q} />
-            ))}
             {data.raise && <RaiseQuery caseId={caseId} routes={data.raise.routes} />}
+            {data.queries.length === 0 ? (
+                <p className="text-base-content/70 text-sm">There are no queries on this case.</p>
+            ) : (
+                <div className="rounded-box border-base-300 bg-base-100 max-w-full min-w-0 overflow-x-auto border">
+                    <table className="table-sm table">
+                        <caption className="sr-only">Queries on this case. Open a query to read its messages and reply.</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">Query</th>
+                                <th scope="col">From → To</th>
+                                <th scope="col">With</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Raised</th>
+                                <th scope="col" className="text-right">
+                                    Messages
+                                </th>
+                            </tr>
+                        </thead>
+                        {data.queries.map((q) => (
+                            <QueryRow key={q.id} caseId={caseId} query={q} />
+                        ))}
+                    </table>
+                </div>
+            )}
         </section>
     );
 }

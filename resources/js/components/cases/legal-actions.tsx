@@ -23,7 +23,9 @@ export function PrepareFileForm({ caseId, defaultFileNo, submitLabel }: { caseId
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
-        form.post(route('cases.prepare', caseId), { preserveScroll: true, preserveState: 'errors' });
+        // Kyle, 2026-12-07: keep the page state (the Next Step panel stays open), so the
+        // button changes straight to "Send to Legal Unit" without reopening the panel.
+        form.post(route('cases.prepare', caseId), { preserveScroll: true, preserveState: true });
     };
 
     return (

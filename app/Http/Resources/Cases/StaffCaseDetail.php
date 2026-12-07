@@ -133,7 +133,7 @@ final class StaffCaseDetail
             // Bounds for the date input; the server re-checks both.
             'hardcopy_dates' => [
                 'today' => CarbonImmutable::now(RecordHardcopy::TIMEZONE)->toDateString(),
-                'earliest' => $case->submitted_at?->copy()->setTimezone(RecordHardcopy::TIMEZONE)->toDateString(),
+                'earliest' => null, // Kyle, 2026-12-07: any past date
             ],
             'documents' => self::documents($case, $user),
             // V2-3: the one RequestSummary (as the vendor sees it, with the staff document rules);

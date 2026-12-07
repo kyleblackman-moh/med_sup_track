@@ -257,7 +257,8 @@ it('offers a returned case only the destinations the rules allow, suggesting Tec
 
 // 3. The In Review gate ------------------------------------------------------------
 
-it('blocks Create File Number until hardcopy, technical and funding are all done, naming the unit that holds each missing one', function () {
+// Kyle, 2026-12-07: the hardcopy no longer blocks; it stays on the checklist as information.
+it('blocks Create File Number until technical and funding are done, naming the unit that holds each missing one, never the hardcopy', function () {
     $actors = nsActors();
     $case = nsCase(S::IN_REVIEW, $actors, [
         'technical_track' => TrackStatus::PENDING,
@@ -274,7 +275,7 @@ it('blocks Create File Number until hardcopy, technical and funding are all done
         ->and($ready['enabled'])->toBeFalse()
         ->and($ready['disabled_reason'])->toContain('Technical Consideration (Technocrats)')
         ->not->toContain($actors['technocrat']->name)
-        ->toContain('Hardcopy Received')->toContain("CMO's Office")
+        ->not->toContain('Hardcopy')
         ->not->toContain('Funding')
         ->and($checklist->keys()->all())->toBe(['hardcopy', 'technical', 'funding'])
         ->and($checklist['funding']['done'])->toBeTrue()
@@ -282,7 +283,17 @@ it('blocks Create File Number until hardcopy, technical and funding are all done
         ->and($checklist['technical']['people'])->toBe([])
         ->and($checklist['funding']['holder'])->toBe('CAB')
         // The CMO may record the hardcopy, so the inline form is there.
-        ->and($checklist['hardcopy']['hardcopy_form'])->not->toBeNull();
+        ->and($checklist['hardcopy']['hardcopy_form'])->not->toBeNull()
+        ->and($checklist['hardcopy']['hardcopy_form']['earliest'])->toBeNull() // any past date
+        ->and($checklist['hardcopy']['done'])->toBeFalse();
+
+    // With technical done too, Create File Number is open although the hardcopy is still missing.
+    $open = nsCase(S::IN_REVIEW, $actors, [
+        'technical_track' => TrackStatus::FAVOURABLE, 'funding_track' => TrackStatus::CONFIRMED,
+        'hardcopy_received_on' => null, 'hardcopy_received_at' => null, 'hardcopy_received_by' => null,
+    ]);
+    $openReady = collect(NextStep::for($open, $actors['cmo'])['actions'])->firstWhere('key', 'prepare_file');
+    expect($openReady['enabled'])->toBeTrue()->and($openReady['disabled_reason'])->toBeNull();
 
     // Kyle, 2026-11-26: a Technocrat sees only their own item (no hardcopy, no funding) and no CMO button;
     // CAB sees only theirs, ticked once recorded.

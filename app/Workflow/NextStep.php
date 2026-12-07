@@ -200,7 +200,6 @@ final class NextStep
                     'hardcopy_form' => null,
                 ];
             }
-            $items[0]['finished'] = $items[0]['done'] = ! in_array('hardcopy', $missing, true);
         }
 
         return $items;
@@ -225,7 +224,7 @@ final class NextStep
             // The inline Date Received and Save, only for a user who may record it now.
             'hardcopy_form' => $canRecord ? [
                 'today' => CarbonImmutable::now(self::TIMEZONE)->toDateString(),
-                'earliest' => $this->case->submitted_at?->copy()->setTimezone(self::TIMEZONE)->toDateString(),
+                'earliest' => null, // Kyle, 2026-12-07: any past date
             ] : null,
         ];
     }
@@ -251,7 +250,7 @@ final class NextStep
                 // Kyle, 2026-12-03 (Group D2): one step once the gate passes (was Mark Ready for File, then Prepare File).
                 $this->transition('prepare_file', S::READY_FOR_FILE, 'Create File Number', null,
                     "Create the file number for {$r}",
-                    "The hardcopy, technical consideration and funding are all done. Check the file number and save it. The case moves to File Prepared and stays with the CMO's Office.",
+                    "Technical consideration and funding are done. Check the file number and save it. The case moves to File Prepared and stays with the CMO's Office.",
                     blocked: $this->gateBlocked($checklist)),
             ],
             S::READY_FOR_FILE => [$this->transition('prepare_file', S::FILE_PREPARED, 'Create File Number', null,
@@ -350,10 +349,10 @@ final class NextStep
         ];
     }
 
-    /** T4: blocked until the gate passes; the reason names who holds each missing item. */
+    /** T4: blocked until the gate passes; the reason names who holds each missing item (never the hardcopy). */
     private function gateBlocked(array $checklist): ?string
     {
-        $missing = array_filter($checklist, fn (array $item) => ! $item['done']);
+        $missing = array_filter($checklist, fn (array $item) => $item['key'] !== 'hardcopy' && ! $item['done']);
         if ($missing === []) {
             return null;
         }

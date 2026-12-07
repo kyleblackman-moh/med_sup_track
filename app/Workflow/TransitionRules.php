@@ -180,7 +180,9 @@ final class TransitionRules
     }
 
     /**
-     * The T4 gate conditions not yet met: 'technical', 'funding', 'hardcopy'.
+     * The T4 gate conditions not yet met: 'technical', 'funding'. Kyle,
+     * 2026-12-07: the hardcopy is no longer part of the gate; the case moves on
+     * whether or not it has been received.
      * The one definition of the gate: the guard below and the case view's gate
      * tracker (slice 10b) both use it.
      *
@@ -196,14 +198,11 @@ final class TransitionRules
         if ($case->funding_track !== TrackStatus::CONFIRMED) {
             $missing[] = 'funding';
         }
-        if (! $case->hardcopyReceived()) {
-            $missing[] = 'hardcopy';
-        }
 
         return $missing;
     }
 
-    /** T4: technical favourable, funding confirmed and hardcopy received. */
+    /** T4: technical favourable and funding confirmed (Kyle, 2026-12-07: hardcopy not required). */
     private static function gateGuard(ProcurementCase $case, User $actor): void
     {
         $missing = self::gateMissing($case);

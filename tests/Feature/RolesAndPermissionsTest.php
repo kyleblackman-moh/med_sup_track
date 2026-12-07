@@ -19,13 +19,13 @@ const EXPECTED_ROLE_PERMISSIONS = [
         'case.view_all', 'case.view_assigned', 'document.upload', 'document.download', 'hardcopy.confirm',
         'case.intake', 'case.route_to_review', 'query.forward', 'query.raise_to_vendor', 'file.prepare', 'letter.issue',
         'case.history.view', 'users.invite_vendor', 'assignment.reassign', 'delegation.manage',
-        'case.withdraw', 'case.reject_final', 'audit.view', // no users.mfa.reset: a lost phone goes to ICT (Kyle, 2026-12-03)
+        'case.withdraw', 'case.reject_final', // no audit.view (Kyle, 2026-12-07); no users.mfa.reset: a lost phone goes to ICT (Kyle, 2026-12-03)
         'cases.list', 'tracking.view', 'analytics.view', // 2026-11-24: sidebar pages
     ],
     // Kyle, 2026-12-03 (Group E): the review units have no File Tracking.
     'technocrat' => ['case.view_assigned', 'document.upload', 'document.download', 'technical.consider', 'query.raise_to_vendor', 'cases.list'],
     'cab_officer' => ['case.view_assigned', 'document.upload', 'document.download', 'funding.confirm', 'cases.list'],
-    'legal_officer' => ['case.view_assigned', 'document.upload', 'document.download', 'legal.confirm', 'audit.view', 'cases.list'],
+    'legal_officer' => ['case.view_assigned', 'document.upload', 'document.download', 'legal.confirm', 'cases.list'], // no audit.view (Kyle, 2026-12-07)
     'ps_office' => ['case.view_all', 'document.upload', 'document.download', 'nonobjection.grant', 'case.history.view', 'cases.list', 'tracking.view', 'analytics.view'],
     'system_admin' => [
         'admin.access', 'users.view', 'users.create', 'users.invite_vendor', 'users.update_role',
@@ -141,12 +141,12 @@ it('seeds exactly one Ministry of Health and no vendor', function () {
         ->and(Organisation::where('type', OrganisationType::Vendor)->count())->toBe($vendorsBefore);
 });
 
-// IT-ADMIN (Kyle, 2026-11-22): the audit log is for the CMO, Legal and ICT only.
-it('grants audit.view to cmo, legal_officer and system_admin only (not the auditor)', function () {
+// Kyle, 2026-12-07: the audit log is for ICT only (was the CMO, Legal and ICT).
+it('grants audit.view to system_admin only', function () {
     $holders = Role::whereHas('permissions', fn ($q) => $q->where('name', 'audit.view'))
         ->pluck('name')->sort()->values()->all();
 
-    expect($holders)->toBe(['cmo', 'legal_officer', 'system_admin']);
+    expect($holders)->toBe(['system_admin']);
 });
 
 it('grants users.invite_vendor to cmo and system_admin, and the other console permissions to system_admin only', function () {
