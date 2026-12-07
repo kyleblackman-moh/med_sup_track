@@ -54,7 +54,7 @@ export function CaseTable({ page, sort, dir, onSort, showOrganisation, loading, 
     const rows = page.data;
 
     return (
-        <div className="card card-border bg-base-100 min-w-0">
+        <div className="card bg-base-100 border-base-content/20 min-w-0 border shadow-md">
             {!loading && rows.length === 0 ? (
                 <div className="flex flex-col items-center gap-2 px-6 py-16 text-center">
                     <SearchX className="size-8 opacity-60" aria-hidden="true" />
@@ -78,7 +78,7 @@ export function CaseTable({ page, sort, dir, onSort, showOrganisation, loading, 
                         <table className="table-sm table-pin-rows table">
                             <caption className="sr-only">Cases. Sortable columns have buttons in their headers.</caption>
                             <thead>
-                                <tr className="capitalize">
+                                <tr className="bg-base-300 text-base-content text-xs font-semibold tracking-wide uppercase">
                                     {columns.map((col) => {
                                         const active = col.sort !== undefined && sort === col.sort;
                                         const Icon = active ? (dir === 'asc' ? ChevronUp : ChevronDown) : ChevronsUpDown;
@@ -95,8 +95,8 @@ export function CaseTable({ page, sort, dir, onSort, showOrganisation, loading, 
                                                         onClick={() => onSort(col.sort!)}
                                                         className={
                                                             active
-                                                                ? 'btn btn-ghost btn-xs -mx-2 gap-1 font-medium capitalize'
-                                                                : 'btn btn-ghost btn-xs text-base-content/70 -mx-2 gap-1 font-medium capitalize'
+                                                                ? 'btn btn-ghost btn-xs text-primary -mx-2 gap-1 font-semibold tracking-wide uppercase'
+                                                                : 'btn btn-ghost btn-xs text-base-content -mx-2 gap-1 font-semibold tracking-wide uppercase'
                                                         }
                                                     >
                                                         {col.label}
@@ -128,15 +128,20 @@ export function CaseTable({ page, sort, dir, onSort, showOrganisation, loading, 
                                           <tr
                                               key={row.id}
                                               // The reference link covers the row (rowLink); no onClick on the row.
-                                              className="hover:bg-base-200 focus-within:bg-base-200 relative transition-colors"
+                                              className="hover:bg-accent focus-within:bg-accent border-base-content/10 relative transition-colors"
                                           >
                                               <td className="whitespace-nowrap">
-                                                  <Link href={route('cases.show', row.id)} className={cn('font-mono font-medium', rowLink)}>
+                                                  <Link
+                                                      href={route('cases.show', row.id)}
+                                                      className={cn('text-primary font-mono font-semibold', rowLink)}
+                                                  >
                                                       {row.reference_no ?? '—'}
                                                   </Link>
                                               </td>
                                               <td className="max-w-0" title={row.item_description ?? undefined}>
-                                                  <span className="block truncate">{row.item_description ?? '—'}</span>
+                                                  <span className="text-base-content block truncate text-base font-bold">
+                                                      {row.item_description ?? '—'}
+                                                  </span>
                                                   <ExpiryFlag flag={row.expiry_flag} className="mt-1" />
                                               </td>
                                               {showOrganisation && <td className="whitespace-nowrap max-lg:hidden">{row.organisation ?? '—'}</td>}
@@ -171,14 +176,17 @@ export function CaseTable({ page, sort, dir, onSort, showOrganisation, loading, 
                                   </li>
                               ))
                             : rows.map((row) => (
-                                  <li key={row.id} className="list-row hover:bg-base-200 focus-within:bg-base-200 relative transition-colors">
+                                  <li key={row.id} className="list-row hover:bg-accent focus-within:bg-accent relative transition-colors">
                                       <div className="list-col-grow min-w-0 space-y-1">
-                                          <Link href={route('cases.show', row.id)} className={cn('block font-mono text-sm font-medium', rowLink)}>
+                                          <Link
+                                              href={route('cases.show', row.id)}
+                                              className={cn('text-primary block font-mono text-sm font-semibold', rowLink)}
+                                          >
                                               {row.reference_no ?? '—'}
                                           </Link>
-                                          <span className="block truncate text-sm">{row.item_description ?? '—'}</span>
+                                          <span className="text-base-content block truncate text-base font-bold">{row.item_description ?? '—'}</span>
                                           <ExpiryFlag flag={row.expiry_flag} />
-                                          <span className="text-base-content/70 block text-xs">
+                                          <span className="text-base-content/80 block text-xs">
                                               {row.holder_label ?? '—'} ·{' '}
                                               <span className="tabular-nums">
                                                   {row.days_since_submitted === null
