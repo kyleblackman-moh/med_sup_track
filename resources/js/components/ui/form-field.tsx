@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 import { type ComponentProps, type ReactNode } from 'react';
 
 /** The field label (15px/600; design.md section 4, MASTER.md section 2). */
-export const fieldLabel = 'text-label leading-snug font-semibold';
+export const fieldLabel = 'text-label leading-snug font-semibold capitalize';
 
 /** A field label above its control. */
 export function FieldLabel({ className, ...props }: ComponentProps<typeof Label>) {

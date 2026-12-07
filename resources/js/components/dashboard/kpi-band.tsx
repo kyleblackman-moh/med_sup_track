@@ -44,7 +44,7 @@ function Tile({ stat }: { stat: DashboardStat }) {
             )}
             <div className="stat-title text-sm capitalize">{stat.label}</div>
             <div className="stat-value text-3xl font-bold tabular-nums">{text}</div>
-            <div className="stat-desc truncate" title={stat.description}>
+            <div className="stat-desc truncate capitalize" title={stat.description}>
                 {stat.description}
             </div>
         </>

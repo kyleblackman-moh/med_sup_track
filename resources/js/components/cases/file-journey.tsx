@@ -146,7 +146,7 @@ export function FileJourney({ tracking }: { tracking: CaseTracking }) {
                 <div className="border-base-300 rounded-box grid gap-3 border p-4" aria-live="polite">
                     <div className="flex flex-wrap items-center gap-2">
                         <span className={cn('rounded-field size-2.5 shrink-0', UNIT_FILL[step.lane] ?? NO_UNIT_FILL)} aria-hidden="true" />
-                        <h3 className="text-base font-semibold">{step.label}</h3>
+                        <h3 className="text-base font-semibold capitalize">{step.label}</h3>
                         <span className="badge badge-ghost badge-sm">{laneLabel(step.lane)}</span>
                         {step.open && <span className="badge badge-primary badge-soft badge-sm capitalize">Current</span>}
                     </div>

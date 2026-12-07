@@ -72,12 +72,12 @@ function Tile({ card, footnote }: { card: HealthCard; footnote?: ReactNode }) {
 
     const body = (
         <>
-            <div className="stat-title flex min-w-0 items-center justify-between gap-2 text-sm">
+            <div className="stat-title flex min-w-0 items-center justify-between gap-2 text-sm capitalize">
                 <span className="truncate">{card.label}</span>
                 <ToneBadge tone={card.tone} />
             </div>
             <div className={TONE[card.tone].value}>{value}</div>
-            <div className="stat-desc text-base-content/70 flex min-w-0 items-center justify-between gap-2">
+            <div className="stat-desc text-base-content/70 flex min-w-0 items-center justify-between gap-2 capitalize">
                 <span className="min-w-0">{desc}</span>
                 {card.href && <ArrowRight className="size-3.5 shrink-0" aria-hidden="true" />}
             </div>
@@ -147,7 +147,7 @@ export function CheckTile({ label, value, detail, tone, icon: Icon }: CheckTileP
                 <div className="stat-figure text-base-content/40">
                     <Icon className="size-6" aria-hidden="true" />
                 </div>
-                <div className="stat-title flex min-w-0 items-center gap-2 text-sm">
+                <div className="stat-title flex min-w-0 items-center gap-2 text-sm capitalize">
                     <span className="truncate">{label}</span>
                     <ToneBadge tone={tone} />
                 </div>

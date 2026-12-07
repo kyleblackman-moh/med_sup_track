@@ -27,7 +27,9 @@ export function PageHeader({ title, subtitle, actions, titleClassName, size = 'd
     return (
         <header className={cn('flex flex-wrap items-start justify-between gap-3', className)}>
             <div className="min-w-0 space-y-1">
-                <h1 className={cn('tracking-title font-semibold', large ? 'text-hero-title leading-tight' : 'text-xl', titleClassName)}>{title}</h1>
+                <h1 className={cn('tracking-title font-semibold capitalize', large ? 'text-hero-title leading-tight' : 'text-xl', titleClassName)}>
+                    {title}
+                </h1>
                 {subtitle && <div className={cn('text-muted-foreground', large ? 'text-sm' : 'text-helper')}>{subtitle}</div>}
             </div>
             {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}

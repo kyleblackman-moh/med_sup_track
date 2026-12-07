@@ -153,7 +153,7 @@ DialogFooter.displayName = 'DialogFooter';
 
 const DialogTitle = React.forwardRef<HTMLHeadingElement, React.HTMLAttributes<HTMLHeadingElement>>(({ className, ...props }, ref) => {
     const { titleId } = useDialog();
-    return <h2 ref={ref} id={titleId} className={cn('text-lg leading-none font-semibold tracking-tight', className)} {...props} />;
+    return <h2 ref={ref} id={titleId} className={cn('text-lg leading-none font-semibold tracking-tight capitalize', className)} {...props} />;
 });
 DialogTitle.displayName = 'DialogTitle';
 

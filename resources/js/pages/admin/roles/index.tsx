@@ -69,7 +69,7 @@ export default function AdminRolesIndex({ roles, groups }: Props) {
                 <PageHeader
                     title="Roles & Permissions"
                     subtitle={
-                        <span className="tabular-nums">
+                        <span className="capitalize tabular-nums">
                             {roles.length} roles · {groups.reduce((n, g) => n + g.permissions.length, 0)} permissions
                         </span>
                     }

@@ -53,7 +53,7 @@ export default function AdminUsersIndex({ users, filters, options, abilities }: 
                 <PageHeader
                     title="Users"
                     subtitle={
-                        <span className="tabular-nums" aria-live="polite">
+                        <span className="capitalize tabular-nums" aria-live="polite">
                             {users.total} {users.total === 1 ? 'user' : 'users'}
                         </span>
                     }

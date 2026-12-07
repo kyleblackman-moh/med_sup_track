@@ -48,7 +48,7 @@ export default function NotificationsIndex({ notifications, filter }: Props) {
             <PageContent>
                 <PageHeader
                     title="Notifications"
-                    subtitle={unread === 0 ? 'Nothing unread.' : `${unread} unread.`}
+                    subtitle={<span className="capitalize">{unread === 0 ? 'Nothing unread.' : `${unread} unread.`}</span>}
                     actions={
                         <button type="button" className="btn btn-sm capitalize" disabled={unread === 0} onClick={markAllRead}>
                             <CheckCheck className="size-4" aria-hidden="true" />

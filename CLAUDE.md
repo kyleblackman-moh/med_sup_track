@@ -43,7 +43,7 @@ the relevant section before changing workflow, permissions or screens.
 - Badge tone comes from the server (`status_tone`); React maps tone → classes.
 - Page props may be named `can` for page-level action flags (existing convention). Never add keys to the shared `can`; nav-only flags live under `nav`.
 - Buttons go at the end: every form and case action panel ends with a footer row holding its buttons (secondary first, primary last). Case actions use `components/cases/action-panel.tsx`. Headers may show status only.
-- Labels, headings, buttons, tabs and status pills use the `capitalize` utility (CSS only; server strings stay as they are). Sentences stay sentence case.
+- Every word starts with a capital in headings and short lines (Kyle, 2026-12-07): titles, labels, buttons, tabs, status pills, column headers, stat titles and short count or summary lines ("1 Task To Complete, Most Recent First"). Use the `capitalize` utility (CSS only; server strings stay as they are). Full sentences (help text, errors, paragraphs) and user-entered data (item descriptions, names) stay as written.
 - Pages are full width beside the drawer: no centred `max-w-*` page wrappers; page padding `px-4 py-4 lg:px-6`.
 - Motion is subtle and `motion-safe:` only, built from Tailwind `transition` and `starting:` utilities (no authored `@keyframes`).
 

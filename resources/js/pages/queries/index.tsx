@@ -161,7 +161,14 @@ export default function QueriesIndex({ queries, filter, counts, forward_desk }: 
             <Head title="Queries" />
 
             <PageContent>
-                <PageHeader title="Queries" subtitle={counts.all === 0 ? 'Nothing waiting on you.' : `${counts.all} waiting on you, oldest first.`} />
+                <PageHeader
+                    title="Queries"
+                    subtitle={
+                        <span className="capitalize">
+                            {counts.all === 0 ? 'Nothing waiting on you.' : `${counts.all} waiting on you, oldest first.`}
+                        </span>
+                    }
+                />
 
                 <FlashMessages />
 

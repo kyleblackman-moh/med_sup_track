@@ -18,7 +18,8 @@ interface Props {
 }
 
 /**
- * Kyle, 2026-12-07 ("too bland … the colours, text don't pop"): the page
+ * Kyle, 2026-12-07 ("too bland … the colours, text don't pop"; then "make it
+ * smaller": one slim row on wide screens): the page
  * header is a primary-blue band. It holds the h1, the server's summary, the
  * task count in large type, and one chip per desk heading that jumps to that
  * desk's table. Every number is the server's (queue.total, the sections' rows);
@@ -29,54 +30,54 @@ function TodoHero({ summary, queue }: { summary: string | null; queue: Dashboard
 
     return (
         <header className="card from-primary to-accent-content text-primary-content overflow-hidden bg-linear-to-br shadow-md">
-            <div className="card-body gap-4 p-5 sm:p-6">
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                    <div className="flex min-w-0 items-center gap-4">
-                        <div className="avatar avatar-placeholder shrink-0">
-                            <div className="bg-primary-content/15 text-primary-content ring-primary-content/25 w-12 rounded-xl ring-1">
-                                <ListTodo className="size-6" aria-hidden="true" />
-                            </div>
-                        </div>
-                        <div className="min-w-0">
-                            <h1 className="text-2xl font-bold tracking-tight capitalize sm:text-3xl">To Do</h1>
-                            {summary && <p className="text-primary-content/85 text-sm sm:text-base">{summary}</p>}
+            <div className="card-body flex-row flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 sm:px-5">
+                <div className="flex min-w-0 items-center gap-3">
+                    <div className="avatar avatar-placeholder shrink-0">
+                        <div className="bg-primary-content/15 text-primary-content ring-primary-content/25 w-9 rounded-lg ring-1">
+                            <ListTodo className="size-5" aria-hidden="true" />
                         </div>
                     </div>
+                    <div className="min-w-0">
+                        <h1 className="text-xl leading-tight font-bold tracking-tight capitalize sm:text-2xl">To Do</h1>
+                        {summary && <p className="text-primary-content/85 text-sm capitalize">{summary}</p>}
+                    </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    {queue && queue.sections.length > 0 && (
+                        <nav aria-label="Jump to a desk" className="flex flex-wrap gap-2">
+                            {queue.sections.map((section) => {
+                                const Icon = DESK_ICONS[section.key];
+
+                                return (
+                                    <a
+                                        key={section.key}
+                                        href={`#todo-${section.key}-heading`}
+                                        className="badge bg-primary-content/15 text-primary-content border-primary-content/25 hover:bg-primary-content/25 gap-1.5 font-medium capitalize transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+                                    >
+                                        {Icon && <Icon className="size-3.5 shrink-0" aria-hidden="true" />}
+                                        {section.label}
+                                        <span className="bg-primary-content text-primary rounded-full px-1.5 text-xs font-bold tabular-nums">
+                                            {section.items.length}
+                                        </span>
+                                    </a>
+                                );
+                            })}
+                        </nav>
+                    )}
                     {queue && (
-                        <div className="flex items-baseline gap-2" aria-hidden="true">
+                        <div className="flex items-baseline gap-1.5" aria-hidden="true">
                             {total === 0 ? (
-                                <CircleCheck className="size-10" />
+                                <CircleCheck className="size-7" />
                             ) : (
                                 <>
-                                    <span className="text-5xl leading-none font-extrabold tabular-nums">{total}</span>
-                                    <span className="text-primary-content/85 text-sm font-medium">{total === 1 ? 'task' : 'tasks'}</span>
+                                    <span className="text-3xl leading-none font-extrabold tabular-nums">{total}</span>
+                                    <span className="text-primary-content/85 text-sm font-medium capitalize">{total === 1 ? 'task' : 'tasks'}</span>
                                 </>
                             )}
                         </div>
                     )}
                 </div>
-
-                {queue && queue.sections.length > 0 && (
-                    <nav aria-label="Jump to a desk" className="flex flex-wrap gap-2">
-                        {queue.sections.map((section) => {
-                            const Icon = DESK_ICONS[section.key];
-
-                            return (
-                                <a
-                                    key={section.key}
-                                    href={`#todo-${section.key}-heading`}
-                                    className="badge badge-lg bg-primary-content/15 text-primary-content border-primary-content/25 hover:bg-primary-content/25 gap-1.5 font-medium capitalize transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
-                                >
-                                    {Icon && <Icon className="size-4 shrink-0" aria-hidden="true" />}
-                                    {section.label}
-                                    <span className="bg-primary-content text-primary rounded-full px-1.5 text-xs font-bold tabular-nums">
-                                        {section.items.length}
-                                    </span>
-                                </a>
-                            );
-                        })}
-                    </nav>
-                )}
             </div>
         </header>
     );

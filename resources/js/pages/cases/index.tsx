@@ -68,7 +68,7 @@ export default function CasesIndex({ chips, cases, filters, options, abilities, 
                     title="Application Requests"
                     titleClassName="capitalize"
                     subtitle={
-                        <span className="tabular-nums" aria-live="polite">
+                        <span className="capitalize tabular-nums" aria-live="polite">
                             {cases.total} {cases.total === 1 ? 'request' : 'requests'}
                         </span>
                     }

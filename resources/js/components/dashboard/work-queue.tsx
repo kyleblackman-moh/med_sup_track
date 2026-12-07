@@ -276,7 +276,7 @@ export function WorkQueue({ queue, casesHref = null }: WorkQueueProps) {
         <div className="card bg-base-100 border-base-content/20 min-w-0 overflow-hidden border shadow-md">
             {queue.total > 0 && (
                 <div className="border-base-content/15 bg-base-200 flex flex-wrap items-center justify-between gap-3 border-b p-4 sm:px-6">
-                    <p className="text-base-content text-sm font-semibold">Most recent first</p>
+                    <p className="text-base-content text-sm font-semibold capitalize">Most recent first</p>
                     <label className={search.searching ? 'input input-sm w-full opacity-70 sm:w-72' : 'input input-sm w-full sm:w-72'}>
                         <Search className="text-base-content/70 size-4 shrink-0" aria-hidden="true" />
                         <input

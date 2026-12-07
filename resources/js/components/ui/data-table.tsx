@@ -77,7 +77,7 @@ export function DataTable({
 }
 
 /** A column header: --subtle, 12px/500 muted, 40px high. */
-export const dataTableHeaderClass = 'bg-subtle text-muted-foreground border-divider h-10 border-b px-3 text-xs font-medium whitespace-nowrap';
+export const dataTableHeaderClass = 'bg-subtle text-muted-foreground border-divider h-10 border-b px-3 text-xs font-medium whitespace-nowrap capitalize';
 
 export function DataTableHeaderCell({ className, ...props }: ComponentProps<'th'>) {
     return <th scope="col" className={cn(dataTableHeaderClass, className)} {...props} />;

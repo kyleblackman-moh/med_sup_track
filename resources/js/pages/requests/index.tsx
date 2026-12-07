@@ -77,7 +77,7 @@ function GroupTile({ group, active, onToggle }: { group: RequestGroup; active: b
                 <span className="stat-title text-sm capitalize">{group.label}</span>
                 <span className="stat-value text-3xl font-semibold tabular-nums">{group.count}</span>
                 {/* Not colour alone: the applied filter also says so in text. */}
-                <span className={cn('stat-desc', active ? 'text-primary font-medium' : 'invisible')} aria-hidden={!active}>
+                <span className={cn('stat-desc capitalize', active ? 'text-primary font-medium' : 'invisible')} aria-hidden={!active}>
                     Filter applied
                 </span>
             </button>

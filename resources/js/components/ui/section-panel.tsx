@@ -35,7 +35,7 @@ export function SectionPanel({ title, description, variant = 'stacked', id, asid
     const heading = (
         <div className="min-w-0 space-y-1">
             <div className={cn('flex justify-between gap-2', numbered ? 'items-center' : 'items-baseline')}>
-                <h2 id={headingId} className={cn('text-sm font-semibold', numbered && 'flex items-center gap-3', titleClassName)}>
+                <h2 id={headingId} className={cn('text-sm font-semibold capitalize', numbered && 'flex items-center gap-3', titleClassName)}>
                     {numbered && (
                         <>
                             <span
