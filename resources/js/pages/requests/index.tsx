@@ -209,7 +209,9 @@ export default function Index({ title, filters, groups, requests, can, retractab
                                     <caption className="sr-only">{title}</caption>
                                     <thead>
                                         <tr className="bg-base-300 text-base-content border-base-content/15 text-xs font-semibold tracking-wide uppercase">
-                                            <th scope="col">Reference</th>
+                                            <th scope="col" className="border-l-4 border-l-transparent">
+                                                Reference
+                                            </th>
                                             <th scope="col">Type</th>
                                             <th scope="col">Item</th>
                                             <th scope="col">Status</th>
@@ -223,19 +225,19 @@ export default function Index({ title, filters, groups, requests, can, retractab
                                             <tr
                                                 key={request.id}
                                                 // The Edit or View link covers the row (rowLink); no onClick on the row.
-                                                className="hover:bg-accent focus-within:bg-accent border-base-content/10 relative motion-safe:transition-colors"
+                                                // Kyle, 2026-12-07: the whole row lights up on hover (a primary wash and a bar on its left edge).
+                                                className="group hover:bg-primary/10 focus-within:bg-primary/10 border-base-content/10 relative cursor-pointer motion-safe:transition-colors"
                                             >
-                                                <td className="text-primary h-14 font-mono text-sm font-semibold whitespace-nowrap">
-                                                    {request.reference_no ?? <span className="text-base-content/70 font-sans">Not assigned</span>}
-                                                </td>
-                                                <td className={request.procurement_type.selected ? undefined : 'text-base-content/70'}>
-                                                    {request.procurement_type.name}
-                                                </td>
-                                                <td className="text-base font-bold">
-                                                    {request.item_description ?? (
-                                                        <span className="text-base-content/70 text-sm font-normal">Not described yet</span>
+                                                {/* Kyle, 2026-12-07: one text style in every cell (no bold); only the reference keeps its blue mono. */}
+                                                <td className="group-hover:border-l-primary group-focus-within:border-l-primary h-14 border-l-4 border-l-transparent whitespace-nowrap motion-safe:transition-colors">
+                                                    {request.reference_no ? (
+                                                        <span className="text-primary font-mono">{request.reference_no}</span>
+                                                    ) : (
+                                                        'Not assigned'
                                                     )}
                                                 </td>
+                                                <td>{request.procurement_type.name}</td>
+                                                <td>{request.item_description ?? 'Not described yet'}</td>
                                                 <td>
                                                     <StatusPill
                                                         label={request.status_label}
@@ -246,17 +248,11 @@ export default function Index({ title, filters, groups, requests, can, retractab
                                                 </td>
                                                 <td className="text-right whitespace-nowrap">
                                                     {request.can.edit ? (
-                                                        <Link
-                                                            href={route('requests.edit', request.id)}
-                                                            className={cn('link link-primary font-semibold', rowLink)}
-                                                        >
+                                                        <Link href={route('requests.edit', request.id)} className={cn('link link-primary', rowLink)}>
                                                             Edit<span className="sr-only"> {request.item_description ?? 'draft'}</span>
                                                         </Link>
                                                     ) : (
-                                                        <Link
-                                                            href={route('requests.show', request.id)}
-                                                            className={cn('link link-primary font-semibold', rowLink)}
-                                                        >
+                                                        <Link href={route('requests.show', request.id)} className={cn('link link-primary', rowLink)}>
                                                             View<span className="sr-only"> {request.item_description ?? 'request'}</span>
                                                         </Link>
                                                     )}
