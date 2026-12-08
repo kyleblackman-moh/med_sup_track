@@ -15,23 +15,29 @@
     prefersdark: false;
     color-scheme: light;
 
-    /* Flowbite admin palette (MIT; approved preview .blueprint/previews/flowbite-look.html).
-       Contrast (WCAG 2.x): base-content on base-100 17.7:1, on base-200 17.0:1, on
-       base-300 14.3:1; primary 6.2:1; secondary 16.1:1; accent 7.7:1; neutral 14.7:1;
-       info 5.1:1; success 5.4:1; warning 6.1:1; error 5.7:1. All pass AA for body text. */
-    --color-base-100: hsl(0, 0%, 100%); /* #ffffff */
-    --color-base-200: hsl(210, 20%, 98%); /* #f9fafb */
-    --color-base-300: hsl(220, 13%, 91%); /* #e5e7eb */
-    --color-base-content: hsl(220.9, 39.3%, 11%); /* #111827 */
-    --color-primary: hsl(221.3, 78.8%, 48%); /* #1a56db */
+    /* Kyle, 2026-12-08: softer than white, from Kyle's cyan and navy palette (deep
+       twilight, French blue, sky aqua, frosted blue, light cyan). Cards are a frosted
+       off-white, the page sky aqua 50, lines frosted blue 200; navy #03045e is the
+       primary. Contrast (WCAG 2.x): base-content on base-100 19.4:1, on base-200
+       18.8:1; primary 17.8:1; accent 8.2:1; info 6.4:1. All pass AA for body text. */
+    --color-base-100: #f4fbfd; /* frosted off-white (cards; was #ffffff) */
+    --color-base-200: #e9f9fc; /* sky aqua 50 (page) */
+    --color-base-300: #a5e6f3; /* frosted blue 200 (lines) */
+    --color-base-content: #010223; /* deep twilight 950 */
+    --color-primary: #03045e; /* navy */
     --color-primary-content: hsl(0, 0%, 100%);
+    /* Kyle, 2026-12-08: the side panel. Light cyan with navy text (14.7:1); hover frosted
+       blue 200 (12.9:1); the current page is primary with primary-content (17.8:1). */
+    --side-panel: #caf0f8;
+    --side-panel-content: #03045e;
+    --side-panel-hover: #a5e6f3;
     --color-secondary: hsl(220, 14.3%, 95.9%); /* #f3f4f6 */
     --color-secondary-content: hsl(220.9, 39.3%, 11%); /* #111827 */
-    --color-accent: hsl(211, 93.5%, 93.9%); /* #e1effe */
-    --color-accent-content: hsl(223.3, 68.3%, 37.1%); /* #1e429f */
+    --color-accent: #e6f1ff; /* French blue 50 */
+    --color-accent-content: #024397; /* French blue 700 */
     --color-neutral: hsl(215, 27.9%, 16.9%); /* #1f2937 */
     --color-neutral-content: hsl(0, 0%, 100%);
-    --color-info: hsl(219.8, 89.2%, 52.9%); /* #1c64f2 */
+    --color-info: #0359c9; /* French blue 600 */
     --color-info-content: hsl(0, 0%, 100%);
     --color-success: hsl(161, 92.1%, 24.9%); /* #057a55 */
     --color-success-content: hsl(0, 0%, 100%);
@@ -252,12 +258,12 @@
   --muted, L3 --card; the shell is --navy (sidebar) and --header.
 */
 :root {
-    --background: hsl(220, 66.7%, 96.5%); /* #f0f4fc workspace (0.7.2; was #eef3f8) */
-    --foreground: hsl(211, 52.7%, 10.8%); /* #0d1b2a */
-    --card: hsl(0, 0%, 100%); /* #ffffff L1, L3 */
-    --card-foreground: hsl(211, 52.7%, 10.8%); /* #0d1b2a */
-    --popover: hsl(0, 0%, 100%); /* #ffffff */
-    --popover-foreground: hsl(211, 52.7%, 10.8%); /* #0d1b2a */
+    --background: var(--color-base-200); /* Kyle, 2026-12-08: sky aqua 50 (was #f0f4fc) */
+    --foreground: var(--color-base-content); /* Kyle, 2026-12-08: deep twilight 950 (was #0d1b2a) */
+    --card: var(--color-base-100); /* Kyle, 2026-12-08: frosted off-white (was #ffffff) */
+    --card-foreground: var(--color-base-content);
+    --popover: var(--color-base-100);
+    --popover-foreground: var(--color-base-content);
     --primary: hsl(204.2, 100%, 36.5%); /* #006fba MOH blue */
     --primary-foreground: hsl(0, 0%, 100%); /* #ffffff */
     --primary-strong: hsl(204.7, 100%, 30%); /* #005a99 */
@@ -307,14 +313,15 @@
     /* shadcn sidebar variables mapped to the shell (section 2). This file names
        shadcn's --sidebar "--sidebar-background" (older shadcn naming; the
        Tailwind colour is still bg-sidebar). */
-    --sidebar-background: var(--navy);
-    --sidebar-foreground: var(--navy-foreground);
-    --sidebar-primary: var(--nav-active);
-    --sidebar-primary-foreground: var(--nav-active-foreground);
-    --sidebar-accent: var(--navy-hover);
-    --sidebar-accent-foreground: var(--navy-foreground);
-    --sidebar-border: var(--navy-border);
-    --sidebar-ring: hsl(0, 0%, 100%); /* white: the MOH-blue ring is nearly invisible on navy */
+    /* Kyle, 2026-12-08: the side panel's colours live in the "moh" theme (--side-panel*). */
+    --sidebar-background: var(--side-panel);
+    --sidebar-foreground: var(--side-panel-content);
+    --sidebar-primary: var(--color-primary);
+    --sidebar-primary-foreground: var(--color-primary-content);
+    --sidebar-accent: var(--side-panel-hover);
+    --sidebar-accent-foreground: var(--side-panel-content);
+    --sidebar-border: var(--side-panel-hover);
+    --sidebar-ring: var(--side-panel-content);
     /* Notice and form-tab tones (notice.tsx, form-tabs.tsx). Each pair is 5.2:1 or better.
        Status pills use the status palette in the "moh" theme block instead. */
     --status-neutral: hsl(210, 41.7%, 95.3%); /* #eef3f8 */

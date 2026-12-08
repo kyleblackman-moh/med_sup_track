@@ -1,4 +1,5 @@
 import { badgeText } from '@/lib/notifications';
+import { cn } from '@/lib/utils';
 import { type NavItem } from '@/types';
 import { Link } from '@inertiajs/react';
 
@@ -11,7 +12,7 @@ interface NavMainProps {
 
 /**
  * One group of drawer links (Blueprint: daisyUI menu w-full). The active item
- * carries menu-active (light grey, base-300) and aria-current="page" together. In the icon rail the
+ * carries menu-active (navy, Kyle 2026-12-08) and aria-current="page" together. In the icon rail the
  * label hides and a tooltip names the link. An item with a count (QUERIES-1)
  * ends in a badge (Blueprint: menu with icons and badge); in the icon rail a
  * dot on the icon stands in for it and the tooltip carries the number. A group
@@ -23,7 +24,7 @@ export function NavMain({ items = [], label, activeUrl }: NavMainProps) {
     }
 
     return (
-        <ul className="menu w-full capitalize [--menu-active-bg:var(--color-base-300)] [--menu-active-fg:var(--color-base-content)]">
+        <ul className="menu w-full capitalize [--menu-active-bg:var(--color-sidebar-primary)] [--menu-active-fg:var(--color-sidebar-primary-foreground)]">
             {label && <li className="menu-title is-drawer-close:hidden">{label}</li>}
             {items.map((item) => {
                 const active = item.url === activeUrl;
@@ -51,7 +52,13 @@ export function NavMain({ items = [], label, activeUrl }: NavMainProps) {
                             )}
                             <span className="is-drawer-close:hidden">{item.title}</span>
                             {count > 0 && (
-                                <span className="badge badge-sm badge-primary is-drawer-close:hidden ms-auto tabular-nums" aria-hidden="true">
+                                <span
+                                    className={cn(
+                                        'badge badge-sm is-drawer-close:hidden ms-auto tabular-nums',
+                                        active ? 'border-sidebar bg-sidebar text-sidebar-foreground' : 'badge-primary',
+                                    )}
+                                    aria-hidden="true"
+                                >
                                     {badgeText(count)}
                                 </span>
                             )}

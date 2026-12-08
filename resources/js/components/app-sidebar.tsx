@@ -101,8 +101,8 @@ export function AppSidebar() {
     const activeUrl = activeAdmin?.url ?? navItems.find((item) => item.section !== undefined && item.section === nav?.section)?.url ?? null;
 
     return (
-        <aside className="bg-base-100 border-base-300 is-drawer-close:w-16 flex min-h-full w-64 flex-col border-r motion-safe:transition-[width] motion-safe:duration-200">
-            <div className="border-base-300 flex h-16 shrink-0 items-center justify-between border-b px-4 lg:hidden">
+        <aside className="bg-sidebar text-sidebar-foreground border-sidebar-border is-drawer-close:w-16 flex min-h-full w-64 flex-col border-r motion-safe:transition-[width] motion-safe:duration-200">
+            <div className="border-sidebar-border flex h-16 shrink-0 items-center justify-between border-b px-4 lg:hidden">
                 <span className="flex items-center gap-2 font-semibold capitalize">
                     <AppLogoMark />
                     Menu
@@ -112,7 +112,7 @@ export function AppSidebar() {
                 </label>
             </div>
             {/* Kyle, 2026-12-07: the collapse button sits in the sidebar, beside the brand; in the icon rail it is the only thing in the row. */}
-            <div className="border-base-300 is-drawer-close:justify-center is-drawer-close:px-2 hidden shrink-0 items-center justify-between gap-2 border-b px-4 py-3 lg:flex">
+            <div className="border-sidebar-border is-drawer-close:justify-center is-drawer-close:px-2 hidden shrink-0 items-center justify-between gap-2 border-b px-4 py-3 lg:flex">
                 <Link href="/dashboard" prefetch className="rounded-field is-drawer-close:hidden min-w-0 outline-none focus-visible:ring-2">
                     <SidebarBrand logo={brand?.logo} />
                 </Link>
@@ -128,7 +128,7 @@ export function AppSidebar() {
                 <NavMain items={navItems} activeUrl={activeUrl} />
                 <NavMain label="Administration" items={adminItems} activeUrl={activeUrl} />
             </nav>
-            <div className="border-base-300 border-t p-2">
+            <div className="border-sidebar-border border-t p-2">
                 <NavUser />
             </div>
         </aside>
