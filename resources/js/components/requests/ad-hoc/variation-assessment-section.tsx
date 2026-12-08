@@ -3,17 +3,17 @@ import { FieldGrid, TextAreaField } from './fields';
 import { text, type FormApi } from './form-api';
 import { fieldId } from './form-state';
 
-/** The Tender Variation template's guidance for the assessment, word for word. */
-const LEAD = 'Describe the assessment undertaken and address the relevant considerations below, as applicable:';
+/** Kyle, 2026-12-08: the template's guidance, shortened (the same seven points). */
+const LEAD = 'Describe the assessment, covering what applies:';
 
 const CONSIDERATIONS = [
-    'Whether the proposed change affects the item’s quality, formulation, safety, efficacy, performance or intended use.',
-    'Whether the proposed item remains compliant with the tender specifications and applicable requirements.',
-    'Whether the proposed manufacturer, manufacturing site, country of origin, brand or product has the required approvals / registrations.',
-    'Whether the proposed change affects packaging, labelling, storage conditions, shelf life or distribution requirements.',
-    'Whether the proposed change affects the price, delivery lead time, availability or continuity of supply.',
-    'Whether samples, technical evaluation or end-user / institutional assessment are required or have been completed.',
-    'Any other operational, clinical, regulatory, contractual or procurement considerations.',
+    'Quality, formulation, safety, efficacy or intended use.',
+    'Compliance with the tender specifications.',
+    'Approvals or registrations for the new manufacturer, site, origin or brand.',
+    'Packaging, labelling, storage, shelf life or distribution.',
+    'Price, lead time, availability or continuity of supply.',
+    'Samples, technical evaluation or end-user assessment.',
+    'Any other clinical, regulatory, contractual or procurement points.',
 ];
 
 /**
@@ -53,7 +53,7 @@ export function VariationAssessmentSection({ api }: { api: FormApi }) {
                 value={text(api.state.requisition.variation_assessment)}
                 onChange={(value) => api.setField('variation_assessment', value)}
                 error={api.fieldError('variation_assessment')}
-                hint={`The assessment undertaken. Use the (i) button for what to consider. Up to ${max} characters.`}
+                hint={`See (i) for what to cover. Up to ${max} characters.`}
             />
         </FieldGrid>
     );

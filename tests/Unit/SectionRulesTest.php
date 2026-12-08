@@ -168,8 +168,10 @@ it('puts the template\'s seven considerations and the recommendation bubble on t
     $assessment = file_get_contents(__DIR__.'/../../resources/js/components/requests/ad-hoc/variation-assessment-section.tsx');
     $recommendation = file_get_contents(__DIR__.'/../../resources/js/components/requests/ad-hoc/variation-recommendation-section.tsx');
 
-    expect($assessment)->toContain('Describe the assessment undertaken and address the relevant considerations below, as applicable:')
-        ->and(substr_count($assessment, "'Whether ") + substr_count($assessment, "'Any other "))->toBe(7)
+    // Kyle, 2026-12-08: the same seven points, shortened.
+    expect($assessment)->toContain('Describe the assessment, covering what applies:')
+        ->and(preg_match('/const CONSIDERATIONS = \[(.*?)\];/s', $assessment, $list))->toBe(1)
+        ->and(substr_count($list[1], "',"))->toBe(7)
         ->and($recommendation)->toContain('State whether the requested variation is recommended, not recommended, or recommended subject to conditions. Provide reasons.')
         ->and($recommendation)->toContain('Conditions, implementation date, document requirements, monitoring or limitations.')
         // The note is read with its text box.
@@ -250,7 +252,9 @@ it('starts a price change from the awarded unit cost and keeps types to their ki
         ->and($errors(ProcurementTypeProfile::TENDER_VARIATION_PRICE, $row('MANUFACTURER'))['requested_variations.0.variation_type'] ?? null)
         ->toBe('Requested Variation Row 1: Variation Type must be a price change.')
         ->and($errors(ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER, $row('PRICE_INCREASE')))->toHaveKey('requested_variations.0.variation_type')
-        ->and($errors(ProcurementTypeProfile::TENDER_VARIATION_PRICE, $row('OTHER')))->not->toHaveKey('requested_variations.0.variation_type');
+        // Kyle, 2026-12-08: Other is no longer a Variation Type in Details of Variation Requested.
+        ->and($errors(ProcurementTypeProfile::TENDER_VARIATION_PRICE, $row('OTHER'))['requested_variations.0.variation_type'] ?? null)
+        ->toBe('Requested Variation Row 1: '.RequestSections::REQUESTED_TYPE_OTHER);
 });
 
 it('takes the existing detail from the latest approved change of the same kind, else the award', function () {

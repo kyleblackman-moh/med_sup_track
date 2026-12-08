@@ -109,6 +109,7 @@ export function AuditTable({ rows, loading, filtersActive, onOpen, onClearFilter
                                       <ActorCell actor={row.actor} />
                                   </td>
                                   <td className="min-w-40">
+                                      {row.description && <span className="block text-sm font-medium capitalize">{row.description}</span>}
                                       <span className="block font-mono text-xs">{row.action}</span>
                                       <span className="text-base-content/70 text-helper">{row.category}</span>
                                   </td>

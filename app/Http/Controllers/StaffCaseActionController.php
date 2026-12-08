@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\CasePriority;
 use App\Enums\ReturnKind;
 use App\Models\ProcurementCase;
 use App\Support\StaffFormMessages;
@@ -18,11 +19,13 @@ use App\Workflow\Actions\RecordReviewOutcome;
 use App\Workflow\Actions\RecordTechnicalReview;
 use App\Workflow\Actions\RouteReturnedCase;
 use App\Workflow\Actions\SendToLegal;
+use App\Workflow\Actions\SetCasePriority;
 use App\Workflow\Exceptions\InvalidTransition;
 use App\Workflow\Exceptions\StaleTransition;
 use App\Workflow\FundingTicks;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 /**
  * Staff case actions (slice 9b). Thin: rules and authorisation live in
@@ -372,6 +375,21 @@ class StaffCaseActionController extends Controller
         $hardcopy->mark($procurementCase, $request->user(), $validated['received_on']);
 
         return back()->with('success', 'Hardcopy recorded as received.');
+    }
+
+    /** Kyle, 2026-12-08: the CMO sets Critical, Vital or Essential. */
+    public function setPriority(Request $request, ProcurementCase $procurementCase, SetCasePriority $priority): RedirectResponse
+    {
+        $validated = $this->validateForm($request, [
+            'priority' => ['required', Rule::enum(CasePriority::class)],
+        ], [
+            'priority.required' => 'Choose Critical, Vital or Essential.',
+            'priority.enum' => 'Choose Critical, Vital or Essential.',
+        ]);
+
+        $set = $priority->set($procurementCase, $request->user(), CasePriority::from($validated['priority']));
+
+        return back()->with('success', 'Priority set to '.$set->priority?->label().'.');
     }
 
     public function reverseHardcopy(Request $request, ProcurementCase $procurementCase, RecordHardcopy $hardcopy): RedirectResponse

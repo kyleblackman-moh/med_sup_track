@@ -234,6 +234,10 @@ it('writes the Ad Hoc letter (Rivaroxaban) in the new section order', function (
 
     expect($html)
         ->toContain('October 21, 2026')->toContain('Dear CMO,')->not->toContain('St. Bernard') // Kyle, 2026-12-02: no name
+        // Kyle, 2026-12-08: the Office as addressee, one plain template line, no band or vendor letterhead.
+        ->toContain('Office of the Chief Medical Officer (CMO)')->not->toContain('Chief Medical Officer (Ag)')
+        ->toContain('<div class="template-line">System Generated Template</div>')
+        ->not->toContain('class="band"')->not->toContain('class="letterhead"')
         ->toContain('Re: Request for the Approval of an Ad Hoc Purchase of Rivaroxaban 20mg Tablet - DIN 90008557')
         // 1
         ->toContain('<p>The National Insurance Property Development Company Limited (NIPDEC) seeks the Ministry of Health’s approval for the ad hoc purchase of twenty-nine thousand nine hundred and eighty-eight (29,988) tablets of Rivaroxaban 20mg Tablet (DIN 90008557) from Pharmtech Caribbean Ltd at a total cost of $359,856.00.</p>')
@@ -440,10 +444,11 @@ it('adds the variation already approved to the Change of Manufacturer letter on 
         ->toContain('Re: Request for Variation of Tender – Change of Manufacturer and Country of Origin for');
 });
 
-it('watermarks a draft and dates it today', function () {
+// Kyle, 2026-12-08: no "Draft – Not Submitted" watermark any more; a draft is still dated today.
+it('dates a draft today, with no draft watermark', function () {
     [$draft] = rlChlorpromazine(submit: false);
 
-    expect(rlHtml($draft))->toContain('DRAFT – NOT SUBMITTED')->toContain('October 21, 2026');
+    expect(rlHtml($draft))->not->toContain('DRAFT – NOT SUBMITTED')->not->toContain('class="watermark"')->toContain('October 21, 2026');
 });
 
 it('leaves out what was not entered, never a placeholder', function () {
@@ -574,15 +579,16 @@ it('lists a document it cannot append', function () {
     expect(rlPages($letter->pdf()))->toBe($before);
 })->skip(rlNoQpdf(...), 'qpdf is not installed (QPDF_PATH).');
 
-it('watermarks the appended pages of a draft', function () {
+// Kyle, 2026-12-08: the appended pages are no longer stamped.
+it('appends the documents of a draft without a stamp', function () {
     [$case] = rlChlorpromazine(submit: false);
     makeDocument($case, requiredPurposes($case)[0] ?? DocumentPurpose::cases()[0]->value, ['_bytes' => onePagePdfBytes('Attachment one')]);
 
     $bytes = RequestLetter::for(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id))->pdf();
 
     expect(rlPages($bytes))->toBeGreaterThanOrEqual(2);
-    // qpdf lays the stamp page over each appended page as a form XObject.
-    expect(rlQdf($bytes))->toContain('/Fx1');
+    // No stamp page is laid over the appended pages (it would be a form XObject).
+    expect(rlQdf($bytes))->not->toContain('/Fx1');
 })->skip(rlNoQpdf(...), 'qpdf is not installed (QPDF_PATH).');
 
 it('lists the documents when qpdf is not installed', function () {

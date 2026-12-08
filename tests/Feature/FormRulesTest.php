@@ -222,6 +222,25 @@ it('refuses a quantity delivered above the quantity ordered', function () {
     expect(frErrors($case))->not->toHaveKey('purchase_orders.0.quantity_delivered');
 });
 
+// Kyle, 2026-12-08: a P.O # is used once on the application (spaces and letter case ignored).
+it('refuses the same P.O # on two orders', function () {
+    [$case, $vendor] = frDraft('TENDER_VARIATION');
+    $order = adHocOrdersFor($case)['purchase_orders'][0];
+
+    saveDraft($case, $vendor, ['purchase_orders' => [
+        [...$order, 'po_number' => 'PO-123'],
+        [...$order, 'po_number' => ' po-123 '],
+    ]]);
+    expect(frErrors($case))->toHaveKey('purchase_orders.1.po_number', 'Order Row 2: '.RequestSections::PO_NUMBER_REPEATED)
+        ->not->toHaveKey('purchase_orders.0.po_number');
+
+    saveDraft($case, $vendor, ['purchase_orders' => [
+        [...$order, 'po_number' => 'PO-123'],
+        [...$order, 'po_number' => 'PO-124'],
+    ]]);
+    expect(frErrors($case))->not->toHaveKey('purchase_orders.1.po_number');
+});
+
 it('requires the delivery status on an entered order row', function () {
     [$case, $vendor] = frDraft('TENDER_VARIATION');
     frOrder($case, $vendor, ['delivery_state' => null]);

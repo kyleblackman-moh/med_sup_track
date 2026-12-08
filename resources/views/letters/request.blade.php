@@ -12,13 +12,10 @@
 <meta charset="utf-8">
 <title>{{ $letter['subject'] }}</title>
 <style>
-    @page { margin: 54pt 54pt 64pt 100pt; }
+    {{-- Kyle, 2026-12-08: no coloured band, so an even 72pt left margin. --}}
+    @page { margin: 54pt 54pt 64pt 72pt; }
     @include('letters.partials.styles')
-    .band { position: fixed; top: -54pt; bottom: -64pt; left: -100pt; width: 60pt; background: {{ $letter['band_colour'] }}; }
-    .letterhead { margin: -30pt 0 18pt 0; border-bottom: 1.5pt solid #555; padding-bottom: 3pt; }
-    .letterhead .logo { display: inline-block; width: 52pt; height: 40pt; vertical-align: bottom; }
-    .letterhead .title { font-family: 'DejaVu Sans', sans-serif; font-size: 24pt; font-weight: bold; line-height: 1; }
-    .letterhead .subtitle { font-family: 'DejaVu Sans', sans-serif; font-size: 12.5pt; line-height: 1.2; }
+    .template-line { margin: -30pt 0 18pt 0; font-size: 9pt; color: #555; }
     .lines p, .lines div { margin: 0; }
     .subject { font-weight: bold; }
     .close { margin-top: 14pt; page-break-inside: avoid; }
@@ -27,25 +24,14 @@
     .attach { margin-top: 14pt; }
     .annex { page-break-before: always; }
     .footer { bottom: -46pt; }
-    .watermark { top: 300pt; left: -60pt; width: 640pt; }
 </style>
 </head>
 <body>
-    <div class="band"></div>
     @if ($letter['footer'] !== '')
         <div class="footer">{{ $letter['footer'] }}</div>
     @endif
-    @if ($letter['draft'])
-        <div class="watermark">{{ $letter['watermark'] }}</div>
-    @endif
-
-    <div class="letterhead">
-        {{-- Logo slot: organisations.logo_path, added later. --}}
-        <div class="title">{{ $letter['letterhead']['title'] }}</div>
-        @if ($letter['letterhead']['subtitle'])
-            <div class="subtitle">{{ $letter['letterhead']['subtitle'] }}</div>
-        @endif
-    </div>
+    {{-- Kyle, 2026-12-08: no colour band, no vendor letterhead and no draft watermark; one plain line. --}}
+    <div class="template-line">{{ $letter['template_line'] }}</div>
 
     <p>{{ $letter['date'] }}</p>
 

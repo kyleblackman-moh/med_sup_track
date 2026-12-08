@@ -30,6 +30,7 @@ enum Permission: string
     case CaseWithdraw = 'case.withdraw';             // T15 (staff): SUBMITTED|CMO_INTAKE|IN_REVIEW -> WITHDRAWN
     case CaseWithdrawOwn = 'case.withdraw_own';      // T15V (vendor, own org): DRAFT|SUBMITTED -> WITHDRAWN
     case CaseRetractOwn = 'case.retract_own';        // T18/T19 (vendor, own org): retract a submitted request, then re-submit it (Kyle, 2026-12-04)
+    case CaseSetPriority = 'case.set_priority';      // Kyle, 2026-12-08: Critical, Vital or Essential (the CMO only)
     case CaseRejectFinal = 'case.reject_final';      // T16: WITH_PS|RETURNED_TO_CMO -> REJECTED_FINAL (behind workflow.final_reject_enabled)
     case TechnicalConsider = 'technical.consider';
     case FundingConfirm = 'funding.confirm';
@@ -81,6 +82,7 @@ enum Permission: string
             self::CaseWithdraw => 'Withdraw a case',
             self::CaseWithdrawOwn => 'Withdraw their own request (vendor)',
             self::CaseRetractOwn => 'Retract and re-submit their own request (vendor)',
+            self::CaseSetPriority => 'Set an application\'s priority (Critical, Vital or Essential)',
             self::CaseRejectFinal => 'Reject a case finally',
             self::TechnicalConsider => 'Record the technical review',
             self::FundingConfirm => 'Record the funding confirmation',

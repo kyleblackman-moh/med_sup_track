@@ -41,6 +41,8 @@ export const REQUISITION_FIELDS = [
     'strength',
     'dosage_form',
     'din',
+    // Kyle, 2026-12-08: a checkbox (boolean).
+    'drug_registered',
     'quantity_requested',
     'unit_of_measure',
     'tender_reference',
@@ -167,7 +169,7 @@ export function initialState(detail: AdHocDetail): FormState {
     const requisition: Values = {};
     for (const field of REQUISITION_FIELDS) {
         const value = detail.requisition[field];
-        if (field === 'quoted_price_acceptable') {
+        if (field === 'quoted_price_acceptable' || field === 'drug_registered') {
             requisition[field] = typeof value === 'boolean' ? value : null;
         } else {
             requisition[field] = value === null || value === undefined ? '' : String(value);

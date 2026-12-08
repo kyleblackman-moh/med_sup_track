@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Cases;
 
+use App\Enums\CasePriority;
 use App\Enums\CaseStatus;
 use App\Enums\DocumentVisibility;
 use App\Enums\Permission;
@@ -14,6 +15,7 @@ use App\Enums\TrackStatus;
 use App\Http\Resources\Requests\RequestDetailResource;
 use App\Http\Resources\Requests\RequestSummary;
 use App\Models\CaseAssignment;
+use App\Models\CaseRetractionSnapshot;
 use App\Models\CaseTrackEvent;
 use App\Models\CaseTransition;
 use App\Models\Document;
@@ -30,6 +32,7 @@ use App\Workflow\Actions\RecordLegalDecision;
 use App\Workflow\Actions\RecordPsDecision;
 use App\Workflow\Actions\RouteReturnedCase;
 use App\Workflow\Actions\SendToLegal;
+use App\Workflow\Actions\SetCasePriority;
 use App\Workflow\FileTracking;
 use App\Workflow\FundingTicks;
 use App\Workflow\NextStep;
@@ -190,7 +193,13 @@ final class StaffCaseDetail
                 // TERMINAL-1: the same checks EndCase (CaseTransitionService) runs.
                 'withdraw' => EndCase::canWithdraw($user, $case),
                 'reject_final' => EndCase::canRejectFinal($user, $case),
+                // Kyle, 2026-12-08: the same check SetCasePriority runs (the CMO only).
+                'set_priority' => SetCasePriority::allowed($user, $case),
             ],
+            // Kyle, 2026-12-08: the choices, for the user who may set the priority.
+            'priority_options' => SetCasePriority::allowed($user, $case)
+                ? array_map(fn (CasePriority $p) => $p->toArray(), CasePriority::cases())
+                : [],
             // TERMINAL-1: why a withdrawn or rejected case ended (staff see the reason).
             'ended' => self::ended($case),
         ];
@@ -263,6 +272,7 @@ final class StaffCaseDetail
             'gate' => null,
             'review_forms' => [],
             'ended' => null,
+            'priority_options' => [],
             'queries' => QueryView::forStaff($case, $user),
             'can' => [
                 'requests' => $user->can(Permission::CaseSubmit->value),
@@ -271,7 +281,7 @@ final class StaffCaseDetail
                     'download_documents', 'record_hardcopy', 'forward_for_review', 'record_review',
                     'prepare_file', 'send_to_legal', 'record_legal_decision',
                     'record_ps_decision', 'route_onward', 'issue_letter', 'close_case',
-                    'withdraw', 'reject_final',
+                    'withdraw', 'reject_final', 'set_priority',
                 ], false),
             ],
         ];
@@ -631,6 +641,10 @@ final class StaffCaseDetail
 
     private static function timeline(ProcurementCase $case): array
     {
+        // Kyle, 2026-12-08: the kept copy (as submitted) for each retraction, by its transition.
+        $copies = CaseRetractionSnapshot::query()->where('case_id', $case->getKey())->whereNotNull('transition_id')
+            ->whereNotNull('pdf_key')->pluck('id', 'transition_id');
+
         return $case->transitions()->with(['actor:id,name', 'actingFor:id,name'])->get()
             ->map(fn (CaseTransition $t) => [
                 'id' => $t->id,
@@ -642,6 +656,7 @@ final class StaffCaseDetail
                 // Kyle, 2026-12-04: the row where the vendor took the request back. The earlier
                 // round stays above it; Task 8 draws the divider from this text.
                 'divider' => $t->to_status === CaseStatus::RETRACTED ? self::RETRACTED_DIVIDER : null,
+                'copy_url' => isset($copies[$t->id]) ? route('cases.retraction-copy', [$case, $copies[$t->id]]) : null,
                 'at' => $t->created_at?->copy()->utc()->toIso8601ZuluString(),
             ])->values()->all();
     }

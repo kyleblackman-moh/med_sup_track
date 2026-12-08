@@ -175,12 +175,14 @@ it('stores the typed % awarded as given, and calculates nothing', function () {
 
 // 7. Purchase orders ------------------------------------------------------------
 
-it('computes outstanding quantity without clamping', function (string $ordered, string $delivered, string $expected) {
+// Kyle, 2026-12-08: the quantity outstanding is never below zero.
+it('computes outstanding quantity, never below zero', function (string $ordered, string $delivered, string $expected) {
     expect((new CasePurchaseOrder(['quantity_ordered' => $ordered, 'quantity_delivered' => $delivered]))->quantityOutstanding())
         ->toBe($expected);
 })->with([
     ['3000', '1200', '1800.00'],
-    ['1000', '1250.5', '-250.50'],
+    ['1000', '1250.5', '0.00'],
+    ['1000', '1000', '0.00'],
 ]);
 
 // 8. Stock coverage -------------------------------------------------------------

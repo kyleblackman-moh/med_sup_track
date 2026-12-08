@@ -161,6 +161,7 @@ final class RequestSummary
         // field => [label, value]; Kyle, 2026-11-30: a field the form hides is left out.
         $fields = [
             'din' => ['DIN', Display::text($r?->din)],
+            'drug_registered' => ['Drug Is Registered', Display::yesNo($r?->drug_registered)],
             'item_description' => ['Item Description', Display::text($r?->item_description)],
             'strength' => ['Strength', Display::text($r?->strength)],
             'dosage_form' => ['Dosage Form', Display::text($r?->dosage_form)],

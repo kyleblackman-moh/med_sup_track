@@ -5,6 +5,7 @@ import { ExpiryFlag } from '@/components/cases/expiry-flag';
 import { FileJourney } from '@/components/cases/file-journey';
 import { FundingFigures, type FundingSummary } from '@/components/cases/funding-figures';
 import { NextStepCard } from '@/components/cases/next-step-card';
+import { PriorityBadge, PriorityPanel } from '@/components/cases/priority-panel';
 import { QueriesPanel } from '@/components/cases/queries-panel';
 import { SendOnwardPanel } from '@/components/cases/send-onward';
 import { type TabId as RequisitionTab } from '@/components/requests/fields';
@@ -19,6 +20,7 @@ import { type BreadcrumbItem } from '@/types';
 import {
     type AssignmentEntry,
     type CaseEnded,
+    type CasePriority,
     type GateState,
     type GrantedLine,
     type HardcopyRecord,
@@ -75,6 +77,8 @@ interface Props {
     letter_dates: { today: string } | null;
     /** TERMINAL-1: how a withdrawn or rejected case ended; null otherwise. */
     ended: CaseEnded | null;
+    /** Kyle, 2026-12-08: Critical, Vital or Essential, for the user who may set it (empty otherwise). */
+    priority_options: CasePriority[];
     /** V2-3: the one RequestSummary for a request-form case; null for the old Pharm and Non-Pharm types. */
     summary: RequestSummaryView | null;
     /** Kyle, 2026-11-26: the funding figures, for a funding reviewer only (null otherwise). */
@@ -219,6 +223,7 @@ export default function CaseShow({
     letter,
     letter_dates,
     ended,
+    priority_options,
     summary,
     funding_summary: fundingSummary = null,
     queries,
@@ -351,6 +356,7 @@ export default function CaseShow({
                                 resubmitted={detail.resubmitted}
                                 className="capitalize"
                             />
+                            <PriorityBadge priority={detail.priority} />
                             {hasNextStep && (
                                 // The anchor keeps the button's place; the button itself floats once the anchor scrolls away.
                                 <div ref={anchorRef} className="ms-auto flex min-h-9 items-center">
@@ -648,6 +654,10 @@ export default function CaseShow({
                                         show('queries');
                                     }}
                                 />
+
+                                {can.set_priority && (
+                                    <PriorityPanel caseId={detail.id} current={detail.priority ?? null} options={priority_options} />
+                                )}
 
                                 <CaseActions caseId={detail.id} hardcopy={hardcopy} can={can} psOutcome={ps_outcome} />
 

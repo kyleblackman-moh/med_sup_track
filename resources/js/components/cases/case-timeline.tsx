@@ -43,6 +43,12 @@ export function CaseTimeline({ entries }: { entries: TimelineEntry[] }) {
                                 {t.acting_for && ` (on behalf of ${t.acting_for})`}
                             </p>
                             {t.reason && <p className="mt-1 whitespace-pre-line">{t.reason}</p>}
+                            {/* Kyle, 2026-12-08: the application exactly as submitted, kept when it was retracted. */}
+                            {t.copy_url && (
+                                <a href={t.copy_url} className="link link-primary mt-1 inline-block text-sm capitalize">
+                                    Download Application As Submitted (PDF)
+                                </a>
+                            )}
                         </div>
                         {i < entries.length - 1 && <hr className="bg-base-300" />}
                     </li>

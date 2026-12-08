@@ -23,6 +23,39 @@ import { AddRowButton, RemoveRowButton, RowsNote } from './row-controls';
  * the quantities narrow, 8px gaps), and Other turns the status list itself into a text
  * box for what it means (required by the server); its X goes back to the list.
  */
+/** A typed quantity as a number (commas allowed); null while blank or not a number. */
+function quantity(value: string): number | null {
+    const cleaned = value.replace(/,/g, '').trim();
+    if (cleaned === '') {
+        return null;
+    }
+    const parsed = Number(cleaned);
+
+    return Number.isFinite(parsed) ? parsed : null;
+}
+
+/** A P.O # for comparison, as the server compares it (RequestSections::poKey): no spaces, upper case. */
+const poKey = (value: string) => value.replace(/\s+/g, '').toUpperCase();
+
+/**
+ * Kyle, 2026-12-08: the status the quantities point to: equal is Delivered, some but not all is
+ * Partial Delivery, none is Not Delivered. Null when a quantity is missing or delivered is over ordered.
+ */
+function suggestedState(ordered: number | null, delivered: number | null): string | null {
+    if (ordered === null || delivered === null || ordered <= 0 || delivered > ordered) {
+        return null;
+    }
+    if (delivered === ordered) {
+        return 'FULLY_DELIVERED';
+    }
+
+    return delivered > 0 ? 'PARTIALLY_DELIVERED' : 'NOT_DELIVERED';
+}
+
+/** The live messages (shown until the server's own check takes over on submit). Kyle, 2026-12-08. */
+const OVER_ORDERED = 'Quantity delivered cannot be more than quantity ordered. The application cannot be submitted until this is fixed.';
+const PO_REPEATED = 'This P.O # is already used on another order. Each P.O # must be unique.';
+
 export function ExistingArrangementSection({ api }: { api: FormApi }) {
     const rows = api.state.rows.purchase_orders;
     const awards = api.state.rows.tender_awards;
@@ -32,6 +65,14 @@ export function ExistingArrangementSection({ api }: { api: FormApi }) {
     const cap = api.config.row_caps.purchase_orders;
     const tableError = api.tableError('purchase_orders');
     const today = todayInPortOfSpain();
+    // Kyle, 2026-12-08: how many orders use each P.O #, for the live "must be unique" prompt.
+    const poCounts = new Map<string, number>();
+    for (const row of rows) {
+        const key = poKey(text(row.values.po_number));
+        if (key !== '') {
+            poCounts.set(key, (poCounts.get(key) ?? 0) + 1);
+        }
+    }
 
     const columns: EntryColumn[] = [
         { key: 'award_id', label: 'Supplier' },
@@ -67,7 +108,32 @@ export function ExistingArrangementSection({ api }: { api: FormApi }) {
                             const rowLabel = `Order Row ${index + 1}`;
                             // FORM-ERR-1 (A): every message of the row in one list under it, in column order.
                             const errorsId = fieldId.rowErrors('purchase_orders', row.key);
-                            const errorOf = (name: string) => api.cellError('purchase_orders', row, index, name);
+                            const orderedQty = quantity(text(row.values.quantity_ordered));
+                            const deliveredQty = quantity(text(row.values.quantity_delivered)) ?? 0;
+                            const over = orderedQty !== null && deliveredQty > orderedQty;
+                            const repeated = (poCounts.get(poKey(text(row.values.po_number))) ?? 0) > 1;
+                            // Kyle, 2026-12-08: live prompts first, then the server's messages.
+                            const live: Record<string, string | undefined> = {
+                                quantity_delivered: over ? OVER_ORDERED : undefined,
+                                po_number: repeated ? PO_REPEATED : undefined,
+                            };
+                            const errorOf = (name: string) => live[name] ?? api.cellError('purchase_orders', row, index, name);
+                            // Kyle, 2026-12-08: never below zero, worked out as the vendor types.
+                            const outstanding =
+                                orderedQty === null
+                                    ? null
+                                    : Math.max(0, orderedQty - deliveredQty).toLocaleString('en-TT', { maximumFractionDigits: 2 });
+                            // Kyle, 2026-12-08: typing a quantity sets the status it points to (still changeable; Other is left alone).
+                            const setQuantity = (name: 'quantity_ordered' | 'quantity_delivered', value: string) => {
+                                api.setCell('purchase_orders', row.key, name, value);
+                                const next = suggestedState(
+                                    quantity(name === 'quantity_ordered' ? value : text(row.values.quantity_ordered)),
+                                    quantity(name === 'quantity_delivered' ? value : text(row.values.quantity_delivered)) ?? 0,
+                                );
+                                if (next !== null && text(row.values.delivery_state) !== 'OTHER' && text(row.values.delivery_state) !== next) {
+                                    api.setCell('purchase_orders', row.key, 'delivery_state', next);
+                                }
+                            };
                             const errors = collectRowErrors(
                                 [
                                     'id',
@@ -98,8 +164,12 @@ export function ExistingArrangementSection({ api }: { api: FormApi }) {
                                     // Dates ordered are never in the future (Port of Spain today).
                                     max={kind === 'date' ? today : undefined}
                                     value={text(row.values[name])}
-                                    onChange={(value) => api.setCell('purchase_orders', row.key, name, value)}
-                                    error={api.cellError('purchase_orders', row, index, name)}
+                                    onChange={(value) =>
+                                        name === 'quantity_ordered' || name === 'quantity_delivered'
+                                            ? setQuantity(name, value)
+                                            : api.setCell('purchase_orders', row.key, name, value)
+                                    }
+                                    error={errorOf(name)}
                                     errorListId={errorsId}
                                     required={optional(`purchase_orders.${name}`) === false}
                                 />
@@ -248,7 +318,7 @@ export function ExistingArrangementSection({ api }: { api: FormApi }) {
                                     <EntryValue
                                         label="Qty Outstanding"
                                         rowLabel={rowLabel}
-                                        value={rowDisplay(api.form.display.rows.purchase_orders, row.id)?.quantity_outstanding ?? '—'}
+                                        value={outstanding ?? rowDisplay(api.form.display.rows.purchase_orders, row.id)?.quantity_outstanding ?? '—'}
                                     />
                                 </EntryRow>
                             );

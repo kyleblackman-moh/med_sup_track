@@ -20,5 +20,4 @@ table.annex-header { border-collapse: collapse; margin: 0 0 10pt 0; }
 table.annex-header th { text-align: left; font-weight: bold; padding: 1pt 12pt 1pt 0; font-size: 11pt; }
 table.annex-header td { padding: 1pt 0; font-size: 11pt; }
 h2.annex-title { font-size: 13pt; text-align: center; margin: 0 0 10pt 0; }
-.watermark { position: fixed; text-align: center; font-family: 'DejaVu Sans', sans-serif; font-size: 54pt; font-weight: bold; color: #888; opacity: 0.25; transform: rotate(-35deg); }
 .footer { position: fixed; left: 0; right: 0; font-family: 'DejaVu Sans', sans-serif; font-size: 7.5pt; text-align: center; color: #333; border-top: 0.5pt solid #777; padding-top: 3pt; }

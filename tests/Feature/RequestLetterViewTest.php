@@ -8,8 +8,7 @@ function plainLetter(bool $plain, array $attachments = []): string
     $block = ['type' => 'bullets', 'items' => ['Change of Manufacturer – from A to B', 'Change of Country of Origin – from C to D']];
 
     return view('letters.request', ['annexInline' => true, 'letter' => [
-        'kind' => 'variation', 'draft' => false, 'watermark' => 'DRAFT', 'band_colour' => '#000',
-        'letterhead' => ['title' => 'Vendor', 'subtitle' => null, 'logo' => null],
+        'kind' => 'variation', 'draft' => false, 'template_line' => 'System Generated Template',
         'date' => 'November 30, 2026', 'recipient' => ['The CMO'], 'salutation' => 'Dear Dr. Doe,',
         'subject' => 'Re: Request for Variation of Tender',
         'plain' => $plain,

@@ -18,7 +18,8 @@ return [
     'letter' => [
         // Kyle, 2026-12-02: no name in the address, and "Dear CMO," (the post, not the person).
         'recipient' => [
-            'title' => env('LETTER_RECIPIENT_TITLE', 'Chief Medical Officer (Ag)'),
+            // Kyle, 2026-12-08: addressed to the Office, not the officer.
+            'title' => env('LETTER_RECIPIENT_TITLE', 'Office of the Chief Medical Officer (CMO)'),
             'ministry' => 'Ministry of Health',
             'address_lines' => ['4-6 Queen\'s Park East'],
             'city' => 'Port of Spain',
@@ -27,9 +28,6 @@ return [
 
         // letter | a4
         'paper' => env('LETTER_PAPER', 'letter'),
-
-        // The letterhead's left band. Until organisations carry their own colour.
-        'band_colour' => '#ee8b5e',
 
         // qpdf appends the vendor's uploaded PDFs to the letter. The binary's
         // path, or its name when it is on PATH. Without it the letter lists the

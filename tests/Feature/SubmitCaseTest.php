@@ -419,6 +419,27 @@ function scRetractedCase(): array
     return [ProcurementCase::withoutGlobalScopes()->findOrFail($case->id), $vendor];
 }
 
+// Kyle, 2026-12-08: retracting keeps the application exactly as submitted, and the audit says so.
+it('keeps a copy of the application as submitted when it is retracted', function () {
+    [$case, $vendor] = scRetractedCase();
+
+    $copy = DB::table('case_retraction_snapshots')->where('case_id', $case->id)->first();
+    $audit = DB::table('audit_logs')->where('case_id', $case->id)->where('action', 'case.retracted')->first();
+    $transition = DB::table('case_transitions')->where('case_id', $case->id)->where('to_status', 'RETRACTED')->first();
+
+    expect($copy)->not->toBeNull()
+        ->and($copy->reference_no)->toBe($case->reference_no)
+        ->and((int) $copy->retraction_number)->toBe(1)
+        ->and((int) $copy->transition_id)->toBe((int) $transition->id)
+        ->and((int) $copy->created_by)->toBe($vendor->id)
+        ->and(json_decode($copy->summary, true))->toBeArray()->not->toBeEmpty()
+        ->and(json_decode($audit->metadata, true)['snapshot_id'] ?? null)->toBe((int) $copy->id);
+
+    if ($copy->pdf_key !== null) {
+        Storage::disk('documents')->assertExists($copy->pdf_key);
+    }
+});
+
 it('re-submits a retracted case under the same reference', function () {
     [$case, $vendor] = readyDraft();
     submitter()->handle($case, $vendor);

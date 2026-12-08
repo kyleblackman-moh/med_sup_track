@@ -166,7 +166,7 @@ final class SubmissionReadiness
         foreach ([
             'vendor_reference' => 'Enter your reference.',
             'request_date' => 'Enter the request date.',
-            'need_classification' => 'Choose a need classification.',
+            // Kyle, 2026-12-08: no need classification; the CMO sets the case's priority instead.
             'item_description' => 'Describe the item.',
             'unit_of_measure' => 'Enter the unit of measure.',
         ] as $field => $message) {

@@ -185,7 +185,7 @@ final class RequestSections
         // V2-5: the type, the tender cycle and the previous-request question.
         'request_type' => ['request_type', 'variation_kind', 'tender_cycle_start', 'tender_cycle_end', 'previous_request_in_cycle'],
         'item_tender' => [
-            'item_description', 'strength', 'dosage_form', 'din', 'quantity_requested', 'unit_of_measure',
+            'item_description', 'strength', 'dosage_form', 'din', 'drug_registered', 'quantity_requested', 'unit_of_measure',
             'clinical_note', 'tender_reference', 'tender_issue_explanation',
             'purpose_of_request', 'purpose_summary', // Kyle, 2026-11-27
             'tender_outcome', // unused since V2-1; the old screen still shows it until V2-2
@@ -365,6 +365,12 @@ final class RequestSections
 
     public const DELIVERED_OVER_ORDERED = 'Quantity delivered cannot be more than quantity ordered.';
 
+    /** Kyle, 2026-12-08: Details of Variation Requested no longer offers Other. */
+    public const REQUESTED_TYPE_OTHER = 'Choose a Variation Type from the list. Other is no longer available.';
+
+    /** Kyle, 2026-12-08. */
+    public const PO_NUMBER_REPEATED = 'This P.O # is already used on another order. Each P.O # must be unique.';
+
     public const DELIVERY_IN_FUTURE = 'Delivery date must be today or earlier.';
 
     public const DELIVERY_BEFORE_ORDERED = 'Delivery date cannot be before the date ordered.';
@@ -509,6 +515,7 @@ final class RequestSections
                 'strength' => false,
                 'dosage_form' => false,
                 'din' => false, // V2-5: optional for every type
+                'drug_registered' => false, // Kyle, 2026-12-08: a checkbox, never required
                 'quantity_requested' => true,
                 'unit_of_measure' => true,
                 'tender_reference' => $byType('contract_reference'),
@@ -807,7 +814,10 @@ final class RequestSections
             $priceForm = $code === ProcurementTypeProfile::TENDER_VARIATION_PRICE;
             foreach ($requested as $i => $v) {
                 $type = VariationChange::tryFrom((string) $v->variation_type);
-                if ($type !== null && $type !== VariationChange::OTHER && $type->isPrice() !== $priceForm) {
+                // Kyle, 2026-12-08: Other is no longer a Variation Type here (a row saved with it must pick a type).
+                if ($type === VariationChange::OTHER) {
+                    $add("requested_variations.{$i}.variation_type", RequisitionMessages::rowLabel('requested_variations', (int) $i).': '.self::REQUESTED_TYPE_OTHER);
+                } elseif ($type !== null && $type->isPrice() !== $priceForm) {
                     $add("requested_variations.{$i}.variation_type", RequisitionMessages::rowLabel('requested_variations', (int) $i).': '
                         .strtr(self::TYPE_NOT_FOR_KIND, [':kind' => $priceForm ? 'price' : 'manufacturer, country of origin or brand']));
                 }
@@ -837,12 +847,14 @@ final class RequestSections
         if (self::isVisible($code, 'existing_arrangement', $previousRequest)) {
             $today = now(self::LOCAL_TIMEZONE)->toDateString();
             self::checkRows('purchase_orders', $rows['purchase_orders'], $add);
-            $this->orders('purchase_orders', $rows['purchase_orders'], $today, $add);
+            // Kyle, 2026-12-08: a P.O # is used once on the application (both order tables together).
+            $poNumbers = [];
+            $this->orders('purchase_orders', $rows['purchase_orders'], $today, $add, $poNumbers);
 
             // Kyle, 2026-11-27: Approved Tender Excesses, optional and checked the same way while shown.
             if (self::showsPreviousOrders($code, $previousRequest)) {
                 self::checkRows('previous_orders', $rows['previous_orders'] ?? collect(), $add);
-                $this->orders('previous_orders', $rows['previous_orders'] ?? collect(), $today, $add);
+                $this->orders('previous_orders', $rows['previous_orders'] ?? collect(), $today, $add, $poNumbers);
             }
         }
 
@@ -904,18 +916,35 @@ final class RequestSections
         }
     }
 
+    /** A P.O # for comparison: no spaces, upper case. Kyle, 2026-12-08. */
+    public static function poKey(string $number): string
+    {
+        return strtoupper((string) preg_replace('/\s+/', '', $number));
+    }
+
     /**
      * Kyle, 2026-11-23: each saved order row. The date ordered and the delivery
      * date are not after today (Port of Spain); the delivery date is required
      * unless the status is Not delivered, and not before the date ordered; the
      * quantity delivered (blank = 0) is not above the quantity ordered and agrees
      * with the status. Missing values are left to checkRows.
+     *
+     * @param  array<string, true>  $poNumbers  The P.O #s seen so far on this application (normalised).
      */
-    private function orders(string $section, Collection $orders, string $today, callable $add): void
+    private function orders(string $section, Collection $orders, string $today, callable $add, array &$poNumbers): void
     {
         foreach ($orders as $i => $po) {
             $row = $section.'.'.$i;
             $label = RequisitionMessages::rowLabel($section, (int) $i).': ';
+
+            // Kyle, 2026-12-08: P.O #s are unique (spaces and letter case ignored).
+            $poKey = self::poKey((string) $po->po_number);
+            if ($poKey !== '') {
+                if (isset($poNumbers[$poKey])) {
+                    $add("{$row}.po_number", $label.self::PO_NUMBER_REPEATED);
+                }
+                $poNumbers[$poKey] = true;
+            }
             $ordered = $po->ordered_on?->toDateString();
             $delivered = $po->quantity_delivered ?? '0';
             $state = $po->delivery_state;

@@ -19,7 +19,9 @@ const EXPECTED_ROLE_PERMISSIONS = [
         'case.view_all', 'case.view_assigned', 'document.upload', 'document.download', 'hardcopy.confirm',
         'case.intake', 'case.route_to_review', 'query.forward', 'query.raise_to_vendor', 'file.prepare', 'letter.issue',
         'case.history.view', 'users.invite_vendor', 'assignment.reassign', 'delegation.manage',
-        'case.withdraw', 'case.reject_final', // no audit.view (Kyle, 2026-12-07); no users.mfa.reset: a lost phone goes to ICT (Kyle, 2026-12-03)
+        'case.withdraw', 'case.reject_final',
+        'case.set_priority', // Kyle, 2026-12-08: Critical, Vital or Essential (the CMO only)
+        // no audit.view (Kyle, 2026-12-07); no users.mfa.reset: a lost phone goes to ICT (Kyle, 2026-12-03)
         'cases.list', 'tracking.view', 'analytics.view', // 2026-11-24: sidebar pages
     ],
     // Kyle, 2026-12-03 (Group E): the review units have no File Tracking.

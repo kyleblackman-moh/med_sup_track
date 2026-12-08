@@ -11,12 +11,14 @@ use App\Enums\TrackStatus;
 use App\Http\Resources\Cases\StaffCaseDetail;
 use App\Http\Resources\Cases\StaffCaseSummary;
 use App\Http\Resources\Requests\PrintForm;
+use App\Models\CaseRetractionSnapshot;
 use App\Models\Document;
 use App\Models\Organisation;
 use App\Models\ProcurementCase;
 use App\Models\ProcurementType;
 use App\Notifications\Bell;
 use App\Submissions\ExpiryRisk;
+use App\Submissions\RetractionSnapshot;
 use App\Support\SqlLike;
 use App\Workflow\ActionOwner;
 use Carbon\CarbonImmutable;
@@ -24,10 +26,13 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Read-only staff case pages (slice 9a). Nothing here changes a case.
@@ -231,6 +236,27 @@ class StaffCaseController extends Controller
         Gate::authorize('view', $procurementCase);
 
         return Inertia::render('cases/print', ['print' => PrintForm::for($procurementCase, $request->user(), PrintForm::STAFF) ?? abort(404)]);
+    }
+
+    /**
+     * Kyle, 2026-12-08: the request letter as it was submitted before a
+     * retraction (RetractionSnapshot). For anyone who sees the case's History
+     * (case.history.view, else 403); another case's copy, or none, is 404.
+     */
+    public function retractionCopy(Request $request, ProcurementCase $procurementCase, int $snapshot): StreamedResponse
+    {
+        Gate::authorize('view', $procurementCase);
+        abort_unless($request->user()->can(Permission::CaseHistoryView->value), 403);
+
+        $copy = CaseRetractionSnapshot::query()->where('case_id', $procurementCase->getKey())->whereKey($snapshot)->first();
+        abort_if($copy === null || $copy->pdf_key === null || ! Storage::disk(RetractionSnapshot::DISK)->exists($copy->pdf_key), 404);
+
+        $name = Str::slug((string) ($copy->reference_no ?? 'request')).'-as-submitted-before-retraction-'.$copy->retraction_number.'.pdf';
+
+        return response()->streamDownload(fn () => print (Storage::disk(RetractionSnapshot::DISK)->get($copy->pdf_key)), $name, [
+            'Content-Type' => 'application/pdf',
+            'Cache-Control' => 'private, no-store',
+        ]);
     }
 
     /**

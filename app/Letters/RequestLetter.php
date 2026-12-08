@@ -63,8 +63,8 @@ use Illuminate\Support\Str;
  * CAB reasons, query messages or staff names. The CALLER authorises.
  *
  * The vendor's current external clean documents (all PDFs) follow the letter
- * (and its annex) as pages, in upload order, through qpdf; a draft's appended
- * pages carry the watermark too. A document qpdf cannot open, or every document
+ * (and its annex) as pages, in upload order, through qpdf (no watermark since
+ * 2026-12-08). A document qpdf cannot open, or every document
  * while qpdf is not installed, is listed under /Attach instead. Without qpdf
  * the annex is a portrait page of the letter itself.
  */
@@ -106,7 +106,11 @@ final class RequestLetter
         self::VARIATION => 'variation of tender',
     ];
 
-    public const DRAFT_WATERMARK = 'DRAFT – NOT SUBMITTED';
+    /** Kyle, 2026-12-08: the letter's left page margin (letters/request @page), where the running header starts. */
+    public const LEFT_MARGIN = 72;
+
+    /** Kyle, 2026-12-08: the one plain line at the top, in place of the vendor letterhead. */
+    public const TEMPLATE_LINE = 'System Generated Template';
 
     /** The footer's division while the submitter has none (Kyle, 2026-11-25). */
     public const FOOTER_DIVISION = 'Pharmaceutical Division';
@@ -164,7 +168,7 @@ final class RequestLetter
         $data = $this->data();
         $separateAnnex = $data['annex'] !== null && Qpdf::available();
 
-        $dompdf = $this->render(view('letters.request', ['letter' => $data, 'annexInline' => ! $separateAnnex])->render(), 'portrait', 100);
+        $dompdf = $this->render(view('letters.request', ['letter' => $data, 'annexInline' => ! $separateAnnex])->render(), 'portrait', self::LEFT_MARGIN);
         $letter = $dompdf->output();
 
         if ($separateAnnex) {
@@ -173,14 +177,15 @@ final class RequestLetter
             $merged = Qpdf::concat([$letter, $annex]);
 
             // The merge failed: the letter again, with the annex as its own portrait page.
-            $letter = $merged ?? $this->render(view('letters.request', ['letter' => $data, 'annexInline' => true])->render(), 'portrait', 100)->output();
+            $letter = $merged ?? $this->render(view('letters.request', ['letter' => $data, 'annexInline' => true])->render(), 'portrait', self::LEFT_MARGIN)->output();
         }
 
         if ($this->appended === []) {
             return $letter;
         }
 
-        return Qpdf::append($letter, $this->appended, $data['draft'] ? $this->stamp() : null) ?? $letter;
+        // Kyle, 2026-12-08: no draft watermark, so the appended pages are not stamped.
+        return Qpdf::append($letter, $this->appended, null) ?? $letter;
     }
 
     /** One rendered dompdf document with the running header from page 2 of the whole letter ($offset pages before it). */
@@ -198,20 +203,10 @@ final class RequestLetter
             if ($number < 2) {
                 return;
             }
-            $canvas->set_opacity(1.0); // the draft watermark's opacity must not carry over
             $canvas->text($headerX, 28, "Page {$number} – {$header}", $metrics->getFont('Times-Roman'), 9);
         });
 
         return $dompdf;
-    }
-
-    /** A one-page PDF of the draft watermark alone, laid over each appended page. */
-    private function stamp(): string
-    {
-        return Pdf::loadHTML(view('letters.stamp', ['watermark' => self::DRAFT_WATERMARK])->render())
-            ->setPaper($this->paper(), 'portrait')
-            ->setOption(['enable_remote' => false])
-            ->output();
     }
 
     private function paper(): string
@@ -249,13 +244,8 @@ final class RequestLetter
         return [
             'kind' => $this->kind,
             'draft' => $this->isDraft(),
-            'watermark' => self::DRAFT_WATERMARK,
-            'band_colour' => (string) config('procurement.letter.band_colour'),
-            'letterhead' => [
-                'title' => (string) ($org?->short_name ?: $org?->name),
-                'subtitle' => $org?->short_name ? Str::upper((string) $org->name) : null,
-                'logo' => null, // organisations.logo_path: the logo comes later
-            ],
+            // Kyle, 2026-12-08: no colour band, no vendor letterhead and no draft watermark.
+            'template_line' => self::TEMPLATE_LINE,
             'date' => $this->letterDate()->format('F j, Y'),
             'recipient' => $this->recipient(),
             'salutation' => (string) config('procurement.letter.salutation'),

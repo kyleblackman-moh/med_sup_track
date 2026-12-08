@@ -83,11 +83,6 @@ it('reports each missing required item with its exact key', function (Closure $m
 
         return $p;
     }, 'requisition.request_date'],
-    'need_classification' => [function ($p) {
-        $p['requisition']['need_classification'] = null;
-
-        return $p;
-    }, 'requisition.need_classification'],
     'item_description' => [function ($p) {
         $p['requisition']['item_description'] = '   ';
 

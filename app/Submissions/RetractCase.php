@@ -5,6 +5,7 @@ namespace App\Submissions;
 use App\Enums\AuditAction;
 use App\Enums\CaseStatus;
 use App\Models\CaseAssignment;
+use App\Models\CaseTransition;
 use App\Models\ProcurementCase;
 use App\Models\User;
 use App\Queries\QueryService;
@@ -28,7 +29,11 @@ final class RetractCase
 {
     public const NO_MATCH = 'That application can no longer be retracted.';
 
-    public function __construct(private readonly CaseTransitionService $transitions, private readonly QueryService $queries) {}
+    public function __construct(
+        private readonly CaseTransitionService $transitions,
+        private readonly QueryService $queries,
+        private readonly RetractionSnapshot $snapshots,
+    ) {}
 
     /**
      * The vendor's own application by id (the ULID route key), filtered by the
@@ -87,6 +92,11 @@ final class RetractCase
             $locked->refresh();
             $locked->forceFill(['retraction_count' => (int) $locked->retraction_count + 1])->save();
 
+            // Kyle, 2026-12-08: keep the application exactly as submitted (form and letter), tied to this retraction.
+            $transitionId = CaseTransition::query()->where('case_id', $locked->getKey())
+                ->where('to_status', CaseStatus::RETRACTED->value)->orderByDesc('id')->value('id');
+            $snapshot = $this->snapshots->capture($locked, $vendor, $from, (int) $locked->retraction_count, $transitionId === null ? null : (int) $transitionId);
+
             $reason = $reason === null ? '' : trim($reason);
             Audit::record(AuditAction::CaseRetracted, ['type' => 'case', 'id' => $locked->getKey()], $locked->getKey(), [
                 'case_id' => $locked->getKey(),
@@ -94,6 +104,9 @@ final class RetractCase
                 'from_status' => $from->value,
                 'has_reason' => $reason !== '',
                 'reason_length' => mb_strlen($reason),
+                // Kyle, 2026-12-08: the kept copy of the application as submitted.
+                'snapshot_id' => $snapshot->getKey(),
+                'retraction_number' => (int) $locked->retraction_count,
             ], $vendor);
 
             return new RetractResult($locked, true);

@@ -287,6 +287,8 @@ final class RequisitionRules
             'dosage_form' => self::str(100),
             // V2-5: optional. Kyle, 2026-11-26: free text up to the column's 32 characters (the 8-digit rule is gone).
             'din' => ['type' => 'din'],
+            // Kyle, 2026-12-08: "Is the drug registered?" A checkbox; optional.
+            'drug_registered' => ['type' => 'bool'],
             'quantity_requested' => ['type' => 'qty'],
             'unit_of_measure' => self::str(32),
             'clinical_note' => ['type' => 'text', 'max' => 2000],

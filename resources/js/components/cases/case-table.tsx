@@ -1,4 +1,5 @@
 import { ExpiryFlag } from '@/components/cases/expiry-flag';
+import { PriorityBadge } from '@/components/cases/priority-panel';
 import { JoinPagination } from '@/components/ui/join-pagination';
 import { StatusPill } from '@/components/ui/status-pill';
 import { rowLink } from '@/lib/row-link';
@@ -143,6 +144,8 @@ export function CaseTable({ page, sort, dir, onSort, showOrganisation, loading, 
                                                       {row.item_description ?? '—'}
                                                   </span>
                                                   <ExpiryFlag flag={row.expiry_flag} className="mt-1" />
+                                                  {/* Kyle, 2026-12-08: the CMO's priority, once set. */}
+                                                  <PriorityBadge priority={row.priority} className="badge-sm mt-1 flex w-fit" />
                                               </td>
                                               {showOrganisation && <td className="whitespace-nowrap max-lg:hidden">{row.organisation ?? '—'}</td>}
                                               <td className="whitespace-nowrap">{typeLabel(row.procurement_type)}</td>
@@ -202,6 +205,7 @@ export function CaseTable({ page, sort, dir, onSort, showOrganisation, loading, 
                                           resubmitted={row.resubmitted}
                                           inColumn
                                       />
+                                      <PriorityBadge priority={row.priority} className="badge-sm" />
                                   </li>
                               ))}
                     </ul>

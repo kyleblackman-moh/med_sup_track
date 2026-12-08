@@ -13,6 +13,8 @@ export interface AuditRow {
     outcome_tone: 'error' | 'success';
     subject: string | null;
     case_reference: string | null;
+    /** Kyle, 2026-12-08: a plain line for some actions ("NR-0001 Has Been Retracted"); null otherwise. */
+    description: string | null;
     ip_address: string | null;
     request_id: string | null;
 }

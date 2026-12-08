@@ -52,6 +52,7 @@ class CaseRequisition extends Model
         'tender_price',
         'previous_price',
         'quoted_price_acceptable',
+        'drug_registered', // Kyle, 2026-12-08
         'price_note',
         // Slice V2-1: the five request types.
         'tender_cycle_start',
@@ -98,6 +99,7 @@ class CaseRequisition extends Model
             'tender_price' => 'decimal:4',
             'previous_price' => 'decimal:4',
             'quoted_price_acceptable' => 'boolean',
+            'drug_registered' => 'boolean',
             'tender_cycle_start' => 'date',
             'tender_cycle_end' => 'date',
             'quantity_on_order' => 'decimal:2',

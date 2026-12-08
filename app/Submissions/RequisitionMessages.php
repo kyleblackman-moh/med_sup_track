@@ -42,6 +42,7 @@ final class RequisitionMessages
     /** Request field labels, as the form shows them. Anything not listed is named from its key (label()). */
     public const FIELD_LABELS = [
         'din' => 'DIN',
+        'drug_registered' => 'Drug Is Registered',
         'item_description' => 'Item Description', // Kyle, 2026-12-03 (was Item Name; the column keeps its name)
         'quantity_requested' => 'Qty Requested',
         'unit_of_measure' => 'Unit of Measure',

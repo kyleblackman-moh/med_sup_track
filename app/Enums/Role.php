@@ -62,6 +62,7 @@ enum Role: string
                 P::QueryRaiseToVendor, // Kyle, 2026-12-03 (D3): the CMO may query the vendor
                 P::FilePrepare, P::LetterIssue, P::CaseHistoryView, P::UsersInviteVendor,
                 P::AssignmentReassign, P::DelegationManage, P::CaseWithdraw, P::CaseRejectFinal,
+                P::CaseSetPriority, // Kyle, 2026-12-08: only the CMO applies Critical, Vital or Essential
                 // No users.mfa.reset: a lost phone goes to ICT (Kyle, 2026-12-03)
                 // Kyle, 2026-12-07: no audit.view; the audit log is for ICT only.
                 P::CasesList, P::TrackingView, P::AnalyticsView, // 2026-11-24: sidebar pages

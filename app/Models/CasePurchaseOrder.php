@@ -61,13 +61,18 @@ class CasePurchaseOrder extends Model
         return $this->belongsTo(CaseTenderAward::class, 'award_id')->withoutGlobalScopes();
     }
 
-    /** quantity_ordered - quantity_delivered (blank delivered counts as 0); negative (over-delivery) is not clamped. */
+    /**
+     * quantity_ordered - quantity_delivered (blank delivered counts as 0). Kyle, 2026-12-08: never below
+     * zero; an over-delivery reads 0.00 here, and submission is refused (RequestSections::orders).
+     */
     public function quantityOutstanding(): ?string
     {
         if ($this->quantity_ordered === null) {
             return null;
         }
 
-        return Decimal::round2(Decimal::sub($this->quantity_ordered, $this->quantity_delivered ?? '0'));
+        $outstanding = Decimal::round2(Decimal::sub($this->quantity_ordered, $this->quantity_delivered ?? '0'));
+
+        return Decimal::compare($outstanding, '0') < 0 ? '0.00' : $outstanding;
     }
 }

@@ -34,6 +34,8 @@ final class StaffCaseSummary
                 : null,
             'status' => $case->status->value,
             'resubmitted' => $case->resubmitted_at !== null,
+            // Kyle, 2026-12-08: Critical, Vital or Essential, set by the CMO (staff only; null until set).
+            'priority' => $case->priority?->toArray(),
             // Kyle, 2026-11-26: the pill names who acts next (ActionOwner), not the stage.
             ...self::pill(ActionOwner::staff($case)),
             // Kyle, 2026-11-24: every active assignment for the current stage (both desks in review), else the stage owner.

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\CasePriority;
 use App\Enums\CaseStatus;
 use App\Enums\OrderKind;
 use App\Enums\Permission;
@@ -103,6 +104,8 @@ class ProcurementCase extends Model
     {
         return [
             'status' => CaseStatus::class,
+            'priority' => CasePriority::class, // Kyle, 2026-12-08: set by the CMO only
+            'priority_set_at' => 'datetime',
             // V2-5: the request form's previous-request answer; null = not answered.
             'previous_request_in_cycle' => 'boolean',
             'technical_track' => TrackStatus::class,

@@ -15,11 +15,20 @@ export interface StaffCaseSummary {
     status_tone: StatusTone;
     /** Kyle, 2026-12-04: re-submitted after a retraction (the Re-submitted badge). */
     resubmitted: boolean;
+    /** Kyle, 2026-12-08: Critical, Vital or Essential, set by the CMO; null until set. */
+    priority?: CasePriority | null;
     holder_label: string | null;
     submitted_at: string | null;
     days_since_submitted: number | null;
     /** Kyle, 2026-11-24: stock may expire before use (ExpiryRisk::flag); null when there is nothing to flag. */
     expiry_flag?: ExpiryFlag | null;
+}
+
+/** Kyle, 2026-12-08: CasePriority::toArray (value, label and the server's tone). */
+export interface CasePriority {
+    value: string;
+    label: string;
+    tone: string;
 }
 
 /** ExpiryRisk::flag: the server's label, tone and detail. */
@@ -152,6 +161,8 @@ export interface StaffCaseAbilities {
     /** TERMINAL-1: withdraw (T15) and final rejection on the PS's instruction (T16). */
     withdraw: boolean;
     reject_final: boolean;
+    /** Kyle, 2026-12-08: the CMO may set Critical, Vital or Essential (SetCasePriority::allowed). */
+    set_priority: boolean;
 }
 
 /** TERMINAL-1 (staff): how a withdrawn or rejected case ended; the server's `ended` prop. */
@@ -252,6 +263,8 @@ export interface TimelineEntry {
     at: string | null;
     /** Kyle, 2026-12-04: a divider drawn before this row (the retraction), else null. */
     divider: string | null;
+    /** Kyle, 2026-12-08: the application as submitted before this retraction (PDF), else null. */
+    copy_url?: string | null;
 }
 
 export interface AssignmentEntry {

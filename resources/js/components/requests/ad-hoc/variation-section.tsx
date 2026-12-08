@@ -119,8 +119,10 @@ interface VariationTableProps {
  * their row id.
  */
 export function VariationTable({ api, rowsKey, sectionKey, caption, rowWord, fromAward = false, priceTypes }: VariationTableProps) {
-    const typeOptions = api.config.options.variation_type.filter(
-        (option) => priceTypes === undefined || option.value === 'OTHER' || Boolean(option.is_price) === priceTypes,
+    // Kyle, 2026-12-08: Details of Variation Requested has no Other (Subsequently Approved by MoH keeps it).
+    const offersOther = sectionKey !== 'variation_requested';
+    const typeOptions = api.config.options.variation_type.filter((option) =>
+        option.value === 'OTHER' ? offersOther : priceTypes === undefined || Boolean(option.is_price) === priceTypes,
     );
     const rows = api.state.rows[rowsKey];
     const awards = api.state.rows.tender_awards;

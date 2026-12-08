@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Admin;
 
+use App\Enums\AuditAction;
 use App\Models\AuditLog;
 use App\Support\AuditCatalogue;
 use App\Support\AuditRedactor;
@@ -26,6 +27,7 @@ final class AuditLogView
             'occurred_at' => $row->occurred_at->setTimezone(self::TIMEZONE)->format('j M Y, g:i:s a'),
             'actor' => self::actor($row),
             'action' => $row->action,
+            'description' => self::description($row),
             'category' => AuditCatalogue::categoryLabel($row->action),
             'outcome_label' => $denied ? 'Denied' : 'Allowed',
             'outcome_tone' => $denied ? 'error' : 'success',
@@ -34,6 +36,18 @@ final class AuditLogView
             'ip_address' => $row->ip_address,
             'request_id' => $row->request_id,
         ];
+    }
+
+    /**
+     * Kyle, 2026-12-08: a plain line for the rows that need one ("NR-0001 Has
+     * Been Retracted"). Built from the reference only, never metadata text.
+     */
+    private static function description(AuditLog $row): ?string
+    {
+        return match ($row->action) {
+            AuditAction::CaseRetracted->value => ($row->case_reference ?? 'Draft (no reference)').' Has Been Retracted',
+            default => null,
+        };
     }
 
     /** @return array<string, mixed> */

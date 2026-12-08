@@ -139,6 +139,8 @@ Route::middleware(['auth', 'case.area', 'can:viewStaffCases,'.ProcurementCase::c
         Route::get('{procurementCase}/print', 'print')->middleware('throttle:30,1')->name('print');
         // 2026-11-24: the request letter PDF, for anyone who can view the case (hidden and DRAFT: 404).
         Route::get('{procurementCase}/letter.pdf', [RequestLetterController::class, 'staff'])->middleware('throttle:30,1')->name('letter');
+        // Kyle, 2026-12-08: the letter as submitted before a retraction (History viewers only).
+        Route::get('{procurementCase}/retractions/{snapshot}/copy.pdf', 'retractionCopy')->whereNumber('snapshot')->middleware('throttle:30,1')->name('retraction-copy');
 
         // Slice 9b actions. 20 a minute per user.
         Route::controller(StaffCaseActionController::class)->middleware('throttle:20,1')->group(function () {
@@ -158,6 +160,8 @@ Route::middleware(['auth', 'case.area', 'can:viewStaffCases,'.ProcurementCase::c
             Route::post('{procurementCase}/withdraw', 'withdraw')->name('withdraw');
             Route::post('{procurementCase}/reject-final', 'rejectFinal')->name('reject-final');
             Route::post('{procurementCase}/hardcopy', 'markHardcopy')->name('hardcopy.store');
+            // Kyle, 2026-12-08: Critical, Vital or Essential (the CMO only).
+            Route::post('{procurementCase}/priority', 'setPriority')->name('priority');
             Route::post('{procurementCase}/hardcopy/reverse', 'reverseHardcopy')->name('hardcopy.reverse');
         });
 
