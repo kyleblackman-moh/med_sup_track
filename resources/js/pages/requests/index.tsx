@@ -95,8 +95,9 @@ function GroupTile({ group, active, onToggle }: { group: RequestGroup; active: b
  * The vendor's Requests list (UI-3, restyled in UI-4; Blueprint order history):
  * four count cards that filter the list, a live search, and Reference, Type,
  * Item, Status, newest updated first (server order). Results are always the
- * user's own organisation's requests. While a search runs the previous rows
- * stay, faded.
+ * user's own organisation's requests. Kyle, 2026-12-07: the search is the
+ * server's fuzzy search (words in any order, then typos); the rows change in
+ * place as you type, with no progress bar and no fading.
  */
 export default function Index({ title, filters, groups, requests, can, retractable }: Props) {
     const [deleting, setDeleting] = useState<string | null>(null);
@@ -182,7 +183,7 @@ export default function Index({ title, filters, groups, requests, can, retractab
                                 </span>
                             </div>
                             <p id="requests-search-hint" className="text-base-content/70 text-xs">
-                                Reference, item, strength, DIN or type.
+                                Reference, item, strength, DIN or type. Words in any order; small typos are fine.
                             </p>
                         </div>
                         <p aria-live="polite" className="text-base-content/80 text-sm font-medium tabular-nums">
@@ -190,10 +191,8 @@ export default function Index({ title, filters, groups, requests, can, retractab
                         </p>
                     </div>
 
-                    <div
-                        className={cn('motion-safe:transition-opacity motion-safe:duration-150', search.searching && 'opacity-60')}
-                        aria-busy={search.searching}
-                    >
+                    {/* Kyle, 2026-12-07: no fading while typing; the rows simply change. */}
+                    <div aria-busy={search.searching}>
                         {requests.data.length === 0 ? (
                             filters.q === '' &&
                             filters.group === '' && (

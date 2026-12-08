@@ -75,6 +75,19 @@ it('finds requests by partial item text, strength, DIN and type label', function
     'type label' => ['tender - exc', 'insulin'],
 ]);
 
+it('finds words in any order, and with a typo, on the server (Kyle, 2026-12-07)', function (string $q, string $which) {
+    [$vendor, $tube, $insulin, $draft] = searchFixture();
+    $cases = compact('tube', 'insulin', 'draft');
+
+    expect(listIds($this, $vendor, $q))->toBe([$cases[$which]->id]);
+})->with([
+    'words, other order' => ['glargine insulin', 'insulin'],
+    'words across fields' => ['tube 6fr', 'tube'],
+    'one typo' => ['insuln', 'insulin'],
+    'typo and a word' => ['feding tube', 'tube'],
+    'letters in order' => ['glrgn', 'insulin'],
+]);
+
 it('matches the type label for every request of that type', function () {
     [$vendor, $tube, , $draft] = searchFixture();
 

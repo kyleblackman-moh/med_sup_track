@@ -20,21 +20,31 @@ interface Options {
 
 type CancelToken = { cancel: () => void };
 
+/** A visit slower than this shows the page's searching state. */
+const SLOW_MS = 400;
+
 /**
  * A search box that filters through the server as you type (UI-3, tuned in
- * UI-4): trimmed, cut to maxLength, debounced 200 ms, kept in the URL with the
- * card filter (`group`). Each visit is a partial reload of `only`, with the
- * page state and scroll preserved and the history entry replaced; a newer
- * visit cancels the one in flight. `searching` is true while a visit runs, so
- * the page can fade the old rows instead of blanking them.
+ * UI-4): trimmed, cut to maxLength, debounced, kept in the URL with the card
+ * filter (`group`). Each visit is a partial reload of `only`, with the page
+ * state and scroll preserved and the history entry replaced; a newer visit
+ * cancels the one in flight.
+ *
+ * Kyle, 2026-12-07 ("the page keeps loading for every letter"): the search is
+ * still the server's, but it waits 350 ms after the last key, shows no
+ * progress bar, and `searching` turns true only when a visit takes longer
+ * than SLOW_MS, so a quick search changes the rows and nothing else.
  */
-export function useLiveSearch({ url, applied, appliedGroup = '', only, param = 'q', groupParam = 'group', delayMs = 200, maxLength = 100 }: Options) {
+export function useLiveSearch({ url, applied, appliedGroup = '', only, param = 'q', groupParam = 'group', delayMs = 350, maxLength = 100 }: Options) {
     const [value, setValue] = useState(applied);
     const [searching, setSearching] = useState(false);
     const onlyKey = only.join(',');
     const sent = useRef(applied);
     const group = useRef(appliedGroup);
     const inFlight = useRef<CancelToken | null>(null);
+    const slowTimer = useRef<number | undefined>(undefined);
+
+    useEffect(() => () => window.clearTimeout(slowTimer.current), []);
 
     // The server's values win after a visit (back/forward, or a trimmed or cut search).
     useEffect(() => {
@@ -60,13 +70,18 @@ export function useLiveSearch({ url, applied, appliedGroup = '', only, param = '
                 preserveState: true,
                 preserveScroll: true,
                 replace: true,
+                showProgress: false,
                 only: onlyKey.split(','),
                 onCancelToken: (token) => {
                     inFlight.current = token;
                 },
-                onStart: () => setSearching(true),
+                onStart: () => {
+                    window.clearTimeout(slowTimer.current);
+                    slowTimer.current = window.setTimeout(() => setSearching(true), SLOW_MS);
+                },
                 onFinish: () => {
                     inFlight.current = null;
+                    window.clearTimeout(slowTimer.current);
                     setSearching(false);
                 },
             });

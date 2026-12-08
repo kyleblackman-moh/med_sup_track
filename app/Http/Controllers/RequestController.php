@@ -35,6 +35,7 @@ use App\Submissions\RequisitionData;
 use App\Submissions\RetractCase;
 use App\Submissions\SaveRequisition;
 use App\Submissions\SubmissionReadiness;
+use App\Support\FuzzyMatch;
 use App\Support\RequestGroups;
 use App\Support\SqlLike;
 use App\Workflow\ActionOwner;
@@ -72,10 +73,14 @@ class RequestController extends Controller
         $group = array_key_exists($group, RequestGroups::LABELS) ? $group : '';
 
         // The global scope keeps a vendor to its own organisation, search or not.
-        $page = ActionOwner::withOpenVendorQuery(ProcurementCase::query())
+        $query = ActionOwner::withOpenVendorQuery(ProcurementCase::query())
             ->with(['procurementType', 'requisition'])
-            ->when($search !== '', fn ($query) => self::matching($query, $search))
-            ->when($group !== '', fn ($query) => RequestGroups::apply($query, $group))
+            ->when($group !== '', fn ($query) => RequestGroups::apply($query, $group));
+        if ($search !== '') {
+            self::matching($query, $search);
+        }
+
+        $page = $query
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
             ->paginate(20)
@@ -121,26 +126,70 @@ class RequestController extends Controller
         return str_replace('{organisation}', $label, self::LIST_TITLE);
     }
 
-    /**
-     * Partial, case-insensitive match (the database collation is CI) on the
-     * reference, item description, strength, DIN and type label. LIKE
-     * wildcards in the search are literal: %, _ and [ are escaped with \.
-     */
-    private static function matching(Builder $query, string $search): Builder
-    {
-        $like = fn (string $column) => SqlLike::contains($column, $search);
+    /** Kyle, 2026-12-07: the most recent requests the typo search reads (it runs only when the word search finds nothing). */
+    public const TYPO_SEARCH_LIMIT = 2000;
 
-        return $query->where(function (Builder $any) use ($like) {
-            $any->whereRaw(...$like('cases.reference_no'))
-                ->orWhereExists(fn ($sub) => $sub->selectRaw('1')->from('case_requisitions')
-                    ->whereColumn('case_requisitions.case_id', 'cases.id')
-                    ->where(fn ($fields) => $fields->whereRaw(...$like('case_requisitions.item_description'))
-                        ->orWhereRaw(...$like('case_requisitions.strength'))
-                        ->orWhereRaw(...$like('case_requisitions.din'))))
-                ->orWhereExists(fn ($sub) => $sub->selectRaw('1')->from('procurement_types')
-                    ->whereColumn('procurement_types.id', 'cases.procurement_type_id')
-                    ->whereRaw(...$like('procurement_types.name')));
-        });
+    /** The most typo matches kept: their ids are query parameters, and SQL Server allows about 2,100. */
+    public const TYPO_MATCH_LIMIT = 1000;
+
+    /**
+     * Kyle, 2026-12-07: the server's fuzzy search, in two steps.
+     *
+     * 1. Words, in the database: the search is split on spaces and every word
+     *    must be found (partial, case-insensitive: the collation is CI) in the
+     *    reference, item description, strength, DIN or type label, in any
+     *    order. LIKE wildcards are literal: %, _ and [ are escaped with \.
+     * 2. Typos, only when step 1 finds nothing: the most recent
+     *    TYPO_SEARCH_LIMIT requests of the same list are scored by FuzzyMatch
+     *    (a typo or two, letters in order) and the list keeps those that match.
+     */
+    private static function matching(Builder $query, string $search): void
+    {
+        $words = FuzzyMatch::words($search);
+        $allWords = function (Builder $all) use ($words) {
+            foreach ($words as $word) {
+                $all->where(fn (Builder $any) => self::wordMatch($any, $word));
+            }
+        };
+
+        if ((clone $query)->where($allWords)->exists()) {
+            $query->where($allWords);
+
+            return;
+        }
+
+        $ids = (clone $query)
+            ->with(['requisition:id,case_id,item_description,strength,din', 'procurementType:id,name'])
+            ->orderByDesc('updated_at')
+            ->limit(self::TYPO_SEARCH_LIMIT)
+            ->get()
+            ->filter(fn (ProcurementCase $case) => FuzzyMatch::score($words, [
+                $case->reference_no,
+                $case->requisition?->item_description,
+                $case->requisition?->strength,
+                $case->requisition?->din,
+                $case->procurementType?->name,
+            ]) !== null)
+            ->take(self::TYPO_MATCH_LIMIT)
+            ->modelKeys();
+
+        $ids === [] ? $query->whereRaw('1 = 0') : $query->whereKey($ids);
+    }
+
+    /** One word found in any of the searched columns (wildcards literal, SqlLike). */
+    private static function wordMatch(Builder $any, string $word): void
+    {
+        $like = fn (string $column) => SqlLike::contains($column, $word);
+
+        $any->whereRaw(...$like('cases.reference_no'))
+            ->orWhereExists(fn ($sub) => $sub->selectRaw('1')->from('case_requisitions')
+                ->whereColumn('case_requisitions.case_id', 'cases.id')
+                ->where(fn ($fields) => $fields->whereRaw(...$like('case_requisitions.item_description'))
+                    ->orWhereRaw(...$like('case_requisitions.strength'))
+                    ->orWhereRaw(...$like('case_requisitions.din'))))
+            ->orWhereExists(fn ($sub) => $sub->selectRaw('1')->from('procurement_types')
+                ->whereColumn('procurement_types.id', 'cases.procurement_type_id')
+                ->whereRaw(...$like('procurement_types.name')));
     }
 
     /**
