@@ -19,6 +19,7 @@ interface TypeCardsProps {
     /** The draft's current type code. */
     value: string;
     options: RequestTypeOption[];
+    /** A type code, or '' to clear the type (a group card chosen before one of its types). */
     onChange: (code: string) => void;
     disabled: boolean;
     error?: string;
@@ -103,8 +104,17 @@ export function TypeCards({ value, options, onChange, disabled, error, showHidde
             return;
         }
         if (choice.members.length > 0) {
-            // Keep a type already chosen in this group; otherwise wait for one.
-            setOpenGroup(savedKey === key ? null : key);
+            // Keep a type already chosen in this group. Otherwise the saved type is cleared (an empty
+            // code) so the form leaves the other type's steps, and waits for one of the group's types.
+            if (savedKey === key) {
+                setOpenGroup(null);
+
+                return;
+            }
+            setOpenGroup(key);
+            if (current !== undefined) {
+                onChange('');
+            }
 
             return;
         }
@@ -171,7 +181,7 @@ export function TypeCards({ value, options, onChange, disabled, error, showHidde
                 </fieldset>
             )}
 
-            {showFollowUp && <div className="border-primary/30 min-w-0 border-l-2 pl-4">{followUp}</div>}
+            {showFollowUp && <div className="border-primary/30 max-w-3xl min-w-0 border-l-2 pl-4">{followUp}</div>}
 
             {error && (
                 <p id={`${ID}-error`} role="alert" className="text-error flex items-start gap-1.5 text-sm">

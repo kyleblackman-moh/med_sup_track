@@ -67,6 +67,8 @@ export function RequestTypeSection({ api, typeChoice, showVariationHiddenNote }:
                 describedBy={kindError ? kindErrorId : undefined}
                 required={variationKind === false}
                 tabIndex={-1}
+                // Kyle, 2026-12-07: Change of Price and Change of Manufacturer side by side.
+                inline
                 className={FIELD_WIDTH.lg}
             >
                 <FieldError id={kindErrorId} message={kindError} />

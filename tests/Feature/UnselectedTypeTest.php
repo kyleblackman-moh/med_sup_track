@@ -133,6 +133,31 @@ it('never changes a draft to NOT_SELECTED', function (?string $from) {
         ->and(DB::table('audit_logs')->where('case_id', $case->id)->where('action', AuditAction::DraftTypeChanged->value)->exists())->toBeFalse();
 })->with([null, 'AD_HOC_EMERGENCY', 'TENDER_VARIATION']);
 
+it('clears the type on an empty procurement_type (the Ad Hoc card, no reason yet), audited with codes only', function () {
+    // Kyle, 2026-12-07: from Variation of Tender (11 steps) back to the plain layout (the Ad Hoc steps).
+    [$case, $vendor] = newDraft('TENDER_VARIATION');
+
+    $this->actingAs($vendor)->put(route('requests.type', $case->id), ['procurement_type' => ''])
+        ->assertRedirect(route('requests.edit', $case->id));
+
+    $fresh = ProcurementCase::withoutGlobalScopes()->findOrFail($case->id);
+    $audit = DB::table('audit_logs')->where('case_id', $case->id)->where('action', AuditAction::DraftTypeChanged->value)->sole();
+    expect($fresh->procurementType->code)->toBe('NOT_SELECTED')
+        ->and(json_decode($audit->metadata, true))->toBe(['from' => 'TENDER_VARIATION', 'to' => 'NOT_SELECTED'])
+        ->and(collect(unselectedReport($fresh))->contains(fn (array $e) => $e['message'] === RequestSections::REQUEST_TYPE_NEEDED))->toBeTrue();
+});
+
+it('needs procurement_type in the request, and never clears another organisation\'s draft', function () {
+    [$case, $vendor] = newDraft('TENDER_EXCESS');
+
+    $this->actingAs($vendor)->from(route('requests.edit', $case->id))
+        ->put(route('requests.type', $case->id), [])
+        ->assertSessionHasErrors('procurement_type');
+    $this->actingAs(vendorUser(vendorOrg()))->put(route('requests.type', $case->id), ['procurement_type' => ''])->assertNotFound();
+
+    expect(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id)->procurementType->code)->toBe('TENDER_EXCESS');
+});
+
 // 3. Readiness ---------------------------------------------------------------------------
 
 it('blocks the submit of an unselected draft with "Choose a request type" in Request Type', function () {

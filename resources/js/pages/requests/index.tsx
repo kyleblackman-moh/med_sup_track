@@ -1,4 +1,5 @@
-import { PageContent, PageHeader } from '@/components/page-header';
+import { PageBand, PageBandCount } from '@/components/page-band';
+import { PageContent } from '@/components/page-header';
 import { DeleteDraftDialog } from '@/components/requests/delete-draft-dialog';
 import { FlashMessages } from '@/components/requests/flash-messages';
 import { NewRequestButton } from '@/components/requests/new-request-button';
@@ -11,7 +12,7 @@ import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
 import { type RequestSummary } from '@/types/requests';
 import { Head, Link } from '@inertiajs/react';
-import { BadgeCheck, ChevronLeft, ChevronRight, FilePen, FileText, Hourglass, type LucideIcon, Mailbox, Search, Trash2 } from 'lucide-react';
+import { BadgeCheck, ChevronLeft, ChevronRight, FilePen, FileText, Hourglass, Inbox, type LucideIcon, Mailbox, Search, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 interface RequestGroup {
@@ -61,23 +62,28 @@ function GroupTile({ group, active, onToggle }: { group: RequestGroup; active: b
     const Icon = GROUP_ICONS[group.key];
 
     return (
-        <div className="stats bg-base-100 border-base-300 has-[[aria-pressed=true]]:border-primary min-w-0 border">
+        // Kyle, 2026-12-07: more contrast (as To Do): a firmer border and shadow, the icon in a tinted tile, the applied card in accent.
+        <div className="stats bg-base-100 border-base-content/20 has-[[aria-pressed=true]]:border-primary has-[[aria-pressed=true]]:ring-primary min-w-0 border shadow-md has-[[aria-pressed=true]]:ring-1">
             <button
                 type="button"
                 aria-pressed={active}
                 onClick={onToggle}
                 // Static classes: the applied state is styled from aria-pressed itself.
-                className="stat hover:bg-base-200 aria-pressed:bg-primary/5 min-w-0 px-4 py-3 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-colors"
+                className="stat hover:bg-base-200 aria-pressed:bg-accent min-w-0 px-4 py-3 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-colors"
             >
                 {Icon && (
-                    <span className={cn('stat-figure', active ? 'text-primary' : 'text-base-content/40')}>
-                        <Icon className="size-5" aria-hidden="true" />
+                    <span className="stat-figure">
+                        <span className="avatar avatar-placeholder">
+                            <span className={cn('w-10 rounded-lg', active ? 'bg-primary text-primary-content' : 'bg-accent text-accent-content')}>
+                                <Icon className="size-5" aria-hidden="true" />
+                            </span>
+                        </span>
                     </span>
                 )}
-                <span className="stat-title text-sm capitalize">{group.label}</span>
-                <span className="stat-value text-3xl font-semibold tabular-nums">{group.count}</span>
+                <span className="stat-title text-base-content/80 text-sm font-semibold capitalize">{group.label}</span>
+                <span className="stat-value text-base-content text-3xl font-extrabold tabular-nums">{group.count}</span>
                 {/* Not colour alone: the applied filter also says so in text. */}
-                <span className={cn('stat-desc capitalize', active ? 'text-primary font-medium' : 'invisible')} aria-hidden={!active}>
+                <span className={cn('stat-desc capitalize', active ? 'text-primary font-semibold' : 'invisible')} aria-hidden={!active}>
                     Filter applied
                 </span>
             </button>
@@ -118,14 +124,16 @@ export default function Index({ title, filters, groups, requests, can, retractab
 
             {/* Full width beside the drawer: px-4 py-4, lg:px-6 (PageContent's md:p-6 reset to p-4 first). */}
             <PageContent className="space-y-4 px-4 py-4 md:p-4 lg:px-6">
-                <PageHeader
+                {/* Kyle, 2026-12-07: the vendor's landing page gets the To Do band ("flat and lacking contrast"). */}
+                <PageBand
+                    icon={Inbox}
                     title={title}
-                    titleClassName="capitalize"
-                    size="large"
-                    actions={
+                    subtitle={`${count}${scope}`}
+                    aside={
                         <>
-                            {can.retract && <RetractRequestDialog retractable={retractable} />}
-                            {can.create && <NewRequestButton />}
+                            <PageBandCount value={requests.total} label={requests.total === 1 ? 'request' : 'requests'} />
+                            {can.retract && <RetractRequestDialog retractable={retractable} onBand />}
+                            {can.create && <NewRequestButton onBand />}
                         </>
                     }
                 />
@@ -143,14 +151,14 @@ export default function Index({ title, filters, groups, requests, can, retractab
                     ))}
                 </div>
 
-                <section aria-label="Requests" className="card bg-base-100 border-base-300 min-w-0 border">
-                    <div className="border-base-300 flex flex-wrap items-end justify-between gap-3 border-b px-4 py-3">
+                <section aria-label="Requests" className="card bg-base-100 border-base-content/20 min-w-0 overflow-hidden border shadow-md">
+                    <div className="bg-base-200 border-base-content/15 flex flex-wrap items-end justify-between gap-3 border-b px-4 py-3">
                         <div className="grid w-full max-w-md gap-1.5">
                             <label htmlFor="requests-search" className="text-sm font-medium capitalize">
                                 Search Requests
                             </label>
                             <div className="flex items-center gap-3">
-                                <label className="input input-sm w-full">
+                                <label className="input input-sm bg-base-100 w-full">
                                     <Search className="text-base-content/50 size-4 shrink-0" aria-hidden="true" />
                                     <input
                                         id="requests-search"
@@ -177,7 +185,7 @@ export default function Index({ title, filters, groups, requests, can, retractab
                                 Reference, item, strength, DIN or type.
                             </p>
                         </div>
-                        <p aria-live="polite" className="text-base-content/70 text-sm tabular-nums">
+                        <p aria-live="polite" className="text-base-content/80 text-sm font-medium tabular-nums">
                             {resultText}
                         </p>
                     </div>
@@ -200,7 +208,7 @@ export default function Index({ title, filters, groups, requests, can, retractab
                                 <table className="table-sm table">
                                     <caption className="sr-only">{title}</caption>
                                     <thead>
-                                        <tr className="capitalize">
+                                        <tr className="bg-base-300 text-base-content border-base-content/15 text-xs font-semibold tracking-wide uppercase">
                                             <th scope="col">Reference</th>
                                             <th scope="col">Type</th>
                                             <th scope="col">Item</th>
@@ -215,15 +223,19 @@ export default function Index({ title, filters, groups, requests, can, retractab
                                             <tr
                                                 key={request.id}
                                                 // The Edit or View link covers the row (rowLink); no onClick on the row.
-                                                className="hover:bg-base-200 focus-within:bg-base-200 relative motion-safe:transition-colors"
+                                                className="hover:bg-accent focus-within:bg-accent border-base-content/10 relative motion-safe:transition-colors"
                                             >
-                                                <td className="font-mono text-xs font-medium whitespace-nowrap">
+                                                <td className="text-primary h-14 font-mono text-sm font-semibold whitespace-nowrap">
                                                     {request.reference_no ?? <span className="text-base-content/70 font-sans">Not assigned</span>}
                                                 </td>
                                                 <td className={request.procurement_type.selected ? undefined : 'text-base-content/70'}>
                                                     {request.procurement_type.name}
                                                 </td>
-                                                <td>{request.item_description ?? <span className="text-base-content/70">Not described yet</span>}</td>
+                                                <td className="text-base font-bold">
+                                                    {request.item_description ?? (
+                                                        <span className="text-base-content/70 text-sm font-normal">Not described yet</span>
+                                                    )}
+                                                </td>
                                                 <td>
                                                     <StatusPill
                                                         label={request.status_label}
@@ -234,11 +246,17 @@ export default function Index({ title, filters, groups, requests, can, retractab
                                                 </td>
                                                 <td className="text-right whitespace-nowrap">
                                                     {request.can.edit ? (
-                                                        <Link href={route('requests.edit', request.id)} className={cn('link link-primary', rowLink)}>
+                                                        <Link
+                                                            href={route('requests.edit', request.id)}
+                                                            className={cn('link link-primary font-semibold', rowLink)}
+                                                        >
                                                             Edit<span className="sr-only"> {request.item_description ?? 'draft'}</span>
                                                         </Link>
                                                     ) : (
-                                                        <Link href={route('requests.show', request.id)} className={cn('link link-primary', rowLink)}>
+                                                        <Link
+                                                            href={route('requests.show', request.id)}
+                                                            className={cn('link link-primary font-semibold', rowLink)}
+                                                        >
                                                             View<span className="sr-only"> {request.item_description ?? 'request'}</span>
                                                         </Link>
                                                     )}
@@ -263,7 +281,7 @@ export default function Index({ title, filters, groups, requests, can, retractab
                     </div>
 
                     {requests.last_page > 1 && (
-                        <nav aria-label="Pagination" className="border-base-300 flex justify-end border-t px-3 py-2">
+                        <nav aria-label="Pagination" className="border-base-content/15 flex justify-end border-t px-3 py-2">
                             <div className="join">
                                 {requests.prev_page_url ? (
                                     <Link href={requests.prev_page_url} preserveScroll className="btn btn-sm join-item capitalize">

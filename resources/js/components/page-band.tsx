@@ -14,6 +14,10 @@ interface PageBandProps {
 /** A button or link that sits on the band: white with primary text. */
 export const pageBandButton = 'btn btn-sm bg-base-100 text-primary hover:bg-base-200 border-0 capitalize shadow-sm';
 
+/** A secondary button on the band (Retract): translucent white, outlined. */
+export const pageBandSecondaryButton =
+    'btn btn-sm bg-primary-content/15 text-primary-content border-primary-content/40 hover:bg-primary-content/25 capitalize';
+
 /** A chip that sits on the band (desk jump links). */
 export const pageBandChip =
     'badge bg-primary-content/15 text-primary-content border-primary-content/25 hover:bg-primary-content/25 gap-1.5 font-medium capitalize transition-colors focus-visible:outline-2 focus-visible:outline-offset-2';

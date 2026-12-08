@@ -21,7 +21,11 @@ use Illuminate\Validation\ValidationException;
  * stays in the draft and is discarded only at submit (SubmitCase).
  *
  * Slice V2-1b: this is also how the type of a new draft (NOT_SELECTED) is
- * chosen. The change is always TO one of the five, never to NOT_SELECTED.
+ * chosen. handle() changes TO one of the five, never to NOT_SELECTED.
+ *
+ * Kyle, 2026-12-07: clear() puts a draft back to NOT_SELECTED. The vendor
+ * chose the Ad Hoc card but no reason yet: the form shows the plain layout
+ * (the Ad Hoc steps) and cannot be submitted until a reason is chosen.
  *
  * The caller binds the case through the visibility scope, so a case outside
  * the user's organisation is 404 before it gets here. A case that is not a
@@ -56,6 +60,32 @@ final class ChangeRequestType
             throw ValidationException::withMessages(['procurement_type' => 'This request type is not available.']);
         }
 
+        return $this->change($case, $user, $type);
+    }
+
+    /**
+     * Kyle, 2026-12-07: the draft has no type again (NOT_SELECTED). Same checks
+     * and audit as handle().
+     *
+     * @throws AuthorizationException not visible, or no case.submit on this case
+     * @throws DraftNotEditable the case is not (or is no longer) a DRAFT
+     */
+    public function clear(ProcurementCase $case, User $user): ProcurementCase
+    {
+        $gate = Gate::forUser($user);
+        $gate->authorize('view', $case);
+
+        if ($case->status !== CaseStatus::DRAFT) {
+            throw new DraftNotEditable($case->status instanceof CaseStatus ? $case->status : null);
+        }
+
+        $gate->authorize('act', [$case, Permission::CaseSubmit->value]);
+
+        return $this->change($case, $user, ProcurementType::where('code', ProcurementTypeProfile::NOT_SELECTED)->firstOrFail());
+    }
+
+    private function change(ProcurementCase $case, User $user, ProcurementType $type): ProcurementCase
+    {
         return DB::transaction(function () use ($case, $user, $type) {
             $locked = ProcurementCase::withoutGlobalScopes()->with('procurementType')
                 ->whereKey($case->getKey())->lockForUpdate()->firstOrFail();

@@ -1,5 +1,7 @@
 import InputError from '@/components/input-error';
+import { pageBandSecondaryButton } from '@/components/page-band';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { cn } from '@/lib/utils';
 import { router } from '@inertiajs/react';
 import { Undo2 } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
@@ -34,7 +36,8 @@ function optionLabel(c: RetractableCase): string {
  * which opens the application for editing. The server decides everything: it
  * answers one neutral message on `case` for every failure.
  */
-export function RetractRequestDialog({ retractable }: { retractable: RetractableCase[] }) {
+/** onBand: the trigger sits on the page's blue band (PageBand). */
+export function RetractRequestDialog({ retractable, onBand = false }: { retractable: RetractableCase[]; onBand?: boolean }) {
     const [open, setOpen] = useState(false);
     const [step, setStep] = useState<Step>('form');
     const [data, setData] = useState(EMPTY);
@@ -104,7 +107,11 @@ export function RetractRequestDialog({ retractable }: { retractable: Retractable
 
     return (
         <>
-            <button type="button" className="btn btn-outline btn-warning btn-sm capitalize max-md:h-11" onClick={() => setOpen(true)}>
+            <button
+                type="button"
+                className={cn(onBand ? pageBandSecondaryButton : 'btn btn-outline btn-warning btn-sm capitalize', 'max-md:h-11')}
+                onClick={() => setOpen(true)}
+            >
                 <Undo2 className="size-4" aria-hidden="true" />
                 Retract
             </button>

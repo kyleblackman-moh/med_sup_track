@@ -404,7 +404,7 @@ class RequestController extends Controller
 
     /**
      * Slice V2-1: change the user's own DRAFT to another of the five request
-     * types (ChangeRequestType). Out of scope is 404 (route model binding); a
+     * types (ChangeRequestType), or (an empty type) back to none. Out of scope is 404 (route model binding); a
      * case that is not a DRAFT is 403; an unknown or inactive type is a
      * validation error on "procurement_type".
      */
@@ -416,10 +416,13 @@ class RequestController extends Controller
 
         Gate::authorize('act', [$procurementCase, self::PERMISSION->value]);
 
-        $validated = $request->validate(['procurement_type' => ['required', 'string', 'max:40']]);
+        // Kyle, 2026-12-07: an empty type (the Ad Hoc card, no reason chosen yet) clears it.
+        $validated = $request->validate(['procurement_type' => ['present', 'nullable', 'string', 'max:40']]);
 
         try {
-            $change->handle($procurementCase, $request->user(), $validated['procurement_type']);
+            $validated['procurement_type'] === null
+                ? $change->clear($procurementCase, $request->user())
+                : $change->handle($procurementCase, $request->user(), $validated['procurement_type']);
         } catch (DraftNotEditable) {
             abort(403); // submitted while this change waited for the lock
         }
