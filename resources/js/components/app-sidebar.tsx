@@ -3,7 +3,19 @@ import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
 import { type NavItem, type SharedData } from '@/types';
 import { Link, usePage } from '@inertiajs/react';
-import { Activity, ChartColumn, FileText, FolderOpen, KeyRound, ListTodo, MessageSquareText, ScrollText, UsersRound, X } from 'lucide-react';
+import {
+    Activity,
+    ChartColumn,
+    FileText,
+    FolderOpen,
+    KeyRound,
+    ListTodo,
+    MessageSquareText,
+    PanelLeft,
+    ScrollText,
+    UsersRound,
+    X,
+} from 'lucide-react';
 import { AppLogoMark, SidebarBrand } from './app-logo';
 
 const mainNavItems: NavItem[] = [
@@ -59,7 +71,7 @@ function longestPrefixItem(items: NavItem[], pageUrl: string): NavItem | undefin
 export function AppSidebar() {
     const { can, nav, brand, openQueriesCount } = usePage<SharedData>().props;
     const page = usePage();
-    const { id } = useAppDrawer();
+    const { id, open } = useAppDrawer();
     // Shown only when the server shares nav.analytics; route() is called only then.
     const analyticsItems: NavItem[] = nav?.analytics
         ? [{ title: 'Analytics', url: route('analytics'), icon: ChartColumn, section: 'analytics' }]
@@ -99,13 +111,19 @@ export function AppSidebar() {
                     <X className="size-5" aria-hidden="true" />
                 </label>
             </div>
-            <Link
-                href="/dashboard"
-                prefetch
-                className="border-base-300 is-drawer-close:px-2 hidden shrink-0 items-center gap-2 border-b px-4 py-3 outline-none focus-visible:ring-2 lg:flex"
-            >
-                <SidebarBrand logo={brand?.logo} />
-            </Link>
+            {/* Kyle, 2026-12-07: the collapse button sits in the sidebar, beside the brand; in the icon rail it is the only thing in the row. */}
+            <div className="border-base-300 is-drawer-close:justify-center is-drawer-close:px-2 hidden shrink-0 items-center justify-between gap-2 border-b px-4 py-3 lg:flex">
+                <Link href="/dashboard" prefetch className="rounded-field is-drawer-close:hidden min-w-0 outline-none focus-visible:ring-2">
+                    <SidebarBrand logo={brand?.logo} />
+                </Link>
+                <label
+                    htmlFor={id}
+                    className="btn btn-ghost btn-square btn-sm shrink-0 motion-safe:transition-transform motion-safe:active:scale-95"
+                    aria-label={open ? 'Collapse navigation' : 'Expand navigation'}
+                >
+                    <PanelLeft className="size-5" aria-hidden="true" />
+                </label>
+            </div>
             <nav aria-label="Main" className="flex grow flex-col">
                 <NavMain items={navItems} activeUrl={activeUrl} />
                 <NavMain label="Administration" items={adminItems} activeUrl={activeUrl} />

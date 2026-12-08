@@ -88,8 +88,6 @@ class RequestController extends Controller
 
         return Inertia::render('requests/index', [
             'title' => self::listTitle($request->user()->organisation),
-            // Kyle, 2026-12-07: the typed greeting ("Good Morning, NIPDEC") names the organisation as the title does.
-            'organisation_label' => self::organisationLabel($request->user()->organisation),
             'filters' => ['q' => $search, 'group' => $group],
             // UI-4: the count cards. One grouped query for the user's own organisation;
             // the search and the card filter never change them. Lazy, so a partial

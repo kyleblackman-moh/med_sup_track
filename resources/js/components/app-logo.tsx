@@ -1,4 +1,6 @@
 import { cn } from '@/lib/utils';
+import { type SharedData } from '@/types';
+import { usePage } from '@inertiajs/react';
 import { Pill } from 'lucide-react';
 
 /** The system name and descriptor shown next to the logo. Change them here only. */
@@ -11,10 +13,18 @@ export const APP_BRAND = {
 
 /**
  * The logo mark, used by the top bar, the phone drawer header and the sign-in
- * pages: a 32px primary tile with field corners (the Flowbite look) holding a
- * drug pill. Decorative: the system name beside it is the text.
+ * pages. Kyle, 2026-12-07: the Ministry's coat of arms when the server has it
+ * (brand.logo: public/brand/coat-of-arms.png), else a 32px primary tile with
+ * field corners holding a drug pill. Decorative: the system name beside it is
+ * the text.
  */
 export function AppLogoMark({ className }: { className?: string }) {
+    const logo = usePage<SharedData>().props.brand?.logo;
+
+    if (logo) {
+        return <img src={logo} alt="" width={32} height={32} className={cn('size-8 shrink-0 object-contain', className)} />;
+    }
+
     return (
         <span
             aria-hidden="true"
@@ -48,7 +58,7 @@ export function SidebarBrand({ logo }: { logo?: string | null }) {
     return (
         <span className="flex items-center gap-3">
             {logo ? (
-                <img src={logo} alt="" className="is-drawer-close:size-8 h-10 w-auto object-contain" />
+                <img src={logo} alt="" width={32} height={32} className="is-drawer-close:size-8 h-10 w-auto object-contain" />
             ) : (
                 <AppLogoMark className="is-drawer-close:size-8" />
             )}

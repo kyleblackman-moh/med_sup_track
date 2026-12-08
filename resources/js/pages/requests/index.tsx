@@ -1,10 +1,8 @@
-import { currentGreeting } from '@/components/greeting-clock';
 import { PageContent } from '@/components/page-header';
 import { DeleteDraftDialog } from '@/components/requests/delete-draft-dialog';
 import { FlashMessages } from '@/components/requests/flash-messages';
 import { NewRequestButton } from '@/components/requests/new-request-button';
 import { RetractRequestDialog, type RetractableCase } from '@/components/requests/retract-request-dialog';
-import { TypewriterHeading } from '@/components/typewriter-heading';
 import { StatusPill } from '@/components/ui/status-pill';
 import { useLiveSearch } from '@/hooks/use-live-search';
 import AppLayout from '@/layouts/app-layout';
@@ -13,7 +11,7 @@ import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
 import { type RequestSummary } from '@/types/requests';
 import { Head, Link } from '@inertiajs/react';
-import { BadgeCheck, ChevronLeft, ChevronRight, FilePen, FileText, Hourglass, type LucideIcon, Mailbox, Search, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FileText, Search, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 interface RequestGroup {
@@ -25,8 +23,6 @@ interface RequestGroup {
 interface Props {
     /** "{organisation label} - requests", built on the server (RequestController::LIST_TITLE). */
     title: string;
-    /** Kyle, 2026-12-07: the organisation's short name, else its name, for the typed greeting. */
-    organisation_label: string;
     filters: { q: string; group: string };
     /** UI-4: the count cards, counted on the server for the user's own organisation (RequestGroups). */
     groups: RequestGroup[];
@@ -48,48 +44,74 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'Requests', href: '/requests' }]
 /** The longest search the server accepts (RequestController::SEARCH_MAX). */
 const SEARCH_MAX = 100;
 
-/** Card icons by the server's group key; an unknown key gets none. */
-const GROUP_ICONS: Record<string, LucideIcon> = {
-    drafts: FilePen,
-    in_progress: Hourglass,
-    hardcopy_due: Mailbox,
-    granted: BadgeCheck,
+/**
+ * Kyle, 2026-12-07: each card's colour by what its group means (theme tokens; an unknown key is neutral):
+ * Drafts slate, In Progress blue, Hardcopy Due amber, Granted green. Static class strings, keyed by the
+ * server's group key (display only).
+ */
+interface Tone {
+    /** The card: its coloured top edge and a soft wash of the colour; when applied, a ring and a stronger wash. */
+    card: string;
+    /** The count. */
+    value: string;
+}
+
+const NEUTRAL_TONE: Tone = {
+    card: 'border-t-neutral from-neutral/10 has-[[aria-pressed=true]]:ring-neutral has-[[aria-pressed=true]]:from-neutral/20',
+    value: 'text-neutral',
+};
+
+const GROUP_TONES: Record<string, Tone> = {
+    drafts: NEUTRAL_TONE,
+    in_progress: {
+        card: 'border-t-primary from-primary/10 has-[[aria-pressed=true]]:ring-primary has-[[aria-pressed=true]]:from-primary/20',
+        value: 'text-primary',
+    },
+    hardcopy_due: {
+        card: 'border-t-warning from-warning/10 has-[[aria-pressed=true]]:ring-warning has-[[aria-pressed=true]]:from-warning/20',
+        value: 'text-warning',
+    },
+    granted: {
+        card: 'border-t-success from-success/10 has-[[aria-pressed=true]]:ring-success has-[[aria-pressed=true]]:from-success/20',
+        value: 'text-success',
+    },
 };
 
 function formatDate(iso: string | null): string {
     return iso ? new Date(iso).toLocaleString('en-TT', { timeZone: 'America/Port_of_Spain', dateStyle: 'medium', timeStyle: 'short' }) : '—';
 }
 
-/** One count card (Blueprint stat): a real toggle button (aria-pressed) that filters the list by the server's group. */
+/**
+ * One count card (Blueprint stat): a real toggle button (aria-pressed) that filters the list by the server's group.
+ * Kyle, 2026-12-07: no icons; colour and depth instead: a coloured top edge, a soft wash of the colour, a
+ * large coloured count, and a lift on hover. The applied card gets a ring and a stronger wash, and says so in text.
+ */
 function GroupTile({ group, active, onToggle }: { group: RequestGroup; active: boolean; onToggle: () => void }) {
-    const Icon = GROUP_ICONS[group.key];
+    const tone = GROUP_TONES[group.key] ?? NEUTRAL_TONE;
 
     return (
-        // Kyle, 2026-12-07: more contrast (as To Do): a firmer border and shadow, the icon in a tinted tile, the applied card in accent.
-        <div className="stats bg-base-100 border-base-content/20 has-[[aria-pressed=true]]:border-primary has-[[aria-pressed=true]]:ring-primary min-w-0 border shadow-md has-[[aria-pressed=true]]:ring-1">
-            <button
-                type="button"
-                aria-pressed={active}
-                onClick={onToggle}
-                // Static classes: the applied state is styled from aria-pressed itself.
-                className="stat hover:bg-base-200 aria-pressed:bg-accent min-w-0 px-4 py-3 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-colors"
-            >
-                {Icon && (
-                    <span className="stat-figure">
-                        <span className="avatar avatar-placeholder">
-                            <span className={cn('w-10 rounded-lg', active ? 'bg-primary text-primary-content' : 'bg-accent text-accent-content')}>
-                                <Icon className="size-5" aria-hidden="true" />
-                            </span>
-                        </span>
+        <div
+            className={cn(
+                'rounded-box to-base-100 border-base-content/10 min-w-0 overflow-hidden border border-t-4 bg-linear-to-br shadow-md hover:shadow-lg has-[[aria-pressed=true]]:shadow-lg has-[[aria-pressed=true]]:ring-2 motion-safe:transition motion-safe:duration-150 motion-safe:hover:-translate-y-0.5',
+                tone.card,
+            )}
+        >
+            {/* The tone wrapper above carries the colour; the daisyUI stat stays a plain, complete stats > stat. */}
+            <div className="stats w-full min-w-0 rounded-none">
+                <button
+                    type="button"
+                    aria-pressed={active}
+                    onClick={onToggle}
+                    className="stat min-w-0 px-5 py-4 text-left focus-visible:outline-2 focus-visible:-outline-offset-2"
+                >
+                    <span className="stat-title text-base-content/70 text-xs font-semibold tracking-wide uppercase">{group.label}</span>
+                    <span className={cn('stat-value text-4xl font-extrabold tabular-nums', tone.value)}>{group.count}</span>
+                    {/* Not colour alone: the applied filter also says so in text. */}
+                    <span className={cn('stat-desc capitalize', active ? 'text-base-content font-semibold' : 'invisible')} aria-hidden={!active}>
+                        Filter applied
                     </span>
-                )}
-                <span className="stat-title text-base-content/80 text-sm font-semibold capitalize">{group.label}</span>
-                <span className="stat-value text-base-content text-3xl font-extrabold tabular-nums">{group.count}</span>
-                {/* Not colour alone: the applied filter also says so in text. */}
-                <span className={cn('stat-desc capitalize', active ? 'text-primary font-semibold' : 'invisible')} aria-hidden={!active}>
-                    Filter applied
-                </span>
-            </button>
+                </button>
+            </div>
         </div>
     );
 }
@@ -102,10 +124,8 @@ function GroupTile({ group, active, onToggle }: { group: RequestGroup; active: b
  * server's fuzzy search (words in any order, then typos); the rows change in
  * place as you type, with no progress bar and no fading.
  */
-export default function Index({ title, organisation_label, filters, groups, requests, can, retractable }: Props) {
+export default function Index({ title, filters, groups, requests, can, retractable }: Props) {
     const [deleting, setDeleting] = useState<string | null>(null);
-    // Port of Spain time, once per page load ("Good morning", "Good afternoon", "Good evening").
-    const [greeting] = useState(currentGreeting);
     const search = useLiveSearch({
         url: route('requests.index'),
         applied: filters.q,
@@ -130,20 +150,11 @@ export default function Index({ title, organisation_label, filters, groups, requ
 
             {/* Full width beside the drawer: px-4 py-4, lg:px-6 (PageContent's md:p-6 reset to p-4 first). */}
             <PageContent className="space-y-4 px-4 py-4 md:p-4 lg:px-6">
-                {/* Kyle, 2026-12-07: no blue band here. The greeting types itself out ("Good Morning, NIPDEC"),
-                    the count sits under it, and the buttons are on the right of the same row. */}
-                <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-                    <div className="min-w-0">
-                        <TypewriterHeading
-                            text={`${greeting}, ${organisation_label}`}
-                            className="text-base-content text-2xl leading-tight font-bold tracking-tight sm:text-3xl"
-                        />
-                        <p className="text-base-content/70 mt-1 text-sm capitalize">{`${requests.total === 1 ? '1 request' : `${requests.total} requests`}${scope}`}</p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                        {can.retract && <RetractRequestDialog retractable={retractable} />}
-                        {can.create && <NewRequestButton />}
-                    </div>
+                {/* Kyle, 2026-12-07: no band and no greeting; the page title is for screen readers, the buttons stay on the right. */}
+                <header className="flex flex-wrap items-center justify-end gap-2">
+                    <h1 className="sr-only">{title}</h1>
+                    {can.retract && <RetractRequestDialog retractable={retractable} />}
+                    {can.create && <NewRequestButton />}
                 </header>
 
                 <FlashMessages />
