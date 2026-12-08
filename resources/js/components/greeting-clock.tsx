@@ -33,6 +33,11 @@ function partsOf(now: Date): ClockParts {
     };
 }
 
+/** Kyle, 2026-12-07: "Good morning" (afternoon, evening) now, in Port of Spain time; the typed page greeting uses it. */
+export function currentGreeting(): string {
+    return greetingFor(partsOf(new Date()).hour24).text;
+}
+
 /** Morning before 12, afternoon before 5 pm, else evening (as the dashboard's greeting was). */
 function greetingFor(hour24: number): { text: string; icon: LucideIcon } {
     if (hour24 < 12) return { text: 'Good morning', icon: Sunrise };

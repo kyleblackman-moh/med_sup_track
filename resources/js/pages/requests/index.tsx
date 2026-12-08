@@ -1,9 +1,10 @@
-import { PageBand, PageBandCount } from '@/components/page-band';
+import { currentGreeting } from '@/components/greeting-clock';
 import { PageContent } from '@/components/page-header';
 import { DeleteDraftDialog } from '@/components/requests/delete-draft-dialog';
 import { FlashMessages } from '@/components/requests/flash-messages';
 import { NewRequestButton } from '@/components/requests/new-request-button';
 import { RetractRequestDialog, type RetractableCase } from '@/components/requests/retract-request-dialog';
+import { TypewriterHeading } from '@/components/typewriter-heading';
 import { StatusPill } from '@/components/ui/status-pill';
 import { useLiveSearch } from '@/hooks/use-live-search';
 import AppLayout from '@/layouts/app-layout';
@@ -12,7 +13,7 @@ import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
 import { type RequestSummary } from '@/types/requests';
 import { Head, Link } from '@inertiajs/react';
-import { BadgeCheck, ChevronLeft, ChevronRight, FilePen, FileText, Hourglass, Inbox, type LucideIcon, Mailbox, Search, Trash2 } from 'lucide-react';
+import { BadgeCheck, ChevronLeft, ChevronRight, FilePen, FileText, Hourglass, type LucideIcon, Mailbox, Search, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 interface RequestGroup {
@@ -24,6 +25,8 @@ interface RequestGroup {
 interface Props {
     /** "{organisation label} - requests", built on the server (RequestController::LIST_TITLE). */
     title: string;
+    /** Kyle, 2026-12-07: the organisation's short name, else its name, for the typed greeting. */
+    organisation_label: string;
     filters: { q: string; group: string };
     /** UI-4: the count cards, counted on the server for the user's own organisation (RequestGroups). */
     groups: RequestGroup[];
@@ -99,8 +102,10 @@ function GroupTile({ group, active, onToggle }: { group: RequestGroup; active: b
  * server's fuzzy search (words in any order, then typos); the rows change in
  * place as you type, with no progress bar and no fading.
  */
-export default function Index({ title, filters, groups, requests, can, retractable }: Props) {
+export default function Index({ title, organisation_label, filters, groups, requests, can, retractable }: Props) {
     const [deleting, setDeleting] = useState<string | null>(null);
+    // Port of Spain time, once per page load ("Good morning", "Good afternoon", "Good evening").
+    const [greeting] = useState(currentGreeting);
     const search = useLiveSearch({
         url: route('requests.index'),
         applied: filters.q,
@@ -125,19 +130,21 @@ export default function Index({ title, filters, groups, requests, can, retractab
 
             {/* Full width beside the drawer: px-4 py-4, lg:px-6 (PageContent's md:p-6 reset to p-4 first). */}
             <PageContent className="space-y-4 px-4 py-4 md:p-4 lg:px-6">
-                {/* Kyle, 2026-12-07: the vendor's landing page gets the To Do band ("flat and lacking contrast"). */}
-                <PageBand
-                    icon={Inbox}
-                    title={title}
-                    subtitle={`${count}${scope}`}
-                    aside={
-                        <>
-                            <PageBandCount value={requests.total} label={requests.total === 1 ? 'request' : 'requests'} />
-                            {can.retract && <RetractRequestDialog retractable={retractable} onBand />}
-                            {can.create && <NewRequestButton onBand />}
-                        </>
-                    }
-                />
+                {/* Kyle, 2026-12-07: no blue band here. The greeting types itself out ("Good Morning, NIPDEC"),
+                    the count sits under it, and the buttons are on the right of the same row. */}
+                <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+                    <div className="min-w-0">
+                        <TypewriterHeading
+                            text={`${greeting}, ${organisation_label}`}
+                            className="text-base-content text-2xl leading-tight font-bold tracking-tight sm:text-3xl"
+                        />
+                        <p className="text-base-content/70 mt-1 text-sm capitalize">{`${requests.total === 1 ? '1 request' : `${requests.total} requests`}${scope}`}</p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        {can.retract && <RetractRequestDialog retractable={retractable} />}
+                        {can.create && <NewRequestButton />}
+                    </div>
+                </header>
 
                 <FlashMessages />
 

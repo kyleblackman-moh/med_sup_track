@@ -178,7 +178,9 @@ it('titles the list with the organisation short name, else its name', function (
     $props = pageProps($this->actingAs($vendor)->get(route('requests.index'))->assertOk());
 
     expect($props['title'])->toBe($title)
-        ->and(RequestController::LIST_TITLE)->toBe('{organisation} - Requests');
+        ->and(RequestController::LIST_TITLE)->toBe('{organisation} - Requests')
+        // Kyle, 2026-12-07: the typed greeting's name, the same label as the title's.
+        ->and($props['organisation_label'])->toBe(str_replace(' - Requests', '', $title));
 })->with([
     'short name' => ['CMS', 'CMS - Requests'],
     'no short name' => [null, 'Caribbean Medical Supplies Ltd - Requests'],

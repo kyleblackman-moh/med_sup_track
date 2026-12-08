@@ -88,6 +88,8 @@ class RequestController extends Controller
 
         return Inertia::render('requests/index', [
             'title' => self::listTitle($request->user()->organisation),
+            // Kyle, 2026-12-07: the typed greeting ("Good Morning, NIPDEC") names the organisation as the title does.
+            'organisation_label' => self::organisationLabel($request->user()->organisation),
             'filters' => ['q' => $search, 'group' => $group],
             // UI-4: the count cards. One grouped query for the user's own organisation;
             // the search and the card filter never change them. Lazy, so a partial
@@ -121,9 +123,13 @@ class RequestController extends Controller
     /** "{organisation label} - requests": the organisation's short name if set, otherwise its name. */
     public static function listTitle(?Organisation $organisation): string
     {
-        $label = trim((string) ($organisation?->short_name ?? '')) !== '' ? $organisation->short_name : ($organisation?->name ?? 'Your organisation');
+        return str_replace('{organisation}', self::organisationLabel($organisation), self::LIST_TITLE);
+    }
 
-        return str_replace('{organisation}', $label, self::LIST_TITLE);
+    /** The organisation's short name if set, otherwise its name. */
+    public static function organisationLabel(?Organisation $organisation): string
+    {
+        return trim((string) ($organisation?->short_name ?? '')) !== '' ? $organisation->short_name : ($organisation?->name ?? 'Your organisation');
     }
 
     /** Kyle, 2026-12-07: the most recent requests the typo search reads (it runs only when the word search finds nothing). */
