@@ -9,7 +9,7 @@ import {
     FileText,
     FolderOpen,
     KeyRound,
-    ListTodo,
+    LayoutDashboard,
     MessageSquareText,
     PanelLeft,
     ScrollText,
@@ -20,10 +20,10 @@ import { AppLogoMark, SidebarBrand } from './app-logo';
 
 const mainNavItems: NavItem[] = [
     {
-        // Kyle, 2026-11-26: the staff landing page is "To Do" (was Dashboard).
-        title: 'To Do',
+        // Kyle, 2026-11-26: the staff landing page is "To Do" (was Dashboard). Kyle, 2026-12-08: "CMO Dashboard".
+        title: 'CMO Dashboard',
         url: '/dashboard',
-        icon: ListTodo,
+        icon: LayoutDashboard,
         section: 'dashboard',
     },
 ];
@@ -107,7 +107,11 @@ export function AppSidebar() {
                     <AppLogoMark />
                     Menu
                 </span>
-                <label htmlFor={id} aria-label="Close navigation" className="btn btn-ghost btn-square btn-sm">
+                <label
+                    htmlFor={id}
+                    aria-label="Close navigation"
+                    className="btn btn-ghost btn-square btn-sm text-sidebar-foreground hover:bg-sidebar-accent"
+                >
                     <X className="size-5" aria-hidden="true" />
                 </label>
             </div>
@@ -118,7 +122,7 @@ export function AppSidebar() {
                 </Link>
                 <label
                     htmlFor={id}
-                    className="btn btn-ghost btn-square btn-sm shrink-0 motion-safe:transition-transform motion-safe:active:scale-95"
+                    className="btn btn-ghost btn-square btn-sm text-sidebar-foreground hover:bg-sidebar-accent shrink-0 motion-safe:transition-transform motion-safe:active:scale-95"
                     aria-label={open ? 'Collapse navigation' : 'Expand navigation'}
                 >
                     <PanelLeft className="size-5" aria-hidden="true" />

@@ -35,7 +35,7 @@ export function NavUser() {
                 type="button"
                 popoverTarget={MENU_ID}
                 style={{ anchorName: '--account-menu' } as React.CSSProperties}
-                className="btn btn-ghost is-drawer-close:justify-center is-drawer-close:px-0 is-drawer-close:tooltip is-drawer-close:tooltip-right h-auto min-h-12 w-full justify-start gap-2.5 px-2 py-2 font-normal"
+                className="btn btn-ghost text-sidebar-foreground hover:bg-sidebar-accent is-drawer-close:justify-center is-drawer-close:px-0 is-drawer-close:tooltip is-drawer-close:tooltip-right h-auto min-h-12 w-full justify-start gap-2.5 px-2 py-2 font-normal"
                 data-tip={auth.user.name}
                 aria-label={`Account menu for ${auth.user.name}`}
             >
@@ -46,9 +46,9 @@ export function NavUser() {
                 </span>
                 <span className="is-drawer-close:hidden grid min-w-0 flex-1 text-left leading-tight">
                     <span className="truncate text-sm font-semibold">{auth.user.name}</span>
-                    {auth.user.subtitle && <span className="text-base-content/70 truncate text-xs">{auth.user.subtitle}</span>}
+                    {auth.user.subtitle && <span className="text-sidebar-foreground/70 truncate text-xs">{auth.user.subtitle}</span>}
                 </span>
-                <ChevronsUpDown className="text-base-content/60 is-drawer-close:hidden size-4 shrink-0" aria-hidden="true" />
+                <ChevronsUpDown className="text-sidebar-foreground/70 is-drawer-close:hidden size-4 shrink-0" aria-hidden="true" />
             </button>
 
             <div
@@ -56,7 +56,7 @@ export function NavUser() {
                 id={MENU_ID}
                 popover="auto"
                 style={{ positionAnchor: '--account-menu' } as React.CSSProperties}
-                className="dropdown dropdown-top bg-base-100 border-base-300 rounded-box w-64 border shadow-md"
+                className="dropdown dropdown-top bg-base-100 text-base-content border-base-300 rounded-box w-64 border shadow-md"
             >
                 <div className="flex items-center gap-3 px-4 pt-4 pb-3">
                     <span className="avatar avatar-placeholder shrink-0">
