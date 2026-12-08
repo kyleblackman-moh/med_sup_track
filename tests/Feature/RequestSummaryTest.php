@@ -123,7 +123,7 @@ it('shows the previous-request answer in section 1 as Yes, No or a dash', functi
 
     expect($summary['sections'][0])->toMatchArray(['key' => 'request_type', 'number' => 1, 'label' => 'Request Type'])
         ->and(summaryFields($summary, 'request_type'))->toBe([
-            'Request Type' => 'Tender - Excess',
+            'Request Type' => 'Excess Tender',
             'Tender Cycle Start' => '1 Jan 2026',
             'Tender Cycle End' => '31 Dec 2026',
             RequestSummary::PREVIOUS_REQUEST_LABEL => $shown,

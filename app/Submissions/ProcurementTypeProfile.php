@@ -61,8 +61,9 @@ final readonly class ProcurementTypeProfile
         self::AD_HOC_EMERGENCY,
         self::AD_HOC_TENDER_UNABLE,
         self::AD_HOC_NOT_AWARDED,
-        self::TENDER_EXCESS,
+        // Kyle, 2026-12-07: Variation of Tender before Excess Tender.
         self::TENDER_VARIATION,
+        self::TENDER_EXCESS,
         self::SPECIAL_REQUEST,
     ];
 

@@ -34,7 +34,8 @@ interface RequestTypeSectionProps {
 }
 
 /**
- * V2-5 section 1 "Request Type": the five type cards (unchanged), then the
+ * V2-5 section 1 "Request Type": the type cards (Kyle, 2026-12-07: four main cards, the
+ * Ad Hoc reasons and Variation Requested opening underneath), then the
  * tender cycle start and end and the Yes/No question, in one row once the
  * card is 56rem wide (FORM-COMPACT-1, FieldGrid), stacked below. Every value is saved by the form's autosave; the server decides
  * what the answer shows (Subsequently Approved by MoH only when Yes).
@@ -53,26 +54,28 @@ export function RequestTypeSection({ api, typeChoice, showVariationHiddenNote }:
     const kindError = api.fieldError('variation_kind');
     const kindErrorId = `${fieldId.requisition('variation_kind')}-error`;
 
+    // Kyle, 2026-12-07: Variation Requested opens under the Variation of Tender card.
+    const variationQuestion =
+        variationKind !== undefined ? (
+            <RadioGroup
+                id={fieldId.requisition('variation_kind')}
+                name="variation_kind"
+                legend="Variation Requested"
+                options={api.config.options.variation_kind}
+                value={text(api.state.requisition.variation_kind) || null}
+                onChange={api.setVariationKind}
+                describedBy={kindError ? kindErrorId : undefined}
+                required={variationKind === false}
+                tabIndex={-1}
+                className={FIELD_WIDTH.lg}
+            >
+                <FieldError id={kindErrorId} message={kindError} />
+            </RadioGroup>
+        ) : null;
+
     return (
         <div className="grid grid-cols-1 gap-4">
-            {typeChoice && <TypeCards {...typeChoice} />}
-
-            {variationKind !== undefined && (
-                <RadioGroup
-                    id={fieldId.requisition('variation_kind')}
-                    name="variation_kind"
-                    legend="Variation Requested"
-                    options={api.config.options.variation_kind}
-                    value={text(api.state.requisition.variation_kind) || null}
-                    onChange={api.setVariationKind}
-                    describedBy={kindError ? kindErrorId : undefined}
-                    required={variationKind === false}
-                    tabIndex={-1}
-                    className={FIELD_WIDTH.lg}
-                >
-                    <FieldError id={kindErrorId} message={kindError} />
-                </RadioGroup>
-            )}
+            {typeChoice ? <TypeCards {...typeChoice} followUp={variationQuestion} /> : variationQuestion}
 
             {/* FORM-COMPACT-1: the two dates (xs) and the question (md) share one row from a 56rem card. */}
             <FieldGrid>

@@ -77,8 +77,9 @@ class ProcurementTypeSeeder extends Seeder
             ['AD_HOC_TENDER_UNABLE', 'Ad Hoc - Tender Unable to Supply', ProcurementCategory::AD_HOC, true, $formDocuments(true)],
             ['AD_HOC_NOT_AWARDED', 'Ad Hoc - Not Awarded', ProcurementCategory::AD_HOC, true, $formDocuments(true)],
             // Existing row, kept by code.
-            ['TENDER_EXCESS', 'Tender - Excess', null, true, $formDocuments(false)],
-            ['TENDER_VARIATION', 'Tender - Variation', null, true, $formDocuments(false)],
+            // Kyle, 2026-12-07: renamed, and Variation of Tender before Excess Tender.
+            ['TENDER_VARIATION', 'Variation of Tender', null, true, $formDocuments(false)],
+            ['TENDER_EXCESS', 'Excess Tender', null, true, $formDocuments(false)],
             // Kyle, 2026-11-29: next to Tender Variation. Bids required, as the Ad Hoc types
             // (quotations are required); interim until the CMO's office confirms.
             ['SPECIAL_REQUEST', 'Special Request', null, true, $formDocuments(true)],

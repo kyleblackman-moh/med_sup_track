@@ -210,8 +210,8 @@ it('gives a draft its type code and the five types it may change to, in order', 
             ['code' => 'AD_HOC_EMERGENCY', 'label' => 'Ad Hoc - Emergency', 'group' => 'Ad Hoc', 'icon' => 'siren'],
             ['code' => 'AD_HOC_TENDER_UNABLE', 'label' => 'Ad Hoc - Tender Unable to Supply', 'group' => 'Ad Hoc', 'icon' => 'package-x'],
             ['code' => 'AD_HOC_NOT_AWARDED', 'label' => 'Ad Hoc - Not Awarded', 'group' => 'Ad Hoc', 'icon' => 'file-x'],
-            ['code' => 'TENDER_EXCESS', 'label' => 'Tender - Excess', 'group' => null, 'icon' => 'trending-up'],
-            ['code' => 'TENDER_VARIATION', 'label' => 'Tender - Variation', 'group' => null, 'icon' => 'arrow-left-right'],
+            ['code' => 'TENDER_VARIATION', 'label' => 'Variation of Tender', 'group' => null, 'icon' => 'arrow-left-right'],
+            ['code' => 'TENDER_EXCESS', 'label' => 'Excess Tender', 'group' => null, 'icon' => 'trending-up'],
             ['code' => 'SPECIAL_REQUEST', 'label' => 'Special Request', 'group' => null, 'icon' => 'file-plus'],
         ]);
 })->with([null, 'TENDER_VARIATION']);
