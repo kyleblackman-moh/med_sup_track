@@ -138,6 +138,8 @@ final class RequestSummary
             'Tender Cycle Start' => self::date($r?->tender_cycle_start),
             'Tender Cycle End' => self::date($r?->tender_cycle_end),
             self::PREVIOUS_REQUEST_LABEL => Display::yesNo($case->previous_request_in_cycle),
+            // Kyle, 2026-12-08: beside the previous-request question.
+            'Is the Drug Registered?' => Display::yesNo($r?->drug_registered),
         ])];
     }
 
@@ -161,7 +163,6 @@ final class RequestSummary
         // field => [label, value]; Kyle, 2026-11-30: a field the form hides is left out.
         $fields = [
             'din' => ['DIN', Display::text($r?->din)],
-            'drug_registered' => ['Drug Is Registered', Display::yesNo($r?->drug_registered)],
             'item_description' => ['Item Description', Display::text($r?->item_description)],
             'strength' => ['Strength', Display::text($r?->strength)],
             'dosage_form' => ['Dosage Form', Display::text($r?->dosage_form)],

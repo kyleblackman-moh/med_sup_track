@@ -1,11 +1,8 @@
-import { ActionPanel } from '@/components/cases/action-panel';
 import InputError from '@/components/input-error';
-import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { type CasePriority } from '@/types/cases';
-import { useForm } from '@inertiajs/react';
-import { Flag } from 'lucide-react';
-import { type FormEvent } from 'react';
+import { router, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 
 /** The server's priority tone (CasePriority::tone) to static badge classes. */
 const PRIORITY_BADGE: Record<string, string> = {
@@ -27,51 +24,60 @@ export function PriorityBadge({ priority, className }: { priority: CasePriority 
     );
 }
 
-/**
- * Kyle, 2026-12-08: the CMO sets the application's priority: Critical, Vital
- * or Essential (case.set_priority; shown only when the server allows it, and
- * the server checks again). One choice, then Save in the footer.
- */
-export function PriorityPanel({ caseId, current, options }: { caseId: string; current: CasePriority | null; options: CasePriority[] }) {
-    const form = useForm({ priority: current?.value ?? '' });
+/** The chosen button's colour, by the server's tone (static classes). */
+const PRIORITY_BUTTON: Record<string, string> = {
+    error: 'btn-error',
+    warning: 'btn-warning',
+    info: 'btn-info',
+};
 
-    const save = (e: FormEvent) => {
-        e.preventDefault();
-        form.post(route('cases.priority', caseId), { preserveScroll: true });
+/**
+ * Kyle, 2026-12-08: the CMO sets the application's priority from the top of
+ * the case page: Critical, Vital or Essential as one button group; a click
+ * saves it (case.set_priority; shown only when the server allows it, and the
+ * server checks again). The chosen one is filled in its colour and pressed.
+ */
+export function PriorityPicker({ caseId, current, options }: { caseId: string; current: CasePriority | null; options: CasePriority[] }) {
+    const [saving, setSaving] = useState<string | null>(null);
+    const error = usePage().props.errors?.priority as string | undefined;
+
+    const choose = (value: string) => {
+        if (value === current?.value || saving !== null) {
+            return;
+        }
+        setSaving(value);
+        router.post(route('cases.priority', caseId), { priority: value }, { preserveScroll: true, onFinish: () => setSaving(null) });
     };
 
     return (
-        <ActionPanel
-            title="Priority"
-            icon={Flag}
-            description="Set by the CMO only. The vendor does not see it."
-            status={<PriorityBadge priority={current} />}
-            onSubmit={save}
-            actions={
-                <Button type="submit" size="sm" disabled={form.processing || form.data.priority === '' || form.data.priority === current?.value}>
-                    {form.processing ? 'Saving…' : 'Save Priority'}
-                </Button>
-            }
+        <div
+            role="group"
+            aria-labelledby="case-priority-label"
+            aria-describedby={error ? 'case-priority-error' : undefined}
+            className="flex flex-wrap items-center gap-2"
         >
-            <fieldset className="fieldset py-0" aria-describedby={form.errors.priority ? 'case-priority-error' : undefined}>
-                <legend className="fieldset-legend text-sm capitalize">Application Priority</legend>
-                <div className="flex flex-wrap gap-x-5 gap-y-2">
-                    {options.map((option) => (
-                        <label key={option.value} className="label text-base-content min-h-10 cursor-pointer gap-2 text-sm">
-                            <input
-                                type="radio"
-                                name="case-priority"
-                                value={option.value}
-                                className="radio radio-sm"
-                                checked={form.data.priority === option.value}
-                                onChange={() => form.setData('priority', option.value)}
-                            />
-                            <span className="capitalize">{option.label}</span>
-                        </label>
-                    ))}
-                </div>
-                <InputError id="case-priority-error" message={form.errors.priority} />
-            </fieldset>
-        </ActionPanel>
+            <span id="case-priority-label" className="text-base-content/70 text-sm font-medium capitalize">
+                Priority
+            </span>
+            <div className="join">
+                {options.map((option) => {
+                    const chosen = option.value === current?.value;
+
+                    return (
+                        <button
+                            key={option.value}
+                            type="button"
+                            aria-pressed={chosen}
+                            disabled={saving !== null}
+                            onClick={() => choose(option.value)}
+                            className={cn('btn btn-sm join-item capitalize', chosen ? PRIORITY_BUTTON[option.tone] : 'btn-outline')}
+                        >
+                            {saving === option.value ? 'Saving…' : option.label}
+                        </button>
+                    );
+                })}
+            </div>
+            <InputError id="case-priority-error" message={error} />
+        </div>
     );
 }

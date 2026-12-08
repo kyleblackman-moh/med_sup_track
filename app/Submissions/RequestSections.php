@@ -183,9 +183,9 @@ final class RequestSections
     /** Section => the request fields and child sections shown in it. */
     public const SECTION_FIELDS = [
         // V2-5: the type, the tender cycle and the previous-request question.
-        'request_type' => ['request_type', 'variation_kind', 'tender_cycle_start', 'tender_cycle_end', 'previous_request_in_cycle'],
+        'request_type' => ['request_type', 'variation_kind', 'tender_cycle_start', 'tender_cycle_end', 'previous_request_in_cycle', 'drug_registered'],
         'item_tender' => [
-            'item_description', 'strength', 'dosage_form', 'din', 'drug_registered', 'quantity_requested', 'unit_of_measure',
+            'item_description', 'strength', 'dosage_form', 'din', 'quantity_requested', 'unit_of_measure',
             'clinical_note', 'tender_reference', 'tender_issue_explanation',
             'purpose_of_request', 'purpose_summary', // Kyle, 2026-11-27
             'tender_outcome', // unused since V2-1; the old screen still shows it until V2-2
@@ -509,13 +509,13 @@ final class RequestSections
                 'tender_cycle_start' => true,
                 'tender_cycle_end' => true,
                 'previous_request_in_cycle' => true,
+                'drug_registered' => false, // Kyle, 2026-12-08: Yes/No beside the previous-request question; optional
             ],
             'item_tender' => [
                 'item_description' => true,
                 'strength' => false,
                 'dosage_form' => false,
                 'din' => false, // V2-5: optional for every type
-                'drug_registered' => false, // Kyle, 2026-12-08: a checkbox, never required
                 'quantity_requested' => true,
                 'unit_of_measure' => true,
                 'tender_reference' => $byType('contract_reference'),

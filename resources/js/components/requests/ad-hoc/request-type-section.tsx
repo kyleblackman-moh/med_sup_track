@@ -10,6 +10,9 @@ import { TypeCards } from './type-cards';
 /** The question, in sentence case (V2-5 decision 3). */
 export const PREVIOUS_REQUEST_QUESTION = 'Was a request previously made in this current tender cycle?';
 
+/** Kyle, 2026-12-08: asked beside the previous-request question. */
+export const DRUG_REGISTERED_QUESTION = 'Is the drug registered?';
+
 /** Id of the question's fieldset (the jump-link target of its readiness issue). */
 export const PREVIOUS_REQUEST_ID = 'f-previous_request_in_cycle';
 
@@ -53,6 +56,10 @@ export function RequestTypeSection({ api, typeChoice, showVariationHiddenNote }:
     const variationKind = api.optional('request_type', 'variation_kind');
     const kindError = api.fieldError('variation_kind');
     const kindErrorId = `${fieldId.requisition('variation_kind')}-error`;
+    const registeredValue = api.state.requisition.drug_registered;
+    const registered = typeof registeredValue === 'boolean' ? registeredValue : null;
+    const registeredError = api.fieldError('drug_registered');
+    const registeredErrorId = `${fieldId.requisition('drug_registered')}-error`;
 
     // Kyle, 2026-12-07: Variation Requested opens under the Variation of Tender card.
     const variationQuestion =
@@ -92,6 +99,21 @@ export function RequestTypeSection({ api, typeChoice, showVariationHiddenNote }:
                     required={api.optional('request_type', 'previous_request_in_cycle') === false}
                     showHiddenNote={showVariationHiddenNote}
                 />
+                {/* Kyle, 2026-12-08: beside the previous-request question, in the same Yes/No style. Optional. */}
+                <RadioGroup
+                    id={fieldId.requisition('drug_registered')}
+                    name="drug_registered"
+                    legend={DRUG_REGISTERED_QUESTION}
+                    legendCase="sentence"
+                    options={ANSWERS}
+                    value={registered === null ? null : registered ? 'yes' : 'no'}
+                    onChange={(next) => api.setField('drug_registered', next === 'yes')}
+                    describedBy={registeredError ? registeredErrorId : undefined}
+                    inline
+                    className={FIELD_WIDTH.sm}
+                >
+                    <FieldError id={registeredErrorId} message={registeredError} />
+                </RadioGroup>
             </FieldGrid>
         </div>
     );

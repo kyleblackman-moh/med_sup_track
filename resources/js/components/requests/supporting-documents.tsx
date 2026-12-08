@@ -180,9 +180,9 @@ function DocumentCell({ caseId, group, rules, readOnly, reloadProps, onBusyChang
                     <span className="text-base-content/60 text-helper capitalize">Optional</span>
                 )}
             </header>
-            {/* The category's example list stays available to screen readers; the cell shows only the label and the control. */}
+            {/* Kyle, 2026-12-08: the category's description shows under its heading. */}
             {group.hint && (
-                <p id={hintId} className="sr-only">
+                <p id={hintId} className="text-base-content/70 text-helper">
                     {group.hint}
                 </p>
             )}

@@ -1,0 +1,22 @@
+<?php
+
+namespace App\Support;
+
+/**
+ * Kyle, 2026-12-08: the request form's document categories: the heading of
+ * Other Supporting is "Additional Documents", and each category's
+ * description (shown under its heading). Used by ProcurementTypeSeeder and
+ * the data migration that brings existing rows in line.
+ */
+final class FormDocumentText
+{
+    public const ADDITIONAL_LABEL = 'Additional Documents';
+
+    /** Purpose => description. */
+    public const HINTS = [
+        'bids' => 'The RFQ, the bid comparison sheet and every supplier quotation received.',
+        'regulatory' => 'Drug registration, licences, certificates and product specifications.',
+        'evidence' => 'Stock and usage records, supplier correspondence and sample or test reports.',
+        'other_supporting' => 'Anything else that supports the request.',
+    ];
+}

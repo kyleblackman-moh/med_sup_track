@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Enums\DocumentPurpose as D;
 use App\Enums\ProcurementCategory;
 use App\Models\ProcurementType;
+use App\Support\FormDocumentText;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
@@ -63,11 +64,12 @@ class ProcurementTypeSeeder extends Seeder
         // Slice V2-1: the three drop-zone categories of the request form. Hints are
         // guidance only and enforce nothing (open question for the CMO's office).
         $formDocuments = fn (bool $bidsRequired) => [
-            [D::bids, 'Bids', $bidsRequired, 'For example the RFQ, the comparison sheet and the supplier quotations.'],
-            [D::regulatory, 'Regulatory Documents', false, 'For example registration and product specifications.'],
-            [D::evidence, 'Evidence', false, 'For example stock and usage records, correspondence and sample reports.'],
-            // Kyle, 2026-11-24: a block for anything else the vendor wants to add.
-            [D::other_supporting, 'Additional Documents', false, 'Anything else that supports the request.'],
+            // Kyle, 2026-12-08: the descriptions show under each heading (FormDocumentText holds the wording).
+            [D::bids, 'Bids', $bidsRequired, FormDocumentText::HINTS['bids']],
+            [D::regulatory, 'Regulatory Documents', false, FormDocumentText::HINTS['regulatory']],
+            [D::evidence, 'Evidence', false, FormDocumentText::HINTS['evidence']],
+            // Kyle, 2026-11-24: a block for anything else the vendor wants to add. Kyle, 2026-12-08: Additional Documents.
+            [D::other_supporting, 'Additional Documents', false, FormDocumentText::HINTS['other_supporting']],
         ];
 
         return [

@@ -4,8 +4,8 @@
 // 1. Every radio group is the shared RadioGroup / RadioOption (components/ui/radio-group.tsx):
 //    options stacked, never side by side. The one other radio is the quotation row's
 //    Recommended (one per row, chosen across the rows), which uses the same radio-sm.
-// 2. The staff case page keeps its next step in a right-side drawer, opened from the
-//    Next Step button in the header.
+// 2. The staff case page opens its next step in a pop-up window (Kyle, 2026-12-08: was a
+//    right-side drawer), opened from the Next Step button in the header.
 
 it('renders radios only through the shared radio component', function () {
     // quotation-section.tsx passes type="radio" to the row's EntryInlineCheck (entry-fields.tsx).
@@ -38,13 +38,14 @@ it('stacks the options of a radio group vertically, one size of radio', function
     expect(file_get_contents(resource_path('js/components/requests/ad-hoc/entry-fields.tsx')))->toContain("'radio radio-sm shrink-0'");
 });
 
-it('opens the next step in a right-side drawer from the header button', function () {
+it('opens the next step in a pop-up window from the header button', function () {
     $page = file_get_contents(resource_path('js/pages/cases/show.tsx'));
 
-    expect($page)->toContain('className="drawer drawer-end')
-        ->and($page)->toContain('className="drawer-toggle"')
-        ->and($page)->toContain('className="drawer-side')
-        ->and($page)->toContain('className="drawer-overlay"')
+    expect($page)->toContain('className="modal print:hidden"')
+        ->and($page)->toContain('className="modal-box')
+        ->and($page)->toContain('className="modal-backdrop"')
+        ->and($page)->toContain('showModal()')
+        ->and($page)->not->toContain('drawer-side')
         ->and($page)->toContain('aria-label="Close your next step"')
         ->and($page)->toContain('Your Next Step')
         ->and($page)->toContain('Next Step')

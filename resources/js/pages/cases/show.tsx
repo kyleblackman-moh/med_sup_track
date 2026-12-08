@@ -5,7 +5,7 @@ import { ExpiryFlag } from '@/components/cases/expiry-flag';
 import { FileJourney } from '@/components/cases/file-journey';
 import { FundingFigures, type FundingSummary } from '@/components/cases/funding-figures';
 import { NextStepCard } from '@/components/cases/next-step-card';
-import { PriorityBadge, PriorityPanel } from '@/components/cases/priority-panel';
+import { PriorityBadge, PriorityPicker } from '@/components/cases/priority-panel';
 import { QueriesPanel } from '@/components/cases/queries-panel';
 import { SendOnwardPanel } from '@/components/cases/send-onward';
 import { type TabId as RequisitionTab } from '@/components/requests/fields';
@@ -171,8 +171,7 @@ function baseTabs(detail: StaffCaseDetail, hasSummary: boolean, queryOnly: boole
     ];
 }
 
-/** The Next Step drawer's checkbox and panel ids. */
-const NEXT_STEP_DRAWER = 'next-step-drawer';
+/** The Next Step window's id. */
 const NEXT_STEP_PANEL = 'next-step-panel';
 
 /** Older links into the action column (?tab=actions, #case-actions) and #next-step open the Next Step panel. */
@@ -197,7 +196,7 @@ function tabFromUrl(ids: TabId[]): TabId {
  * in tabs across the full width. The open tab is kept in ?tab=, so an
  * action's redirect back lands on the same tab.
  * NEXT-DRAWER-1: the officer's next step lives in a right-side panel (daisyUI
- * drawer drawer-end) opened from the "Next Step" button in the header, which
+ * Kyle, 2026-12-08: a pop-up window, daisyUI modal) opened from the "Next Step" button in the header, which
  * wears the page's one aura; once the header scrolls away the button floats at
  * the bottom right. The panel holds the Next Step card, then the less common
  * actions. No numbered tabs and no Back / Next footer (design.md does not
@@ -266,9 +265,8 @@ export default function CaseShow({
     const [panelOpen, setPanelOpen] = useState(false);
     const [floating, setFloating] = useState(false);
     const triggerRef = useRef<HTMLButtonElement>(null);
-    const closeRef = useRef<HTMLButtonElement>(null);
+    const dialogRef = useRef<HTMLDialogElement>(null);
     const anchorRef = useRef<HTMLDivElement>(null);
-    const wasOpen = useRef(false);
     const hasNextStep = Boolean(
         !queryOnly && next_step && (next_step.stage || next_step.instruction || next_step.actions.length > 0 || next_step.checklist.length > 0),
     );
@@ -279,33 +277,18 @@ export default function CaseShow({
         }
     }, [hasNextStep]);
 
-    // Focus the close button on open (after the drawer's short reveal delay) and give focus back to the button on close.
+    // Kyle, 2026-12-08: the Next Step opens as a pop-up window (a native modal dialog:
+    // it keeps focus inside, Escape and the backdrop close it, and focus returns to the button).
     useEffect(() => {
-        if (panelOpen) {
-            wasOpen.current = true;
-            const timer = window.setTimeout(() => closeRef.current?.focus(), 150);
-
-            return () => window.clearTimeout(timer);
-        }
-        if (wasOpen.current) {
-            wasOpen.current = false;
-            triggerRef.current?.focus();
-        }
-    }, [panelOpen]);
-
-    // Escape closes the panel, unless a dialog opened from it is on top (the dialog handles its own Escape).
-    useEffect(() => {
-        if (!panelOpen) {
+        const dialog = dialogRef.current;
+        if (!dialog) {
             return;
         }
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape' && !document.querySelector('dialog[open]')) {
-                setPanelOpen(false);
-            }
-        };
-        document.addEventListener('keydown', onKey);
-
-        return () => document.removeEventListener('keydown', onKey);
+        if (panelOpen && !dialog.open) {
+            dialog.showModal();
+        } else if (!panelOpen && dialog.open) {
+            dialog.close();
+        }
     }, [panelOpen]);
 
     // The button floats at the bottom right once its place in the header has scrolled out of view.
@@ -334,18 +317,8 @@ export default function CaseShow({
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={title} />
 
-            <div className="drawer drawer-end min-w-0 flex-1">
-                <input
-                    id={NEXT_STEP_DRAWER}
-                    type="checkbox"
-                    className="drawer-toggle"
-                    aria-label="Show your next step"
-                    tabIndex={-1}
-                    checked={panelOpen}
-                    onChange={(e) => setPanelOpen(e.target.checked)}
-                />
-
-                <div className="drawer-content flex min-w-0 flex-col" inert={panelOpen}>
+            <div className="flex min-w-0 flex-1 flex-col">
+                <div className="flex min-w-0 flex-col">
                     <header className="bg-base-100 border-base-300 border-b px-4 py-4 lg:px-6">
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                             {/* Kyle, 2026-11-24: the drug and DIN are the page title, in the reference's mono; the reference sits under it. */}
@@ -356,7 +329,12 @@ export default function CaseShow({
                                 resubmitted={detail.resubmitted}
                                 className="capitalize"
                             />
-                            <PriorityBadge priority={detail.priority} />
+                            {/* Kyle, 2026-12-08: the CMO picks the priority right here; everyone else sees the badge. */}
+                            {can.set_priority ? (
+                                <PriorityPicker caseId={detail.id} current={detail.priority ?? null} options={priority_options} />
+                            ) : (
+                                <PriorityBadge priority={detail.priority} />
+                            )}
                             {hasNextStep && (
                                 // The anchor keeps the button's place; the button itself floats once the anchor scrolls away.
                                 <div ref={anchorRef} className="ms-auto flex min-h-9 items-center">
@@ -612,29 +590,27 @@ export default function CaseShow({
                 </div>
 
                 {!queryOnly && (
-                    <div className="drawer-side z-50 print:hidden">
-                        <label htmlFor={NEXT_STEP_DRAWER} aria-label="Close your next step" className="drawer-overlay" />
-                        <section
-                            id={NEXT_STEP_PANEL}
-                            role="dialog"
-                            aria-modal="true"
-                            aria-labelledby="next-step-panel-title"
-                            className="bg-base-100 text-base-content flex min-h-full w-full flex-col sm:w-md xl:w-lg"
-                        >
-                            <header className="bg-base-100 border-base-300 sticky top-0 z-10 flex items-center justify-between gap-2 border-b px-4 py-3">
-                                <h2 id="next-step-panel-title" className="flex items-center gap-2 text-base font-semibold capitalize">
-                                    <Signpost className="size-4 shrink-0" aria-hidden="true" />
-                                    Your Next Step
-                                </h2>
-                                <button
-                                    ref={closeRef}
-                                    type="button"
-                                    className="btn btn-ghost btn-sm btn-square"
-                                    aria-label="Close your next step"
-                                    onClick={() => setPanelOpen(false)}
-                                >
-                                    <X className="size-4" aria-hidden="true" />
-                                </button>
+                    <dialog
+                        ref={dialogRef}
+                        id={NEXT_STEP_PANEL}
+                        aria-labelledby="next-step-panel-title"
+                        className="modal print:hidden"
+                        onClose={() => setPanelOpen(false)}
+                    >
+                        <div className="modal-box w-11/12 max-w-3xl p-0">
+                            <header className="bg-base-100 border-base-300 sticky top-0 z-10 flex items-start justify-between gap-2 border-b px-4 py-3">
+                                <div className="min-w-0">
+                                    <h2 id="next-step-panel-title" className="flex items-center gap-2 text-base font-semibold capitalize">
+                                        <Signpost className="size-4 shrink-0" aria-hidden="true" />
+                                        {next_step?.stage || 'Your Next Step'}
+                                    </h2>
+                                    <p className="text-base-content/70 truncate text-sm">{title}</p>
+                                </div>
+                                <form method="dialog">
+                                    <button type="submit" className="btn btn-ghost btn-sm btn-square" aria-label="Close your next step" autoFocus>
+                                        <X className="size-4" aria-hidden="true" />
+                                    </button>
+                                </form>
                             </header>
 
                             <div id="case-actions" className="flex min-w-0 flex-col gap-4 p-4">
@@ -655,10 +631,6 @@ export default function CaseShow({
                                     }}
                                 />
 
-                                {can.set_priority && (
-                                    <PriorityPanel caseId={detail.id} current={detail.priority ?? null} options={priority_options} />
-                                )}
-
                                 <CaseActions caseId={detail.id} hardcopy={hardcopy} can={can} psOutcome={ps_outcome} />
 
                                 {/* Kyle, 2026-11-26: no withdraw for staff; a final rejection on the PS's instruction stays. */}
@@ -669,8 +641,11 @@ export default function CaseShow({
                                     canReject={can.reject_final}
                                 />
                             </div>
-                        </section>
-                    </div>
+                        </div>
+                        <form method="dialog" className="modal-backdrop">
+                            <button type="submit">Close</button>
+                        </form>
+                    </dialog>
                 )}
             </div>
 
