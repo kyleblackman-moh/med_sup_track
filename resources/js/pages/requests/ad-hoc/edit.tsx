@@ -93,6 +93,7 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
     // Kyle, 2026-12-09: the type just chosen, shown at once while it saves in the background (null: none pending).
     const [pendingType, setPendingType] = useState<string | null>(null);
     const typeRequest = useRef<string | null>(null);
+    const typeQueue = useRef<Promise<void>>(Promise.resolve());
     // V2-4: Save draft is pending while it waits for the autosave to finish.
     const [savingDraft, setSavingDraft] = useState(false);
     // MASTER.md section 7: Review and Submit is busy while it saves and asks the server (no second press).
@@ -190,7 +191,7 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
      * failed (network or server) the type is still sent, with a notice that
      * the other edits are not saved yet.
      */
-    const changeType = async (code: string) => {
+    const changeType = (code: string) => {
         const before = shownKeys;
         const after = layoutFor(code, state.previousRequest)?.sections.map((section) => section.key);
         typeRequest.current = code;
@@ -200,32 +201,45 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
         if (after) {
             setTypeHidSections(before.some((key) => !after.includes(key)));
         }
-        const othersSaved = await autosave.flush();
-        if (typeRequest.current !== code) {
-            return; // another type was chosen while this one waited for the save
-        }
-        router.put(
-            route('requests.type', detail.id),
-            { procurement_type: code },
-            {
-                preserveState: true,
-                preserveScroll: true,
-                only: FORM_PROPS,
-                onSuccess: (page) => {
-                    const saved = visibleKeys((page.props as unknown as { form: RequestFormView }).form);
-                    setTypeHidSections(before.some((key) => !saved.includes(key)));
-                    if (!othersSaved) {
-                        setTypeNotice(config.messages.type_saved_others_pending);
-                    }
-                },
-                onFinish: () => {
-                    if (typeRequest.current === code) {
-                        typeRequest.current = null;
-                        setPendingType(null);
-                    }
-                },
-            },
-        );
+        // Kyle, 2026-12-09: one type save at a time, in the order chosen, so a quick second choice is the
+        // one that sticks; a choice overtaken before its turn is never sent.
+        typeQueue.current = typeQueue.current.then(async () => {
+            if (typeRequest.current !== code) {
+                return;
+            }
+            const othersSaved = await autosave.flush();
+            if (typeRequest.current !== code) {
+                return; // another type was chosen while this one waited for the save
+            }
+            await new Promise<void>((resolve) =>
+                router.put(
+                    route('requests.type', detail.id),
+                    { procurement_type: code },
+                    {
+                        preserveState: true,
+                        preserveScroll: true,
+                        // In the background: no page loading bar, and the autosave is not cancelled.
+                        async: true,
+                        showProgress: false,
+                        only: FORM_PROPS,
+                        onSuccess: (page) => {
+                            const saved = visibleKeys((page.props as unknown as { form: RequestFormView }).form);
+                            setTypeHidSections(before.some((key) => !saved.includes(key)));
+                            if (!othersSaved) {
+                                setTypeNotice(config.messages.type_saved_others_pending);
+                            }
+                        },
+                        onFinish: () => {
+                            if (typeRequest.current === code) {
+                                typeRequest.current = null;
+                                setPendingType(null);
+                            }
+                            resolve();
+                        },
+                    },
+                ),
+            );
+        });
     };
 
     const update = (change: (current: FormState) => FormState) => {
@@ -371,7 +385,7 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
                     detail.type_options && {
                         value: shownType,
                         options: detail.type_options,
-                        onChange: (code) => void changeType(code),
+                        onChange: changeType,
                         disabled: false,
                         error: errors?.procurement_type,
                         showHiddenNote: typeHidSections,

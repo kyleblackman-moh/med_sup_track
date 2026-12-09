@@ -425,6 +425,8 @@ it('changes the type without rebuilding the page, and shows the chosen card at o
 
     expect($page)->toMatch("/route\\('requests\\.type', detail\\.id\\),\\s*\\{ procurement_type: code \\},\\s*\\{\\s*preserveState: true,/")
         ->and($page)->toContain('setPendingType(code);')
+        // No page loading bar while the type saves in the background.
+        ->and($page)->toMatch('/async: true,\s*showProgress: false,\s*only: FORM_PROPS,/')
         ->and($page)->toContain("const shownType = pendingType ?? detail.request_type ?? '';")
         ->and($page)->toContain('value: shownType,');
 });
