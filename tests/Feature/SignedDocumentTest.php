@@ -17,6 +17,7 @@ it('lists an optional Signed Document upload, last, on every request form type',
 
     expect($signed->purpose->value)->toBe('signed_request')
         ->and($signed->label)->toBe(FormDocumentText::SIGNED_LABEL)
+        ->and(FormDocumentText::SIGNED_LABEL)->toBe('Upload Signed Documents')
         ->and($signed->hint)->toBe(FormDocumentText::HINTS['signed_request'])
         ->and((bool) $signed->is_required)->toBeFalse();
 })->with(ProcurementTypeProfile::REQUEST_TYPES);

@@ -9,6 +9,7 @@ import { SupportingDocuments } from '@/components/requests/supporting-documents'
 import { VendorQueries } from '@/components/requests/vendor-queries';
 import { WithdrawRequest } from '@/components/requests/withdraw-request';
 import { type TabItem, Tabs } from '@/components/ui/tabs';
+import { useCanonicalUrl } from '@/hooks/use-canonical-url';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { type DocumentGroup, type ProgressMilestone, type Readiness, type RequestDetail, type VendorQuery } from '@/types/requests';
@@ -40,10 +41,13 @@ function formatDay(day: string): string {
 }
 
 export default function Show({ case: detail, documents, readiness, can, ended, summary, progress, queries }: Props) {
+    // Kyle, 2026-12-09: the address bar reads the drug name ("/requests/panadol-500mg-<id>").
+    useCanonicalUrl(route('requests.show', detail.url_key, false));
+
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Requests', href: route('requests.index') },
         // V2-4 (design.md section 6): the last crumb is the reference, or "New Request" before there is one.
-        { title: detail.reference_no ?? 'New Request', href: route('requests.show', detail.id) },
+        { title: detail.reference_no ?? 'New Request', href: route('requests.show', detail.url_key) },
     ];
 
     // The long parts of the page, one at a time: the request itself, then its documents.
@@ -69,7 +73,7 @@ export default function Show({ case: detail, documents, readiness, can, ended, s
                     <div className="flex flex-wrap justify-end gap-2">
                         {can.withdraw && <WithdrawRequest caseId={detail.id} reference={detail.reference_no} />}
                         {detail.can.edit && (
-                            <Link href={route('requests.edit', detail.id)} className="btn btn-sm capitalize">
+                            <Link href={route('requests.edit', detail.url_key)} className="btn btn-sm capitalize">
                                 <FilePen className="size-4" aria-hidden="true" />
                                 {detail.retracted ? 'Edit and Re-submit' : 'Edit Draft'}
                             </Link>

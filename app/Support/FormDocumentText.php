@@ -22,6 +22,9 @@ final class FormDocumentText
         'signed_request' => 'The request signed by the applicant.',
     ];
 
-    /** Kyle, 2026-12-09: the signed request's heading on the request form. */
-    public const SIGNED_LABEL = 'Signed Document';
+    /** Kyle, 2026-12-09: the signed request's heading on the request form (was "Signed Document"). */
+    public const SIGNED_LABEL = 'Upload Signed Documents';
+
+    /** The heading it had before (2026_12_09_000003 renames it). */
+    public const OLD_SIGNED_LABEL = 'Signed Document';
 }

@@ -24,6 +24,7 @@ import { RetractedNotice } from '@/components/requests/retracted-notice';
 import { SupportingDocuments } from '@/components/requests/supporting-documents';
 import { ProgressStrip, type ProgressCount, type ProgressItem } from '@/components/ui/progress-strip';
 import { StickyActionBar } from '@/components/ui/sticky-action-bar';
+import { useCanonicalUrl } from '@/hooks/use-canonical-url';
 import AppLayout from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
@@ -365,7 +366,7 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
                 const blocked = fieldsLeftOut || latest.some((section) => section.issues.length > 0);
                 if (!blocked) {
                     toReviewPage = true;
-                    router.visit(route('requests.review', detail.id), { onFinish: () => setReviewing(false) });
+                    router.visit(route('requests.review', detail.url_key), { onFinish: () => setReviewing(false) });
 
                     return;
                 }
@@ -384,10 +385,13 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
         });
     };
 
+    // Kyle, 2026-12-09: the address bar reads the drug name ("/requests/panadol-500mg-<id>").
+    useCanonicalUrl(route('requests.edit', detail.url_key, false));
+
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Requests', href: route('requests.index') },
         // V2-4 (design.md section 6): the last crumb is the reference, or "New Request" before there is one.
-        { title: detail.reference_no ?? 'New Request', href: route('requests.edit', detail.id) },
+        { title: detail.reference_no ?? 'New Request', href: route('requests.edit', detail.url_key) },
     ];
 
     const issuesOf = (key: FormSectionKey) => (showIssues ? (request_sections.find((section) => section.key === key)?.issues ?? []) : []);

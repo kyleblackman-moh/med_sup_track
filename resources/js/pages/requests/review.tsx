@@ -4,6 +4,7 @@ import { CaseHero } from '@/components/requests/case-hero';
 import { FlashMessages } from '@/components/requests/flash-messages';
 import { RequestSummary } from '@/components/requests/request-summary';
 import { StickyActionBar } from '@/components/ui/sticky-action-bar';
+import { useCanonicalUrl } from '@/hooks/use-canonical-url';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { type AdHocDetail } from '@/types/ad-hoc';
@@ -52,10 +53,13 @@ export default function Review({ case: detail, summary, blockers, issue_heading,
         href: blocker.href,
     }));
 
+    // Kyle, 2026-12-09: the address bar reads the drug name ("/requests/panadol-500mg-<id>").
+    useCanonicalUrl(route('requests.review', detail.url_key, false));
+
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Requests', href: route('requests.index') },
-        { title: detail.reference_no ?? 'New Request', href: route('requests.edit', detail.id) },
-        { title: 'Review', href: route('requests.review', detail.id) },
+        { title: detail.reference_no ?? 'New Request', href: route('requests.edit', detail.url_key) },
+        { title: 'Review', href: route('requests.review', detail.url_key) },
     ];
 
     const submit = () =>
@@ -93,7 +97,7 @@ export default function Review({ case: detail, summary, blockers, issue_heading,
 
                 <StickyActionBar
                     left={
-                        <Link href={route('requests.edit', detail.id)} className="btn btn-outline capitalize max-md:h-11">
+                        <Link href={route('requests.edit', detail.url_key)} className="btn btn-outline capitalize max-md:h-11">
                             <ArrowLeft className="size-4" aria-hidden="true" />
                             Back to Edit
                         </Link>

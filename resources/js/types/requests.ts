@@ -30,6 +30,8 @@ export interface RequestTypeOption {
 export interface RequestSummary {
     id: string;
     reference_no: string | null;
+    /** Kyle, 2026-12-09: the request pages' address key ("panadol-500mg-<id>"). */
+    url_key: string;
     status_label: string;
     status_group: string;
     /** UI-4: the pill's tone, decided by the server (CaseStatus::vendorTone). */

@@ -286,14 +286,14 @@ export default function Index({ title, filters, groups, chips, requests, can, re
                                                     <div className="flex items-center justify-end gap-2">
                                                         {request.can.edit ? (
                                                             <Link
-                                                                href={route('requests.edit', request.id)}
+                                                                href={route('requests.edit', request.url_key)}
                                                                 className={cn('btn btn-sm bg-base-100 border-accent capitalize', rowLink)}
                                                             >
                                                                 Edit<span className="sr-only"> {request.item_description ?? 'draft'}</span>
                                                             </Link>
                                                         ) : (
                                                             <Link
-                                                                href={route('requests.show', request.id)}
+                                                                href={route('requests.show', request.url_key)}
                                                                 className={cn('btn btn-sm bg-base-100 border-accent capitalize', rowLink)}
                                                             >
                                                                 View<span className="sr-only"> {request.item_description ?? 'request'}</span>

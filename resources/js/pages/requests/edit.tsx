@@ -17,6 +17,7 @@ import { RowList } from '@/components/requests/row-list';
 import { SupportingDocuments } from '@/components/requests/supporting-documents';
 import { StatusPill } from '@/components/ui/status-pill';
 import { TypeBadge } from '@/components/ui/type-badge';
+import { useCanonicalUrl } from '@/hooks/use-canonical-url';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { type DocumentGroup, type FormConfig, type Readiness, type RequestDetail, type UploadRules } from '@/types/requests';
@@ -81,10 +82,13 @@ export default function Edit({ case: detail, readiness, config, documents, can }
     const tab = tabs[index];
     const fields = tabFields(active, config);
 
+    // Kyle, 2026-12-09: the address bar reads the drug name ("/requests/panadol-500mg-<id>").
+    useCanonicalUrl(route('requests.edit', detail.url_key, false));
+
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Requests', href: route('requests.index') },
         // V2-4 (design.md section 6): the last crumb is the reference, or "New Request" before there is one.
-        { title: detail.reference_no ?? 'New Request', href: route('requests.edit', detail.id) },
+        { title: detail.reference_no ?? 'New Request', href: route('requests.edit', detail.url_key) },
     ];
 
     const show = (next: TabId) => {
@@ -114,7 +118,7 @@ export default function Edit({ case: detail, readiness, config, documents, can }
         });
     };
 
-    const goNext = () => saveThen(() => (index < tabs.length - 1 ? show(ids[index + 1]) : router.visit(route('requests.show', detail.id))));
+    const goNext = () => saveThen(() => (index < tabs.length - 1 ? show(ids[index + 1]) : router.visit(route('requests.show', detail.url_key))));
     const goBack = () => saveThen(() => index > 0 && show(ids[index - 1]));
     const select = (next: TabId) => next !== active && saveThen(() => show(next));
 

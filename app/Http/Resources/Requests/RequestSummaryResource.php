@@ -35,6 +35,8 @@ class RequestSummaryResource extends JsonResource
         return [
             'id' => $case->id,
             'reference_no' => $case->reference_no,
+            // Kyle, 2026-12-09: the request pages' address key (drug name, then the id).
+            'url_key' => ProcurementCase::urlKey((string) $case->id, $requisition?->item_description),
             // Kyle, 2026-11-26: "Vendor to view" while a query to the vendor is open (ActionOwner).
             'status_label' => ($owner = ActionOwner::vendor($case))['label'],
             'status_group' => $case->status->vendorGroup(),

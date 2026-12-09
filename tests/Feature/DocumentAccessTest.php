@@ -123,7 +123,7 @@ it('lists the AD_HOC categories with label, hint and required flag', function ()
         ['regulatory', 'Regulatory Documents', false, false],
         ['evidence', 'Evidence', false, false],
         ['other_supporting', 'Additional Documents', false, false],
-        ['signed_request', 'Signed Document', false, false], // Kyle, 2026-12-09
+        ['signed_request', 'Upload Signed Documents', false, false], // Kyle, 2026-12-09
     ]);
     foreach ($props['documents'] as $group) {
         expect($group['hint'])->toBeString()->not->toBe('');

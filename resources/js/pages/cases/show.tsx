@@ -15,6 +15,7 @@ import { RequestDetails } from '@/components/requests/request-details';
 import { RequisitionView } from '@/components/requests/requisition-view';
 import { StatusPill } from '@/components/ui/status-pill';
 import { type TabItem, Tabs } from '@/components/ui/tabs';
+import { useCanonicalUrl } from '@/hooks/use-canonical-url';
 import AppLayout from '@/layouts/app-layout';
 import { caseTitle } from '@/lib/case-title';
 import { type BreadcrumbItem } from '@/types';
@@ -42,7 +43,7 @@ import {
 } from '@/types/cases';
 import { type RequestSummaryView } from '@/types/summary';
 import { type CaseTracking } from '@/types/tracking';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import {
     ArrowRight,
     ArrowUp,
@@ -240,14 +241,8 @@ export default function CaseShow({
     queries,
     can,
 }: Props) {
-    // Kyle, 2026-12-09: the address bar reads the drug name ("/cases/panadol-500mg-<id>"), also when the page
-    // was opened from an older link with the bare id. No new request: the page and its props stay as they are.
-    useEffect(() => {
-        const canonical = route('cases.show', detail.url_key, false);
-        if (window.location.pathname !== canonical) {
-            router.replace({ url: canonical + window.location.search + window.location.hash, preserveScroll: true, preserveState: true });
-        }
-    }, [detail.url_key]);
+    // Kyle, 2026-12-09: the address bar reads the drug name ("/cases/panadol-500mg-<id>").
+    useCanonicalUrl(route('cases.show', detail.url_key, false));
 
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Application Requests', href: route('cases.index') },

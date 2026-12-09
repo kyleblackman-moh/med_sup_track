@@ -680,3 +680,19 @@ it('opens the case page at its drug-name address, and still at a bare id', funct
     expect($show)->toContain("route('cases.show', detail.url_key, false)")
         ->toContain('router.replace({ url: canonical');
 });
+
+// Kyle, 2026-12-09: the vendor's request pages use the drug-name address too.
+it('uses drug-name addresses on the vendor request pages', function () {
+    $hook = file_get_contents(resource_path('js/hooks/use-canonical-url.ts'));
+    expect($hook)->toContain('router.replace({ url: path + window.location.search + window.location.hash');
+
+    foreach (['show' => 'show', 'review' => 'review', 'edit' => 'edit', 'ad-hoc/edit' => 'edit'] as $page => $name) {
+        expect(file_get_contents(resource_path("js/pages/requests/{$page}.tsx")))
+            ->toContain("useCanonicalUrl(route('requests.{$name}', detail.url_key, false));");
+    }
+    expect(file_get_contents(resource_path('js/pages/requests/index.tsx')))
+        ->toContain("route('requests.show', request.url_key)")
+        ->toContain("route('requests.edit', request.url_key)")
+        ->and(file_get_contents(app_path('Http/Resources/Requests/RequestSummaryResource.php')))
+        ->toContain("'url_key' => ProcurementCase::urlKey(");
+});
