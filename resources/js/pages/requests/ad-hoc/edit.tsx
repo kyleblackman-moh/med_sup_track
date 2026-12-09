@@ -383,7 +383,7 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
                 {/* V2-4 Stage B: the case hero (design.md section 7), from the server's hero prop. V2-4b: it
                     holds the page's one h1; there is no separate page heading. The form's actions and the
                     autosave state are in the sticky action bar (CLAUDE.md, UI). */}
-                <CaseHero hero={detail.hero} />
+                <CaseHero hero={detail.hero} eyebrow="Application Submission" />
 
                 <FlashMessages />
                 {detail.retracted && <RetractedNotice />}

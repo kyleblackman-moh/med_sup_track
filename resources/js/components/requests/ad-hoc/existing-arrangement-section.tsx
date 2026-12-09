@@ -1,5 +1,5 @@
 import { DatePicker, todayInPortOfSpain } from '@/components/ui/date-picker';
-import { EntryCell, EntryRow, EntryTable, type EntryColumn, type EntryWidth } from '@/components/ui/entry-table';
+import { EntryCardRow, EntryCell, EntryTable, type EntryColumn, type EntryWidth } from '@/components/ui/entry-table';
 import { ENTRY_INPUT_PAD } from '@/components/ui/field-width';
 import { cn } from '@/lib/utils';
 import { X } from 'lucide-react';
@@ -74,17 +74,22 @@ export function ExistingArrangementSection({ api }: { api: FormApi }) {
         }
     }
 
-    const columns: EntryColumn[] = [
+    // Kyle, 2026-12-09: each order is a card of two lines (the supplier and delivery, then the quantities and
+    // dates), so the dates and Qty labels have room.
+    const line1: EntryColumn[] = [
         { key: 'award_id', label: 'Supplier' },
         { key: 'po_number', label: 'P.O #', width: 'num' },
+        { key: 'delivery_state', label: 'Delivery Status' },
+        { key: 'delivery_note', label: 'Delivery Note No.', width: 'xs' },
+    ];
+    const line2: EntryColumn[] = [
         { key: 'quantity_ordered', label: 'Qty Ordered', width: 'num' },
         { key: 'ordered_on', label: 'Date Ordered', width: 'date' },
         { key: 'quantity_delivered', label: 'Qty Delivered', width: 'num' },
-        { key: 'delivery_state', label: 'Delivery Status' },
         { key: 'delivery_date', label: 'Delivery Date', width: 'date' },
-        { key: 'delivery_note', label: 'Delivery Note No.', width: 'xs' },
         { key: 'quantity_outstanding', label: 'Qty Outstanding', width: 'value' },
     ];
+    const columns = [...line1, ...line2];
     const label = (key: string) => columns.find((c) => c.key === key)?.label ?? key;
     const widthOf = (key: string): EntryWidth => columns.find((c) => c.key === key)?.width ?? 'md';
 
@@ -97,8 +102,8 @@ export function ExistingArrangementSection({ api }: { api: FormApi }) {
                     <EntryTable
                         caption="Orders"
                         columns={columns}
-                        breakpoint="65rem"
-                        narrowRowLabel
+                        breakpoint="45rem"
+                        variant="cards"
                         empty={rows.length === 0 && <RowsNote>No orders yet.</RowsNote>}
                         addAction={
                             <AddRowButton label="Add Order" disabled={rows.length >= cap} cap={cap} onClick={() => api.addRow('purchase_orders')} />
@@ -186,12 +191,9 @@ export function ExistingArrangementSection({ api }: { api: FormApi }) {
                             const deliveryDateId = fieldId.cell('purchase_orders', row.key, 'delivery_date');
 
                             return (
-                                <EntryRow
+                                <EntryCardRow
                                     key={row.key}
-                                    label={rowLabel}
-                                    // Kyle, 2026-11-26: a coloured left edge per order, to tell one from the next.
-                                    accent
-                                    short={String(index + 1)}
+                                    label={`Order ${index + 1}`}
                                     errors={errors}
                                     errorsId={errorsId}
                                     remove={
@@ -200,127 +202,138 @@ export function ExistingArrangementSection({ api }: { api: FormApi }) {
                                             onClick={() => api.removeRow('purchase_orders', row.key)}
                                         />
                                     }
-                                >
-                                    <EntryCell label={label('award_id')} htmlFor={supplierId} width={widthOf('award_id')}>
-                                        <select
-                                            id={supplierId}
-                                            className={selectClass(Boolean(supplierError))}
-                                            value={valid ? current : ''}
-                                            disabled={choosable.length === 0}
-                                            aria-label={`${label('award_id')}, ${rowLabel}`}
-                                            aria-required={optional('purchase_orders.award_id') === false ? true : undefined}
-                                            aria-invalid={supplierError ? true : undefined}
-                                            aria-describedby={
-                                                [choosable.length === 0 ? `${supplierId}-hint` : null, supplierError ? errorsId : null]
-                                                    .filter(Boolean)
-                                                    .join(' ') || undefined
-                                            }
-                                            onChange={(e) => api.setCell('purchase_orders', row.key, 'award_id', e.target.value)}
-                                        >
-                                            <option value="">Choose…</option>
-                                            {choosable.map((award) => (
-                                                <option key={award.key} value={String(award.id)}>
-                                                    {text(award.values.supplier_name)}
-                                                </option>
-                                            ))}
-                                        </select>
-                                        {choosable.length === 0 && (
-                                            <FieldHint hintId={`${supplierId}-hint`}>
-                                                {awaitingSave ? 'Saving...' : 'Add an awarded supplier first.'}
-                                            </FieldHint>
-                                        )}
-                                    </EntryCell>
-                                    {input('po_number', 'text', 64)}
-                                    {input('quantity_ordered', 'decimal')}
-                                    {input('ordered_on', 'date')}
-                                    {input('quantity_delivered', 'decimal')}
-                                    <EntryCell
-                                        label={label('delivery_state')}
-                                        htmlFor={isOther ? otherId : deliveryId}
-                                        width={widthOf('delivery_state')}
-                                    >
-                                        {isOther ? (
-                                            <label className={cn(inputClass(Boolean(otherError)), 'pe-1')}>
-                                                <input
-                                                    id={otherId}
-                                                    type="text"
-                                                    maxLength={120}
-                                                    placeholder="Other: describe"
-                                                    value={text(row.values.delivery_status)}
-                                                    className="min-w-0 grow"
-                                                    aria-label={`Other Delivery Status, ${rowLabel}`}
-                                                    aria-required="true"
-                                                    aria-invalid={otherError ? true : undefined}
-                                                    aria-describedby={otherError ? errorsId : undefined}
-                                                    onChange={(e) => api.setCell('purchase_orders', row.key, 'delivery_status', e.target.value)}
-                                                />
-                                                <button
-                                                    type="button"
-                                                    className="btn btn-ghost btn-xs btn-square shrink-0"
-                                                    aria-label={`Back to the status list, ${rowLabel}`}
-                                                    title="Back to the status list"
-                                                    onClick={() => {
-                                                        api.setCell('purchase_orders', row.key, 'delivery_state', '');
-                                                        api.setCell('purchase_orders', row.key, 'delivery_status', '');
-                                                        requestAnimationFrame(() => document.getElementById(deliveryId)?.focus());
-                                                    }}
+                                    lines={[
+                                        <>
+                                            <EntryCell label={label('award_id')} htmlFor={supplierId} width={widthOf('award_id')}>
+                                                <select
+                                                    id={supplierId}
+                                                    className={selectClass(Boolean(supplierError))}
+                                                    value={valid ? current : ''}
+                                                    disabled={choosable.length === 0}
+                                                    aria-label={`${label('award_id')}, ${rowLabel}`}
+                                                    aria-required={optional('purchase_orders.award_id') === false ? true : undefined}
+                                                    aria-invalid={supplierError ? true : undefined}
+                                                    aria-describedby={
+                                                        [choosable.length === 0 ? `${supplierId}-hint` : null, supplierError ? errorsId : null]
+                                                            .filter(Boolean)
+                                                            .join(' ') || undefined
+                                                    }
+                                                    onChange={(e) => api.setCell('purchase_orders', row.key, 'award_id', e.target.value)}
                                                 >
-                                                    <X aria-hidden="true" className="size-4" />
-                                                </button>
-                                            </label>
-                                        ) : (
-                                            <select
-                                                id={deliveryId}
-                                                className={selectClass(Boolean(stateError))}
-                                                value={deliveryState}
-                                                aria-label={`Delivery Status, ${rowLabel}`}
-                                                aria-required={optional('purchase_orders.delivery_state') === false ? true : undefined}
-                                                aria-invalid={stateError ? true : undefined}
-                                                aria-describedby={stateError ? errorsId : undefined}
-                                                onChange={(e) => {
-                                                    api.setCell('purchase_orders', row.key, 'delivery_state', e.target.value);
-                                                    // The description belongs to Other only.
-                                                    if (e.target.value !== 'OTHER' && text(row.values.delivery_status) !== '') {
-                                                        api.setCell('purchase_orders', row.key, 'delivery_status', '');
-                                                    }
-                                                    // Other: the list becomes the text box, ready to type in.
-                                                    if (e.target.value === 'OTHER') {
-                                                        requestAnimationFrame(() => document.getElementById(otherId)?.focus());
-                                                    }
-                                                }}
+                                                    <option value="">Choose…</option>
+                                                    {choosable.map((award) => (
+                                                        <option key={award.key} value={String(award.id)}>
+                                                            {text(award.values.supplier_name)}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                                {choosable.length === 0 && (
+                                                    <FieldHint hintId={`${supplierId}-hint`}>
+                                                        {awaitingSave ? 'Saving...' : 'Add an awarded supplier first.'}
+                                                    </FieldHint>
+                                                )}
+                                            </EntryCell>
+                                            {input('po_number', 'text', 64)}
+                                            <EntryCell
+                                                label={label('delivery_state')}
+                                                htmlFor={isOther ? otherId : deliveryId}
+                                                width={widthOf('delivery_state')}
                                             >
-                                                <option value="">Status…</option>
-                                                {api.config.options.delivery_state.map((option) => (
-                                                    <option key={option.value} value={option.value}>
-                                                        {option.label}
-                                                    </option>
-                                                ))}
-                                            </select>
-                                        )}
-                                    </EntryCell>
-                                    <EntryCell label={label('delivery_date')} htmlFor={deliveryDateId} width={widthOf('delivery_date')}>
-                                        <DatePicker
-                                            id={deliveryDateId}
-                                            value={text(row.values.delivery_date)}
-                                            placeholder="Choose a date"
-                                            ariaLabel={`Delivery Date, ${rowLabel}`}
-                                            className={ENTRY_INPUT_PAD.date}
-                                            // Required once something has been delivered (server: unless Not Delivered or Other).
-                                            required={deliveryState !== '' && deliveryState !== 'NOT_DELIVERED' && !isOther}
-                                            min={text(row.values.ordered_on) || undefined}
-                                            max={today}
-                                            invalid={Boolean(dateError)}
-                                            describedBy={dateError ? errorsId : undefined}
-                                            onChange={(next) => api.setCell('purchase_orders', row.key, 'delivery_date', next)}
-                                        />
-                                    </EntryCell>
-                                    {input('delivery_note', 'text', 100)}
-                                    <EntryValue
-                                        label="Qty Outstanding"
-                                        rowLabel={rowLabel}
-                                        value={outstanding ?? rowDisplay(api.form.display.rows.purchase_orders, row.id)?.quantity_outstanding ?? '—'}
-                                    />
-                                </EntryRow>
+                                                {isOther ? (
+                                                    <label className={cn(inputClass(Boolean(otherError)), 'pe-1')}>
+                                                        <input
+                                                            id={otherId}
+                                                            type="text"
+                                                            maxLength={120}
+                                                            placeholder="Other: describe"
+                                                            value={text(row.values.delivery_status)}
+                                                            className="min-w-0 grow"
+                                                            aria-label={`Other Delivery Status, ${rowLabel}`}
+                                                            aria-required="true"
+                                                            aria-invalid={otherError ? true : undefined}
+                                                            aria-describedby={otherError ? errorsId : undefined}
+                                                            onChange={(e) =>
+                                                                api.setCell('purchase_orders', row.key, 'delivery_status', e.target.value)
+                                                            }
+                                                        />
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-ghost btn-xs btn-square shrink-0"
+                                                            aria-label={`Back to the status list, ${rowLabel}`}
+                                                            title="Back to the status list"
+                                                            onClick={() => {
+                                                                api.setCell('purchase_orders', row.key, 'delivery_state', '');
+                                                                api.setCell('purchase_orders', row.key, 'delivery_status', '');
+                                                                requestAnimationFrame(() => document.getElementById(deliveryId)?.focus());
+                                                            }}
+                                                        >
+                                                            <X aria-hidden="true" className="size-4" />
+                                                        </button>
+                                                    </label>
+                                                ) : (
+                                                    <select
+                                                        id={deliveryId}
+                                                        className={selectClass(Boolean(stateError))}
+                                                        value={deliveryState}
+                                                        aria-label={`Delivery Status, ${rowLabel}`}
+                                                        aria-required={optional('purchase_orders.delivery_state') === false ? true : undefined}
+                                                        aria-invalid={stateError ? true : undefined}
+                                                        aria-describedby={stateError ? errorsId : undefined}
+                                                        onChange={(e) => {
+                                                            api.setCell('purchase_orders', row.key, 'delivery_state', e.target.value);
+                                                            // The description belongs to Other only.
+                                                            if (e.target.value !== 'OTHER' && text(row.values.delivery_status) !== '') {
+                                                                api.setCell('purchase_orders', row.key, 'delivery_status', '');
+                                                            }
+                                                            // Other: the list becomes the text box, ready to type in.
+                                                            if (e.target.value === 'OTHER') {
+                                                                requestAnimationFrame(() => document.getElementById(otherId)?.focus());
+                                                            }
+                                                        }}
+                                                    >
+                                                        <option value="">Status…</option>
+                                                        {api.config.options.delivery_state.map((option) => (
+                                                            <option key={option.value} value={option.value}>
+                                                                {option.label}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                )}
+                                            </EntryCell>
+                                            {input('delivery_note', 'text', 100)}
+                                        </>,
+                                        <>
+                                            {input('quantity_ordered', 'decimal')}
+                                            {input('ordered_on', 'date')}
+                                            {input('quantity_delivered', 'decimal')}
+                                            <EntryCell label={label('delivery_date')} htmlFor={deliveryDateId} width={widthOf('delivery_date')}>
+                                                <DatePicker
+                                                    id={deliveryDateId}
+                                                    value={text(row.values.delivery_date)}
+                                                    placeholder="Choose a date"
+                                                    ariaLabel={`Delivery Date, ${rowLabel}`}
+                                                    className={ENTRY_INPUT_PAD.date}
+                                                    // Required once something has been delivered (server: unless Not Delivered or Other).
+                                                    required={deliveryState !== '' && deliveryState !== 'NOT_DELIVERED' && !isOther}
+                                                    min={text(row.values.ordered_on) || undefined}
+                                                    max={today}
+                                                    invalid={Boolean(dateError)}
+                                                    describedBy={dateError ? errorsId : undefined}
+                                                    onChange={(next) => api.setCell('purchase_orders', row.key, 'delivery_date', next)}
+                                                />
+                                            </EntryCell>
+                                            <EntryValue
+                                                label="Qty Outstanding"
+                                                rowLabel={rowLabel}
+                                                value={
+                                                    outstanding ??
+                                                    rowDisplay(api.form.display.rows.purchase_orders, row.id)?.quantity_outstanding ??
+                                                    '—'
+                                                }
+                                            />
+                                        </>,
+                                    ]}
+                                />
                             );
                         })}
                     </EntryTable>

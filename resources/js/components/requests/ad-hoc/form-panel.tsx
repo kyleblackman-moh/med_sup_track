@@ -12,24 +12,24 @@ const STATE_TEXT: Record<FormSectionState, string> = {
 };
 
 /**
- * The state badge (daisyUI badge): an icon before the text (the text is the
- * signal; the icon is aria-hidden). Not complete is a plain outline badge with
- * an error-coloured icon, so it never reads as a validation error (that is the
- * error colour on the field itself).
+ * Kyle, 2026-12-09: a quiet pill beside the section title (daisyUI badge): an
+ * icon before the text (the text is the signal; the icon is aria-hidden).
+ * Not Complete is a soft warning pill, never the error colour (that is for
+ * the field itself).
  */
-const STATE_BADGE: Record<FormSectionState, { icon: LucideIcon; badge: string; iconTone: string }> = {
-    complete: { icon: CircleCheck, badge: 'badge-soft badge-success', iconTone: '' },
-    incomplete: { icon: CircleAlert, badge: 'badge-outline text-base-content/70', iconTone: 'text-error' },
-    optional: { icon: Minus, badge: 'badge-ghost text-base-content/70', iconTone: '' },
-    blocked: { icon: CircleAlert, badge: 'badge-soft badge-warning', iconTone: '' },
+const STATE_BADGE: Record<FormSectionState, { icon: LucideIcon; badge: string }> = {
+    complete: { icon: CircleCheck, badge: 'badge-soft badge-success' },
+    incomplete: { icon: CircleAlert, badge: 'badge-soft badge-warning' },
+    optional: { icon: Minus, badge: 'badge-ghost text-base-content/70' },
+    blocked: { icon: CircleAlert, badge: 'badge-soft badge-warning' },
 };
 
 function StateBadge({ state, text }: { state: FormSectionState; text: string }) {
-    const { icon: Icon, badge, iconTone } = STATE_BADGE[state];
+    const { icon: Icon, badge } = STATE_BADGE[state];
 
     return (
-        <span className={cn('badge shrink-0 gap-1.5 font-medium capitalize', badge)}>
-            <Icon aria-hidden="true" className={cn('size-3.5 shrink-0', iconTone)} />
+        <span className={cn('badge badge-sm shrink-0 gap-1 font-semibold capitalize', badge)}>
+            <Icon aria-hidden="true" className="size-3.5 shrink-0" />
             {text}
         </span>
     );
@@ -43,34 +43,22 @@ interface FormPanelProps {
 }
 
 /**
- * V2-2: one numbered section of the request form (never collapsible). The
- * number, label, state and note all come from the server (the "form" prop).
- * The anchor is "section-<key>", the target of the progress strip's links.
- * Blueprint (record create/edit form): a flat daisyUI card per section. Its
- * ruled header bar holds the number disc (the position among the visible
- * sections), the title and the state badge, so readiness reads down the left
- * edge like the CMO's checklist; the fields fill the card body.
+ * V2-2: one section of the request form (never collapsible). The label,
+ * state and note come from the server (the "form" prop). The anchor is
+ * "section-<key>", the target of the step bar's links. Kyle, 2026-12-09:
+ * the title sits above its white card with the state pill on the right; no
+ * number disc and no shaded header band (the step bar keeps the numbers).
  */
 export function FormPanel({ section, issues, children }: FormPanelProps) {
     const headingId = useId();
     const numbered = section.number !== undefined && section.number !== null;
 
     return (
-        <section id={`section-${section.key}`} aria-labelledby={headingId} className="card bg-base-100 border-base-300 min-w-0 border">
-            <div className="border-base-300 bg-base-200 rounded-t-box flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b px-4 py-3 md:px-5">
-                <div className="min-w-0 space-y-0.5">
-                    <h2 id={headingId} className="card-title text-lg leading-tight font-bold capitalize">
-                        {numbered && (
-                            <>
-                                <span
-                                    aria-hidden="true"
-                                    className="bg-primary text-primary-content flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-bold tabular-nums"
-                                >
-                                    {section.number}
-                                </span>
-                                <span className="sr-only">{section.number}. </span>
-                            </>
-                        )}
+        <section id={`section-${section.key}`} aria-labelledby={headingId} className="min-w-0 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <div className="min-w-0">
+                    <h2 id={headingId} className="font-display text-xl leading-tight font-semibold capitalize">
+                        {numbered && <span className="sr-only">{section.number}. </span>}
                         {section.label}
                     </h2>
                     {issues.length > 0 && (
@@ -81,18 +69,20 @@ export function FormPanel({ section, issues, children }: FormPanelProps) {
                 </div>
                 <StateBadge state={section.state} text={section.note ?? STATE_TEXT[section.state]} />
             </div>
-            <div className="card-body min-w-0 gap-4 p-4 md:p-5">
-                {issues.length > 0 && (
-                    <ul className="text-error grid gap-1 text-sm" aria-label={`${section.label}: things to fix`}>
-                        {issues.map((issue) => (
-                            <li key={issue.key} className="flex min-w-0 items-start gap-1.5">
-                                <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                                <span className="min-w-0 break-words">{issue.message}</span>
-                            </li>
-                        ))}
-                    </ul>
-                )}
-                {children}
+            <div className="card bg-base-100 border-accent min-w-0 border shadow-sm">
+                <div className="card-body min-w-0 gap-4 p-4 md:p-6">
+                    {issues.length > 0 && (
+                        <ul className="text-error grid gap-1 text-sm" aria-label={`${section.label}: things to fix`}>
+                            {issues.map((issue) => (
+                                <li key={issue.key} className="flex min-w-0 items-start gap-1.5">
+                                    <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                                    <span className="min-w-0 break-words">{issue.message}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                    {children}
+                </div>
             </div>
         </section>
     );

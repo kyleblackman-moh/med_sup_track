@@ -35,25 +35,22 @@ import { AddRowButton, RemoveRowButton, RowsNote } from './row-controls';
  * suppliers, so it is a fixed line, not a choice.
  */
 const SHEET_LINES: { key: string; label: string; span: number }[][] = [
+    // Kyle, 2026-12-09: a structured card of labelled lines: the price and supply, then where it is made, then Remarks.
     [
         { key: 'quantity_offered', label: 'Qty', span: 1 },
         { key: 'unit_price', label: 'Unit Price', span: 1 },
         { key: 'vat_rate', label: 'VAT %', span: 1 },
         { key: 'quantity_available_now', label: 'Ex Stock', span: 1 },
         { key: 'lead_time_days', label: 'Lead Time', span: 1 },
+    ],
+    [
         { key: 'brand', label: 'Brand', span: 1 },
         { key: 'manufacturer', label: 'Manufacturer', span: 1 },
         { key: 'country_of_origin', label: 'Country of Origin', span: 1 },
         { key: 'country_of_manufacture', label: 'Country of Manufacture', span: 1 },
     ],
-    [{ key: 'remarks', label: 'Remarks', span: 9 }],
+    [{ key: 'remarks', label: 'Remarks', span: 1 }],
 ];
-
-/**
- * Kyle, 2026-11-25: the four number columns are narrow and fixed (Lead Time the narrowest);
- * Brand, Manufacturer and Country of Origin share the rest. Remarks has the whole second line.
- */
-const SHEET_COLUMNS = ['7rem', '8rem', '5rem', '7rem', '6rem', undefined, undefined, undefined, undefined];
 
 /** Every message of an entry in one list under it, in the order the block shows the fields. */
 const ERROR_ORDER = [
@@ -221,7 +218,6 @@ export function QuotationSection({ api }: { api: FormApi }) {
                                             onClick={() => api.removeRow('quotations', row.key)}
                                         />
                                     }
-                                    columns={SHEET_COLUMNS}
                                     lines={SHEET_LINES.map((line) =>
                                         line.map((column) => ({
                                             ...column,

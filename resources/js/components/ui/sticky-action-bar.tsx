@@ -24,7 +24,7 @@ export function StickyActionBar({ left, right, className }: StickyActionBarProps
         <div
             data-sticky-bar
             className={cn(
-                'bg-card shadow-card sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-5 py-4 print:hidden',
+                'sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-box border border-accent bg-base-100 px-5 py-3 shadow-lg shadow-base-content/10 print:hidden',
                 className,
             )}
         >

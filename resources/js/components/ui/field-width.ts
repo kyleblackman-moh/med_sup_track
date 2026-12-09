@@ -57,6 +57,7 @@ export const ENTRY_WIDTH: Record<EntryWidth, string> = {
     // Kyle, 2026-11-25: fixed, so the text columns get the room. A short number (a quantity, a %).
     // 2026-11-26: narrower (its input pads 8px, ENTRY_INPUT_PAD), so the orders and awards fit one line.
     'num': 'flex-none basis-16 min-w-16', // 64px
-    // A date picker: "26 Nov 2026" and the calendar icon (its trigger pads 10px), and no wider.
-    'date': 'flex-none basis-30 min-w-30', // 120px
+    // A date picker: "26 Nov 2026" and the calendar icon (its trigger pads 10px). Kyle, 2026-12-09: a little
+    // wider, so the whole date shows beside the icon.
+    'date': 'flex-none basis-34 min-w-34', // 136px
 };

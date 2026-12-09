@@ -170,12 +170,14 @@ it('renders section 1 with the type cards, then the cycle dates and the question
         ->and(RequestSections::CYCLE_END_BEFORE_START)->toBe('The tender cycle end cannot be before its start.');
 });
 
-it('gives the progress strip equal columns whose labels wrap, for up to 12 sections', function () {
+it('keeps the step bar on one row that scrolls inside its bar, for up to 12 sections', function () {
     $strip = file_get_contents(resource_path('js/components/ui/progress-strip.tsx'));
 
     // Kyle, 2026-11-30: the most a form shows is a Change of Manufacturer Tender Variation after a Yes.
     expect(count(RequestSections::visible(ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER, true, true)))->toBe(12)
-        ->and($strip)->toContain('className="relative min-w-0 flex-1"')
-        ->and($strip)->toContain('break-words')
-        ->and($strip)->not->toContain('truncate');
+        // Kyle, 2026-12-09: one calm row of "N. Label" links; with many sections it scrolls, never truncates.
+        ->and($strip)->toContain('max-w-full overflow-x-auto')
+        ->and($strip)->toContain('whitespace-nowrap')
+        ->and($strip)->not->toContain('truncate')
+        ->and($strip)->not->toContain('CircleAlert');
 });

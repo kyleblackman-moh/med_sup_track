@@ -74,26 +74,48 @@ export function SupportingDocuments({ caseId, groups, rules, readOnly = false, r
                 )}
             </div>
 
-            <div className="@container min-w-0">
-                <div className="grid gap-3 @min-[32rem]:grid-cols-2 @min-[56rem]:grid-cols-4">
-                    {groups.map((group) => (
-                        <DocumentCell
-                            key={group.purpose}
-                            caseId={caseId}
-                            group={group}
-                            rules={rules}
-                            readOnly={readOnly || group.read_only === true}
-                            reloadProps={reloadProps}
-                            onBusyChange={(busy) => setBusyCells((n) => Math.max(0, n + (busy ? 1 : -1)))}
-                        />
-                    ))}
-                </div>
+            {/* Kyle, 2026-12-09: one row per document type, Row first; the table scrolls inside its box on a phone. */}
+            <div className="border-accent rounded-box max-w-full overflow-x-auto border">
+                <table className="table-sm table">
+                    <caption className="sr-only">Supporting Documents</caption>
+                    <thead>
+                        <tr className="bg-accent/45 text-base-content border-accent text-xs font-semibold tracking-wide uppercase">
+                            <th scope="col" className="w-16">
+                                Row
+                            </th>
+                            <th scope="col">Document Type</th>
+                            <th scope="col">File Name</th>
+                            <th scope="col" className="w-28">
+                                Status
+                            </th>
+                            <th scope="col" className="w-40 text-end">
+                                Actions
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {groups.map((group, index) => (
+                            <DocumentCell
+                                key={group.purpose}
+                                row={index + 1}
+                                caseId={caseId}
+                                group={group}
+                                rules={rules}
+                                readOnly={readOnly || group.read_only === true}
+                                reloadProps={reloadProps}
+                                onBusyChange={(busy) => setBusyCells((n) => Math.max(0, n + (busy ? 1 : -1)))}
+                            />
+                        ))}
+                    </tbody>
+                </table>
             </div>
         </section>
     );
 }
 
 interface DocumentCellProps {
+    /** Its row number in the table (1-based). */
+    row: number;
     caseId: string;
     group: DocumentGroup;
     rules?: UploadRules;
@@ -107,7 +129,7 @@ interface DocumentCellProps {
  * file shows its progress, then "Checking" while the server scans it, then
  * "Ready", or a friendly failure with Retry. Changes are announced politely.
  */
-function DocumentCell({ caseId, group, rules, readOnly, reloadProps, onBusyChange }: DocumentCellProps) {
+function DocumentCell({ row, caseId, group, rules, readOnly, reloadProps, onBusyChange }: DocumentCellProps) {
     const uploads = useDocumentUploads({
         caseId,
         purpose: group.purpose,
@@ -169,73 +191,76 @@ function DocumentCell({ caseId, group, rules, readOnly, reloadProps, onBusyChang
     const nothing = uploads.items.length === 0 && group.documents.length === 0;
 
     return (
-        <article aria-labelledby={titleId} className="border-base-300 bg-base-200 rounded-box grid min-w-0 content-start gap-2 border p-3">
-            <header className="flex flex-wrap items-center justify-between gap-2">
-                <h3 id={titleId} className="text-sm leading-snug font-semibold capitalize">
+        <tr className="border-accent align-top">
+            <td className="text-base-content/70 tabular-nums">{row}</td>
+            <th scope="row" className="min-w-48 font-normal">
+                <span id={titleId} className="block text-sm leading-snug font-semibold capitalize">
                     {group.label}
-                </h3>
-                {group.is_required ? (
-                    <span className="badge badge-sm badge-outline capitalize">Required</span>
-                ) : (
-                    <span className="text-base-content/60 text-helper capitalize">Optional</span>
+                </span>
+                {/* Kyle, 2026-12-08: the category's description shows under its heading. */}
+                {group.hint && (
+                    <span id={hintId} className="text-base-content/70 text-helper block">
+                        {group.hint}
+                    </span>
                 )}
-            </header>
-            {/* Kyle, 2026-12-08: the category's description shows under its heading. */}
-            {group.hint && (
-                <p id={hintId} className="text-base-content/70 text-helper">
-                    {group.hint}
+            </th>
+            <td className="min-w-56">
+                {nothing ? (
+                    <p className="text-base-content/60 text-sm">No file attached.</p>
+                ) : (
+                    <ul className="grid gap-2" aria-label={`Files: ${group.label}`}>
+                        {uploads.items.map((item) => (
+                            <UploadRow key={item.key} item={item} onRetry={() => retry(item)} onDismiss={() => uploads.dismiss(item.key)} />
+                        ))}
+                        {group.documents.map((doc) => (
+                            <DocumentRow key={doc.id} caseId={caseId} doc={doc} readOnly={readOnly} onReplace={() => open(doc)} />
+                        ))}
+                    </ul>
+                )}
+                {note && <p className="text-base-content/70 text-helper mt-1">{note}</p>}
+            </td>
+            <td>
+                {group.is_required ? (
+                    <span className="badge badge-sm badge-soft badge-warning capitalize">Required</span>
+                ) : (
+                    <span className="badge badge-sm badge-ghost text-base-content/70 capitalize">Optional</span>
+                )}
+            </td>
+            <td className="text-end">
+                {canUpload && (
+                    <>
+                        {/* The hidden input is the real file control; the button opens it. */}
+                        <input
+                            ref={inputRef}
+                            id={`upload-${group.purpose}`}
+                            type="file"
+                            multiple
+                            accept="application/pdf,.pdf"
+                            aria-label={`Choose files for ${group.label}`}
+                            className="sr-only"
+                            tabIndex={-1}
+                            aria-hidden
+                            onChange={(e) => {
+                                onChosen(Array.from(e.target.files ?? []));
+                                e.target.value = ''; // so choosing the same file again fires onChange
+                            }}
+                        />
+                        <button
+                            type="button"
+                            className="btn btn-sm btn-outline btn-secondary capitalize"
+                            aria-describedby={group.hint ? hintId : undefined}
+                            onClick={() => open(null)}
+                        >
+                            <Upload className="size-4" aria-hidden />
+                            Choose File<span className="sr-only"> for {group.label}</span>
+                        </button>
+                    </>
+                )}
+                <p aria-live="polite" className="sr-only">
+                    {uploads.announcement}
                 </p>
-            )}
-
-            {canUpload && (
-                <div>
-                    {/* The hidden input is the real file control; the button opens it. */}
-                    <input
-                        ref={inputRef}
-                        id={`upload-${group.purpose}`}
-                        type="file"
-                        multiple
-                        accept="application/pdf,.pdf"
-                        aria-label={`Choose files for ${group.label}`}
-                        className="sr-only"
-                        tabIndex={-1}
-                        aria-hidden
-                        onChange={(e) => {
-                            onChosen(Array.from(e.target.files ?? []));
-                            e.target.value = ''; // so choosing the same file again fires onChange
-                        }}
-                    />
-                    <button
-                        type="button"
-                        className="btn btn-sm capitalize"
-                        aria-describedby={group.hint ? hintId : undefined}
-                        onClick={() => open(null)}
-                    >
-                        <Upload className="size-4" aria-hidden />
-                        Choose File<span className="sr-only"> for {group.label}</span>
-                    </button>
-                </div>
-            )}
-
-            {note && <p className="text-base-content/70 text-helper">{note}</p>}
-
-            {nothing ? (
-                <p className="text-base-content/60 text-helper">No file yet.</p>
-            ) : (
-                <ul className="grid gap-2" aria-label={`Files: ${group.label}`}>
-                    {uploads.items.map((item) => (
-                        <UploadRow key={item.key} item={item} onRetry={() => retry(item)} onDismiss={() => uploads.dismiss(item.key)} />
-                    ))}
-                    {group.documents.map((doc) => (
-                        <DocumentRow key={doc.id} caseId={caseId} doc={doc} readOnly={readOnly} onReplace={() => open(doc)} />
-                    ))}
-                </ul>
-            )}
-
-            <p aria-live="polite" className="sr-only">
-                {uploads.announcement}
-            </p>
-        </article>
+            </td>
+        </tr>
     );
 }
 

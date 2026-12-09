@@ -1,5 +1,4 @@
 import { cn } from '@/lib/utils';
-import { CircleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 export interface ProgressItem {
@@ -81,17 +80,14 @@ function useCurrentSection(hrefs: string[], strip: React.RefObject<HTMLElement |
 }
 
 /**
- * The form progress strip (design.md section 7, 0.7.3): it shows WHERE THE
- * USER IS on the form, not what is complete (each section's state pill shows
- * that). One column per VISIBLE section with a 36px circular marker, a 3px
- * connector to the next marker and a 14px/500 centred label below. Current:
- * solid --primary at 40px with the number, the label bold in --primary,
- * aria-current="step". Passed: solid --primary with the number. Ahead: a
- * tinted circle with the number in --muted-foreground. The connector is
- * --primary up to the current marker, --border after it. Each marker and
- * label is one plain link to its section. Below md only the markers show,
- * plus the current label. The items, their order and labels come from the
- * server; nothing here knows about completion or readiness.
+ * Kyle, 2026-12-09: the form's step bar. It shows WHERE THE USER IS on the
+ * form, not what is complete (each section's state pill shows that). One row
+ * of quiet links, "1. Request Type", in a white bordered bar; the current one
+ * is a soft tinted pill (aria-current="step"). A section with something to fix
+ * carries a small warning dot (and says so to screen readers). With many
+ * sections the row scrolls inside the bar; labels never wrap or truncate.
+ * The items, their order and labels come from the server; nothing here knows
+ * about completion or readiness.
  */
 export function ProgressStrip({ items, label = 'Form progress' }: { items: ProgressItem[]; label?: string }) {
     const ref = useRef<HTMLElement>(null);
@@ -101,57 +97,26 @@ export function ProgressStrip({ items, label = 'Form progress' }: { items: Progr
     );
 
     return (
-        <nav ref={ref} aria-label={label}>
-            <ol className="flex">
+        <nav ref={ref} aria-label={label} className="bg-base-100 border-accent rounded-box max-w-full overflow-x-auto border p-1.5 shadow-sm">
+            <ol className="flex min-w-max items-center justify-between gap-1">
                 {items.map((item, i) => {
                     const isCurrent = i === current;
-                    const passed = i < current;
-                    const last = i === items.length - 1;
 
                     return (
-                        <li key={item.key} className="relative min-w-0 flex-1">
-                            {/* The connector to the next marker, centred on the 40px marker row; decorative. */}
-                            {!last && (
-                                <span
-                                    aria-hidden="true"
-                                    className={cn(
-                                        'absolute top-[18.5px] left-1/2 h-[3px] w-full rounded-full motion-safe:transition-colors motion-safe:duration-200',
-                                        i < current ? 'bg-primary' : 'bg-border',
-                                    )}
-                                />
-                            )}
+                        <li key={item.key} className="min-w-0">
                             <a
                                 href={item.href}
                                 aria-current={isCurrent ? 'step' : undefined}
-                                className="focus-visible:ring-ring group relative flex flex-col items-center gap-2 rounded-lg px-1 py-0.5 text-center outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
+                                className={cn(
+                                    'rounded-field focus-visible:outline-primary flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium whitespace-nowrap outline-offset-2 focus-visible:outline-2 motion-safe:transition-colors',
+                                    isCurrent ? 'bg-accent/70 text-secondary font-semibold' : 'text-base-content/70 hover:bg-base-200 hover:text-base-content',
+                                )}
                             >
-                                <span className="relative flex h-10 items-center justify-center">
-                                    {item.problem && (
-                                        // A shape, not only a colour: the alert icon on the marker's corner.
-                                        <CircleAlert
-                                            aria-hidden="true"
-                                            className="text-error bg-base-100 absolute top-0 left-1/2 z-10 ms-3 size-4 rounded-full"
-                                        />
-                                    )}
-                                    <span
-                                        aria-hidden="true"
-                                        className={cn(
-                                            'flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold tabular-nums motion-safe:transition-colors motion-safe:duration-200',
-                                            passed && 'bg-primary text-primary-foreground',
-                                            !passed && !isCurrent && 'bg-muted text-muted-foreground border',
-                                            isCurrent && 'bg-primary text-primary-foreground size-10 text-base shadow-xs',
-                                        )}
-                                    >
-                                        {item.number ?? i + 1}
-                                    </span>
-                                </span>
-                                <span className={cn('text-sm leading-snug font-medium', !isCurrent && 'sr-only md:not-sr-only')}>
-                                    <span className={cn('break-words group-hover:underline', isCurrent ? 'text-primary font-bold' : 'text-muted-foreground')}>
-                                        {item.label}
-                                    </span>
-                                    {isCurrent && <span className="sr-only">, current section</span>}
-                                    {item.problem && <span className="sr-only">, has items to fix</span>}
-                                </span>
+                                <span className="tabular-nums">{item.number ?? i + 1}.</span>
+                                <span>{item.label}</span>
+                                {item.problem && <span aria-hidden="true" className="status status-warning" />}
+                                {isCurrent && <span className="sr-only">, current section</span>}
+                                {item.problem && <span className="sr-only">, has items to fix</span>}
                             </a>
                         </li>
                     );

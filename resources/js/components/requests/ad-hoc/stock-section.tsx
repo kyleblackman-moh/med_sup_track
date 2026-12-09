@@ -94,7 +94,7 @@ export function StockSection({ api }: { api: FormApi }) {
                             caption="Stock Items"
                             breakpoint="65rem"
                             columns={columns}
-                            rowHeading="Item"
+                            narrowRowLabel
                             empty={rows.length === 0 && <RowsNote>No items yet.</RowsNote>}
                             addAction={
                                 <AddRowButton label="Add Item" disabled={rows.length >= cap} cap={cap} onClick={() => api.addRow('stock_expiries')} />
@@ -114,6 +114,7 @@ export function StockSection({ api }: { api: FormApi }) {
                                     <EntryRow
                                         key={row.key}
                                         label={rowLabel}
+                                        short={String(index + 1)}
                                         errors={errors}
                                         errorsId={errorsId}
                                         remove={
