@@ -119,7 +119,8 @@ Route::middleware(['auth', 'case.area', 'can:'.Permission::CaseSubmit->value])
             ->middleware('throttle:60,1')->name('documents.download');
     });
 
-Route::bind('queryCase', fn (string $value) => QueryAccess::caseForQueryWork($value, request()->user()) ?? abort(404));
+// Kyle, 2026-12-09: the drug-name address key or a bare id (ProcurementCase::idFromUrlKey).
+Route::bind('queryCase', fn (string $value) => QueryAccess::caseForQueryWork(ProcurementCase::idFromUrlKey($value), request()->user()) ?? abort(404));
 
 // Staff case pages (slice 9a), read-only. 403 without CasePolicy::viewStaffCases;
 // hidden and DRAFT cases are 404 through the global scope on route model binding.

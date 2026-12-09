@@ -649,3 +649,34 @@ it('groups the priority buttons in a rounded border with dividers', function () 
     expect($picker)->toContain('join border-accent divide-accent rounded-field divide-x border')
         ->and($picker)->toContain("'btn btn-xs join-item border-0 capitalize'");
 });
+
+// Kyle, 2026-12-09: the case page's address reads the drug name, then the id.
+it('builds a drug-name address key and reads the id back from it', function () {
+    $id = '01M9AZCNTE102MXHVDYDR94QV8';
+
+    expect(ProcurementCase::urlKey($id, 'Panadol 500mg Tablets'))->toBe('panadol-500mg-tablets-01m9azcnte102mxhvdydr94qv8')
+        ->and(ProcurementCase::urlKey($id, 'Amoxicillin/Clavulanate 625 mg'))->toBe('amoxicillin-clavulanate-625-mg-01m9azcnte102mxhvdydr94qv8')
+        ->and(ProcurementCase::urlKey($id, null))->toBe('request-01m9azcnte102mxhvdydr94qv8')
+        ->and(ProcurementCase::urlKey($id, '   '))->toBe('request-01m9azcnte102mxhvdydr94qv8')
+        ->and(strlen(Str::beforeLast(ProcurementCase::urlKey($id, str_repeat('paracetamol ', 20)), '-')))->toBeLessThanOrEqual(ProcurementCase::URL_NAME_MAX)
+        ->and(ProcurementCase::idFromUrlKey('panadol-500mg-01m9azcnte102mxhvdydr94qv8'))->toBe('01m9azcnte102mxhvdydr94qv8')
+        ->and(ProcurementCase::idFromUrlKey('01m9azcnte102mxhvdydr94qv8'))->toBe('01m9azcnte102mxhvdydr94qv8')
+        ->and(ProcurementCase::idFromUrlKey('panadol'))->toBe('panadol');
+});
+
+it('opens the case page at its drug-name address, and still at a bare id', function () {
+    $case = staffCase();
+    $case->requisition()->updateOrCreate([], ['item_description' => 'Panadol 500mg']);
+    $cmo = caseUser(Role::Cmo);
+    $key = ProcurementCase::urlKey($case->id, 'Panadol 500mg');
+
+    expect(ownProps($this->actingAs($cmo)->get("/cases/{$key}")->assertOk())['case']['url_key'])->toBe($key);
+    $this->actingAs($cmo)->get("/cases/{$case->id}")->assertOk();
+    $this->actingAs($cmo)->get("/cases/old-name-{$case->id}")->assertOk();
+    $this->actingAs($cmo)->get('/cases/panadol')->assertNotFound();
+    $this->actingAs($cmo)->get(route('cases.print', $key))->assertOk();
+
+    $show = file_get_contents(resource_path('js/pages/cases/show.tsx'));
+    expect($show)->toContain("route('cases.show', detail.url_key, false)")
+        ->toContain('router.replace({ url: canonical');
+});

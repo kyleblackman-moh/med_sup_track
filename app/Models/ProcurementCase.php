@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use LogicException;
 
 /**
@@ -45,6 +46,50 @@ class ProcurementCase extends Model
         'description',
         'procurement_type_id',
     ];
+
+    /** Kyle, 2026-12-09: the longest drug-name part of a case's web address. */
+    public const URL_NAME_MAX = 40;
+
+    /** Kyle, 2026-12-09: the name part when the request has no item description yet. */
+    public const URL_NAME_FALLBACK = 'request';
+
+    /**
+     * Kyle, 2026-12-09: the case's web address key, the drug name then the full id
+     * ("panadol-500mg-01m9azcnte102mxhvdydr94qv8"). The name is for reading only; the
+     * id finds the case, so two requests for one drug never share an address and an
+     * edited description never breaks a link (the case page redirects to the current one).
+     */
+    public static function urlKey(string $id, ?string $itemDescription): string
+    {
+        $name = Str::slug(Str::limit(str_replace(['/', '\\', '+'], ' ', (string) $itemDescription), 120, '')); // "A/B" reads "a-b"
+        if (strlen($name) > self::URL_NAME_MAX) {
+            $cut = substr($name, 0, self::URL_NAME_MAX);
+            $name = rtrim(str_contains($cut, '-') ? substr($cut, 0, (int) strrpos($cut, '-')) : $cut, '-');
+        }
+
+        return ($name !== '' ? $name : self::URL_NAME_FALLBACK).'-'.strtolower($id);
+    }
+
+    /** Kyle, 2026-12-09: the id at the end of a web address key; a bare id is returned as it is. */
+    public static function idFromUrlKey(string $value): string
+    {
+        return preg_match('/(?:^|-)([0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26})$/', $value, $m) === 1 ? strtolower($m[1]) : $value;
+    }
+
+    /** Kyle, 2026-12-09: this case's web address key (urlKey), from its requisition. */
+    public function caseUrlKey(): string
+    {
+        return self::urlKey((string) $this->getKey(), $this->requisition?->item_description);
+    }
+
+    /**
+     * Kyle, 2026-12-09: a {procurementCase} in an address may be the drug-name key or a bare id; the id
+     * finds it, through the global scopes as before (hidden and DRAFT cases stay 404).
+     */
+    public function resolveRouteBinding($value, $field = null)
+    {
+        return parent::resolveRouteBinding($field === null ? self::idFromUrlKey((string) $value) : $value, $field);
+    }
 
     /** Depth of nested allowStatusWrite() blocks; status writes are allowed while > 0. */
     private static int $statusWriteDepth = 0;

@@ -251,7 +251,8 @@ final class StaffCaseDetail
 
         return [
             'query_only' => true,
-            'case' => [...StaffCaseSummary::fields($case), 'item_description' => null, 'category' => null, 'file_no' => null],
+            // Kyle, 2026-12-09: url_key is the bare id here: the address never names the item to a query-only viewer.
+            'case' => [...StaffCaseSummary::fields($case), 'url_key' => (string) $case->getKey(), 'item_description' => null, 'category' => null, 'file_no' => null],
             'next_step' => null,
             'file_no_default' => null,
             'legal_form' => null,

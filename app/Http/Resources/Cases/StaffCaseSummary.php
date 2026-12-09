@@ -28,6 +28,8 @@ final class StaffCaseSummary
         return [
             'id' => $case->id,
             'reference_no' => $case->reference_no,
+            // Kyle, 2026-12-09: the case page's address key (drug name, then the id).
+            'url_key' => $case->caseUrlKey(),
             'organisation' => $case->organisation?->name,
             'procurement_type' => $case->procurementType?->name,
             'type_tone' => ProcurementTypeProfile::tone($case->procurementType?->code), // Kyle, 2026-12-09

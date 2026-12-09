@@ -42,7 +42,7 @@ import {
 } from '@/types/cases';
 import { type RequestSummaryView } from '@/types/summary';
 import { type CaseTracking } from '@/types/tracking';
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import {
     ArrowRight,
     ArrowUp,
@@ -240,9 +240,18 @@ export default function CaseShow({
     queries,
     can,
 }: Props) {
+    // Kyle, 2026-12-09: the address bar reads the drug name ("/cases/panadol-500mg-<id>"), also when the page
+    // was opened from an older link with the bare id. No new request: the page and its props stay as they are.
+    useEffect(() => {
+        const canonical = route('cases.show', detail.url_key, false);
+        if (window.location.pathname !== canonical) {
+            router.replace({ url: canonical + window.location.search + window.location.hash, preserveScroll: true, preserveState: true });
+        }
+    }, [detail.url_key]);
+
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Application Requests', href: route('cases.index') },
-        { title: detail.reference_no ?? 'Case', href: route('cases.show', detail.id) },
+        { title: detail.reference_no ?? 'Case', href: route('cases.show', detail.url_key) },
     ];
 
     const din = typeof detail.requisition?.din === 'string' ? detail.requisition.din : null;

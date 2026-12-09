@@ -217,6 +217,9 @@ class StaffCaseController extends Controller
         $user = $request->user();
         $case = $queryCase;
 
+        // Kyle, 2026-12-09: the page opens at its drug-name address ("/cases/panadol-<id>") or at a bare
+        // id (older links); the page then shows the current address (url_key) in the address bar.
+
         Bell::markCaseRead($user, (string) $case->getKey());
 
         return Inertia::render('cases/show', Gate::forUser($user)->allows('view', $case)

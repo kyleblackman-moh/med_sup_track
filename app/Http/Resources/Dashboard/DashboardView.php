@@ -311,7 +311,10 @@ final class DashboardView
             return [
                 ...$item,
                 // Kyle, 2026-11-27: a query task opens the case on its Queries tab.
-                'href' => route('cases.show', str_starts_with($item['step'], 'query_') ? [$item['case_id'], 'tab' => 'queries'] : $item['case_id'], false),
+                // Kyle, 2026-12-09: the drug-name address (ProcurementCase::urlKey).
+                'href' => route('cases.show', str_starts_with($item['step'], 'query_')
+                    ? [ProcurementCase::urlKey($item['case_id'], $item['item_description'] ?? null), 'tab' => 'queries']
+                    : ProcurementCase::urlKey($item['case_id'], $item['item_description'] ?? null), false),
                 'type_label' => $case?->procurementType?->name,
                 'type_tone' => ProcurementTypeProfile::tone($case?->procurementType?->code), // Kyle, 2026-12-09
                 'waiting' => self::waiting($item['days_waiting']),

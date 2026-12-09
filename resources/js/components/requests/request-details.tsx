@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 import { type StatusTone } from '@/types/cases';
 import { type RequestSummaryView, type SummaryBlock, type SummaryFieldsBlock, type SummaryTableBlock } from '@/types/summary';
 import { ChevronDown, NotebookText, TriangleAlert } from 'lucide-react';
-import { Fragment, type ReactNode, useId, useState } from 'react';
+import { Fragment, useId, useState } from 'react';
 
 type SummarySection = RequestSummaryView['sections'][number];
 
@@ -25,27 +25,6 @@ const AWARD_COUNT = 'No. of Suppliers Awarded';
 const AWARD_TOTAL = 'Total Cost of the Awards';
 /** Orders: the two notes shown in the card's footer line. */
 const ORDER_NOTES = ['Issues Affecting the Tender Qty', 'Outstanding Order Note'];
-
-/**
- * The columns each table shows in its row, by the server's caption; the rest
- * open in the details row underneath. A table not listed here shows its first
- * five columns when it has more than six, otherwise every column and no arrow.
- */
-const MAIN_COLUMNS: Record<string, string[]> = {
-    'Awarded Suppliers': ['supplier_name', 'quantity_awarded', 'unit_cost', 'percentage', 'line_cost'],
-    'Purchase Orders Under the Original Tender': ['supplier', 'po_number', 'quantity_ordered', 'quantity_delivered', 'delivery_status'],
-    'Approved Tender Excesses': ['supplier', 'po_number', 'quantity_ordered', 'quantity_delivered', 'delivery_status'],
-    'Stock Items': ['item_name', 'quantity', 'expiry_date'],
-    Quotations: ['supplier_name', 'quantity_offered', 'unit_price', 'total_price', 'lead_time_days'],
-};
-
-function splitColumns(table: SummaryTableBlock) {
-    const listed = MAIN_COLUMNS[table.caption];
-    const main = listed ? table.columns.filter((c) => listed.includes(c.key)) : table.columns.length > 6 ? table.columns.slice(0, 5) : table.columns;
-    const keys = new Set(main.map((c) => c.key));
-
-    return { main, details: table.columns.filter((c) => !keys.has(c.key)) };
-}
 
 const isFields = (b: SummaryBlock): b is SummaryFieldsBlock => b.type === 'fields';
 const isTable = (b: SummaryBlock): b is SummaryTableBlock => b.type === 'table';
@@ -221,23 +200,12 @@ function FieldGrid({ items }: { items: { label: string; value: string }[] }) {
     );
 }
 
+/**
+ * Kyle, 2026-12-09: every column sits in the row (Awarded Suppliers, the orders, Stock Items and the
+ * Quotations): compact cells and headers that wrap onto two lines keep the table narrow, so there is no
+ * Details drop-down. A table wider than the screen scrolls sideways.
+ */
 function DetailTable({ table, captioned }: { table: SummaryTableBlock; captioned: boolean }) {
-    const baseId = useId();
-    const [open, setOpen] = useState<Set<number>>(new Set());
-    const { main, details } = splitColumns(table);
-    const expandable = details.length > 0 && table.rows.length > 0;
-
-    const toggle = (i: number) =>
-        setOpen((rows) => {
-            const next = new Set(rows);
-            if (next.has(i)) {
-                next.delete(i);
-            } else {
-                next.add(i);
-            }
-            return next;
-        });
-
     return (
         <div className="border-accent/60 min-w-0 border-b last:border-b-0">
             {captioned && (
@@ -249,131 +217,41 @@ function DetailTable({ table, captioned }: { table: SummaryTableBlock; captioned
                 <p className="text-base-content/70 px-6 py-4 text-sm">{table.empty}</p>
             ) : (
                 <div className="max-w-full overflow-x-auto print:overflow-visible">
-                    <table className="table">
+                    <table className="table-sm table">
                         <caption className="sr-only">{table.caption}</caption>
                         <thead>
                             <tr className={HEAD_ROW}>
-                                <th scope="col" className="ps-6">
+                                <th scope="col" className="ps-6 pe-2 align-bottom">
                                     Row
                                 </th>
-                                {main.map((column) => (
-                                    <th key={column.key} scope="col" className="whitespace-nowrap">
+                                {table.columns.map((column) => (
+                                    <th key={column.key} scope="col" className="min-w-16 px-2 align-bottom leading-tight last:pe-6">
                                         {column.label}
                                     </th>
                                 ))}
-                                {expandable && (
-                                    <th scope="col" className="pe-6 text-right">
-                                        Details
-                                    </th>
-                                )}
                             </tr>
                         </thead>
                         <tbody>
-                            {table.rows.map((row, i) => {
-                                const isOpen = open.has(i);
-                                const detailsId = `${baseId}-row-${i}`;
-                                const name = row.cells[main[0]?.key] ?? row.label;
-
-                                return (
-                                    <Fragment key={row.label}>
-                                        <tr
-                                            className={cn(
-                                                'border-accent/50',
-                                                expandable && 'hover:bg-base-200/40 focus-within:bg-base-200/40 cursor-pointer transition-colors',
-                                            )}
-                                            // Kyle, 2026-12-08: a click anywhere on the row opens its details (the arrow is the keyboard control).
-                                            onClick={expandable ? () => toggle(i) : undefined}
-                                        >
-                                            <td className="text-base-content/80 ps-6 font-mono text-sm tabular-nums">{i + 1}</td>
-                                            {main.map((column, c) =>
-                                                c === 0 ? (
-                                                    <th key={column.key} scope="row" className="text-left font-semibold whitespace-nowrap">
-                                                        {row.cells[column.key]}
-                                                    </th>
-                                                ) : (
-                                                    <td key={column.key} className="tabular-nums">
-                                                        <Cell value={row.cells[column.key]} tone={row.tones?.[column.key]} />
-                                                    </td>
-                                                ),
-                                            )}
-                                            {expandable && (
-                                                <td className="pe-6 text-right print:hidden">
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-sm btn-square bg-base-100 border-accent text-secondary"
-                                                        aria-expanded={isOpen}
-                                                        aria-controls={detailsId}
-                                                        aria-label={`${isOpen ? 'Hide' : 'Show'} details for ${name}`}
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            toggle(i);
-                                                        }}
-                                                    >
-                                                        <ChevronDown
-                                                            className={cn('size-4 motion-safe:transition-transform', isOpen && 'rotate-180')}
-                                                            aria-hidden="true"
-                                                        />
-                                                    </button>
-                                                </td>
-                                            )}
-                                        </tr>
-                                        {expandable && (
-                                            <tr id={detailsId} className={cn('bg-base-200/25 print:table-row', isOpen ? 'table-row' : 'hidden')}>
-                                                <td colSpan={main.length + 2} className="p-4">
-                                                    <DetailsTable
-                                                        caption={`Details: ${name}`}
-                                                        columns={details}
-                                                        cells={row.cells}
-                                                        tones={row.tones}
-                                                    />
-                                                </td>
-                                            </tr>
-                                        )}
-                                    </Fragment>
-                                );
-                            })}
+                            {table.rows.map((row, i) => (
+                                <tr key={row.label} className="border-accent/50">
+                                    <td className="text-base-content/80 ps-6 pe-2 align-top font-mono text-sm tabular-nums">{i + 1}</td>
+                                    {table.columns.map((column, c) =>
+                                        c === 0 ? (
+                                            <th key={column.key} scope="row" className="px-2 text-left align-top font-semibold break-words last:pe-6">
+                                                {row.cells[column.key]}
+                                            </th>
+                                        ) : (
+                                            <td key={column.key} className="px-2 align-top break-words whitespace-pre-line tabular-nums last:pe-6">
+                                                <Cell value={row.cells[column.key]} tone={row.tones?.[column.key]} />
+                                            </td>
+                                        ),
+                                    )}
+                                </tr>
+                            ))}
                         </tbody>
                     </table>
                 </div>
             )}
-        </div>
-    );
-}
-
-function DetailsTable({
-    caption,
-    columns,
-    cells,
-    tones,
-}: {
-    caption: string;
-    columns: { key: string; label: string }[];
-    cells: Record<string, string>;
-    tones?: Record<string, StatusTone>;
-}): ReactNode {
-    return (
-        <div className="border-accent bg-base-100 rounded-field max-w-full overflow-x-auto border">
-            <table className="table-sm table">
-                <caption className="sr-only">{caption}</caption>
-                <thead>
-                    <tr className={HEAD_ROW}>
-                        {columns.map((column) => (
-                            <th key={column.key} scope="col" className="whitespace-nowrap">
-                                {column.label}
-                            </th>
-                        ))}
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr>
-                        {columns.map((column) => (
-                            <td key={column.key} className="break-words whitespace-pre-line tabular-nums">
-                                <Cell value={cells[column.key]} tone={tones?.[column.key]} />
-                            </td>
-                        ))}
-                    </tr>
-                </tbody>
-            </table>
         </div>
     );
 }

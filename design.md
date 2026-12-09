@@ -105,13 +105,48 @@ Theme rules: MOH blue leads; navy is structure; sky and lime are fills only; for
 
 The SERVER decides the tone. DTOs send `status_label` and `status_tone`; React maps tone to classes and never interprets status codes or role names.
 
-| Tone | Background | Text | Contrast | Used for (internal statuses) |
-|---|---|---|---|---|
-| neutral | #eef3f8 | #5a6675 | 5.24 | DRAFT, CLOSED, WITHDRAWN |
-| info | #e6f1fa | #005a99 | 6.27 | SUBMITTED, CMO_INTAKE, IN_REVIEW, READY_FOR_FILE, FILE_PREPARED, WITH_LEGAL, WITH_PS |
-| success | #eef6e3 | #3d5e16 | 6.73 | NON_OBJECTION_GRANTED, LETTER_ISSUED |
-| warning | #fef3c7 | #92400e | 6.37 | RETURNED_TO_CMO (and "Hardcopy due") |
-| danger | #fee2e2 | #991b1b | 6.80 | REJECTED_FINAL |
+Kyle, 2026-12-09: every status has its own colour, the same everywhere it shows. The colours live in one place, the "moh" theme in `resources/css/app.css` (the status palette and the request-type palette); change a line there and every badge using it follows. Contrast is the text on its own background, all >= 4.5:1.
+
+**Staff statuses** (CaseStatus::tone). The five semantic tones use the tint/text pairs below; the others draw the colour as text on a 10% tint of itself (`bg-status-<tone>/10 text-status-<tone>`).
+
+| Status | Tone | Colour | Contrast |
+|---|---|---|---|
+| DRAFT | neutral | #5a6675 on #eef3f8 | 5.24 |
+| SUBMITTED | info | #005a99 on #e6f1fa | 6.27 |
+| CMO_INTAKE | indigo | #17606e | 6.1 |
+| IN_REVIEW | violet | #6d28d9 | 6.0 |
+| READY_FOR_FILE | teal | #0f766e | 4.8 |
+| FILE_PREPARED | cyan | #0e7490 | 4.7 |
+| WITH_LEGAL | purple | #643e0d | 8.6 |
+| WITH_PS | fuchsia | #a21caf | 5.4 |
+| NON_OBJECTION_GRANTED | success | #3d5e16 on #eef6e3 | 6.73 |
+| LETTER_ISSUED | lime | #3f6212 | 6.1 |
+| CLOSED | slate | #475569 | 6.5 |
+| RETURNED_TO_CMO | warning | #92400e on #fef3c7 | 6.37 |
+| RETRACTED | orange | #c2410c | 4.7 |
+| WITHDRAWN | stone | #57534e | 7.0 |
+| REJECTED_FINAL | danger | #991b1b on #fee2e2 | 6.80 |
+
+**Vendor groups** (CaseStatus::vendorTone): Draft neutral, Submitted info, Under Review violet (every internal stage, so no stage shows through colour), Non-Objection Granted success, Closed slate, Withdrawn stone, Not Approved danger, Retracted orange.
+
+**Who holds the file** (ActionOwner, the list pill): CMO indigo, Technocrats violet, CAB teal, Legal purple, PS fuchsia, a vendor to action orange (it waits on the vendor, as Retracted does). An outcome shows its status tone.
+
+### Request-type colours
+
+Kyle, 2026-12-09: one colour per request type, the same everywhere it shows (the lists, the dashboard To Do table, the request page and the form header). The server sends the tone (ProcurementTypeProfile::TONES); TypeBadge maps it to the request-type palette (`--type-<tone>`). A type badge is a solid fill with white text, so it never reads as a status pill (a tint with a dot). Contrast is white text on the fill.
+
+| Request type | Tone | Fill | Contrast |
+|---|---|---|---|
+| Ad Hoc - Emergency | emergency | #b91c1c (keeps its siren icon) | 6.5 |
+| Ad Hoc - Tender Unable to Supply | tender-unable | #c2410c | 5.2 |
+| Ad Hoc - Not Awarded | not-awarded | #1d4ed8 | 6.7 |
+| Variation of Tender | variation | #115e59 | 7.6 |
+| Excess Tender | excess | #7e22ce | 7.1 |
+| Special Request | special | #15803d | 5.0 |
+| Ad Hoc Purchase (old) | ad-hoc | #334155 | 10.4 |
+| Ad Hoc Purchase (Pharm) (old) | pharm | #9d174d | 7.6 |
+| Ad Hoc Purchase (Non-Pharm) (old) | non-pharm | #92400e | 7.1 |
+| No type chosen | unset | outline, muted text | |
 
 Pills are 24px high, full radius, 12px/500, with a 6px dot in the text colour. In a column of status pills every pill shares one min-width (96px) so the columns line up. Badges always carry a text label; colour is never the only signal. Vendors see the vendor label and group (CaseStatus::vendorLabel/vendorGroup), never internal statuses. One shared StatusPill is used for staff and vendors; vendors get their tone from the server (vendorTone / status_tone), so a colour never reveals an internal stage. The redesign must not reveal internal workflow stages through colour or presentation.
 

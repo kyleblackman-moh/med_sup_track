@@ -31,27 +31,18 @@ it('reads field labels the server sends', function () {
     }
 });
 
-it('names table captions and column keys the server sends', function () {
-    $server = requestSummaryServer();
-    preg_match('/const MAIN_COLUMNS[^=]*= \{(.*?)\n\};/s', requestDetailsSource(), $m);
+// Kyle, 2026-12-09: Awarded Suppliers, the orders, Stock Items and the Quotations show every column in the
+// row (compact cells, wrapping headers); the Details drop-down is gone.
+it('shows every table column in the row, with no Details drop-down', function () {
+    $source = requestDetailsSource();
 
-    preg_match_all("/^\s*'?([A-Za-z ]+?)'?: \[(.*?)\],/m", $m[1], $tables, PREG_SET_ORDER);
-    expect($tables)->toHaveCount(5);
-
-    foreach ($tables as [, $caption, $keys]) {
-        expect($server)->toContain("'{$caption}'");
-        preg_match_all("/'([a-z_]+)'/", $keys, $k);
-        foreach ($k[1] as $key) {
-            expect($server)->toContain("'{$key}' =>");
-        }
-    }
-});
-
-it('opens a row\'s details from a click anywhere on the row, and prints every details row open', function () {
-    expect(requestDetailsSource())->toContain('onClick={expandable ? () => toggle(i) : undefined}')
-        ->toContain('e.stopPropagation()')
-        ->toContain('aria-expanded={isOpen}')
-        ->toContain('print:table-row')
+    expect($source)->toContain('{table.columns.map((column) => (')
+        ->toContain('<table className="table-sm table">')
+        ->toContain('leading-tight')
+        ->not->toContain('MAIN_COLUMNS')
+        ->not->toContain('DetailsTable')
+        ->not->toContain('Show details')
+        ->not->toContain('aria-expanded={isOpen}')
         ->not->toContain('even:bg-');
 });
 

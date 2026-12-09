@@ -133,7 +133,10 @@ export function CaseTable({ page, sort, dir, onSort, showOrganisation, loading, 
                                               className="even:bg-accent/30 hover:bg-selected focus-within:bg-selected border-base-300 relative transition-colors"
                                           >
                                               <td className="whitespace-nowrap">
-                                                  <Link href={route('cases.show', row.id)} className={cn('font-mono text-xs font-medium', rowLink)}>
+                                                  <Link
+                                                      href={route('cases.show', row.url_key)}
+                                                      className={cn('font-mono text-xs font-medium', rowLink)}
+                                                  >
                                                       {row.reference_no ?? '—'}
                                                   </Link>
                                               </td>
@@ -185,7 +188,7 @@ export function CaseTable({ page, sort, dir, onSort, showOrganisation, loading, 
                                   <li key={row.id} className="list-row hover:bg-selected focus-within:bg-selected relative transition-colors">
                                       <div className="list-col-grow min-w-0 space-y-1">
                                           <Link
-                                              href={route('cases.show', row.id)}
+                                              href={route('cases.show', row.url_key)}
                                               className={cn('text-primary block font-mono text-sm font-semibold', rowLink)}
                                           >
                                               {row.reference_no ?? '—'}

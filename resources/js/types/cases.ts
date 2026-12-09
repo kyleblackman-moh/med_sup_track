@@ -7,6 +7,8 @@ import { type OptionList } from './requests';
 export interface StaffCaseSummary {
     id: string;
     reference_no: string | null;
+    /** Kyle, 2026-12-09: the case page's address key ("panadol-500mg-<id>"). */
+    url_key: string;
     organisation: string | null;
     procurement_type: string | null;
     /** Kyle, 2026-12-09: the type's colour (ProcurementTypeProfile::TONES), for TypeBadge. */
