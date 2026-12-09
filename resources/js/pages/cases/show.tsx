@@ -10,7 +10,7 @@ import { QueriesPanel } from '@/components/cases/queries-panel';
 import { SendOnwardPanel } from '@/components/cases/send-onward';
 import { type TabId as RequisitionTab } from '@/components/requests/fields';
 import { FlashMessages } from '@/components/requests/flash-messages';
-import { RequestSummary } from '@/components/requests/request-summary';
+import { RequestDetails } from '@/components/requests/request-details';
 import { RequisitionView } from '@/components/requests/requisition-view';
 import { StatusPill } from '@/components/ui/status-pill';
 import { type TabItem, Tabs } from '@/components/ui/tabs';
@@ -534,7 +534,7 @@ export default function CaseShow({
                                 {active === 'details' && fundingSummary && <FundingFigures summary={fundingSummary} />}
 
                                 {summary
-                                    ? active === 'details' && <RequestSummary summary={summary} idPrefix="case" compactQuotations />
+                                    ? active === 'details' && <RequestDetails summary={summary} idPrefix="case" />
                                     : (active === 'details' ||
                                           active === 'stock' ||
                                           active === 'tender' ||

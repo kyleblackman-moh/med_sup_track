@@ -1,4 +1,3 @@
-import { QuotationComparison } from '@/components/requests/quotation-comparison';
 import { type RequestSummaryView, type SummaryBlock } from '@/types/summary';
 import { TriangleAlert } from 'lucide-react';
 import { useId } from 'react';
@@ -13,46 +12,18 @@ type SummarySection = RequestSummaryView['sections'][number];
  * read-only tables; no inputs. Print-friendly: nothing sticky, and tables wrap
  * instead of overflowing the page.
  */
-export function RequestSummary({
-    summary,
-    idPrefix = 'summary',
-    compactQuotations = false,
-}: {
-    summary: RequestSummaryView;
-    idPrefix?: string;
-    /** Kyle, 2026-12-08: the case page's Request Details shows the Quotation Comparison as a decision view. */
-    compactQuotations?: boolean;
-}) {
+export function RequestSummary({ summary, idPrefix = 'summary' }: { summary: RequestSummaryView; idPrefix?: string }) {
     return (
         <div className="space-y-4">
             {summary.sections.map((section) => (
-                <Section key={section.key} id={`${idPrefix}-${section.key}`} section={section} compactQuotations={compactQuotations} />
+                <Section key={section.key} id={`${idPrefix}-${section.key}`} section={section} />
             ))}
         </div>
     );
 }
 
-function Section({ id, section, compactQuotations }: { id: string; section: SummarySection; compactQuotations: boolean }) {
+function Section({ id, section }: { id: string; section: SummarySection }) {
     const headingId = useId();
-    const heading = (
-        <h2 id={headingId} className="font-display card-title text-xl font-semibold capitalize">
-            {`${section.number}. ${section.label}`}
-        </h2>
-    );
-
-    if (compactQuotations && section.key === 'quotation_comparison') {
-        return (
-            <section
-                id={id}
-                aria-labelledby={headingId}
-                className="card bg-base-100 border-base-300 border-l-secondary min-w-0 border border-l-4 shadow-lg print:break-inside-avoid-page"
-            >
-                <div className="card-body min-w-0 p-4 md:p-5">
-                    <QuotationComparison blocks={section.blocks} heading={heading} />
-                </div>
-            </section>
-        );
-    }
 
     return (
         <section
@@ -61,7 +32,9 @@ function Section({ id, section, compactQuotations }: { id: string; section: Summ
             className="card bg-base-100 border-base-300 border-l-secondary min-w-0 border border-l-4 shadow-lg print:break-inside-avoid-page"
         >
             <div className="card-body min-w-0 gap-4 p-4 md:p-5">
-                {heading}
+                <h2 id={headingId} className="font-display card-title text-xl font-semibold capitalize">
+                    {`${section.number}. ${section.label}`}
+                </h2>
                 <div className="space-y-5">
                     {section.blocks.map((block, i) => (
                         <Block key={i} block={block} />
