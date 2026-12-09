@@ -79,7 +79,7 @@ export function CaseTable({ page, sort, dir, onSort, showOrganisation, loading, 
                         <table className="table-sm table-pin-rows table">
                             <caption className="sr-only">Cases. Sortable columns have buttons in their headers.</caption>
                             <thead>
-                                <tr className="bg-base-300 text-base-content text-xs font-semibold tracking-wide uppercase">
+                                <tr className="bg-secondary text-secondary-content text-xs font-semibold tracking-wide uppercase">
                                     {columns.map((col) => {
                                         const active = col.sort !== undefined && sort === col.sort;
                                         const Icon = active ? (dir === 'asc' ? ChevronUp : ChevronDown) : ChevronsUpDown;
@@ -129,7 +129,7 @@ export function CaseTable({ page, sort, dir, onSort, showOrganisation, loading, 
                                           <tr
                                               key={row.id}
                                               // The reference link covers the row (rowLink); no onClick on the row.
-                                              className="hover:bg-accent focus-within:bg-accent border-base-content/10 relative transition-colors"
+                                              className="even:bg-accent/30 hover:bg-selected focus-within:bg-selected border-base-300 relative transition-colors"
                                           >
                                               <td className="whitespace-nowrap">
                                                   <Link

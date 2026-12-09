@@ -125,7 +125,7 @@ export function WeeklyTrendCard({ weekly: all, casesHref }: { weekly: WeeklySeri
         const base = baseOptions();
         return {
             ...base,
-            colors: [token('primary'), token('success')],
+            colors: [token('primary'), token('secondary')], // Kyle, 2026-12-08 (his spec): received navy, granted teal
             stroke: { width: 3, curve: 'smooth' },
             fill: { type: 'gradient', gradient: { opacityFrom: 0.35, opacityTo: 0 } },
             xaxis: { categories: weekly.labels, axisBorder: { show: false }, axisTicks: { show: false } },

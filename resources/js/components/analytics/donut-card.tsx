@@ -24,7 +24,7 @@ export interface DonutSlice {
  */
 const PALETTE: { token: string; fill: string }[] = [
     { token: 'primary', fill: 'bg-primary' },
-    { token: 'status-teal', fill: 'bg-status-teal' },
+    { token: 'secondary', fill: 'bg-secondary' }, // Kyle, 2026-12-08: navy then teal (his spec)
     { token: 'status-fuchsia', fill: 'bg-status-fuchsia' },
     { token: 'status-cyan', fill: 'bg-status-cyan' },
     { token: 'status-violet', fill: 'bg-status-violet' },

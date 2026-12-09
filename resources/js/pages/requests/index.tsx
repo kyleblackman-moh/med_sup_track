@@ -225,7 +225,7 @@ export default function Index({ title, filters, groups, requests, can, retractab
                                 <table className="table-sm table">
                                     <caption className="sr-only">{title}</caption>
                                     <thead>
-                                        <tr className="bg-base-300 text-base-content border-base-content/15 text-xs font-semibold tracking-wide uppercase">
+                                        <tr className="bg-secondary text-secondary-content border-base-300 text-xs font-semibold tracking-wide uppercase">
                                             <th scope="col" className="border-l-4 border-l-transparent">
                                                 Reference
                                             </th>

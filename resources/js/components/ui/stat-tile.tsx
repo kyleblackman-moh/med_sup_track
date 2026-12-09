@@ -28,7 +28,7 @@ interface StatTileProps {
 export function StatTile({ label, value, hint, icon: Icon, href, onClick, active = false, className }: StatTileProps) {
     const interactive = href !== undefined || onClick !== undefined;
     const classes = cn(
-        'bg-card flex min-w-0 flex-col overflow-hidden rounded-xl border text-left shadow-xs',
+        'bg-card border-l-secondary flex min-w-0 flex-col overflow-hidden rounded-xl border border-l-4 text-left shadow-lg',
         interactive &&
             'hover:border-input focus-visible:ring-ring transition-[border-color,background-color] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-offset-2 motion-reduce:transition-none',
         active && 'border-primary bg-selected ring-ring-wash ring-[3px]',

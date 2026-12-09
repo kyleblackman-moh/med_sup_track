@@ -58,7 +58,7 @@ export function Panel({
         <Tag
             id={id}
             aria-labelledby={title !== undefined && Tag === 'section' ? headingId : undefined}
-            className={cn('bg-card shadow-card min-w-0 rounded-xl border', padded && 'p-4 md:p-5', !padded && 'overflow-hidden', className)}
+            className={cn('bg-card border-l-secondary min-w-0 rounded-xl border border-l-4 shadow-lg', padded && 'p-4 md:p-5', !padded && 'overflow-hidden', className)}
         >
             {header}
             <div className={cn('min-w-0', bodyClassName)}>{children}</div>

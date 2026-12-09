@@ -24,18 +24,12 @@ export function PriorityBadge({ priority, className }: { priority: CasePriority 
     );
 }
 
-/** The chosen button's colour, by the server's tone (static classes). */
-const PRIORITY_BUTTON: Record<string, string> = {
-    error: 'btn-error',
-    warning: 'btn-warning',
-    info: 'btn-info',
-};
-
 /**
  * Kyle, 2026-12-08: the CMO sets the application's priority from the top of
  * the case page: Critical, Vital or Essential as one button group; a click
  * saves it (case.set_priority; shown only when the server allows it, and the
- * server checks again). The chosen one is filled in its colour and pressed.
+ * server checks again). Kyle, 2026-12-08 (his spec, "Segmented control"): the chosen one
+ * is navy and pressed; the others are quiet on the surface-low track.
  */
 export function PriorityPicker({ caseId, current, options }: { caseId: string; current: CasePriority | null; options: CasePriority[] }) {
     const [saving, setSaving] = useState<string | null>(null);
@@ -59,7 +53,7 @@ export function PriorityPicker({ caseId, current, options }: { caseId: string; c
             <span id="case-priority-label" className="text-base-content/70 text-sm font-medium capitalize">
                 Priority
             </span>
-            <div className="join">
+            <div className="bg-base-200 border-base-300 rounded-field flex gap-1 border p-1">
                 {options.map((option) => {
                     const chosen = option.value === current?.value;
 
@@ -70,7 +64,7 @@ export function PriorityPicker({ caseId, current, options }: { caseId: string; c
                             aria-pressed={chosen}
                             disabled={saving !== null}
                             onClick={() => choose(option.value)}
-                            className={cn('btn btn-sm join-item capitalize', chosen ? PRIORITY_BUTTON[option.tone] : 'btn-outline')}
+                            className={cn('btn btn-xs capitalize', chosen ? 'btn-primary' : 'btn-ghost text-base-content/70 hover:bg-base-100')}
                         >
                             {saving === option.value ? 'Saving…' : option.label}
                         </button>

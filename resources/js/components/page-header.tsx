@@ -1,4 +1,9 @@
+import { NotificationBell } from '@/components/notification-bell';
+import { useIsDesktop } from '@/hooks/use-is-desktop';
+import { useClaimPageBell } from '@/hooks/use-page-bell';
+import { today } from '@/lib/today';
 import { cn } from '@/lib/utils';
+import { CalendarDays } from 'lucide-react';
 import { type ReactNode } from 'react';
 
 interface PageHeaderProps {
@@ -11,7 +16,25 @@ interface PageHeaderProps {
     titleClassName?: string;
     /** NEXT: "large" (vendor form and vendor Requests page): h1 22px, subtitle 14px. */
     size?: 'default' | 'large';
+    /** Kyle, 2026-12-08: the date chip and the bell on the right (his spec, every page header). */
+    showToday?: boolean;
     className?: string;
+}
+
+/** Kyle, 2026-12-08: the header's date chip and bell (the bell from lg; phones keep it in their bar). */
+function HeaderTools() {
+    const desktop = useIsDesktop();
+    const owned = useClaimPageBell();
+
+    return (
+        <div className="flex items-center gap-2">
+            <p className="border-base-300 bg-base-100 rounded-field flex h-8 items-center gap-2 border px-3 text-xs font-semibold tabular-nums">
+                <CalendarDays className="text-base-content/70 size-4" aria-hidden="true" />
+                {today()}
+            </p>
+            {desktop && owned && <NotificationBell boxed />}
+        </div>
+    );
 }
 
 /**
@@ -21,24 +44,30 @@ interface PageHeaderProps {
  * h1 20px/600, an optional subtitle, actions on the right. Not sticky. One h1
  * per page.
  */
-export function PageHeader({ title, subtitle, actions, titleClassName, size = 'default', className }: PageHeaderProps) {
+export function PageHeader({ title, subtitle, actions, titleClassName, size = 'default', showToday = true, className }: PageHeaderProps) {
     const large = size === 'large';
 
     return (
-        <header className={cn('flex flex-wrap items-start justify-between gap-3', className)}>
+        // Kyle, 2026-12-08 (his spec, "Page header"): title and subtitle left, date chip and bell right, a teal rule below.
+        <header className={cn('border-secondary flex flex-wrap items-start justify-between gap-3 border-b pb-6', className)}>
             <div className="min-w-0 space-y-1">
                 <h1
                     className={cn(
-                        'font-display tracking-title font-semibold capitalize',
-                        large ? 'text-hero-title leading-tight' : 'text-xl',
+                        'font-display tracking-title font-bold capitalize',
+                        large ? 'text-hero-title leading-tight' : 'text-2xl',
                         titleClassName,
                     )}
                 >
                     {title}
                 </h1>
-                {subtitle && <div className={cn('text-muted-foreground', large ? 'text-sm' : 'text-helper')}>{subtitle}</div>}
+                {subtitle && <div className="text-base-content/70 text-sm">{subtitle}</div>}
             </div>
-            {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+            {(actions || showToday) && (
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    {actions}
+                    {showToday && <HeaderTools />}
+                </div>
+            )}
         </header>
     );
 }

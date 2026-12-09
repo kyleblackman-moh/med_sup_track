@@ -27,7 +27,7 @@ import { type ComponentProps, type ReactNode } from 'react';
 /** The L3 card around a table, its empty state and pagination. */
 export function DataTableCard({ children, className, ...props }: ComponentProps<'div'>) {
     return (
-        <div className={cn('bg-card min-w-0 overflow-hidden rounded-xl border shadow-xs', className)} {...props}>
+        <div className={cn('bg-card border-l-secondary min-w-0 overflow-hidden rounded-xl border border-l-4 shadow-lg', className)} {...props}>
             {children}
         </div>
     );
@@ -77,7 +77,8 @@ export function DataTable({
 }
 
 /** A column header: --subtle, 12px/500 muted, 40px high. */
-export const dataTableHeaderClass = 'bg-subtle text-muted-foreground border-divider h-10 border-b px-3 text-xs font-medium whitespace-nowrap capitalize';
+/** Kyle, 2026-12-08 (his spec, "Table"): a teal header row, white small uppercase labels. */
+export const dataTableHeaderClass = 'bg-secondary text-secondary-content border-divider h-10 border-b px-3 text-xs font-semibold tracking-wide whitespace-nowrap uppercase';
 
 export function DataTableHeaderCell({ className, ...props }: ComponentProps<'th'>) {
     return <th scope="col" className={cn(dataTableHeaderClass, className)} {...props} />;
@@ -101,7 +102,19 @@ interface DataTableRowProps extends ComponentProps<'tr'> {
 }
 
 export function DataTableRow({ linked = false, className, ...props }: DataTableRowProps) {
-    return <tr className={cn(linked && 'hover:bg-selected focus-within:bg-selected relative', linked && 'transition-colors', '[&:last-child>*]:border-b-0', className)} {...props} />;
+    // Kyle, 2026-12-08 (his spec): zebra rows in light blue at 30%; hover (bg-selected) is light blue at 60%.
+    return (
+        <tr
+            className={cn(
+                'even:bg-accent/30',
+                linked && 'hover:bg-selected focus-within:bg-selected relative',
+                linked && 'transition-colors',
+                '[&:last-child>*]:border-b-0',
+                className,
+            )}
+            {...props}
+        />
+    );
 }
 
 /** A reference number in a table: JetBrains Mono 12px/500 (design.md section 4). */

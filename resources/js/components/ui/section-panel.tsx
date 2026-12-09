@@ -66,7 +66,7 @@ export function SectionPanel({ title, description, variant = 'stacked', id, asid
             )}
         >
             {heading}
-            <div className="bg-card shadow-card min-w-0 rounded-xl border p-4 md:p-5">{children}</div>
+            <div className="bg-card border-l-secondary min-w-0 rounded-xl border border-l-4 p-4 shadow-lg md:p-5">{children}</div>
         </section>
     );
 }

@@ -126,7 +126,12 @@ function TenderBadge({ item }: { item: QueueRow }) {
     const urgent = item.tags.some((tag) => tag.key === 'emergency');
 
     return (
-        <span className={cn('badge badge-sm gap-1 whitespace-nowrap', urgent ? 'badge-soft badge-error' : 'badge-secondary')}>
+        <span
+            className={cn(
+                'badge badge-sm gap-1 whitespace-nowrap',
+                urgent ? 'badge-soft badge-error' : 'bg-accent text-accent-content border-accent',
+            )}
+        >
             {urgent && <Siren className="size-3 shrink-0" aria-hidden="true" />}
             {item.type_label ?? '—'}
         </span>
@@ -347,7 +352,7 @@ export function WorkQueue({ queue, casesHref = null }: WorkQueueProps) {
                 )}
             </div>
 
-            <div className="card rounded-box bg-base-100 border-base-300 min-w-0 overflow-hidden border">
+            <div className="card rounded-box bg-base-100 border-base-300 border-l-secondary min-w-0 overflow-hidden border border-l-4 shadow-lg">
                 {queue.empty ? (
                     <EmptyState
                         live
@@ -385,7 +390,7 @@ export function WorkQueue({ queue, casesHref = null }: WorkQueueProps) {
                                         <DataTableHeaderCell
                                             key={h}
                                             className={cn(
-                                                'bg-accent text-base-content/70 border-base-300 px-4 text-xs font-semibold tracking-wide whitespace-nowrap uppercase',
+                                                'bg-secondary text-secondary-content border-base-300 px-4 text-xs font-semibold tracking-wide whitespace-nowrap uppercase',
                                                 h === 'Medication / Supply Item' && 'w-full',
                                                 h === 'Action' && 'text-right',
                                             )}
@@ -433,7 +438,7 @@ export function WorkQueue({ queue, casesHref = null }: WorkQueueProps) {
                             {rows.map((item) => (
                                 <li
                                     key={item.id}
-                                    className="list-row hover:bg-base-200 focus-within:bg-base-200 relative items-center transition-colors"
+                                    className="list-row hover:bg-selected focus-within:bg-selected relative items-center transition-colors"
                                 >
                                     <div className="list-col-grow min-w-0">
                                         <Link href={item.href} className={cn(dataTableRefClass, 'text-primary text-sm font-semibold', rowLink)}>

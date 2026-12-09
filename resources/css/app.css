@@ -15,32 +15,32 @@
     prefersdark: false;
     color-scheme: light;
 
-    /* Kyle, 2026-12-08: the colours of Kyle's Stitch mock-up (its Tailwind config, light
-       scheme): surface #f8f9ff page, white cards, outline-variant lines, primary
-       #00253d, secondary container (teal) for request-type badges, surface container
-       low for table headers. Contrast (WCAG 2.x): base-content on base-100 17.2:1, on
-       base-200 16.3:1; primary 15.8:1; secondary 11.5:1; accent 10.6:1; info 6.4:1;
-       success 6.0:1; warning 6.3:1; error 6.5:1. All pass AA for body text. */
-    --color-base-100: #ffffff; /* surface container lowest (cards) */
-    --color-base-200: #f8f9ff; /* surface (page) */
-    --color-base-300: #c2c7ce; /* outline variant (lines) */
-    --color-base-content: #0d1c2e; /* on surface */
-    --color-primary: #00253d;
+    /* Kyle, 2026-12-08: his design spec ("MOH Medication Procurement", section 1).
+       primary #022b3a (side panel, primary buttons, body text); teal #1f7a8c (current
+       page, table headers, card edges, counts, avatar); light blue #bfdbf7 (lines,
+       zebra rows, hover, info badges); surface low #e1e5f2 (subtle panels,
+       segmented controls); white page and cards. Contrast (WCAG 2.x): base-content
+       on base-100 14.6:1, on base-200 11.4:1; white on primary 14.6:1; white on
+       teal 5.0:1; navy on light blue 10.6:1. All pass AA for body text. */
+    --color-base-100: #ffffff; /* page and cards */
+    --color-base-200: #e1e5f2; /* surface low */
+    --color-base-300: #bfdbf7; /* light blue hairlines */
+    --color-base-content: #022b3a;
+    --color-primary: #022b3a;
     --color-primary-content: hsl(0, 0%, 100%);
-    /* The side panel (mock-up): primary #00253d with white text (15.8:1), links in
-       on-primary-container (13.9:1); the current page and hover are primary container
-       #0b3b5b (white on it 11.7:1); counts and the avatar are secondary #00696d (6.5:1). */
-    --side-panel: #00253d;
+    /* The side panel: primary with white text, links in #d5e3fc (12.4:1); the current
+       page, hover, counts and the avatar are teal (white on it 5.0:1). */
+    --side-panel: #022b3a;
     --side-panel-content: #ffffff;
-    --side-panel-muted: #e8f2ff;
-    --side-panel-hover: #0b3b5b;
-    --side-panel-active: #0b3b5b;
-    --side-panel-badge: #00696d;
-    --color-secondary: #bdfcff; /* secondary container */
-    --color-secondary-content: #003739;
-    --color-accent: #eff4ff; /* surface container low */
-    --color-accent-content: #0b3b5b; /* primary container */
-    --color-neutral: #0d1c2e;
+    --side-panel-muted: #d5e3fc;
+    --side-panel-hover: #1f7a8c;
+    --side-panel-active: #1f7a8c;
+    --side-panel-badge: #1f7a8c;
+    --color-secondary: #1f7a8c; /* teal */
+    --color-secondary-content: hsl(0, 0%, 100%);
+    --color-accent: #bfdbf7; /* light blue (info badges, zebra rows) */
+    --color-accent-content: #022b3a;
+    --color-neutral: #022b3a;
     --color-neutral-content: hsl(0, 0%, 100%);
     --color-info: #0359c9;
     --color-info-content: hsl(0, 0%, 100%);
@@ -57,11 +57,11 @@
        (e.g. bg-status-teal/10 with text-status-teal); contrast on that tint is noted per line, all >= 4.5:1.
        Values are the Tailwind/Flowbite 700-800 steps, so they sit beside the palette above.
        neutral, info, success, warning and danger use the semantic colours above. */
-    --status-indigo: hsl(244.5, 57.9%, 50.6%); /* #4338ca CMO intake, 6.7:1 */
+    --status-indigo: hsl(189.7, 65.4%, 26.1%); /* #17606e Kyle, 2026-12-08: the spec teal family for CMO intake (was #4338ca), 6.1:1 */
     --status-violet: hsl(263.4, 70%, 50.4%); /* #6d28d9 in review; vendor "under review", 6.0:1 */
     --status-teal: hsl(175.3, 77.4%, 26.1%); /* #0f766e ready for file, 4.8:1 */
     --status-cyan: hsl(192.9, 82.3%, 31%); /* #0e7490 file prepared, 4.7:1 */
-    --status-purple: hsl(272.1, 71.7%, 47.1%); /* #7e22ce with Legal, 5.9:1 */
+    --status-purple: hsl(33.8, 77%, 22.2%); /* #643e0d Kyle, 2026-12-08: the spec tertiary for Legal (was #7e22ce), 8.6:1 */
     --status-fuchsia: hsl(294.7, 72.4%, 39.8%); /* #a21caf with PS, 5.4:1 */
     --status-lime: hsl(86.2, 69%, 22.7%); /* #3f6212 letter issued (olive, apart from success green), 6.1:1 */
     --status-slate: hsl(215.3, 19.3%, 34.5%); /* #475569 closed, 6.5:1 */
@@ -282,7 +282,7 @@
   --muted, L3 --card; the shell is --navy (sidebar) and --header.
 */
 :root {
-    --background: var(--color-base-200); /* Kyle, 2026-12-08: the mock-up's surface (was #f0f4fc) */
+    --background: var(--color-base-100); /* Kyle, 2026-12-08: the spec's white page */
     --foreground: var(--color-base-content); /* Kyle, 2026-12-08: deep twilight 950 (was #0d1b2a) */
     --card: var(--color-base-100); /* Kyle, 2026-12-08: frosted off-white (was #ffffff) */
     --card-foreground: var(--color-base-content);
@@ -302,12 +302,12 @@
     --destructive-text: hsl(0, 73.7%, 41.8%); /* #b91c1c */
     --destructive-wash: hsl(0, 93.3%, 94.1%); /* #fee2e2 */
     --input: hsl(212.3, 11.3%, 54.9%); /* #7f8b99 form-field borders */
-    --ring: hsl(204.2, 100%, 36.5%); /* #006fba */
+    --ring: var(--color-primary); /* Kyle, 2026-12-08: focus ring navy */
     --ring-wash: hsl(207, 66.7%, 94.1%); /* #e6f1fa */
-    --selected: hsl(207.3, 73.3%, 97.1%); /* #f2f8fd */
-    --subtle: hsl(216, 55.6%, 98.2%); /* #f8fafd */
+    --selected: color-mix(in oklab, var(--color-accent) 60%, var(--color-base-100)); /* Kyle, 2026-12-08: row hover, light blue 60% */
+    --subtle: var(--color-base-200); /* Kyle, 2026-12-08: surface low */
     --strip: hsl(210, 50%, 97.6%); /* #f6f9fc */
-    --divider: hsl(210, 35.3%, 93.3%); /* #e8eef4 */
+    --divider: var(--color-base-300); /* Kyle, 2026-12-08: light blue row dividers */
     --brand-sky: hsl(193.6, 90.6%, 54.1%); /* #20c4f4 fill only */
     --brand-lime: hsl(83.5, 55.6%, 51.4%); /* #92c83e fill only */
     --brand-forest: hsl(87.3, 62.2%, 24.9%); /* #436718 */

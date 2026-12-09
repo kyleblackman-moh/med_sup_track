@@ -1,15 +1,13 @@
 import { CaseFilters, hasActiveFilters } from '@/components/cases/case-filters';
 import { CaseTable } from '@/components/cases/case-table';
 import { ReferenceLookup } from '@/components/dashboard/reference-lookup';
-import { PageBand, PageBandCount } from '@/components/page-band';
-import { PageContent } from '@/components/page-header';
+import { PageContent, PageHeader } from '@/components/page-header';
 import { NewRequestButton } from '@/components/requests/new-request-button';
 import { FilterChips, type FilterChip } from '@/components/ui/filter-chips';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { type CaseListCan, type CaseListOptions, type CaseListPage, type CaseFilters as Filters } from '@/types/cases';
 import { Head, router, usePage } from '@inertiajs/react';
-import { FolderOpen } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 interface Props {
@@ -67,21 +65,19 @@ export default function CasesIndex({ chips, cases, filters, options, abilities, 
             {/* Full width beside the drawer: px-4 py-4, lg:px-6 (PageContent's md:p-6 reset to p-4 first). */}
             <PageContent className="space-y-4 px-4 py-4 md:p-4 lg:px-6">
                 {/* Kyle, 2026-12-07: the same blue band as To Do. */}
-                <PageBand
-                    icon={FolderOpen}
+                {/* Kyle, 2026-12-08 (his spec): the shared page header; the count reads in the status chips. */}
+                <PageHeader
                     title="Application Requests"
                     subtitle={
-                        <span className="tabular-nums" aria-live="polite">
-                            {cases.total.toLocaleString('en-US')} {cases.total === 1 ? 'request' : 'requests'}
-                            {hasActiveFilters(filters) && ' match these filters'}
-                        </span>
-                    }
-                    aside={
                         <>
-                            <PageBandCount value={cases.total} label={cases.total === 1 ? 'request' : 'requests'} />
-                            {abilities.create && <NewRequestButton onBand />}
+                            <span className="capitalize">Medical Supplies Tracking System</span>
+                            <span className="sr-only tabular-nums" aria-live="polite">
+                                , {cases.total.toLocaleString('en-US')} {cases.total === 1 ? 'request' : 'requests'}
+                                {hasActiveFilters(filters) && ' match these filters'}
+                            </span>
                         </>
                     }
+                    actions={abilities.create ? <NewRequestButton /> : undefined}
                 />
 
                 {hardcopyLookup && <ReferenceLookup />}
