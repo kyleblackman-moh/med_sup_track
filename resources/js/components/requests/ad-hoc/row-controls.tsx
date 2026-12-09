@@ -11,13 +11,16 @@ interface AddRowButtonProps {
     variant?: 'outline' | 'text';
 }
 
-/** V2-2: the "Add ..." button at the bottom of an entry table, left aligned (daisyUI btn-sm). */
+/** V2-2: the "Add ..." button at the bottom of an entry table, left aligned (daisyUI btn-sm). Kyle, 2026-12-09: teal outline and border with the section cards' deeper shadow. */
 export function AddRowButton({ label, onClick, disabled, cap, variant = 'outline' }: AddRowButtonProps) {
     return (
         <div className="flex flex-wrap items-center gap-3">
             <button
                 type="button"
-                className={cn('btn btn-sm capitalize', variant === 'text' ? 'btn-link px-0' : 'btn-outline')}
+                className={cn(
+                    'btn btn-sm capitalize',
+                    variant === 'text' ? 'btn-link px-0' : 'btn-outline btn-secondary border-secondary/40 shadow-base-content/10 shadow-md',
+                )}
                 onClick={onClick}
                 disabled={disabled}
             >

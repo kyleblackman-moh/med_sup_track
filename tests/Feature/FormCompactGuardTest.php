@@ -107,3 +107,16 @@ it('shows Ready only on the server\'s clean scan, and progress through Inertia',
         expect($source)->not->toMatch('/\bfetch\s*\(|axios|XMLHttpRequest|localStorage|sessionStorage|indexedDB/');
     }
 });
+
+it('gives every section card a teal top line, a teal-tinted border and a deeper shadow, and the Add buttons the same', function () {
+    // Kyle, 2026-12-09: the section cards and the Add Supplier, Add Order, Add Item and Add Quotation buttons stand out.
+    $panel = file_get_contents(resource_path(FORM_DIR.'form-panel.tsx'));
+    $add = file_get_contents(resource_path(FORM_DIR.'row-controls.tsx'));
+
+    expect($panel)->toContain('border-secondary/30 border-t-secondary shadow-base-content/10 min-w-0 border border-t-4 shadow-md')
+        ->and($add)->toContain("'btn-outline btn-secondary border-secondary/40 shadow-base-content/10 shadow-md'");
+
+    foreach (['Add Supplier', 'Add Order', 'Add Item', 'Add Quotation'] as $label) {
+        expect(collect(formSectionSources())->contains(fn (string $source) => str_contains($source, "<AddRowButton label=\"{$label}\"")))->toBeTrue();
+    }
+});

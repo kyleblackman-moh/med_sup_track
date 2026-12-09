@@ -69,7 +69,9 @@ export function FormPanel({ section, issues, children }: FormPanelProps) {
                 </div>
                 <StateBadge state={section.state} text={section.note ?? STATE_TEXT[section.state]} />
             </div>
-            <div className="card bg-base-100 border-accent min-w-0 border shadow-sm">
+            {/* Kyle, 2026-12-09: a teal top line anchors each section, a teal-tinted border separates it from
+                the page, and a deeper shadow lifts it. */}
+            <div className="card bg-base-100 border-secondary/30 border-t-secondary shadow-base-content/10 min-w-0 border border-t-4 shadow-md">
                 <div className="card-body min-w-0 gap-4 p-4 md:p-6">
                     {issues.length > 0 && (
                         <ul className="text-error grid gap-1 text-sm" aria-label={`${section.label}: things to fix`}>
