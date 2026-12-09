@@ -328,6 +328,15 @@ export default function CaseShow({
     const showDin = !queryOnly && din !== null && din.trim() !== '' && itemName?.trim();
     const canRaiseQuery = !queryOnly && queries.raise !== null;
     const [raiseOpen, setRaiseOpen] = useState(false);
+    // Kyle, 2026-12-09: Query the Vendor (case actions pop-up) opens Send Query on the vendor's route.
+    const vendorRoute = canRaiseQuery ? (queries.raise?.routes.find((r) => r.to_vendor) ?? null) : null;
+    const [raiseRoute, setRaiseRoute] = useState<number | null>(null);
+    const queryVendor = () => {
+        setPanelOpen(false);
+        setRaiseRoute(vendorRoute?.id ?? null);
+        setRaiseOpen(true);
+    };
+    const panelSubtitle = [detail.reference_no, itemName?.trim() ? caseTitle(itemName, din) : null].filter(Boolean).join(' · ');
     const [toast, setToast] = useState<string | null>(null);
     useEffect(() => {
         if (!toast) {
@@ -392,11 +401,11 @@ export default function CaseShow({
                                     )}
                                     {hasNextStep && (
                                         <div className="flex min-h-9 items-center">
-                                            <div className="aura aura-glow text-primary motion-reduce:before:animate-none motion-reduce:after:animate-none print:hidden">
+                                            <div className="aura text-base-100 shadow-none before:hidden after:hidden print:hidden">
                                                 <button
                                                     ref={triggerRef}
                                                     type="button"
-                                                    className="btn btn-primary btn-sm hover:bg-secondary hover:border-secondary capitalize active:scale-[0.97]"
+                                                    className="btn btn-primary btn-sm hover:bg-secondary hover:border-secondary capitalize shadow-none active:scale-[0.97]"
                                                     aria-haspopup="dialog"
                                                     aria-expanded={panelOpen}
                                                     aria-controls={NEXT_STEP_PANEL}
@@ -605,7 +614,7 @@ export default function CaseShow({
                         className="modal print:hidden"
                         onClose={() => setPanelOpen(false)}
                     >
-                        <div className="modal-box w-11/12 max-w-3xl p-0">
+                        <div className="modal-box w-11/12 max-w-3xl p-0 shadow-none">
                             <header className="bg-base-100 border-base-300 sticky top-0 z-10 flex items-start justify-between gap-2 border-b px-4 py-3">
                                 <div className="min-w-0">
                                     <h2
@@ -615,7 +624,7 @@ export default function CaseShow({
                                         <Signpost className="size-4 shrink-0" aria-hidden="true" />
                                         {next_step?.stage || 'Case Actions'}
                                     </h2>
-                                    <p className="text-base-content/70 truncate text-sm">{title}</p>
+                                    <p className="text-base-content/70 truncate text-sm">{panelSubtitle}</p>
                                 </div>
                                 <form method="dialog">
                                     <button type="submit" className="btn btn-ghost btn-sm btn-square" aria-label="Close case actions" autoFocus>
@@ -624,11 +633,9 @@ export default function CaseShow({
                                 </form>
                             </header>
 
-                            <div id="case-actions" className="flex min-w-0 flex-col gap-4 p-4">
+                            <div id="case-actions" className="min-w-0">
                                 <NextStepCard
                                     caseId={detail.id}
-                                    reference={detail.reference_no}
-                                    organisation={detail.organisation}
                                     next={next_step}
                                     fileNoDefault={file_no_default}
                                     legalForm={legal_form}
@@ -640,17 +647,20 @@ export default function CaseShow({
                                         setPanelOpen(false);
                                         show('queries');
                                     }}
-                                />
+                                    onQueryVendor={vendorRoute ? queryVendor : null}
+                                    onNotify={setToast}
+                                    onSent={() => setPanelOpen(false)}
+                                >
+                                    <CaseActions caseId={detail.id} hardcopy={hardcopy} can={can} psOutcome={ps_outcome} />
 
-                                <CaseActions caseId={detail.id} hardcopy={hardcopy} can={can} psOutcome={ps_outcome} />
-
-                                {/* Kyle, 2026-11-26: no withdraw for staff; a final rejection on the PS's instruction stays. */}
-                                <EndCasePanel
-                                    caseId={detail.id}
-                                    reference={detail.reference_no}
-                                    organisation={detail.organisation}
-                                    canReject={can.reject_final}
-                                />
+                                    {/* Kyle, 2026-11-26: no withdraw for staff; a final rejection on the PS's instruction stays. */}
+                                    <EndCasePanel
+                                        caseId={detail.id}
+                                        reference={detail.reference_no}
+                                        organisation={detail.organisation}
+                                        canReject={can.reject_final}
+                                    />
+                                </NextStepCard>
                             </div>
                         </div>
                         <form method="dialog" className="modal-backdrop">
@@ -664,8 +674,14 @@ export default function CaseShow({
                         caseId={detail.id}
                         routes={queries.raise.routes}
                         reference={[detail.reference_no, itemName?.trim()].filter(Boolean).join(' · ')}
+                        initialRoute={raiseRoute}
                         open={raiseOpen}
-                        onOpenChange={setRaiseOpen}
+                        onOpenChange={(o) => {
+                            setRaiseOpen(o);
+                            if (!o) {
+                                setRaiseRoute(null);
+                            }
+                        }}
                         onSent={querySent}
                     />
                 )}

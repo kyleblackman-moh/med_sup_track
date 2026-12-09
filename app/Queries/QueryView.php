@@ -31,7 +31,8 @@ final class QueryView
             ->values()->all();
 
         $routes = QueryAccess::raisableRoutes($user, $case)
-            ->map(fn ($r) => ['id' => (int) $r->getKey(), 'label' => QueryWording::routeLabel($r, $case)])
+            // Kyle, 2026-12-09: to_vendor lets Query the Vendor open Send Query on the vendor's route.
+            ->map(fn ($r) => ['id' => (int) $r->getKey(), 'label' => QueryWording::routeLabel($r, $case), 'to_vendor' => QueryAccess::isVendorRole((string) $r->to_role)])
             ->values()->all();
 
         return ['queries' => $queries, 'raise' => $routes === [] ? null : ['routes' => $routes]];

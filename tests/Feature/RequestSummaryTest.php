@@ -491,27 +491,13 @@ it('shows the old columns for rows saved before 2026-11-30', function () {
         ]);
 });
 
-// Kyle, 2026-12-08 ("Calm" spec, step 2): the line beside each heading on the case page, and badge tones.
-it('sends the awards, orders and stock lines beside their headings, and null for the other sections', function () {
+// Kyle, 2026-12-09: no line beside the headings (counts like "2 Orders" are understood).
+it('sends no line beside the section headings', function () {
     [$case, $vendor] = summaryDraft();
-    $summary = summaryOf($case, $vendor);
-    $awards = $case->tenderAwards()->count();
-    $orders = $case->purchaseOrders()->count();
 
-    expect(summarySection($summary, 'awarded_supplier')['meta'])->toStartWith($awards.' '.($awards === 1 ? 'Supplier' : 'Suppliers'))
-        ->and(summarySection($summary, 'existing_arrangement')['meta'])->toStartWith($orders.' '.($orders === 1 ? 'Order' : 'Orders'))
-        ->and(summarySection($summary, 'stock')['meta'])->not->toBeNull()
-        ->and(summarySection($summary, 'request_type')['meta'])->toBeNull()
-        ->and(summarySection($summary, 'quotation_comparison')['meta'])->toBeNull();
-});
-
-it('adds the awards total and the quantity delivered when they are entered', function () {
-    [$case, $vendor] = summaryDraft();
-    $summary = summaryOf($case, $vendor);
-
-    // adHocPayload: 2,100 x 1.25 + 700 x 1.30 = 3,535.00; adHocOrdersFor: 1,200 delivered.
-    expect(summarySection($summary, 'awarded_supplier')['meta'])->toBe('2 Suppliers · Total $3,535.00')
-        ->and(summarySection($summary, 'existing_arrangement')['meta'])->toMatch('/ · [\d,.]+ Delivered$/');
+    foreach (summaryOf($case, $vendor)['sections'] as $section) {
+        expect($section)->not->toHaveKey('meta');
+    }
 });
 
 it('gives the order rows a delivery-status tone only where the status has one', function () {

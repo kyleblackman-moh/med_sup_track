@@ -1,11 +1,11 @@
-import { ActionPanel } from '@/components/cases/action-panel';
-import { HardcopyRecordForm } from '@/components/cases/case-actions';
+import { formatDay, HardcopyRecordForm } from '@/components/cases/case-actions';
 import { LegalDecisionForm, PrepareFileForm } from '@/components/cases/legal-actions';
 import { IssueLetterForm } from '@/components/cases/letter-actions';
 import { PsDecisionForm } from '@/components/cases/ps-actions';
 import { ReviewOutcomeForm } from '@/components/cases/review-actions';
 import { SendToUnit } from '@/components/cases/send-to-unit';
 import InputError from '@/components/input-error';
+import { LABEL } from '@/components/requests/request-details';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
@@ -18,7 +18,7 @@ import {
     type RouteDestination,
 } from '@/types/cases';
 import { useForm } from '@inertiajs/react';
-import { Circle, CircleCheck, FileDown, Info, MessagesSquare, Signpost } from 'lucide-react';
+import { Circle, CircleCheck, FileDown, Info, MessagesSquare } from 'lucide-react';
 import { useState } from 'react';
 
 /** Actions that post with no input: the card's own confirmation dialog, then the route. */
@@ -37,9 +37,6 @@ const INLINE = ['prepare_file', 'legal_decision', 'ps_decision', 'issue_letter',
 
 interface Props {
     caseId: string;
-    /** HARDCOPY-1: shown in the hardcopy confirmation (reference and vendor). */
-    reference: string | null;
-    organisation: string | null;
     next: NextStepView;
     fileNoDefault: string | null;
     legalForm: LegalForm | null;
@@ -50,26 +47,31 @@ interface Props {
     onRoute: ((destination: RouteDestination['value']) => void) | null;
     /** OVERNIGHT-2 (D4): opens the Queries tab, where the forward or answer is done. */
     onOpenQueries: () => void;
+    /** Kyle, 2026-12-09: Query the Vendor closes the pop-up and opens Send Query on the vendor's route. */
+    onQueryVendor?: (() => void) | null;
+    /** Kyle, 2026-12-09: a confirmation toast after a save or a send. */
+    onNotify?: (message: string) => void;
+    /** Kyle, 2026-12-09: closes the pop-up once the file has been sent on. */
+    onSent?: () => void;
+    /** The pop-up's other panels (corrections, final rejection), above the footer. */
+    children?: React.ReactNode;
 }
 
-/** "Received on ...", "Favourable", plus who holds the item. All text from the server. */
-function ChecklistRow({ item }: { item: NextStepItem }) {
+/** Kyle, 2026-12-09: one cell of the status strip ("Hardcopy Received · Not received yet"). All text from the server. */
+function StripItem({ item }: { item: NextStepItem }) {
     // Kyle, 2026-11-26: a green tick once the desk has finished (recorded its outcome), whatever the outcome.
     const finished = item.finished ?? item.done;
     const Icon = finished ? CircleCheck : Circle;
 
     return (
-        <li className="list-row items-start gap-3 px-3 py-2.5">
-            <Icon aria-hidden="true" className={finished ? 'text-success mt-0.5 size-4 shrink-0' : 'text-base-content/50 mt-0.5 size-4 shrink-0'} />
-            <div className="list-col-grow min-w-0 space-y-0.5 text-sm">
-                <p>
-                    <span className="sr-only">{finished ? 'Done: ' : 'Not done: '}</span>
-                    <span className="font-medium">{item.label}</span>
-                    <span className="text-base-content/70"> · {item.state}</span>
-                </p>
-                <p className="text-base-content/70">Held by {item.holder}</p>
-            </div>
-        </li>
+        <div className="min-w-0 px-4 py-3">
+            <dt className={LABEL}>{item.label}</dt>
+            <dd className="mt-1 flex items-center gap-1.5 text-sm font-semibold">
+                <Icon aria-hidden="true" className={finished ? 'text-success size-4 shrink-0' : 'text-base-content/50 size-4 shrink-0'} />
+                <span className="sr-only">{finished ? 'Done: ' : 'Not done: '}</span>
+                <span className="min-w-0 break-words">{item.state}</span>
+            </dd>
+        </div>
     );
 }
 
@@ -125,8 +127,6 @@ function ConfirmAction({
  */
 export function NextStepCard({
     caseId,
-    reference,
-    organisation,
     next,
     fileNoDefault,
     legalForm,
@@ -135,6 +135,10 @@ export function NextStepCard({
     letterToday,
     onRoute,
     onOpenQueries,
+    onQueryVendor,
+    onNotify,
+    onSent,
+    children,
 }: Props) {
     // Kyle, 2026-11-26: ?next=<action> opens that step's dialog at once.
     const [dialog, setDialog] = useState<string | null>(() => {
@@ -150,7 +154,6 @@ export function NextStepCard({
     const expandedAction = next.actions.find((a) => a.key === expanded) ?? null;
     const reasons = ordered.filter((a) => a.disabled_reason);
     const hardcopyForms = next.checklist.filter((item) => item.hardcopy_form);
-    const queryActions = next.queries.filter((q) => q.action);
 
     /** Inline forms (they carry their own confirmation step); everything else opens a dialog or the panel. */
     const inlineForm = (action: NextStepAction) => {
@@ -177,8 +180,8 @@ export function NextStepCard({
 
     const open = (action: NextStepAction) => {
         if (action.key === 'raise_vendor_query') {
-            // Kyle, 2026-12-03 (D3): the query is written on the Queries tab.
-            onOpenQueries();
+            // Kyle, 2026-12-09: the Send Query pop-up, on the vendor's route (else the Queries tab).
+            (onQueryVendor ?? onOpenQueries)();
         } else if (action.route !== null) {
             onRoute?.(action.route);
         } else if (INLINE.includes(action.key)) {
@@ -188,58 +191,51 @@ export function NextStepCard({
         }
     };
 
+    const button = (action: NextStepAction) => (
+        <Button
+            key={action.key}
+            type="button"
+            size="sm"
+            variant={action.primary ? 'default' : 'outline'}
+            className="capitalize active:scale-[0.97]"
+            disabled={!action.enabled}
+            aria-expanded={INLINE.includes(action.key) ? expanded === action.key : undefined}
+            aria-describedby={action.disabled_reason ? `next-step-${action.key}-reason` : undefined}
+            onClick={() => open(action)}
+        >
+            {action.label}
+        </Button>
+    );
+
+    // Kyle, 2026-12-09: a flat status strip (each check, then who holds the file), the
+    // hardcopy date beside its Save, and one footer: Export PDF left, the steps right.
     return (
-        <>
-            <ActionPanel
-                title="Case Actions"
-                icon={Signpost}
-                actions={
-                    <>
-                        {secondary.map((action) => (
-                            <Button
-                                key={action.key}
-                                type="button"
-                                size="sm"
-                                variant={action.primary ? 'default' : 'outline'}
-                                className="active:scale-[0.97]"
-                                disabled={!action.enabled}
-                                aria-expanded={INLINE.includes(action.key) ? expanded === action.key : undefined}
-                                aria-describedby={action.disabled_reason ? `next-step-${action.key}-reason` : undefined}
-                                onClick={() => open(action)}
-                            >
-                                {action.label}
-                            </Button>
-                        ))}
-                        {/* Backlog, 2026-11-25: the request letter, for anyone who can see the case (the route checks it). */}
-                        <a href={route('cases.letter', caseId)} className="btn btn-outline btn-sm" download>
-                            <FileDown className="size-4" aria-hidden="true" />
-                            Export PDF
-                        </a>
-                        {primary.map((action) => (
-                            <Button
-                                key={action.key}
-                                type="button"
-                                size="sm"
-                                variant={action.primary ? 'default' : 'outline'}
-                                className="active:scale-[0.97]"
-                                disabled={!action.enabled}
-                                aria-expanded={INLINE.includes(action.key) ? expanded === action.key : undefined}
-                                aria-describedby={action.disabled_reason ? `next-step-${action.key}-reason` : undefined}
-                                onClick={() => open(action)}
-                            >
-                                {action.label}
-                            </Button>
-                        ))}
-                    </>
-                }
-            >
-                {/* Kyle, 2026-12-07: no explaining sentence; just the buttons (the confirmations still explain). */}
-                {next.checklist.length > 0 && (
-                    <ul aria-label="Checklist" className="list border-base-300 rounded-box border">
+        <div className="flex min-w-0 flex-col">
+            <div className="flex min-w-0 flex-col gap-4 p-4">
+                {(next.checklist.length > 0 || next.holder) && (
+                    <dl className="border-accent rounded-box divide-accent grid min-w-0 divide-y border sm:auto-cols-fr sm:grid-flow-col sm:divide-x sm:divide-y-0">
                         {next.checklist.map((item) => (
-                            <ChecklistRow key={item.key} item={item} />
+                            <StripItem key={item.key} item={item} />
                         ))}
-                    </ul>
+                        {next.holder && (
+                            <div className="min-w-0 px-4 py-3">
+                                <dt className={LABEL}>Held By</dt>
+                                <dd className="mt-1 text-sm font-semibold">{next.holder}</dd>
+                            </div>
+                        )}
+                    </dl>
+                )}
+
+                {hardcopyForms.map(
+                    (item) =>
+                        item.hardcopy_form && (
+                            <HardcopyRecordForm
+                                key={item.key}
+                                caseId={caseId}
+                                dates={item.hardcopy_form}
+                                onSaved={(day) => onNotify?.(`Hardcopy Received · ${formatDay(day)}`)}
+                            />
+                        ),
                 )}
 
                 {reasons.map((action) => (
@@ -249,80 +245,81 @@ export function NextStepCard({
                     </p>
                 ))}
 
-                {next.actions
-                    .filter((a) => a.key in SIMPLE_ROUTES)
-                    .map((action) => (
-                        <ConfirmAction
-                            key={action.key}
-                            caseId={caseId}
-                            action={action}
-                            open={dialog === action.key}
-                            onOpenChange={(o) => setDialog(o ? action.key : null)}
-                        />
-                    ))}
+                {/* The step's own form opens under the strip. */}
+                {expandedAction && inlineForm(expandedAction)}
 
-                {next.actions
-                    .filter((a) => a.key in UNIT_ROUTES)
-                    .map((action) => (
-                        <SendToUnit
-                            key={action.key}
-                            caseId={caseId}
-                            routeName={UNIT_ROUTES[action.key].route}
-                            errorKey={UNIT_ROUTES[action.key].errorKey}
-                            open={dialog === action.key}
-                            onOpenChange={(o) => setDialog(o ? action.key : null)}
-                            confirm={action.confirm}
-                        />
-                    ))}
-            </ActionPanel>
+                {next.queries.length > 0 && (
+                    <section aria-labelledby="open-queries-heading" className="min-w-0 space-y-2">
+                        <h3 id="open-queries-heading" className={LABEL}>
+                            Open Queries
+                        </h3>
+                        <ul className="list border-accent rounded-box border">
+                            {next.queries.map((q) => (
+                                <li key={q.id} className="list-row items-center gap-3 px-3 py-2.5 text-sm">
+                                    <div className="list-col-grow min-w-0 space-y-0.5">
+                                        <p className="font-medium">{q.title}</p>
+                                        <p className="text-base-content/70">
+                                            {q.status_label}
+                                            {!q.action && q.waiting_on && ` · ${q.waiting_on}`}
+                                        </p>
+                                    </div>
+                                    {q.action && (
+                                        <Button type="button" size="sm" variant="outline" className="capitalize" onClick={onOpenQueries}>
+                                            <MessagesSquare className="size-4" aria-hidden="true" />
+                                            {q.action}
+                                            <span className="sr-only">: {q.title}</span>
+                                        </Button>
+                                    )}
+                                </li>
+                            ))}
+                        </ul>
+                    </section>
+                )}
 
-            {/* The checklist's Date Received form, as its own panel. */}
-            {hardcopyForms.map(
-                (item) =>
-                    item.hardcopy_form && (
-                        <HardcopyRecordForm
-                            key={item.key}
-                            caseId={caseId}
-                            reference={reference}
-                            organisation={organisation}
-                            dates={item.hardcopy_form}
-                        />
-                    ),
-            )}
+                {children}
+            </div>
 
-            {/* The step's own form opens as the next panel in the column. */}
-            {expandedAction && inlineForm(expandedAction)}
+            <footer className="border-base-300 bg-base-100 sticky bottom-0 flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3">
+                {/* Backlog, 2026-11-25: the request letter, for anyone who can see the case (the route checks it). */}
+                <a href={route('cases.letter', caseId)} className="btn btn-ghost btn-sm capitalize" download>
+                    <FileDown className="size-4" aria-hidden="true" />
+                    Export PDF
+                </a>
+                <div className="flex flex-wrap justify-end gap-2">
+                    {secondary.map(button)}
+                    {primary.map(button)}
+                </div>
+            </footer>
 
-            {next.queries.length > 0 && (
-                <ActionPanel
-                    title="Open Queries"
-                    icon={MessagesSquare}
-                    actions={
-                        queryActions.length > 0 ? (
-                            <>
-                                {queryActions.map((q) => (
-                                    <Button key={q.id} type="button" size="sm" className="active:scale-[0.97]" onClick={onOpenQueries}>
-                                        {q.action}
-                                        <span className="sr-only">: {q.title}</span>
-                                    </Button>
-                                ))}
-                            </>
-                        ) : undefined
-                    }
-                >
-                    <ul className="list border-base-300 rounded-box border">
-                        {next.queries.map((q) => (
-                            <li key={q.id} className="list-row block space-y-0.5 px-3 py-2.5 text-sm">
-                                <p className="font-medium">{q.title}</p>
-                                <p className="text-base-content/70">
-                                    {q.status_label}
-                                    {!q.action && q.waiting_on && ` · ${q.waiting_on}`}
-                                </p>
-                            </li>
-                        ))}
-                    </ul>
-                </ActionPanel>
-            )}
-        </>
+            {next.actions
+                .filter((a) => a.key in SIMPLE_ROUTES)
+                .map((action) => (
+                    <ConfirmAction
+                        key={action.key}
+                        caseId={caseId}
+                        action={action}
+                        open={dialog === action.key}
+                        onOpenChange={(o) => setDialog(o ? action.key : null)}
+                    />
+                ))}
+
+            {next.actions
+                .filter((a) => a.key in UNIT_ROUTES)
+                .map((action) => (
+                    <SendToUnit
+                        key={action.key}
+                        caseId={caseId}
+                        routeName={UNIT_ROUTES[action.key].route}
+                        errorKey={UNIT_ROUTES[action.key].errorKey}
+                        open={dialog === action.key}
+                        onOpenChange={(o) => setDialog(o ? action.key : null)}
+                        confirm={action.confirm}
+                        onSent={() => {
+                            onSent?.();
+                            onNotify?.(action.destination ? `Sent to ${action.destination}` : action.confirm.button);
+                        }}
+                    />
+                ))}
+        </div>
     );
 }

@@ -39,8 +39,6 @@ const MAIN_COLUMNS: Record<string, string[]> = {
     Quotations: ['supplier_name', 'quantity_offered', 'unit_price', 'total_price', 'lead_time_days'],
 };
 
-const ROW_HINT = 'Click a row or its arrow to view the full details.';
-
 function splitColumns(table: SummaryTableBlock) {
     const listed = MAIN_COLUMNS[table.caption];
     const main = listed ? table.columns.filter((c) => listed.includes(c.key)) : table.columns.length > 6 ? table.columns.slice(0, 5) : table.columns;
@@ -109,13 +107,8 @@ function Section({ id, section }: { id: string; section: SummarySection }) {
     const chip = reference.taken[CONTRACT_REFERENCE];
     const noteValues = NOTE_FIELDS.filter((label) => label in notes.taken);
     const hasNotes = noteValues.some((label) => present(notes.taken[label]));
-    const tables = blocks.filter(isTable);
-    const expandable = tables.some((t) => t.rows.length > 0 && splitColumns(t).details.length > 0);
     // A table gets its own caption line when the card holds anything besides it.
     const captioned = blocks.length > 1;
-
-    // The server's line (RequestSummary::meta), else the row hint.
-    const headerNote = section.meta || (expandable && !captioned ? ROW_HINT : null);
 
     return (
         <section id={id} aria-labelledby={headingId} className="min-w-0 space-y-2">
@@ -130,7 +123,8 @@ function Section({ id, section }: { id: string; section: SummarySection }) {
                         </span>
                     )}
                 </div>
-                {hasNotes ? (
+                {/* Kyle, 2026-12-09: no hint or count beside the heading. */}
+                {hasNotes && (
                     <button
                         type="button"
                         className="btn btn-sm bg-base-100 border-accent text-secondary capitalize print:hidden"
@@ -142,8 +136,6 @@ function Section({ id, section }: { id: string; section: SummarySection }) {
                         Clinical & Purpose Notes
                         <ChevronDown className={cn('size-4 motion-safe:transition-transform', notesOpen && 'rotate-180')} aria-hidden="true" />
                     </button>
-                ) : (
-                    headerNote && <p className="text-base-content/70 text-sm tabular-nums">{headerNote}</p>
                 )}
             </header>
 
@@ -251,7 +243,6 @@ function DetailTable({ table, captioned }: { table: SummaryTableBlock; captioned
             {captioned && (
                 <div className="bg-base-200/40 border-accent/60 flex flex-wrap items-center justify-between gap-2 border-b px-6 py-2">
                     <h3 className="text-sm font-semibold capitalize">{table.caption}</h3>
-                    {expandable && <p className="text-base-content/70 text-sm">{ROW_HINT}</p>}
                 </div>
             )}
             {table.empty !== null ? (

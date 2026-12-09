@@ -19,6 +19,8 @@ interface Props {
     onOpenChange: (open: boolean) => void;
     /** NEXT-STEP-1: the server's title, what happens and the confirm button ("Send to Legal Unit"). */
     confirm: ActionConfirm;
+    /** Kyle, 2026-12-09: after the send (the pop-up closes and a toast confirms it). */
+    onSent?: () => void;
 }
 
 /**
@@ -27,7 +29,7 @@ interface Props {
  * the confirmation (the server's words name the unit and what happens) with an
  * optional instruction. Used for Send to Technocrats and CAB and Send to Legal Unit.
  */
-export function SendToUnit({ caseId, routeName, errorKey, open, onOpenChange: setOpen, confirm }: Props) {
+export function SendToUnit({ caseId, routeName, errorKey, open, onOpenChange: setOpen, confirm, onSent }: Props) {
     const form = useForm<{ instruction: string }>({ instruction: '' });
     const errors = form.errors as Record<string, string>;
     const id = `${errorKey}-instruction`;
@@ -39,6 +41,7 @@ export function SendToUnit({ caseId, routeName, errorKey, open, onOpenChange: se
             onSuccess: () => {
                 form.reset();
                 setOpen(false);
+                onSent?.();
             },
         });
     };

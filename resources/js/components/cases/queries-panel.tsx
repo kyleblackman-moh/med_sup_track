@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 import { type StaffQueries, type StaffQuery, type StaffQueryMessage } from '@/types/cases';
 import { useForm } from '@inertiajs/react';
 import { ChevronRight, MessageSquarePlus, Reply } from 'lucide-react';
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 
 const BODY_MAX = 2000;
 /** QueryService::SUBJECT_MAX. */
@@ -67,10 +67,13 @@ export function RaiseQueryDialog({
     open,
     onOpenChange,
     onSent,
+    initialRoute,
 }: {
     caseId: string;
     routes: { id: number; label: string }[];
     reference: string;
+    /** Kyle, 2026-12-09: the route chosen when the dialog opens (Query the Vendor picks the vendor's). */
+    initialRoute?: number | null;
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onSent: (routeLabel: string) => void;
@@ -81,6 +84,14 @@ export function RaiseQueryDialog({
         body: '',
     });
     const errors = form.errors as Record<string, string>;
+
+    useEffect(() => {
+        if (open && initialRoute != null && routes.some((r) => r.id === initialRoute)) {
+            form.setData('route', String(initialRoute));
+        }
+        // Only when it opens: the user may change the choice afterwards.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [open, initialRoute]);
 
     const submit = (e: FormEvent) => {
         e.preventDefault();

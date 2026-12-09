@@ -398,20 +398,23 @@ function nsCodeOnly(string $source): string
     return preg_replace('#(^|\s)//[^\n]*#', '$1', $source);
 }
 
-// Kyle, 2026-12-03 (D5, D6): no "Where This File Is" block, Export PDF just before the
-// primary step, no cover sheet; the old officer picker is gone.
-it('lays out the Next Step card buttons with Export PDF just before the primary step', function () {
+// Kyle, 2026-12-09 (CMO Intake pop-up): one footer, Export PDF on the left and the steps
+// on the right (secondary first, primary last); a flat status strip; the hardcopy date beside Save.
+it('lays out the case actions pop-up with Export PDF left and the steps right', function () {
     $root = base_path('resources/js/components/cases');
     $card = nsCodeOnly(file_get_contents("{$root}/next-step-card.tsx"));
 
-    $secondary = strpos($card, '{secondary.map(');
     $export = strpos($card, 'Export PDF');
+    $secondary = strpos($card, '{secondary.map(');
     $primary = strpos($card, '{primary.map(');
 
-    expect($secondary)->not->toBeFalse()
-        ->and($export)->not->toBeFalse()
+    expect($export)->not->toBeFalse()
+        ->and($secondary)->not->toBeFalse()
         ->and($primary)->not->toBeFalse()
-        ->and($secondary < $export && $export < $primary)->toBeTrue()
+        ->and($export < $secondary && $secondary < $primary)->toBeTrue()
+        ->and($card)->toContain('justify-between')
+        ->and($card)->toContain('>Held By<')
+        ->and($card)->toContain('<HardcopyRecordForm')
         ->and(stripos($card, 'Where This File Is'))->toBeFalse()
         ->and(stripos($card, 'cover-sheet'))->toBeFalse()
         ->and($card)->toContain('<SendToUnit')

@@ -27,93 +27,59 @@ export function hardcopyText(hardcopy: HardcopyRecord | null): string {
 }
 
 /**
- * NEXT-STEP-1: Date Received and Save, shown with the Next Step card when its
- * checklist carries the hardcopy form (it replaced the separate Hardcopy
- * block). Only rendered when the server sends the form bounds; the server
- * checks every date again. HARDCOPY-1: Save opens a confirmation naming the
- * reference, the vendor and the date, so the right paper file is recorded.
+ * Kyle, 2026-12-09: Record The Hardcopy in the case actions pop-up, one row:
+ * the date (today by default) and Save right beside it. Saving calls onSaved
+ * with the date, so the page can confirm it in a toast; the server checks
+ * every date again and the strip above shows the new state.
  */
 export function HardcopyRecordForm({
     caseId,
-    reference,
-    organisation,
     dates,
+    onSaved,
 }: {
     caseId: string;
-    reference: string | null;
-    organisation: string | null;
     dates: { today: string; earliest: string | null };
+    onSaved?: (day: string) => void;
 }) {
     const mark = useForm({ received_on: dates.today });
-    const [confirming, setConfirming] = useState(false);
+    const errors = mark.errors as Record<string, string>;
 
-    const review = (e: FormEvent) => {
+    const save = (e: FormEvent) => {
         e.preventDefault();
-        if (mark.data.received_on) setConfirming(true);
-    };
-
-    const save = () => {
+        const day = mark.data.received_on;
         mark.post(route('cases.hardcopy.store', caseId), {
             preserveScroll: true,
-            onFinish: () => setConfirming(false),
+            onSuccess: () => onSaved?.(day),
         });
     };
 
     return (
-        <ActionPanel
-            title="Record the Hardcopy"
-            icon={PackageCheck}
-            description="The date the paper file reached the office."
-            onSubmit={review}
-            actions={
-                <Button type="submit" size="sm" className="active:scale-[0.97]" disabled={mark.processing || !mark.data.received_on}>
-                    Save
-                </Button>
-            }
-        >
+        <form onSubmit={save} noValidate className="min-w-0">
             <fieldset className="fieldset py-0">
                 <label className={LABEL} htmlFor="hardcopy-received-on">
-                    Date Received
+                    Record The Hardcopy
                 </label>
-                <DatePicker
-                    id="hardcopy-received-on"
-                    required
-                    size="sm"
-                    className="w-44"
-                    value={mark.data.received_on}
-                    max={dates.today}
-                    min={dates.earliest}
-                    onChange={(next) => mark.setData('received_on', next)}
-                    invalid={Boolean(mark.errors.received_on)}
-                    describedBy={mark.errors.received_on ? 'hardcopy-received-on-error' : undefined}
-                />
-                <InputError id="hardcopy-received-on-error" message={mark.errors.received_on ?? (mark.errors as Record<string, string>).hardcopy} />
-            </fieldset>
-
-            <Dialog open={confirming} onOpenChange={(open) => !mark.processing && setConfirming(open)}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle className="capitalize">Record the hardcopy as received?</DialogTitle>
-                        <DialogDescription>Check that the paper file in front of you matches this case.</DialogDescription>
-                    </DialogHeader>
-                    <ActionFacts
-                        items={[
-                            ['Reference', <span className="font-mono">{reference ?? '—'}</span>],
-                            ['Vendor', organisation ?? '—'],
-                            ['Date Received', mark.data.received_on ? formatDay(mark.data.received_on) : '—'],
-                        ]}
+                <div className="flex flex-wrap items-center gap-2">
+                    <DatePicker
+                        id="hardcopy-received-on"
+                        required
+                        size="sm"
+                        className="w-44"
+                        value={mark.data.received_on}
+                        max={dates.today}
+                        min={dates.earliest}
+                        onChange={(next) => mark.setData('received_on', next)}
+                        invalid={Boolean(errors.received_on)}
+                        describedBy={errors.received_on || errors.hardcopy ? 'hardcopy-received-on-error' : undefined}
                     />
-                    <DialogFooter className="gap-2">
-                        <Button type="button" variant="ghost" size="sm" onClick={() => setConfirming(false)} disabled={mark.processing}>
-                            Cancel
-                        </Button>
-                        <Button type="button" size="sm" onClick={save} disabled={mark.processing}>
-                            {mark.processing ? 'Saving…' : 'Record as Received'}
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-        </ActionPanel>
+                    <Button type="submit" size="sm" className="active:scale-[0.97]" disabled={mark.processing || !mark.data.received_on}>
+                        <PackageCheck className="size-4" aria-hidden="true" />
+                        {mark.processing ? 'Saving…' : 'Save'}
+                    </Button>
+                </div>
+                <InputError id="hardcopy-received-on-error" message={errors.received_on ?? errors.hardcopy} />
+            </fieldset>
+        </form>
     );
 }
 
@@ -149,7 +115,7 @@ export function CaseActions({ caseId, hardcopy, can, psOutcome }: Props) {
     const showPsOutcome = !can.record_ps_decision && psOutcome !== null;
 
     if (!canCorrectHardcopy && !showPsOutcome) {
-        return <p className="text-base-content/70 px-1 text-sm">There are no other actions on this case.</p>;
+        return null;
     }
 
     return (

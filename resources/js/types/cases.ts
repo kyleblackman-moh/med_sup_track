@@ -416,5 +416,5 @@ export interface StaffQueryThread {
 export interface StaffQueries {
     queries: StaffQuery[];
     /** The routes this user may raise a query on; null when none. */
-    raise: { routes: { id: number; label: string }[] } | null;
+    raise: { routes: { id: number; label: string; to_vendor?: boolean }[] } | null;
 }

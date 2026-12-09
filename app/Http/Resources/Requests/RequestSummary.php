@@ -96,7 +96,6 @@ final class RequestSummary
                 'number' => $i + 1,
                 'label' => $section['label'],
                 // Kyle, 2026-12-08 ("Calm" spec): the short line beside the heading on the case page.
-                'meta' => self::meta($case, $section['key']),
                 'blocks' => match ($section['key']) {
                     'request_type' => self::requestType($case),
                     'item_tender' => self::itemTender($case),
@@ -603,54 +602,6 @@ final class RequestSummary
             $days <= self::EXPIRY_WARNING_DAYS => 'warning',
             default => null,
         };
-    }
-
-    /**
-     * Kyle, 2026-12-08 ("Calm" spec): the line beside a section's heading on the case page:
-     * the awards' count and total, the orders' count and quantity delivered, the stock
-     * items' count and location. Null for the other sections.
-     */
-    private static function meta(ProcurementCase $case, string $key): ?string
-    {
-        $count = fn (int $n, string $one, string $many) => number_format($n).' '.($n === 1 ? $one : $many);
-
-        switch ($key) {
-            case 'awarded_supplier':
-                $totals = $case->tenderAwards->map(fn (CaseTenderAward $a) => $a->total())->filter(fn ($t) => $t !== null);
-                $line = $count($case->tenderAwards->count(), 'Supplier', 'Suppliers');
-
-                return $totals->isEmpty()
-                    ? $line
-                    : $line.' · Total '.Display::money($totals->reduce(fn (string $sum, string $t) => Decimal::add($sum, $t), '0'));
-
-            case 'existing_arrangement':
-                $orders = $case->purchaseOrders;
-                if (RequestSections::showsPreviousOrders((string) $case->procurementType?->code, $case->previous_request_in_cycle)) {
-                    $orders = $orders->concat($case->previousOrders);
-                }
-                $delivered = $orders->pluck('quantity_delivered')->filter(fn ($q) => $q !== null && is_numeric($q));
-                $line = $count($orders->count(), 'Order', 'Orders');
-
-                return $delivered->isEmpty()
-                    ? $line
-                    : $line.' · '.Display::quantity($delivered->reduce(fn (string $sum, $q) => Decimal::add($sum, (string) $q), '0')).' Delivered';
-
-            case 'stock':
-                $r = $case->requisition;
-                $location = Display::text($r?->stock_location);
-                $parts = [];
-                if (! in_array('stock_expiries', self::hidden($case), true) && ! $r?->no_stock_on_hand) {
-                    $parts[] = $count($case->stockExpiries->count(), 'Stock Item', 'Stock Items');
-                }
-                if ($location !== Display::EMPTY) {
-                    $parts[] = $location;
-                }
-
-                return $parts === [] ? null : implode(' · ', $parts);
-
-            default:
-                return null;
-        }
     }
 
     /**

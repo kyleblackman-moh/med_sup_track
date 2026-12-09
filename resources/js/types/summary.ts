@@ -38,8 +38,6 @@ export interface RequestSummaryView {
         key: string;
         number: number;
         label: string;
-        /** Kyle, 2026-12-08: the line beside the heading on the case page (RequestSummary::meta), or null. */
-        meta?: string | null;
         blocks: SummaryBlock[];
     }[];
 }

@@ -50,7 +50,10 @@ it('opens the next step in a pop-up window from the header button', function () 
         ->and($page)->toContain('aria-label="Close case actions"')
         ->and($page)->toContain('`Forward to ${mainAction.destination}`')
         ->and($page)->not->toContain('Your Next Step')
-        ->and($page)->toContain('aura aura-glow')
+        // Kyle, 2026-12-09: a white light moving round the button, with no glow or shadow behind it or the pop-up.
+        ->and($page)->toContain('aura text-base-100 shadow-none before:hidden after:hidden')
+        ->and($page)->not->toContain('aura-glow')
+        ->and($page)->toContain('max-w-3xl p-0 shadow-none')
         ->and($page)->toContain('<NextStepCard')
         ->and($page)->toContain('<CaseActions')
         // The old right-hand action column is gone: the record uses the full width.
