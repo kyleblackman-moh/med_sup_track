@@ -59,8 +59,10 @@ export function CaseFilters({ filters, options, showOrganisation, errors, onChan
     const error = errors.q ?? errors.ref ?? errors.status ?? errors.type ?? errors.org ?? errors.sort ?? errors.dir ?? errors.page;
 
     return (
-        <div className="card card-border bg-base-100 min-w-0">
-            <div className="card-body flex-row flex-wrap items-center gap-2 p-2">
+        // Kyle, 2026-12-08 (his spec, 4.2): no box; search on the left, the type and organisation selects on the right.
+        // The stage chips above filter by status.
+        <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
                 <label className={errors.q ? 'input input-sm input-error w-full sm:w-64' : 'input input-sm w-full sm:w-64'}>
                     <Search className="size-4 opacity-60" aria-hidden="true" />
                     <input
@@ -74,9 +76,10 @@ export function CaseFilters({ filters, options, showOrganisation, errors, onChan
                         aria-describedby={error ? 'case-filters-error' : undefined}
                     />
                 </label>
-                {select('status', 'Status', options.statuses, 'All statuses')}
-                {select('type', 'Type', options.types, 'All types')}
-                {showOrganisation && select('org', 'Organisation', options.organisations, 'All organisations')}
+                <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
+                    {select('type', 'Type', options.types, 'All types')}
+                    {showOrganisation && select('org', 'Organisation', options.organisations, 'All organisations')}
+                </div>
                 {filters.awaiting === 'funding' && (
                     <span className="badge badge-soft badge-lg gap-1 pr-1 capitalize">
                         Awaiting CAB Funding
@@ -93,7 +96,7 @@ export function CaseFilters({ filters, options, showOrganisation, errors, onChan
                 {hasActiveFilters(filters) && (
                     <button
                         type="button"
-                        className="btn btn-ghost btn-sm capitalize sm:ml-auto"
+                        className="btn btn-ghost btn-sm capitalize"
                         onClick={() => onChange({ status: '', type: '', org: '', ref: '', q: '', awaiting: '' })}
                     >
                         <FilterX className="size-4" aria-hidden="true" />

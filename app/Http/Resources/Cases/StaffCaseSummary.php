@@ -5,6 +5,7 @@ namespace App\Http\Resources\Cases;
 use App\Enums\Role;
 use App\Models\ProcurementCase;
 use App\Submissions\ExpiryRisk;
+use App\Submissions\ProcurementTypeProfile;
 use App\Workflow\ActionOwner;
 use App\Workflow\CaseHolders;
 use Carbon\CarbonImmutable;
@@ -29,6 +30,8 @@ final class StaffCaseSummary
             'reference_no' => $case->reference_no,
             'organisation' => $case->organisation?->name,
             'procurement_type' => $case->procurementType?->name,
+            // Kyle, 2026-12-08 (his spec): an Ad Hoc emergency reads as a red type badge in the list.
+            'emergency' => $case->procurementType?->code === ProcurementTypeProfile::AD_HOC_EMERGENCY,
             'item_description' => $case->requisition?->item_description !== null
                 ? Str::limit($case->requisition->item_description, 80)
                 : null,

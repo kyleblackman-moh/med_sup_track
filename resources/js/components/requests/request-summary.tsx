@@ -26,9 +26,13 @@ function Section({ id, section }: { id: string; section: SummarySection }) {
     const headingId = useId();
 
     return (
-        <section id={id} aria-labelledby={headingId} className="card bg-base-100 border-base-300 min-w-0 border print:break-inside-avoid-page">
+        <section
+            id={id}
+            aria-labelledby={headingId}
+            className="card bg-base-100 border-base-300 border-l-secondary min-w-0 border border-l-4 shadow-lg print:break-inside-avoid-page"
+        >
             <div className="card-body min-w-0 gap-4 p-4 md:p-5">
-                <h2 id={headingId} className="card-title text-base capitalize">
+                <h2 id={headingId} className="font-display card-title text-xl font-semibold capitalize">
                     {`${section.number}. ${section.label}`}
                 </h2>
                 <div className="space-y-5">
@@ -43,12 +47,13 @@ function Section({ id, section }: { id: string; section: SummarySection }) {
 
 function Block({ block }: { block: SummaryBlock }) {
     if (block.type === 'fields') {
+        // Kyle, 2026-12-08 (his spec, "Field list"): a light-blue rule before each field.
         return (
             <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
                 {block.items.map((item) => (
-                    <div key={item.label} className="min-w-0">
-                        <dt className="text-base-content/70 text-[13px] capitalize">{item.label}</dt>
-                        <dd className="text-sm break-words whitespace-pre-line tabular-nums">{item.value}</dd>
+                    <div key={item.label} className="border-base-300 min-w-0 border-l-2 pl-2">
+                        <dt className="text-base-content/70 text-xs font-semibold tracking-wide uppercase">{item.label}</dt>
+                        <dd className="mt-0.5 text-sm break-words whitespace-pre-line tabular-nums">{item.value}</dd>
                     </div>
                 ))}
             </dl>
@@ -82,7 +87,7 @@ function Block({ block }: { block: SummaryBlock }) {
                     <table className="table-sm table text-[13px]">
                         <caption className="sr-only">{block.caption}</caption>
                         <thead>
-                            <tr className="capitalize">
+                            <tr className="bg-secondary text-secondary-content text-xs font-semibold tracking-wide uppercase">
                                 <th scope="col" className="whitespace-nowrap">
                                     <span className="sr-only">Row</span>
                                 </th>
@@ -95,7 +100,7 @@ function Block({ block }: { block: SummaryBlock }) {
                         </thead>
                         <tbody>
                             {block.rows.map((row) => (
-                                <tr key={row.label}>
+                                <tr key={row.label} className="even:bg-accent/30">
                                     <th scope="row" className="text-left font-medium whitespace-nowrap">
                                         {row.label}
                                     </th>

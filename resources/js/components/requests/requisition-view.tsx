@@ -25,14 +25,15 @@ export function RequisitionView({ content, isPharm, tab }: { content: Requisitio
                 const fields = group.fields.filter((f) => !f.pharmOnly || isPharm);
 
                 return (
-                    <section key={group.title} className="card bg-base-100 border-base-300 min-w-0 border">
+                    <section key={group.title} className="card bg-base-100 border-base-300 border-l-secondary min-w-0 border border-l-4 shadow-lg">
                         <div className="card-body min-w-0 gap-3 p-4">
-                            <h2 className="card-title text-lg capitalize">{group.title}</h2>
-                            <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+                            <h2 className="font-display card-title text-xl font-semibold capitalize">{group.title}</h2>
+                            {/* Kyle, 2026-12-08 (his spec, "Field list"): three columns, a light-blue rule before each field. */}
+                            <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
                                 {fields.map((field) => (
-                                    <div key={field.name}>
-                                        <dt className="text-base-content/70 text-sm capitalize">{field.label}</dt>
-                                        <dd className="whitespace-pre-line">{displayValue(field, content.requisition[field.name])}</dd>
+                                    <div key={field.name} className="border-base-300 min-w-0 border-l-2 pl-2">
+                                        <dt className="text-base-content/70 text-xs font-semibold tracking-wide uppercase">{field.label}</dt>
+                                        <dd className="mt-0.5 text-sm whitespace-pre-line">{displayValue(field, content.requisition[field.name])}</dd>
                                     </div>
                                 ))}
                             </dl>
@@ -53,9 +54,9 @@ export function RequisitionView({ content, isPharm, tab }: { content: Requisitio
 
                 if (content[section].length === 0) {
                     return (
-                        <section key={section} className="card bg-base-100 border-base-300 min-w-0 border">
+                        <section key={section} className="card bg-base-100 border-base-300 border-l-secondary min-w-0 border border-l-4 shadow-lg">
                             <div className="card-body min-w-0 gap-3 p-4">
-                                <h2 className="card-title text-lg capitalize">{def.title}</h2>
+                                <h2 className="font-display card-title text-xl font-semibold capitalize">{def.title}</h2>
                                 <p className="text-base-content/70 text-sm">None recorded.</p>
                             </div>
                         </section>
@@ -63,13 +64,13 @@ export function RequisitionView({ content, isPharm, tab }: { content: Requisitio
                 }
 
                 return (
-                    <section key={section} className="card bg-base-100 border-base-300 min-w-0 border">
+                    <section key={section} className="card bg-base-100 border-base-300 border-l-secondary min-w-0 border border-l-4 shadow-lg">
                         <div className="card-body min-w-0 gap-3 p-4">
-                            <h2 className="card-title text-lg capitalize">{def.title}</h2>
+                            <h2 className="font-display card-title text-xl font-semibold capitalize">{def.title}</h2>
                             <div className="border-base-300 rounded-box max-w-full overflow-x-auto border">
                                 <table className="table-sm table">
                                     <thead>
-                                        <tr className="capitalize">
+                                        <tr className="bg-secondary text-secondary-content text-xs font-semibold tracking-wide uppercase">
                                             {def.columns.map((field) => (
                                                 <th key={field.name} scope="col">
                                                     {field.label}
@@ -84,7 +85,7 @@ export function RequisitionView({ content, isPharm, tab }: { content: Requisitio
                                     </thead>
                                     <tbody>
                                         {content[section].map((row) => (
-                                            <tr key={row.id}>
+                                            <tr key={row.id} className="even:bg-accent/30">
                                                 {def.columns.map((field) => (
                                                     <td key={field.name}>{displayValue(field, row[field.name])}</td>
                                                 ))}

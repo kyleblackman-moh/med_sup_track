@@ -1,12 +1,12 @@
 import { ExpiryFlag } from '@/components/cases/expiry-flag';
 import { PriorityBadge } from '@/components/cases/priority-panel';
-import { JoinPagination } from '@/components/ui/join-pagination';
+import { PageNumbers } from '@/components/ui/join-pagination';
 import { StatusPill } from '@/components/ui/status-pill';
 import { rowLink } from '@/lib/row-link';
 import { cn } from '@/lib/utils';
 import { type CaseFilters, type CaseListPage } from '@/types/cases';
 import { Link } from '@inertiajs/react';
-import { ChevronDown, ChevronsUpDown, ChevronUp, FilterX, SearchX } from 'lucide-react';
+import { ChevronDown, ChevronsUpDown, ChevronUp, CircleAlert, FilterX, SearchX } from 'lucide-react';
 
 /** Short labels for the seeded procurement type names; any other name shows in full. */
 const TYPE_SHORT: Record<string, string> = {
@@ -42,20 +42,21 @@ const formatDate = (iso: string | null) =>
 
 export function CaseTable({ page, sort, dir, onSort, showOrganisation, loading, filtersActive, onClearFilters }: Props) {
     const columns: Column[] = [
-        // Backlog, 2026-11-25: Reference, Item, Organisation, Type, Status, Current Holder, Submitted.
+        // Kyle, 2026-12-08 (his spec, 4.2): Reference, Item, Organisation, Type, Status, Submitted (right-aligned).
+        // The current holder stays on the phone list and the case page.
         { key: 'ref', label: 'Reference', sort: 'reference_no' },
         { key: 'item', label: 'Item', className: 'w-full' },
         ...(showOrganisation ? [{ key: 'org', label: 'Organisation', className: 'max-lg:hidden' }] : []),
         { key: 'type', label: 'Type' },
         { key: 'status', label: 'Status' },
-        { key: 'holder', label: 'Current Holder', className: 'max-lg:hidden' },
-        { key: 'submitted', label: 'Submitted', sort: 'submitted_at' },
+        { key: 'submitted', label: 'Submitted', sort: 'submitted_at', className: 'text-right' },
     ];
 
     const rows = page.data;
 
     return (
-        <div className="card bg-base-100 border-base-content/20 min-w-0 border shadow-md">
+        // Kyle, 2026-12-08 (his spec, "Card" and "Table"): white, a teal left edge, shadow-lg.
+        <div className="card bg-base-100 border-base-300 border-l-secondary min-w-0 border border-l-4 shadow-lg">
             {!loading && rows.length === 0 ? (
                 <div className="flex flex-col items-center gap-2 px-6 py-16 text-center">
                     <SearchX className="size-8 opacity-60" aria-hidden="true" />
@@ -76,7 +77,7 @@ export function CaseTable({ page, sort, dir, onSort, showOrganisation, loading, 
                 <>
                     {/* md and up: table. Below lg it scrolls sideways inside its wrapper; from lg the header pins to the page. */}
                     <div className="hidden max-w-full min-w-0 overflow-x-auto md:block lg:overflow-visible" aria-busy={loading}>
-                        <table className="table-sm table-pin-rows table">
+                        <table className="table-pin-rows table">
                             <caption className="sr-only">Cases. Sortable columns have buttons in their headers.</caption>
                             <thead>
                                 <tr className="bg-secondary text-secondary-content text-xs font-semibold tracking-wide uppercase">
@@ -94,11 +95,10 @@ export function CaseTable({ page, sort, dir, onSort, showOrganisation, loading, 
                                                     <button
                                                         type="button"
                                                         onClick={() => onSort(col.sort!)}
-                                                        className={
-                                                            active
-                                                                ? 'btn btn-ghost btn-xs text-primary -mx-2 gap-1 font-semibold tracking-wide uppercase'
-                                                                : 'btn btn-ghost btn-xs text-base-content -mx-2 gap-1 font-semibold tracking-wide uppercase'
-                                                        }
+                                                        className={cn(
+                                                            'btn btn-ghost btn-xs text-secondary-content hover:bg-secondary-content/15 -mx-2 gap-1 tracking-wide uppercase',
+                                                            active ? 'font-bold' : 'font-semibold',
+                                                        )}
                                                     >
                                                         {col.label}
                                                         <Icon className="size-3.5" aria-hidden="true" />
@@ -132,15 +132,12 @@ export function CaseTable({ page, sort, dir, onSort, showOrganisation, loading, 
                                               className="even:bg-accent/30 hover:bg-selected focus-within:bg-selected border-base-300 relative transition-colors"
                                           >
                                               <td className="whitespace-nowrap">
-                                                  <Link
-                                                      href={route('cases.show', row.id)}
-                                                      className={cn('text-primary font-mono font-semibold', rowLink)}
-                                                  >
+                                                  <Link href={route('cases.show', row.id)} className={cn('font-mono text-xs font-medium', rowLink)}>
                                                       {row.reference_no ?? '—'}
                                                   </Link>
                                               </td>
                                               <td className="max-w-0" title={row.item_description ?? undefined}>
-                                                  <span className="text-base-content block truncate text-base font-bold">
+                                                  <span className="text-base-content block truncate text-sm font-bold">
                                                       {row.item_description ?? '—'}
                                                   </span>
                                                   <ExpiryFlag flag={row.expiry_flag} className="mt-1" />
@@ -148,7 +145,16 @@ export function CaseTable({ page, sort, dir, onSort, showOrganisation, loading, 
                                                   <PriorityBadge priority={row.priority} className="badge-sm mt-1 flex w-fit" />
                                               </td>
                                               {showOrganisation && <td className="whitespace-nowrap max-lg:hidden">{row.organisation ?? '—'}</td>}
-                                              <td className="whitespace-nowrap">{typeLabel(row.procurement_type)}</td>
+                                              <td className="whitespace-nowrap">
+                                                  {row.emergency ? (
+                                                      <span className="badge badge-sm badge-soft badge-error gap-1 font-semibold">
+                                                          <CircleAlert className="size-3 shrink-0" aria-hidden="true" />
+                                                          {typeLabel(row.procurement_type)}
+                                                      </span>
+                                                  ) : (
+                                                      typeLabel(row.procurement_type)
+                                                  )}
+                                              </td>
                                               <td className="whitespace-nowrap">
                                                   <StatusPill
                                                       label={row.status_label}
@@ -158,8 +164,7 @@ export function CaseTable({ page, sort, dir, onSort, showOrganisation, loading, 
                                                       inColumn
                                                   />
                                               </td>
-                                              <td className="whitespace-nowrap max-lg:hidden">{row.holder_label ?? '—'}</td>
-                                              <td className="whitespace-nowrap tabular-nums">{formatDate(row.submitted_at)}</td>
+                                              <td className="text-right whitespace-nowrap tabular-nums">{formatDate(row.submitted_at)}</td>
                                           </tr>
                                       ))}
                             </tbody>
@@ -179,7 +184,7 @@ export function CaseTable({ page, sort, dir, onSort, showOrganisation, loading, 
                                   </li>
                               ))
                             : rows.map((row) => (
-                                  <li key={row.id} className="list-row hover:bg-accent focus-within:bg-accent relative transition-colors">
+                                  <li key={row.id} className="list-row hover:bg-selected focus-within:bg-selected relative transition-colors">
                                       <div className="list-col-grow min-w-0 space-y-1">
                                           <Link
                                               href={route('cases.show', row.id)}
@@ -213,11 +218,13 @@ export function CaseTable({ page, sort, dir, onSort, showOrganisation, loading, 
             )}
 
             {page.total > 0 && (
-                <JoinPagination
+                <PageNumbers
                     label="Case list pages"
                     from={page.from}
                     to={page.to}
                     total={page.total}
+                    current={page.current_page}
+                    last={page.last_page}
                     prevUrl={page.prev_page_url}
                     nextUrl={page.next_page_url}
                 />

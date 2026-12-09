@@ -16,6 +16,8 @@ export interface StaffCaseSummary {
     /** Kyle, 2026-12-04: re-submitted after a retraction (the Re-submitted badge). */
     resubmitted: boolean;
     /** Kyle, 2026-12-08: Critical, Vital or Essential, set by the CMO; null until set. */
+    /** Kyle, 2026-12-08: Ad Hoc emergency (the list shows the type as a red badge). */
+    emergency?: boolean;
     priority?: CasePriority | null;
     holder_label: string | null;
     submitted_at: string | null;
