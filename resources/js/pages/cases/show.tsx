@@ -42,7 +42,22 @@ import {
 import { type RequestSummaryView } from '@/types/summary';
 import { type CaseTracking } from '@/types/tracking';
 import { Head, Link } from '@inertiajs/react';
-import { ArrowRight, CircleCheck, FileText, History, Info, Mail, MessagesSquare, Printer, Route, Signpost, Undo2, Users, X } from 'lucide-react';
+import {
+    ArrowRight,
+    ArrowUp,
+    CircleCheck,
+    FileText,
+    History,
+    Info,
+    Mail,
+    MessagesSquare,
+    Printer,
+    Route,
+    Signpost,
+    Undo2,
+    Users,
+    X,
+} from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 interface Props {
@@ -266,7 +281,7 @@ export default function CaseShow({
     const [floating, setFloating] = useState(false);
     const triggerRef = useRef<HTMLButtonElement>(null);
     const dialogRef = useRef<HTMLDialogElement>(null);
-    const anchorRef = useRef<HTMLDivElement>(null);
+    const anchorRef = useRef<HTMLElement>(null);
     const hasNextStep = Boolean(
         !queryOnly && next_step && (next_step.stage || next_step.instruction || next_step.actions.length > 0 || next_step.checklist.length > 0),
     );
@@ -291,7 +306,8 @@ export default function CaseShow({
         }
     }, [panelOpen]);
 
-    // The button floats at the bottom right once its place in the header has scrolled out of view.
+    // Kyle, 2026-12-08: once the header has scrolled out of view, a Back to Top button
+    // shows at the bottom right (the Next Step button no longer floats).
     useEffect(() => {
         const anchor = anchorRef.current;
         if (!anchor || typeof IntersectionObserver === 'undefined') {
@@ -301,7 +317,13 @@ export default function CaseShow({
         observer.observe(anchor);
 
         return () => observer.disconnect();
-    }, [hasNextStep]);
+    }, []);
+
+    const backToTop = () => {
+        const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+        document.getElementById('main-content')?.focus({ preventScroll: true });
+    };
 
     // Query-only: the header facts the server sends (no hardcopy, which it does not).
     // Kyle, 2026-12-08 (his spec, 4.3): the heading is the item; the DIN sits beside it in a chip.
@@ -323,7 +345,7 @@ export default function CaseShow({
             <div className="flex min-w-0 flex-1 flex-col">
                 <div className="flex min-w-0 flex-col">
                     {/* Kyle, 2026-12-08 (his spec, 4.3): the item, its DIN and status; the priority below; Raise Query and the Next Step on the right. */}
-                    <header className="px-4 pt-4 lg:px-6">
+                    <header ref={anchorRef} className="px-4 pt-4 lg:px-6">
                         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
                             <div className="min-w-0 space-y-3">
                                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -360,15 +382,8 @@ export default function CaseShow({
                                         </button>
                                     )}
                                     {hasNextStep && (
-                                        // The anchor keeps the button's place; the button itself floats once the anchor scrolls away.
-                                        <div ref={anchorRef} className="flex min-h-9 items-center">
-                                            <div
-                                                className={
-                                                    floating
-                                                        ? 'aura aura-glow text-primary fixed end-6 bottom-6 z-30 motion-reduce:before:animate-none motion-reduce:after:animate-none print:hidden'
-                                                        : 'aura aura-glow text-primary motion-reduce:before:animate-none motion-reduce:after:animate-none print:hidden'
-                                                }
-                                            >
+                                        <div className="flex min-h-9 items-center">
+                                            <div className="aura aura-glow text-primary motion-reduce:before:animate-none motion-reduce:after:animate-none print:hidden">
                                                 <button
                                                     ref={triggerRef}
                                                     type="button"
@@ -390,6 +405,17 @@ export default function CaseShow({
                         </div>
                         <ExpiryFlag flag={detail.expiry_flag} variant="alert" className="mt-3" />
                     </header>
+
+                    {floating && (
+                        <button
+                            type="button"
+                            className="btn btn-primary btn-sm hover:bg-secondary hover:border-secondary fixed end-6 bottom-6 z-30 capitalize shadow-lg motion-safe:transition-opacity motion-safe:starting:opacity-0 print:hidden"
+                            onClick={backToTop}
+                        >
+                            <ArrowUp className="size-4" aria-hidden="true" />
+                            Back to Top
+                        </button>
+                    )}
 
                     <div className="min-w-0 flex-1 px-4 py-4 lg:px-6">
                         <div className="flex min-w-0 flex-col gap-4">

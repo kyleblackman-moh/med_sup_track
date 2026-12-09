@@ -42,3 +42,16 @@ it('opens the RFQ band and every specs row in print', function () {
         ->toContain('aria-expanded={rfqOpen}')
         ->toContain('aria-expanded={open}');
 });
+
+it('shows VAT % and the reason for justification in the details table', function () {
+    expect(quotationComparisonSource())->toContain("['vat_rate', 'VAT %']")
+        ->toContain("['reason', 'Reason for Justification']");
+});
+
+it('offers Back to Top once the case header scrolls away, not a floating Next Step', function () {
+    $page = file_get_contents(__DIR__.'/../../resources/js/pages/cases/show.tsx');
+
+    expect($page)->toContain('Back to Top')
+        ->and($page)->toContain('<header ref={anchorRef}')
+        ->and($page)->not->toContain("'aura aura-glow text-primary fixed");
+});

@@ -19,6 +19,7 @@ const RFQ_FIELDS: [string, string][] = [
 /** Kyle, 2026-12-08: the details table under a quotation row: the server's column key and its label. */
 const DETAIL_COLUMNS: [string, string][] = [
     ['subtotal', 'Subtotal'],
+    ['vat_rate', 'VAT %'],
     ['vat', 'VAT'],
     ['ex_stock', 'Ex Stock'],
     ['brand', 'Brand'],
@@ -26,6 +27,7 @@ const DETAIL_COLUMNS: [string, string][] = [
     ['country_of_origin', 'Country of Origin'],
     ['country_of_manufacture', 'Country of Manufacture'],
     ['remarks', 'Remarks'],
+    ['reason', 'Reason for Justification'],
 ];
 
 /** The teal header cell shared by the overview and details tables. */
