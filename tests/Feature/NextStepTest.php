@@ -422,6 +422,22 @@ it('lays out the case actions pop-up with Export PDF left and the steps right', 
         ->and(file_exists("{$root}/send-to-unit.tsx"))->toBeTrue();
 });
 
+// Kyle, 2026-12-09: Send to Technocrats and CAB (and Send to Legal Unit) open their Instruction field in the
+// Next Step pop-up itself: one pop-up, not two.
+it('opens the send-to-unit form inside the Next Step pop-up, not a second pop-up', function () {
+    $root = resource_path('js/components/cases');
+    $card = file_get_contents("{$root}/next-step-card.tsx");
+    $unit = file_get_contents("{$root}/send-to-unit.tsx");
+
+    expect($card)->toContain('const opensInCard = (key: string) => INLINE.includes(key) || key in UNIT_ROUTES;')
+        ->and($card)->toContain("case 'forward_for_review':")
+        ->and($card)->toContain("case 'send_to_legal':")
+        ->and($unit)->toContain('<ActionPanel')
+        ->and($unit)->not->toContain('<Dialog')
+        ->and($unit)->toContain('Instruction')
+        ->and($unit)->toContain('autoFocus');
+});
+
 it('counts waiting since from the latest submission when no transition has the current status', function () {
     $actors = nsActors();
     $case = nsCase(S::SUBMITTED, $actors, [

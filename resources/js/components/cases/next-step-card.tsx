@@ -35,6 +35,9 @@ const UNIT_ROUTES: Record<string, { route: 'cases.forward' | 'cases.legal.send';
 /** Actions whose form opens inside the card (each has its own confirmation step). */
 const INLINE = ['prepare_file', 'legal_decision', 'ps_decision', 'issue_letter', 'record_technical', 'record_funding'];
 
+/** Kyle, 2026-12-09: the inline forms and the send-to-unit steps open inside the card, never a second pop-up. */
+const opensInCard = (key: string) => INLINE.includes(key) || key in UNIT_ROUTES;
+
 interface Props {
     caseId: string;
     next: NextStepView;
@@ -140,12 +143,11 @@ export function NextStepCard({
     onSent,
     children,
 }: Props) {
-    // Kyle, 2026-11-26: ?next=<action> opens that step's dialog at once.
-    const [dialog, setDialog] = useState<string | null>(() => {
-        const wanted = new URLSearchParams(window.location.search).get('next');
-        return wanted !== null && next.actions.some((a) => a.key === wanted && a.enabled) ? wanted : null;
-    });
-    const [expanded, setExpanded] = useState<string | null>(null);
+    // Kyle, 2026-11-26: ?next=<action> opens that step at once (its dialog, or its form in the card).
+    const wanted = new URLSearchParams(window.location.search).get('next');
+    const linked = wanted !== null && next.actions.some((a) => a.key === wanted && a.enabled) ? wanted : null;
+    const [dialog, setDialog] = useState<string | null>(() => (linked !== null && !opensInCard(linked) ? linked : null));
+    const [expanded, setExpanded] = useState<string | null>(() => (linked !== null && opensInCard(linked) ? linked : null));
 
     // Buttons at the end of the panel: secondary first, then Export PDF, the primary step last.
     const secondary = next.actions.filter((a) => !a.primary);
@@ -168,6 +170,23 @@ export function NextStepCard({
                 return psForm && <PsDecisionForm caseId={caseId} form={psForm} />;
             case 'issue_letter':
                 return letterToday && <IssueLetterForm caseId={caseId} today={letterToday} confirm={action.confirm} />;
+            case 'forward_for_review':
+            case 'send_to_legal':
+                // Kyle, 2026-12-09: in this pop-up, with the Instruction field ready (no second pop-up).
+                return (
+                    <SendToUnit
+                        caseId={caseId}
+                        routeName={UNIT_ROUTES[action.key].route}
+                        errorKey={UNIT_ROUTES[action.key].errorKey}
+                        confirm={action.confirm}
+                        onCancel={() => setExpanded(null)}
+                        onSent={() => {
+                            setExpanded(null);
+                            onSent?.();
+                            onNotify?.(action.destination ? `Sent to ${action.destination}` : action.confirm.button);
+                        }}
+                    />
+                );
             case 'record_technical':
             case 'record_funding': {
                 const form = reviewForms.find((f) => `record_${f.track}` === action.key);
@@ -184,7 +203,7 @@ export function NextStepCard({
             (onQueryVendor ?? onOpenQueries)();
         } else if (action.route !== null) {
             onRoute?.(action.route);
-        } else if (INLINE.includes(action.key)) {
+        } else if (opensInCard(action.key)) {
             setExpanded(expanded === action.key ? null : action.key);
         } else {
             setDialog(action.key);
@@ -199,7 +218,7 @@ export function NextStepCard({
             variant={action.primary ? 'default' : 'outline'}
             className="capitalize active:scale-[0.97]"
             disabled={!action.enabled}
-            aria-expanded={INLINE.includes(action.key) ? expanded === action.key : undefined}
+            aria-expanded={opensInCard(action.key) ? expanded === action.key : undefined}
             aria-describedby={action.disabled_reason ? `next-step-${action.key}-reason` : undefined}
             onClick={() => open(action)}
         >
@@ -300,24 +319,6 @@ export function NextStepCard({
                         action={action}
                         open={dialog === action.key}
                         onOpenChange={(o) => setDialog(o ? action.key : null)}
-                    />
-                ))}
-
-            {next.actions
-                .filter((a) => a.key in UNIT_ROUTES)
-                .map((action) => (
-                    <SendToUnit
-                        key={action.key}
-                        caseId={caseId}
-                        routeName={UNIT_ROUTES[action.key].route}
-                        errorKey={UNIT_ROUTES[action.key].errorKey}
-                        open={dialog === action.key}
-                        onOpenChange={(o) => setDialog(o ? action.key : null)}
-                        confirm={action.confirm}
-                        onSent={() => {
-                            onSent?.();
-                            onNotify?.(action.destination ? `Sent to ${action.destination}` : action.confirm.button);
-                        }}
                     />
                 ))}
         </div>
