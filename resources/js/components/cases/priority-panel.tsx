@@ -24,12 +24,19 @@ export function PriorityBadge({ priority, className }: { priority: CasePriority 
     );
 }
 
+/** Kyle, 2026-12-08: an option takes its colour only on hover (Critical red, Vital amber, Essential blue), by the server's tone. */
+const PRIORITY_HOVER: Record<string, string> = {
+    error: 'hover:bg-error/10 hover:text-error',
+    warning: 'hover:bg-warning/10 hover:text-warning',
+    info: 'hover:bg-info/10 hover:text-info',
+};
+
 /**
  * Kyle, 2026-12-08: the CMO sets the application's priority from the top of
  * the case page: Critical, Vital or Essential as one button group; a click
  * saves it (case.set_priority; shown only when the server allows it, and the
  * server checks again). Kyle, 2026-12-08 (his spec, "Segmented control"): the chosen one
- * is navy and pressed; the others are quiet on the surface-low track.
+ * is navy and pressed; the others are plain, and show their colour on hover (no track or border).
  */
 export function PriorityPicker({ caseId, current, options }: { caseId: string; current: CasePriority | null; options: CasePriority[] }) {
     const [saving, setSaving] = useState<string | null>(null);
@@ -53,7 +60,7 @@ export function PriorityPicker({ caseId, current, options }: { caseId: string; c
             <span id="case-priority-label" className="text-base-content/70 text-sm font-medium capitalize">
                 Priority
             </span>
-            <div className="bg-base-200 border-base-300 rounded-field flex gap-1 border p-1">
+            <div className="flex gap-1">
                 {options.map((option) => {
                     const chosen = option.value === current?.value;
 
@@ -64,7 +71,10 @@ export function PriorityPicker({ caseId, current, options }: { caseId: string; c
                             aria-pressed={chosen}
                             disabled={saving !== null}
                             onClick={() => choose(option.value)}
-                            className={cn('btn btn-xs capitalize', chosen ? 'btn-primary' : 'btn-ghost text-base-content/70 hover:bg-base-100')}
+                            className={cn(
+                                'btn btn-xs capitalize',
+                                chosen ? 'btn-primary' : cn('btn-ghost text-base-content/70', PRIORITY_HOVER[option.tone]),
+                            )}
                         >
                             {saving === option.value ? 'Saving…' : option.label}
                         </button>
