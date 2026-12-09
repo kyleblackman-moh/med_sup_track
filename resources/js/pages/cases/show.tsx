@@ -508,7 +508,7 @@ export default function CaseShow({
                                 {active === 'details' && fundingSummary && <FundingFigures summary={fundingSummary} />}
 
                                 {summary
-                                    ? active === 'details' && <RequestSummary summary={summary} idPrefix="case" />
+                                    ? active === 'details' && <RequestSummary summary={summary} idPrefix="case" compactQuotations />
                                     : (active === 'details' ||
                                           active === 'stock' ||
                                           active === 'tender' ||
