@@ -538,7 +538,7 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
                                     {toFix} {toFix === 1 ? 'item' : 'items'} to fix
                                 </button>
                             )}
-                            {/* One primary action per view. OVERNIGHT-3 (A2): Submit Request is on the Review page. */}
+                            {/* One primary action per view. Kyle, 2026-12-09: labelled Submit Request; it saves and opens the Review page, where the request is sent. */}
                             <BarButton
                                 variant="default"
                                 disabled={reviewing || toFix > 0}
@@ -546,7 +546,7 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
                                 aria-describedby={toFix > 0 ? 'review-submit-blocked' : undefined}
                                 onClick={() => void startReview()}
                             >
-                                Review and Submit
+                                Submit Request
                                 {reviewing ? (
                                     <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />
                                 ) : (
@@ -557,7 +557,7 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
                     }
                 />
                 <span id="review-submit-blocked" className="sr-only">
-                    Review and Submit is available once nothing is left to fix.
+                    Submit Request is available once nothing is left to fix.
                 </span>
             </PageContent>
 

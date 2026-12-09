@@ -15,18 +15,25 @@ export interface ProgressItem {
 /** The application header's height (design.md section 5). */
 const HEADER_HEIGHT = 72;
 
-/** How far below the strip's bottom edge (or the header) a section's top must pass to become current. */
-const LINE_OFFSET = 48;
+/** A little room below the anchor line, so a section that has just landed there counts as current. */
+const LINE_OFFSET = 24;
+
+/** Events that mean the user is scrolling by hand, so a clicked step stops holding the highlight. */
+const USER_SCROLL = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
 
 /**
  * V2-4b: which section the user is at, as local UI state (no storage). A
- * section is current once its top has passed the line just under the header
- * and the sticky strip; at the bottom of the page the last section is current;
- * with no scroll the first one is. A small rAF-throttled scroll handler, so an
- * anchor jump (a marker click) updates the strip when the page lands.
+ * section is current once its top has reached the line where an anchor jump
+ * lands it: the page's scroll-padding-top (app.css, which clears the sticky
+ * strip), or the strip's bottom edge if that is lower. At the bottom of the
+ * page the last section is current; with no scroll the first one is.
+ * Kyle, 2026-12-09: a clicked step is current straight away and stays so
+ * until the user scrolls by hand, even when the page cannot scroll far enough
+ * to bring that section up to the line (short sections near the end).
  */
-function useCurrentSection(hrefs: string[], strip: React.RefObject<HTMLElement | null>): number {
+function useCurrentSection(hrefs: string[], strip: React.RefObject<HTMLElement | null>): [number, (index: number) => void] {
     const [current, setCurrent] = useState(0);
+    const pinned = useRef<number | null>(null);
     const key = hrefs.join('|');
 
     useEffect(() => {
@@ -39,12 +46,18 @@ function useCurrentSection(hrefs: string[], strip: React.RefObject<HTMLElement |
             if (ids.length === 0) {
                 return;
             }
+            if (pinned.current !== null) {
+                setCurrent(pinned.current);
+
+                return;
+            }
             if (window.scrollY > 0 && window.innerHeight + window.scrollY >= root.scrollHeight - 2) {
                 setCurrent(ids.length - 1);
 
                 return;
             }
-            const line = Math.max(strip.current?.getBoundingClientRect().bottom ?? 0, HEADER_HEIGHT) + LINE_OFFSET;
+            const padding = parseFloat(window.getComputedStyle(root).scrollPaddingTop) || 0;
+            const line = Math.max(padding, strip.current?.getBoundingClientRect().bottom ?? 0, HEADER_HEIGHT) + LINE_OFFSET;
             let index = 0;
             ids.forEach((id, i) => {
                 const top = document.getElementById(id)?.getBoundingClientRect().top;
@@ -61,22 +74,33 @@ function useCurrentSection(hrefs: string[], strip: React.RefObject<HTMLElement |
             }
         };
 
+        const release = () => {
+            pinned.current = null;
+        };
+
         measure();
         window.addEventListener('scroll', schedule, { passive: true });
         window.addEventListener('resize', schedule);
         window.addEventListener('hashchange', schedule);
+        USER_SCROLL.forEach((name) => window.addEventListener(name, release, { passive: true, capture: true }));
 
         return () => {
             window.removeEventListener('scroll', schedule);
             window.removeEventListener('resize', schedule);
             window.removeEventListener('hashchange', schedule);
+            USER_SCROLL.forEach((name) => window.removeEventListener(name, release, { capture: true }));
             if (frame !== 0) {
                 window.cancelAnimationFrame(frame);
             }
         };
     }, [key, strip]);
 
-    return Math.min(current, Math.max(hrefs.length - 1, 0));
+    const choose = (index: number) => {
+        pinned.current = index;
+        setCurrent(index);
+    };
+
+    return [Math.min(current, Math.max(hrefs.length - 1, 0)), choose];
 }
 
 /**
@@ -84,31 +108,34 @@ function useCurrentSection(hrefs: string[], strip: React.RefObject<HTMLElement |
  * form, not what is complete (each section's state pill shows that). One row
  * of quiet links, "1. Request Type", in a white bordered bar; the current one
  * is a soft tinted pill (aria-current="step"). A section with something to fix
- * carries a small warning dot (and says so to screen readers). With many
- * sections the row scrolls inside the bar; labels never wrap or truncate.
+ * carries a small warning dot (and says so to screen readers). Kyle,
+ * 2026-12-09: up to 13 steps fit with no scroll bar: the steps wrap onto a
+ * second row when one row is full, and each row's steps share its width.
+ * A label never breaks or truncates.
  * The items, their order and labels come from the server; nothing here knows
  * about completion or readiness.
  */
 export function ProgressStrip({ items, label = 'Form progress' }: { items: ProgressItem[]; label?: string }) {
     const ref = useRef<HTMLElement>(null);
-    const current = useCurrentSection(
+    const [current, choose] = useCurrentSection(
         items.map((item) => item.href),
         ref,
     );
 
     return (
-        <nav ref={ref} aria-label={label} className="bg-base-100 border-accent rounded-box max-w-full overflow-x-auto border p-1.5 shadow-sm">
-            <ol className="flex min-w-max items-center justify-between gap-1">
+        <nav ref={ref} aria-label={label} className="bg-base-100 border-accent rounded-box border p-1.5 shadow-sm">
+            <ol className="flex flex-wrap items-center gap-1">
                 {items.map((item, i) => {
                     const isCurrent = i === current;
 
                     return (
-                        <li key={item.key} className="min-w-0">
+                        <li key={item.key} className="flex-auto">
                             <a
                                 href={item.href}
+                                onClick={() => choose(i)}
                                 aria-current={isCurrent ? 'step' : undefined}
                                 className={cn(
-                                    'rounded-field focus-visible:outline-primary flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium whitespace-nowrap outline-offset-2 focus-visible:outline-2 motion-safe:transition-colors',
+                                    'rounded-field focus-visible:outline-primary flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-sm font-medium whitespace-nowrap outline-offset-2 focus-visible:outline-2 motion-safe:transition-colors',
                                     isCurrent ? 'bg-secondary/10 text-secondary font-semibold' : 'text-base-content/70 hover:bg-base-200 hover:text-base-content',
                                 )}
                             >

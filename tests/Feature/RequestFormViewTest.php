@@ -370,6 +370,16 @@ it('keeps completion and storage out of the progress strip', function () {
         ->and($strip)->toContain("aria-current={isCurrent ? 'step' : undefined}");
 });
 
+it('highlights the step that was clicked, measured from the same line an anchor jump lands on', function () {
+    $strip = file_get_contents(resource_path('js/components/ui/progress-strip.tsx'));
+
+    // Kyle, 2026-12-09: clicking 2 left 1 highlighted, because the jump lands a section at the page's
+    // scroll-padding-top (13.5rem) while the strip measured from a line much higher up.
+    expect($strip)->toContain('getComputedStyle(root).scrollPaddingTop')
+        ->and($strip)->toContain('onClick={() => choose(i)}')
+        ->and($strip)->toContain('pinned.current = null');
+});
+
 // V2-4b: no "(optional)" on labels; required fields carry aria-required ------------
 
 it('renders no "(optional)" label suffix and marks required controls for assistive technology', function () {
