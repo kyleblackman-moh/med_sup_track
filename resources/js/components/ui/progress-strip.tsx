@@ -109,7 +109,7 @@ export function ProgressStrip({ items, label = 'Form progress' }: { items: Progr
                                 aria-current={isCurrent ? 'step' : undefined}
                                 className={cn(
                                     'rounded-field focus-visible:outline-primary flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium whitespace-nowrap outline-offset-2 focus-visible:outline-2 motion-safe:transition-colors',
-                                    isCurrent ? 'bg-accent/70 text-secondary font-semibold' : 'text-base-content/70 hover:bg-base-200 hover:text-base-content',
+                                    isCurrent ? 'bg-secondary/10 text-secondary font-semibold' : 'text-base-content/70 hover:bg-base-200 hover:text-base-content',
                                 )}
                             >
                                 <span className="tabular-nums">{item.number ?? i + 1}.</span>

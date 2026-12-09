@@ -44,7 +44,7 @@ export function RadioOption({ id, name, value, checked, onChange, label, descrip
     return (
         <label
             htmlFor={id}
-            className="border-accent rounded-field text-base-content hover:border-secondary/40 has-[:checked]:border-secondary/70 has-[:checked]:bg-accent/30 flex min-h-11 w-full min-w-0 cursor-pointer items-start gap-3 border px-3 py-2.5 text-sm transition-colors duration-150 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60 md:min-h-10 motion-reduce:transition-none"
+            className="border-accent rounded-field text-base-content hover:border-secondary/40 has-[:checked]:border-secondary/45 has-[:checked]:bg-secondary/5 flex min-h-11 w-full min-w-0 cursor-pointer items-start gap-3 border px-3 py-2.5 text-sm transition-colors duration-150 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60 md:min-h-10 motion-reduce:transition-none"
         >
             <input
                 type="radio"

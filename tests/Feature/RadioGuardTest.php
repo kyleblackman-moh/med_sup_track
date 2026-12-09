@@ -30,8 +30,8 @@ it('stacks the options of a radio group vertically, one size of radio', function
 
     expect($source)->toContain("'flex min-w-0 flex-col gap-2'")
         ->and($source)->toContain('className="radio radio-sm mt-px shrink-0"')
-        // Kyle, 2026-12-09: a softer chosen state, a medium teal outline and a soft tint.
-        ->and($source)->toContain('has-[:checked]:border-secondary/70 has-[:checked]:bg-accent/30')
+        // Kyle, 2026-12-09: a soft chosen state, a light teal outline and tint.
+        ->and($source)->toContain('has-[:checked]:border-secondary/45 has-[:checked]:bg-secondary/5')
         ->and($source)->toContain('<fieldset')
         ->and($source)->toContain('<legend')
         ->and($source)->not->toMatch('/\b(?:sm|md|lg|xl|2xl):(?:flex-row|grid-cols-|inline-flex)/');

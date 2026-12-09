@@ -279,7 +279,7 @@ export function EntryRow({ label, short, remove, below, errors = [], errorsId, c
     const narrow = narrowRowLabel && short !== undefined;
 
     return (
-        <div className={cn('relative space-y-3 px-4 py-3', accent && 'border-s-primary/30 border-s-4')}>
+        <div className={cn('even:bg-base-200/50 relative space-y-3 px-4 py-3', accent && 'border-s-primary/30 border-s-4')}>
             <div className={layout.row}>
                 <div className={cn('flex items-center justify-between gap-2 text-sm font-medium', narrow ? layout.rowLabelNarrow : layout.rowLabel)}>
                     {narrow ? (

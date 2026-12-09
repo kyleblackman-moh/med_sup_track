@@ -62,9 +62,9 @@ it('switches each table to one line only where every column fits at its minimum'
         ->and(oneLineWidth($source))->toBeLessThanOrEqual($breakpointPx, "{$file}: needs ".oneLineWidth($source)."px, breaks at {$breakpointPx}px");
 })->with([
     // Kyle, 2026-11-26: each on one line from a 65rem card (8px gaps).
-    // Kyle, 2026-12-09: suppliers and orders are cards of two lines from a 45rem card.
-    'awarded suppliers' => ['awarded-supplier-section.tsx', 45],
-    'orders' => ['existing-arrangement-section.tsx', 45],
+    // Kyle, 2026-12-09: flat one-line rows (Row first, narrow number columns) from a 72rem card.
+    'awarded suppliers' => ['awarded-supplier-section.tsx', 72],
+    'orders' => ['existing-arrangement-section.tsx', 72],
     'stock items' => ['stock-section.tsx', 65], // Kyle, 2026-12-02: + Batch Number, Qty, Days to Expiry
     'variations' => ['variation-section.tsx', 72], // Kyle, 2026-11-30: the template's columns and Existing Detail
 ]);
@@ -80,9 +80,8 @@ it('lays each quotation out as a supplier block of two table lines over its tota
     // Kyle, 2026-11-25: one line of seven (narrow fixed number columns, Lead Time the narrowest;
     // Brand, Manufacturer, Country of Origin share the rest), then Remarks across the whole line.
     expect($keys)->toBe([
-        // Kyle, 2026-12-09: a structured card of labelled lines: price and supply, where it is made, then Remarks.
-        ['quantity_offered', 'unit_price', 'vat_rate', 'quantity_available_now', 'lead_time_days'],
-        ['brand', 'manufacturer', 'country_of_origin', 'country_of_manufacture'],
+        // Kyle, 2026-12-09: one line (narrow number columns, then where it is made), then Remarks.
+        ['quantity_offered', 'unit_price', 'vat_rate', 'quantity_available_now', 'lead_time_days', 'brand', 'manufacturer', 'country_of_origin', 'country_of_manufacture'],
         ['remarks'],
     ])
         ->and($source)->toContain("[{ key: 'remarks', label: 'Remarks', span: 1 }],")
@@ -92,7 +91,7 @@ it('lays each quotation out as a supplier block of two table lines over its tota
         ->and($source)->toMatch("/below=\\{\\s*<>\\s*<QuotationTotals label=\\{rowLabel\\} price=\\{price\\} chargesVat=\\{vatPercent !== ''\\} \\/>/")
         ->and(file_get_contents(resource_path('js/components/ui/quotation-totals.tsx')))->toContain("{chargesVat ? 'Total Price Incl. VAT' : 'Total Price'}")
         ->and($source)->toContain("input('lead_time_days', 'text', config.max_lengths.lead_time_days)")
-        ->and($source)->toContain("import { money, quotationPrice } from '@/lib/quotation-price';")
+        ->and($source)->toContain("import { quotationPrice } from '@/lib/quotation-price';")
         // The Quoted Price figure is gone from the price comparison (the totals show it).
         ->and(file_get_contents(resource_path('js/components/requests/ad-hoc/price-section.tsx')))->not->toContain('Quoted Price (Recommended Quotation)')
         // Ex Stock is a number, not a checkbox.
@@ -102,13 +101,14 @@ it('lays each quotation out as a supplier block of two table lines over its tota
         // The block's header: Supplier, then the one Recommended radio (Kyle, 2026-11-26: no Considered tick).
         ->and($source)->toMatch('/htmlFor=\{id\(\'supplier_name\'\)\}.*?<EntryInlineCheck\s+id=\{id\(\'is_recommended\'\)\}.*?type="radio"\s+name="recommended-quotation"/s')
         ->and($source)->not->toContain("id('considered')")
-        // The block is the shared EntrySheet: a collapsible block (details) whose lines are grids of
-        // labelled fields (Kyle, 2026-12-09: no table, so nothing is clipped or scrolls sideways).
+        // The block is the shared EntrySheet (Kyle, 2026-12-09): no card of its own and never collapsed, a
+        // numbered pill, lines of labelled fields; the list divides one entry from the next.
         ->and($source)->toContain('<EntrySheet')
+        ->and($source)->toContain('badge={`Quotation ${index + 1}`}')
+        ->and($source)->toContain('aria-label="Quotations Received" className="divide-accent grid divide-y"')
         ->and($sheet = file_get_contents(resource_path('js/components/ui/entry-sheet.tsx')))->toContain('const LINE_GRID')
-        ->and($sheet)->toContain('<details')
-        ->and($sheet)->toContain('collapse-arrow')
-        ->and($sheet)->toContain('<summary className="collapse-title')
+        ->and($sheet)->not->toContain('<details')
+        ->and($sheet)->not->toContain('collapse')
         ->and($sheet)->not->toContain('<table')
         ->and($sheet)->toContain('<label htmlFor={field.htmlFor}')
         // Kyle, 2026-11-26: the Reason for Justification renders only for the recommended quotation;
@@ -168,7 +168,7 @@ it('gives the awarded suppliers TOTAL and TOTAL AWARD in capitals, and a prompt 
 it('turns the delivery status into a text box for Other, and clears it for any other status', function () {
     $source = file_get_contents(resource_path('js/components/requests/ad-hoc/existing-arrangement-section.tsx'));
 
-    expect($source)->toContain("{ key: 'delivery_note', label: 'Delivery Note No.', width: 'xs' }")
+    expect($source)->toContain("{ key: 'delivery_note', label: 'Delivery Note No.', width: 'num' }")
         ->and($source)->toContain("{ key: 'po_number', label: 'P.O #', width: 'num' }")
         ->and($source)->toContain("{ key: 'quantity_ordered', label: 'Qty Ordered', width: 'num' }")
         ->and($source)->toContain("{ key: 'ordered_on', label: 'Date Ordered', width: 'date' }")

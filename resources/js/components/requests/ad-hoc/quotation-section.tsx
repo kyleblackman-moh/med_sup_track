@@ -1,7 +1,7 @@
 import { EntrySheet } from '@/components/ui/entry-sheet';
 import { RowErrorList } from '@/components/ui/entry-table';
 import { QuotationTotals } from '@/components/ui/quotation-totals';
-import { money, quotationPrice } from '@/lib/quotation-price';
+import { quotationPrice } from '@/lib/quotation-price';
 import { cn } from '@/lib/utils';
 import { type ReactNode } from 'react';
 import { collectRowErrors, EntryInlineCheck } from './entry-fields';
@@ -35,15 +35,13 @@ import { AddRowButton, RemoveRowButton, RowsNote } from './row-controls';
  * suppliers, so it is a fixed line, not a choice.
  */
 const SHEET_LINES: { key: string; label: string; span: number }[][] = [
-    // Kyle, 2026-12-09: a structured card of labelled lines: the price and supply, then where it is made, then Remarks.
+    // Kyle, 2026-12-09: one line: the narrow number columns, then where it is made; Remarks on its own line.
     [
         { key: 'quantity_offered', label: 'Qty', span: 1 },
         { key: 'unit_price', label: 'Unit Price', span: 1 },
         { key: 'vat_rate', label: 'VAT %', span: 1 },
         { key: 'quantity_available_now', label: 'Ex Stock', span: 1 },
         { key: 'lead_time_days', label: 'Lead Time', span: 1 },
-    ],
-    [
         { key: 'brand', label: 'Brand', span: 1 },
         { key: 'manufacturer', label: 'Manufacturer', span: 1 },
         { key: 'country_of_origin', label: 'Country of Origin', span: 1 },
@@ -101,7 +99,7 @@ export function QuotationSection({ api }: { api: FormApi }) {
                     <FieldHint>One block per supplier. Choose the recommended quotation and give the reason for recommending it.</FieldHint>
                     <FieldHint hintId={qtyHintId}>Each quotation&apos;s Qty is the Qty Requested in Item and Tender Details.</FieldHint>
                     <TableError message={tableError || undefined} />
-                    <div role="group" aria-label="Quotations Received" className="grid gap-3">
+                    <div role="group" aria-label="Quotations Received" className="divide-accent grid divide-y">
                         {rows.length === 0 && (
                             <div className="border-base-300 rounded-box border border-dashed">
                                 <RowsNote>No quotations yet.</RowsNote>
@@ -135,7 +133,6 @@ export function QuotationSection({ api }: { api: FormApi }) {
                                 );
                             };
                             const recommended = row.values.is_recommended === true;
-                            const supplier = text(row.values.supplier_name).trim();
                             // Live as the vendor types: the server's rule (quotation-price.ts), at the VAT % typed.
                             const vatPercent = text(row.values.vat_rate).trim();
                             // Kyle, 2026-12-02: the Qty is the Qty Requested (the server copies it on save), not typed.
@@ -170,27 +167,7 @@ export function QuotationSection({ api }: { api: FormApi }) {
                                     label={rowLabel}
                                     // Kyle, 2026-11-26: the coloured edge; full colour on the recommended quotation.
                                     accent={recommended ? 'strong' : 'soft'}
-                                    summary={
-                                        <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                                            <span className="badge badge-ghost badge-sm shrink-0 capitalize tabular-nums">Quotation {index + 1}</span>
-                                            <span
-                                                className={
-                                                    supplier ? 'min-w-0 flex-1 truncate font-medium' : 'text-base-content/70 min-w-0 flex-1 truncate'
-                                                }
-                                            >
-                                                {supplier || 'No supplier yet'}
-                                            </span>
-                                            <span className="text-base-content/70 flex flex-wrap items-center gap-2 text-sm">
-                                                {errors.length > 0 && (
-                                                    <span className="badge badge-soft badge-error badge-sm capitalize">{errors.length} to fix</span>
-                                                )}
-                                                {recommended && (
-                                                    <span className="badge badge-soft badge-primary badge-sm capitalize">Recommended</span>
-                                                )}
-                                                {price && <span className="tabular-nums">Total {money(price.total)}</span>}
-                                            </span>
-                                        </span>
-                                    }
+                                    badge={`Quotation ${index + 1}`}
                                     title={
                                         <>
                                             <label htmlFor={id('supplier_name')} className="shrink-0 text-sm font-semibold capitalize">
@@ -254,7 +231,7 @@ export function QuotationSection({ api }: { api: FormApi }) {
                                 />
                             );
                         })}
-                        <div>
+                        <div className="pt-3">
                             <AddRowButton label="Add Quotation" disabled={rows.length >= cap} cap={cap} onClick={() => api.addRow('quotations')} />
                         </div>
                     </div>
