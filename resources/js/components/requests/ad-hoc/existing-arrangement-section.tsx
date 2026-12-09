@@ -23,18 +23,21 @@ import { AddRowButton, RemoveRowButton, RowsNote } from './row-controls';
  * the quantities narrow, 8px gaps), and Other turns the status list itself into a text
  * box for what it means (required by the server); its X goes back to the list.
  */
-/** A typed quantity as a number (commas allowed); null while blank or not a number. */
+/**
+ * A typed quantity as a number (commas allowed); null while blank or when it has words in it.
+ * Kyle, 2026-12-09: Qty Ordered and Qty Delivered are free text ("3,000 boxes", "Pending"); the
+ * same plain-number rule as the server's (CasePurchaseOrder::number).
+ */
 function quantity(value: string): number | null {
     const cleaned = value.replace(/,/g, '').trim();
-    if (cleaned === '') {
-        return null;
-    }
-    const parsed = Number(cleaned);
 
-    return Number.isFinite(parsed) ? parsed : null;
+    return /^\d+(\.\d+)?$/.test(cleaned) ? Number(cleaned) : null;
 }
 
 /** A P.O # for comparison, as the server compares it (RequestSections::poKey): no spaces, upper case. */
+/** Kyle, 2026-12-09: Qty Ordered and Qty Delivered are free text up to this length (RequisitionRules::ORDER_QTY_MAX). */
+const ORDER_QTY_MAX = 64;
+
 const poKey = (value: string) => value.replace(/\s+/g, '').toUpperCase();
 
 /**
@@ -52,8 +55,7 @@ function suggestedState(ordered: number | null, delivered: number | null): strin
     return delivered > 0 ? 'PARTIALLY_DELIVERED' : 'NOT_DELIVERED';
 }
 
-/** The live messages (shown until the server's own check takes over on submit). Kyle, 2026-12-08. */
-const OVER_ORDERED = 'Quantity delivered cannot be more than quantity ordered. The application cannot be submitted until this is fixed.';
+/** The live message (shown until the server's own check takes over on submit). Kyle, 2026-12-08. */
 const PO_REPEATED = 'This P.O # is already used on another order. Each P.O # must be unique.';
 
 export function ExistingArrangementSection({ api }: { api: FormApi }) {
@@ -109,18 +111,19 @@ export function ExistingArrangementSection({ api }: { api: FormApi }) {
                             // FORM-ERR-1 (A): every message of the row in one list under it, in column order.
                             const errorsId = fieldId.rowErrors('purchase_orders', row.key);
                             const orderedQty = quantity(text(row.values.quantity_ordered));
-                            const deliveredQty = quantity(text(row.values.quantity_delivered)) ?? 0;
-                            const over = orderedQty !== null && deliveredQty > orderedQty;
+                            const deliveredText = text(row.values.quantity_delivered).trim();
+                            // Blank delivered counts as 0; words mean there is no figure to work with.
+                            const deliveredQty = deliveredText === '' ? 0 : quantity(deliveredText);
                             const repeated = (poCounts.get(poKey(text(row.values.po_number))) ?? 0) > 1;
                             // Kyle, 2026-12-08: live prompts first, then the server's messages.
+                            // Kyle, 2026-12-09: the quantities are free text, so delivered is not checked against ordered.
                             const live: Record<string, string | undefined> = {
-                                quantity_delivered: over ? OVER_ORDERED : undefined,
                                 po_number: repeated ? PO_REPEATED : undefined,
                             };
                             const errorOf = (name: string) => live[name] ?? api.cellError('purchase_orders', row, index, name);
-                            // Kyle, 2026-12-08: never below zero, worked out as the vendor types.
+                            // Kyle, 2026-12-08: never below zero, worked out as the vendor types (both plain numbers only).
                             const outstanding =
-                                orderedQty === null
+                                orderedQty === null || deliveredQty === null
                                     ? null
                                     : Math.max(0, orderedQty - deliveredQty).toLocaleString('en-TT', { maximumFractionDigits: 2 });
                             // Kyle, 2026-12-08: typing a quantity sets the status it points to (still changeable; Other is left alone).
@@ -229,9 +232,9 @@ export function ExistingArrangementSection({ api }: { api: FormApi }) {
                                         )}
                                     </EntryCell>
                                     {input('po_number', 'text', 64)}
-                                    {input('quantity_ordered', 'decimal')}
+                                    {input('quantity_ordered', 'text', ORDER_QTY_MAX)}
                                     {input('ordered_on', 'date')}
-                                    {input('quantity_delivered', 'decimal')}
+                                    {input('quantity_delivered', 'text', ORDER_QTY_MAX)}
                                     <EntryCell
                                         label={label('delivery_state')}
                                         htmlFor={isOther ? otherId : deliveryId}

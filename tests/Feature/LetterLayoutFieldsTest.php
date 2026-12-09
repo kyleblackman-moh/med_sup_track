@@ -116,15 +116,16 @@ it('checks the Approved Tender Excesses rows while the table is shown', function
     [$case, $vendor] = newDraft('AD_HOC_TENDER_UNABLE');
     saveCompleteAdHoc($case, $vendor);
     saveDraft($case, $vendor, ['previous_request_in_cycle' => true, 'previous_orders' => [
-        llOrder(llAward($case), '078830', ['quantity_delivered' => '0', 'delivery_state' => 'FULLY_DELIVERED']),
+        // Kyle, 2026-12-09: the quantities are free text; a future date ordered is still refused.
+        llOrder(llAward($case), '078830', ['ordered_on' => '2099-01-01', 'delivery_date' => null, 'delivery_state' => 'NOT_DELIVERED']),
     ]]);
 
-    expect(llErrorKeys($case))->toContain('previous_orders.0.delivery_state')
-        ->and(RequestSections::sectionOf('previous_orders.0.delivery_state'))->toBe('existing_arrangement');
+    expect(llErrorKeys($case))->toContain('previous_orders.0.ordered_on')
+        ->and(RequestSections::sectionOf('previous_orders.0.ordered_on'))->toBe('existing_arrangement');
 
     // Answer No: an Ad Hoc type hides the table, so its rows are not checked.
     saveDraft($case, $vendor, ['previous_request_in_cycle' => false]);
-    expect(llErrorKeys($case))->not->toContain('previous_orders.0.delivery_state');
+    expect(llErrorKeys($case))->not->toContain('previous_orders.0.ordered_on');
 });
 
 it('shows Approved Tender Excesses for Tender Excess or a Yes, and Subsequently Approved by MoH for a Yes only', function (string $code, ?bool $answer, bool $previousOrders, bool $variation) {

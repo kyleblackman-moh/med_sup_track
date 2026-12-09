@@ -178,9 +178,9 @@ export const SECTIONS: Record<Section, SectionDef> = {
         columns: [
             { name: 'supplier_name', label: 'Supplier', kind: 'text' },
             { name: 'po_number', label: 'P.O #', kind: 'text' },
-            { name: 'quantity_ordered', label: 'Qty Ordered', kind: 'decimal' },
+            { name: 'quantity_ordered', label: 'Qty Ordered', kind: 'text' }, // Kyle, 2026-12-09: free text
             { name: 'ordered_on', label: 'Ordered On', kind: 'date' },
-            { name: 'quantity_delivered', label: 'Qty Delivered', kind: 'decimal' },
+            { name: 'quantity_delivered', label: 'Qty Delivered', kind: 'text' },
             { name: 'delivery_eta', label: 'Delivery ETA', kind: 'date' },
             { name: 'delivery_status', label: 'Delivery Status', kind: 'text' },
         ],

@@ -96,8 +96,8 @@ final class RequestSections
     private const TEMPLATE_HIDDEN = [
         // Kyle, 2026-11-30 (the PDF letter): Clinical Importance, the award's Country of
         // Origin and the orders table are shown again; the letter prints them.
-        'quantity_requested', 'purpose_of_request', 'purpose_summary',
-        'stock_expiries', 'no_stock_on_hand', 'quantity_on_order',
+        // Kyle, 2026-12-09: the stock items table (and No Stock on Hand) is shown again.
+        'quantity_requested', 'purpose_of_request', 'purpose_summary', 'quantity_on_order',
         // The orders section's notes and the section the template leaves out (Quotation Comparison).
         'tender_issue_explanation', 'outstanding_order_note',
         'rfq_audience', 'quoted_price_acceptable', 'price_note', 'basis_of_recommendation', 'rfq_number',
@@ -363,8 +363,6 @@ final class RequestSections
 
     public const ORDERED_IN_FUTURE = 'Date ordered must be today or earlier.';
 
-    public const DELIVERED_OVER_ORDERED = 'Quantity delivered cannot be more than quantity ordered.';
-
     /** Kyle, 2026-12-08: Details of Variation Requested no longer offers Other. */
     public const REQUESTED_TYPE_OTHER = 'Choose a Variation Type from the list. Other is no longer available.';
 
@@ -374,12 +372,6 @@ final class RequestSections
     public const DELIVERY_IN_FUTURE = 'Delivery date must be today or earlier.';
 
     public const DELIVERY_BEFORE_ORDERED = 'Delivery date cannot be before the date ordered.';
-
-    public const FULLY_DELIVERED_MISMATCH = 'Fully delivered needs the quantity delivered to equal the quantity ordered.';
-
-    public const PARTIALLY_DELIVERED_MISMATCH = 'Partially delivered needs a quantity delivered above 0 and below the quantity ordered.';
-
-    public const NOT_DELIVERED_MISMATCH = 'Not delivered needs a quantity delivered of 0.';
 
     /** The form's time zone: "today" for the date rules. */
     public const LOCAL_TIMEZONE = 'America/Port_of_Spain';
@@ -946,17 +938,14 @@ final class RequestSections
                 $poNumbers[$poKey] = true;
             }
             $ordered = $po->ordered_on?->toDateString();
-            $delivered = $po->quantity_delivered ?? '0';
             $state = $po->delivery_state;
 
             if ($ordered !== null && $ordered > $today) {
                 $add("{$row}.ordered_on", $label.self::ORDERED_IN_FUTURE);
             }
 
-            $over = $po->quantity_ordered !== null && Decimal::compare($delivered, $po->quantity_ordered) > 0;
-            if ($over) {
-                $add("{$row}.quantity_delivered", $label.self::DELIVERED_OVER_ORDERED);
-            }
+            // Kyle, 2026-12-09: Qty Ordered and Qty Delivered are free text, so neither is checked against
+            // the other, nor the Delivery Status against them.
 
             // Kyle, 2026-11-25: Other needs its description, and no delivery date (it may not have been delivered).
             if ($state === DeliveryState::OTHER && trim((string) $po->delivery_status) === '') {
@@ -974,20 +963,6 @@ final class RequestSections
                 $add("{$row}.delivery_date", $label.self::DELIVERY_BEFORE_ORDERED);
             }
 
-            // The status against the quantities (once the quantity ordered is in and not exceeded).
-            if ($state === null || $po->quantity_ordered === null || $over) {
-                continue;
-            }
-            $mismatch = match ($state) {
-                DeliveryState::FULLY_DELIVERED => Decimal::compare($delivered, $po->quantity_ordered) !== 0 ? self::FULLY_DELIVERED_MISMATCH : null,
-                DeliveryState::PARTIALLY_DELIVERED => Decimal::compare($delivered, '0') <= 0 || Decimal::compare($delivered, $po->quantity_ordered) >= 0
-                    ? self::PARTIALLY_DELIVERED_MISMATCH : null,
-                DeliveryState::NOT_DELIVERED => Decimal::compare($delivered, '0') !== 0 ? self::NOT_DELIVERED_MISMATCH : null,
-                DeliveryState::OTHER => null, // described in words, so not checked against the quantities
-            };
-            if ($mismatch !== null) {
-                $add("{$row}.delivery_state", $label.$mismatch);
-            }
         }
     }
 

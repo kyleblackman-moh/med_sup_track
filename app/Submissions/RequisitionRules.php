@@ -64,6 +64,9 @@ final class RequisitionRules
 
     // decimal(14,2), decimal(14,4) and decimal(5,2): non-negative, with the column's
     // integer digits and decimal places. Checked as text, so no float rounding.
+    /** Kyle, 2026-12-09: Qty Ordered and Qty Delivered are free text up to this length (nvarchar(64)). */
+    public const ORDER_QTY_MAX = 64;
+
     private const QTY = '/^\d{1,12}(\.\d{1,2})?$/';
 
     private const PRICE = '/^\d{1,10}(\.\d{1,4})?$/';
@@ -258,9 +261,9 @@ final class RequisitionRules
             'purchase_orders' => [
                 'supplier_name' => self::str(200, required: true),
                 'po_number' => self::str(64, required: true),
-                'quantity_ordered' => ['type' => 'qty', 'required' => true],
+                'quantity_ordered' => self::str(self::ORDER_QTY_MAX, required: true), // Kyle, 2026-12-09: free text
                 'ordered_on' => ['type' => 'date'],
-                'quantity_delivered' => ['type' => 'qty', 'default' => true],
+                'quantity_delivered' => self::str(self::ORDER_QTY_MAX), // Kyle, 2026-12-09: free text
                 'delivery_eta' => ['type' => 'date'],
                 'delivery_status' => self::str(120),
             ],
@@ -434,9 +437,10 @@ final class RequisitionRules
                 'id' => $id,
                 'award_id' => ['type' => 'rowid'],
                 'po_number' => self::str(64),
-                'quantity_ordered' => ['type' => 'qty'],
+                // Kyle, 2026-12-09: free text, for example "3,000 boxes" or "Pending".
+                'quantity_ordered' => self::str(self::ORDER_QTY_MAX),
                 'ordered_on' => ['type' => 'date'],
-                'quantity_delivered' => ['type' => 'qty'],
+                'quantity_delivered' => self::str(self::ORDER_QTY_MAX),
                 // Kyle, 2026-11-23: the status dropdown and the delivery date replace the
                 // old delivery_eta / free-text delivery_status (columns kept, no longer accepted).
                 'delivery_state' => ['type' => 'enum', 'enum' => DeliveryState::class],

@@ -4,6 +4,7 @@ import { ENTRY_INPUT_PAD } from '@/components/ui/field-width';
 import { cn } from '@/lib/utils';
 import { type ReactNode } from 'react';
 import { inputClass, textareaClass } from './fields';
+import { MoneyInput } from './money-input';
 
 // V2-2: the cells of the form's entry tables (EntryTable). Each control's
 // accessible name is "<column>, <row label>", so a screen reader user always
@@ -30,7 +31,8 @@ interface EntryInputProps {
     rowLabel: string;
     value: string;
     onChange: (value: string) => void;
-    kind?: 'text' | 'decimal' | 'integer' | 'date';
+    /** Kyle, 2026-12-09: 'money' is a cost (MoneyInput): two decimal places, shown with a "$". */
+    kind?: 'text' | 'decimal' | 'integer' | 'date' | 'money';
     /** The field's problem: marks the control invalid (the message itself is in the row's list). */
     error?: string;
     /** The id of the row's error list (EntryRow errorsId). */
@@ -73,6 +75,17 @@ export function EntryInput({
                     className={width ? ENTRY_INPUT_PAD[width] : undefined}
                     invalid={Boolean(error)}
                     describedBy={error ? errorListId : undefined}
+                />
+            ) : kind === 'money' ? (
+                <MoneyInput
+                    id={id}
+                    value={value}
+                    onChange={onChange}
+                    className={cn(inputClass(Boolean(error)), width && ENTRY_INPUT_PAD[width], 'tabular-nums')}
+                    aria-label={`${label}, ${rowLabel}`}
+                    aria-required={required ? true : undefined}
+                    aria-invalid={error ? true : undefined}
+                    aria-describedby={error ? errorListId : undefined}
                 />
             ) : (
                 <input

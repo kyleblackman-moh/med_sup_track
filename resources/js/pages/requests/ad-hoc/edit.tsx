@@ -22,7 +22,7 @@ import { DeleteDraftDialog } from '@/components/requests/delete-draft-dialog';
 import { FlashMessages } from '@/components/requests/flash-messages';
 import { RetractedNotice } from '@/components/requests/retracted-notice';
 import { SupportingDocuments } from '@/components/requests/supporting-documents';
-import { ProgressStrip, type ProgressItem } from '@/components/ui/progress-strip';
+import { ProgressStrip, type ProgressCount, type ProgressItem } from '@/components/ui/progress-strip';
 import { StickyActionBar } from '@/components/ui/sticky-action-bar';
 import AppLayout from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
@@ -81,6 +81,23 @@ function focusTarget(id: string) {
  * computes and formats every figure, and decides what is complete and what
  * is optional (the "form" prop). Issues show only after Review and submit.
  */
+/** Kyle, 2026-12-09: the step bar's one- or two-word names, so every step fits on one row. */
+const STEP_NAME: Record<FormSectionKey, string> = {
+    request_type: 'Type',
+    item_tender: 'Item',
+    variation_details: 'MoH Approval',
+    awarded_supplier: 'Supplier',
+    existing_arrangement: 'Orders',
+    stock: 'Stock',
+    quotation_comparison: 'Quotations',
+    variation_requested: 'Variation',
+    variation_assessment: 'Assessment',
+    variation_recommendation: 'Recommendation',
+    approval_sought: 'Approval',
+    additional_notes: 'Notes',
+    documents: 'Docs',
+};
+
 export default function AdHocEdit({ case: detail, request_sections, form, config, documents, errors, can }: AdHocPageProps) {
     const [state, setState] = useState<FormState>(() => initialState(detail));
     const stateRef = useRef(state);
@@ -426,13 +443,9 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
     const visible = sections.filter((section) => section.visible);
 
     // v0.4 readiness: what still blocks Review and Submit, from the last save (the server's issues, or
-    // the fields that save left out). The bar counts them and links to the first; the strip marks their sections.
+    // the fields that save left out). The bar counts them and links to the first.
     const readiness = summaryItems(request_sections, notSavedItems, state);
     const toFix = readiness.length;
-    const problemSections = new Set<FormSectionKey>([
-        ...request_sections.filter((section) => section.issues.length > 0).map((section) => section.key),
-        ...notSavedItems.map((item) => item.section),
-    ]);
 
     /** "{n} items to fix": show every issue inline and in the summary, then go to the first one. */
     const showFirstProblem = () => {
@@ -444,15 +457,23 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
         }
     };
 
-    // V2-4b: the strip shows position (the server's visible sections, in order); completion is each section's
-    // state pill. v0.4: a section with something to fix carries a marker.
+    // V2-4b: the strip shows position (the server's visible sections, in order). Kyle, 2026-12-09: short step
+    // names, a check on each complete section and one counter of the required sections that are complete.
     const progress: ProgressItem[] = visible.map((section) => ({
         key: section.key,
         label: section.label,
+        short: STEP_NAME[section.key],
         number: section.number ?? undefined,
         href: `#section-${section.key}`,
-        problem: problemSections.has(section.key),
+        done: section.state === 'complete',
     }));
+    // The required sections: not optional for this type (the server's layout), else not shown as Optional.
+    const optionalKeys = new Set((layout?.sections ?? []).filter((section) => section.optional).map((section) => section.key));
+    const required = visible.filter((section) => (layout ? !optionalKeys.has(section.key) : section.state !== 'optional'));
+    const progressCount: ProgressCount = {
+        done: required.filter((section) => section.state === 'complete').length,
+        total: required.length,
+    };
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -490,7 +511,7 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
                 )}
 
                 <div data-sticky-strip className="bg-base-200/95 sticky top-16 z-10 -mx-4 px-4 py-3 md:-mx-6 md:px-6 lg:top-0 print:hidden">
-                    <ProgressStrip items={progress} label="Form sections" />
+                    <ProgressStrip items={progress} count={progressCount} label="Form sections" />
                 </div>
 
                 {/* 24px between sections (design.md section 5). */}

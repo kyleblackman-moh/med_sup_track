@@ -131,7 +131,6 @@ export default function Index({ title, filters, groups, chips, requests, can, re
         filters.q !== '' && requests.total === 0
             ? `No requests match “${filters.q}”.`
             : `Showing ${requests.total} of ${allCount} ${allCount === 1 ? 'request' : 'requests'}`;
-    const retractableIds = new Set(retractable.map((c) => c.id));
     const pageUrl = (n: number) => requests.pages.find((p) => p.page === n)?.url ?? null;
 
     return (
@@ -140,13 +139,16 @@ export default function Index({ title, filters, groups, chips, requests, can, re
 
             {/* Full width beside the drawer: px-4 py-4, lg:px-6 (PageContent's md:p-6 reset to p-4 first). */}
             <PageContent className="space-y-4 px-4 py-4 md:p-4 lg:px-6">
-                {/* Kyle, 2026-12-09: the title and its line on the left, New Request alone on the right (Retract is on the rows). */}
+                {/* Kyle, 2026-12-09: the title and its line on the left; Retract and New Request together on the right (not on the rows). */}
                 <header className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
                         <h1 className="font-display text-2xl font-semibold capitalize">Vendor Requests</h1>
                         <p className="text-base-content/70 text-sm">Track submitted applications, hardcopy deadlines, and draft requests.</p>
                     </div>
-                    {can.create && <NewRequestButton />}
+                    <div className="flex flex-wrap items-center gap-2">
+                        {can.retract && retractable.length > 0 && <RetractRequestDialog retractable={retractable} />}
+                        {can.create && <NewRequestButton />}
+                    </div>
                 </header>
 
                 <FlashMessages />
@@ -294,13 +296,6 @@ export default function Index({ title, filters, groups, chips, requests, can, re
                                                             </Link>
                                                         )}
                                                         {/* relative z-10: above the row link's overlay, with their own focus and click. */}
-                                                        {can.retract && retractableIds.has(request.id) && (
-                                                            <RetractRequestDialog
-                                                                retractable={retractable}
-                                                                caseId={request.id}
-                                                                className="relative z-10"
-                                                            />
-                                                        )}
                                                         {request.can.delete && (
                                                             <button
                                                                 type="button"

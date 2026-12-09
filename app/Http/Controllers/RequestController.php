@@ -65,6 +65,9 @@ class RequestController extends Controller
     /** UI-3: the longest search the list accepts; longer input is cut to this. */
     public const SEARCH_MAX = 100;
 
+    /** Kyle, 2026-12-09: ten requests a page, then the next page. */
+    public const PER_PAGE = 10;
+
     public function index(Request $request): Response
     {
         $search = mb_substr(trim((string) $request->query('q', '')), 0, self::SEARCH_MAX);
@@ -85,7 +88,7 @@ class RequestController extends Controller
             ->orderByRaw("CASE WHEN cases.status IN ('".CaseStatus::DRAFT->value."','".CaseStatus::RETRACTED->value."') THEN 1 ELSE 0 END")
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
-            ->paginate(20)
+            ->paginate(self::PER_PAGE)
             ->withQueryString();
 
         return Inertia::render('requests/index', [

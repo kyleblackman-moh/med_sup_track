@@ -364,10 +364,11 @@ final class RequestSummary
         ], $orders->map(fn (CasePurchaseOrder $po) => [
             'supplier' => Display::text($suppliers[$po->award_id] ?? null),
             'po_number' => Display::text($po->po_number),
-            'quantity_ordered' => Display::quantity($po->quantity_ordered),
+            // Kyle, 2026-12-09: free text; a plain number is grouped ("3,000"), words show as typed.
+            'quantity_ordered' => self::orderQuantity($po->quantity_ordered),
             'delivery_note' => Display::text($po->delivery_note),
             'ordered_on' => self::date($po->ordered_on),
-            'quantity_delivered' => Display::quantity($po->quantity_delivered),
+            'quantity_delivered' => self::orderQuantity($po->quantity_delivered),
             // 2026-11-23: the status dropdown and delivery date; a row saved before them
             // (and not mapped by the migration) shows its old values instead.
             // 2026-11-25: Other shows what the vendor wrote for it.
@@ -651,5 +652,13 @@ final class RequestSummary
         }
 
         return Display::text($value);
+    }
+
+    /** Kyle, 2026-12-09: a free-text order quantity: a plain number grouped ("3,000"), anything else as typed. */
+    private static function orderQuantity(?string $value): string
+    {
+        $number = CasePurchaseOrder::number($value);
+
+        return $number !== null ? Display::quantity($number) : Display::text($value);
     }
 }

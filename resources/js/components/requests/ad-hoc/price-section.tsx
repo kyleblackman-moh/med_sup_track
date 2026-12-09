@@ -3,6 +3,7 @@ import { cn } from '@/lib/utils';
 import { FieldError, FieldGrid, FieldHint, fieldLabelClass, GridRow, inputClass, TextAreaField } from './fields';
 import { text, type FormApi } from './form-api';
 import { fieldId } from './form-state';
+import { MoneyInput } from './money-input';
 
 /**
  * Section 5, Price comparison. Kyle, 2026-11-24: always shown (no "Add Price
@@ -68,16 +69,14 @@ function PriceComparison({ api }: { api: FormApi }) {
                     <span className="text-base-content/70 block text-xs">{hint}</span>
                 </th>
                 <td className="border-base-300 border">
-                    <input
+                    <MoneyInput
                         id={id}
-                        inputMode="decimal"
-                        type="text"
                         value={value}
-                        className={inputClass(Boolean(error))}
+                        className={cn(inputClass(Boolean(error)), 'tabular-nums')}
                         aria-label={label}
                         aria-invalid={error ? true : undefined}
                         aria-describedby={error ? errorId : undefined}
-                        onChange={(e) => api.setField(field, e.target.value)}
+                        onChange={(next) => api.setField(field, next)}
                     />
                     <FieldError id={errorId} message={error} />
                 </td>

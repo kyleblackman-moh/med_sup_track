@@ -212,14 +212,29 @@ it('uses the Port of Spain date for today, at 23:30 UTC and just after midnight 
     expect(frErrors($case))->not->toHaveKey('purchase_orders.0.ordered_on');
 });
 
-it('refuses a quantity delivered above the quantity ordered', function () {
+// Kyle, 2026-12-09: Qty Ordered and Qty Delivered are free text, never compared.
+it('takes the order quantities as free text and does not compare them', function (string $ordered, string $delivered, string $state) {
     [$case, $vendor] = frDraft('TENDER_VARIATION');
 
-    frOrder($case, $vendor, ['quantity_ordered' => '3000', 'quantity_delivered' => '3001']);
-    expect(frErrors($case))->toHaveKey('purchase_orders.0.quantity_delivered', 'Order Row 1: Quantity delivered cannot be more than quantity ordered.');
+    frOrder($case, $vendor, ['quantity_ordered' => $ordered, 'quantity_delivered' => $delivered, 'delivery_state' => $state]);
+    $errors = frErrors($case);
+    $saved = DB::table('case_purchase_orders')->where('case_id', $case->id)->sole();
 
-    frOrder($case, $vendor, ['quantity_ordered' => '3000', 'quantity_delivered' => '3000', 'delivery_state' => 'FULLY_DELIVERED']);
-    expect(frErrors($case))->not->toHaveKey('purchase_orders.0.quantity_delivered');
+    expect($errors)->not->toHaveKey('purchase_orders.0.quantity_ordered')
+        ->and($errors)->not->toHaveKey('purchase_orders.0.quantity_delivered')
+        ->and($errors)->not->toHaveKey('purchase_orders.0.delivery_state')
+        ->and($saved->quantity_ordered)->toBe($ordered)
+        ->and($saved->quantity_delivered)->toBe($delivered);
+})->with([
+    'words' => ['3,000 boxes', 'Pending', 'PARTIALLY_DELIVERED'],
+    'more delivered than ordered' => ['3000', '3001', 'FULLY_DELIVERED'],
+    'status not matching' => ['3000', '5', 'NOT_DELIVERED'],
+]);
+
+it('rejects an order quantity over 64 characters', function () {
+    [$case, $vendor] = frDraft('TENDER_VARIATION');
+
+    expect(fn () => frOrder($case, $vendor, ['quantity_ordered' => str_repeat('9', 65)]))->toThrow(ValidationException::class);
 });
 
 // Kyle, 2026-12-08: a P.O # is used once on the application (spaces and letter case ignored).
@@ -298,29 +313,6 @@ it('refuses a delivery date before the date ordered and accepts the same day', f
     expect(frErrors($case))->not->toHaveKey('purchase_orders.0.delivery_date');
 });
 
-it('checks the delivery status against the quantities', function (string $state, string $delivered, ?string $message) {
-    [$case, $vendor] = frDraft('TENDER_VARIATION');
-    frOrder($case, $vendor, [
-        'quantity_ordered' => '3000',
-        'quantity_delivered' => $delivered,
-        'delivery_state' => $state,
-        'delivery_date' => $state === 'NOT_DELIVERED' ? null : '2026-06-15',
-    ]);
-
-    $errors = frErrors($case);
-    $message === null
-        ? expect($errors)->not->toHaveKey('purchase_orders.0.delivery_state')
-        : expect($errors)->toHaveKey('purchase_orders.0.delivery_state', 'Order Row 1: '.$message);
-})->with([
-    'fully, equal' => ['FULLY_DELIVERED', '3000', null],
-    'fully, less' => ['FULLY_DELIVERED', '2999', RequestSections::FULLY_DELIVERED_MISMATCH],
-    'partially, between' => ['PARTIALLY_DELIVERED', '1200', null],
-    'partially, zero' => ['PARTIALLY_DELIVERED', '0', RequestSections::PARTIALLY_DELIVERED_MISMATCH],
-    'partially, all' => ['PARTIALLY_DELIVERED', '3000', RequestSections::PARTIALLY_DELIVERED_MISMATCH],
-    'not, zero' => ['NOT_DELIVERED', '0', null],
-    'not, some' => ['NOT_DELIVERED', '5', RequestSections::NOT_DELIVERED_MISMATCH],
-]);
-
 it('no longer accepts the old delivery date and free-text status on the request form', function () {
     [$case, $vendor] = frDraft('TENDER_VARIATION');
 
@@ -336,11 +328,11 @@ it('shows Orders Placed with Awarded Suppliers for every type', function (string
 
 it('checks orders on every type and keeps them at submit', function () {
     [$case, $vendor] = readyDraft('AD_HOC_TENDER_UNABLE');
-    frOrder($case, $vendor, ['quantity_delivered' => '999999']);
+    frOrder($case, $vendor, ['ordered_on' => '2099-01-01']);
 
-    expect(frErrors($case))->toHaveKey('purchase_orders.0.quantity_delivered');
+    expect(frErrors($case))->toHaveKey('purchase_orders.0.ordered_on');
 
-    frOrder($case, $vendor, ['quantity_delivered' => '100']);
+    frOrder($case, $vendor, ['ordered_on' => '2026-06-01']);
     app(SubmitCase::class)->handle($case, $vendor);
 
     expect(DB::table('case_purchase_orders')->where('case_id', $case->id)->count())->toBe(1)
@@ -349,9 +341,9 @@ it('checks orders on every type and keeps them at submit', function () {
 
 it('keeps and checks orders on a Tender Variation', function () {
     [$case, $vendor] = frDraft('TENDER_VARIATION');
-    frOrder($case, $vendor, ['quantity_ordered' => '3000', 'quantity_delivered' => '3001']);
+    frOrder($case, $vendor, ['ordered_on' => '2099-01-01']);
 
-    expect(frErrors($case))->toHaveKey('purchase_orders.0.quantity_delivered');
+    expect(frErrors($case))->toHaveKey('purchase_orders.0.ordered_on');
 });
 
 // --- C. Stock ---------------------------------------------------------------

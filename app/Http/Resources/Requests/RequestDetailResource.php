@@ -223,8 +223,9 @@ class RequestDetailResource extends JsonResource
                 'total' => self::sum($case->tenderAwards->map(fn (CaseTenderAward $a) => $a->total())),
             ],
             'purchase_orders' => [
-                'quantity_ordered' => self::sum($case->purchaseOrders->pluck('quantity_ordered')),
-                'quantity_delivered' => self::sum($case->purchaseOrders->pluck('quantity_delivered')),
+                // Kyle, 2026-12-09: free text; the totals add the plain numbers only.
+                'quantity_ordered' => self::sum($case->purchaseOrders->map(fn (CasePurchaseOrder $po) => CasePurchaseOrder::number($po->quantity_ordered))),
+                'quantity_delivered' => self::sum($case->purchaseOrders->map(fn (CasePurchaseOrder $po) => CasePurchaseOrder::number($po->quantity_delivered))),
                 'quantity_outstanding' => self::sum($case->purchaseOrders->map(fn (CasePurchaseOrder $po) => $po->quantityOutstanding())),
             ],
             'stock_expiries' => [

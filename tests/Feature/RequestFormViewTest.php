@@ -363,11 +363,16 @@ it('sends no current flag: the strip works out the position in the browser', fun
     }
 });
 
-it('keeps completion and storage out of the progress strip', function () {
+it('keeps storage out of the progress strip and takes completion from the server section states', function () {
     $strip = file_get_contents(resource_path('js/components/ui/progress-strip.tsx'));
+    $page = file_get_contents(resource_path('js/pages/requests/ad-hoc/edit.tsx'));
 
-    expect($strip)->not->toMatch("/\\bCheck\\b|item\\.state|'complete'|'incomplete'|localStorage|sessionStorage/")
-        ->and($strip)->toContain("aria-current={isCurrent ? 'step' : undefined}");
+    // Kyle, 2026-12-09: a green check on a complete step and one "2 / 6 Done" counter; both from the last save.
+    expect($strip)->not->toMatch('/localStorage|sessionStorage|item\\.state/')
+        ->and($strip)->toContain("aria-current={isCurrent ? 'step' : undefined}")
+        ->and($strip)->toContain('{count.done} / {count.total} Done')
+        ->and($page)->toContain("done: section.state === 'complete',")
+        ->and($page)->toContain("done: required.filter((section) => section.state === 'complete').length,");
 });
 
 it('highlights the step that was clicked, measured from the same line an anchor jump lands on', function () {

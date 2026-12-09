@@ -19,6 +19,10 @@ export interface RetractableCase {
 }
 
 type Step = 'form' | 'confirm';
+
+/** Kyle, 2026-12-09: the header and footer bands, divided from the body; Cancel and Continue on the right. */
+const HEADER = 'border-accent border-b px-6 pt-5 pb-4 pr-14 text-left';
+const FOOTER = 'border-accent border-t px-6 py-4 sm:justify-end';
 type Errors = Partial<Record<'case' | 'reason', string>>;
 
 const EMPTY = { caseId: '', reason: '' };
@@ -38,17 +42,15 @@ function optionLabel(c: RetractableCase): string {
  */
 /**
  * onBand: the trigger sits on the page's blue band (PageBand). Kyle, 2026-12-09:
- * caseId puts the trigger on that application's row and chooses it when the dialog opens.
+ * the trigger sits beside New Request; the rows have no Retract.
  */
 export function RetractRequestDialog({
     retractable,
     onBand = false,
-    caseId,
     className,
 }: {
     retractable: RetractableCase[];
     onBand?: boolean;
-    caseId?: string;
     className?: string;
 }) {
     const [open, setOpen] = useState(false);
@@ -120,55 +122,44 @@ export function RetractRequestDialog({
 
     return (
         <>
-            {caseId ? (
-                <button
-                    type="button"
-                    className={cn('btn btn-sm bg-base-100 border-accent capitalize max-md:h-11', className)}
-                    onClick={() => {
-                        setData({ ...EMPTY, caseId });
-                        setOpen(true);
-                    }}
-                >
-                    Retract
-                    <span className="sr-only"> {retractable.find((c) => c.id === caseId)?.reference ?? 'this application'}</span>
-                </button>
-            ) : (
-                <button
-                    type="button"
-                    className={cn(onBand ? pageBandSecondaryButton : 'btn btn-outline btn-warning btn-sm capitalize', 'max-md:h-11')}
-                    onClick={() => setOpen(true)}
-                >
-                    <Undo2 className="size-4" aria-hidden="true" />
-                    Retract
-                </button>
-            )}
+            <button
+                type="button"
+                className={cn(onBand ? pageBandSecondaryButton : 'btn btn-outline btn-warning btn-sm capitalize', 'max-md:h-11', className)}
+                onClick={() => setOpen(true)}
+            >
+                <Undo2 className="size-4" aria-hidden="true" />
+                Retract
+            </button>
 
             <Dialog open={open} onOpenChange={(next) => !next && close()}>
+                {/* Kyle, 2026-12-09: the section cards' teal top line; the header and footer are set off by dividers. */}
                 <DialogContent
+                    className="border-t-secondary gap-0 border-t-4 p-0"
                     onOpenAutoFocus={(e) => {
                         e.preventDefault();
                         selectRef.current?.focus();
                     }}
                 >
                     {step === 'form' || match === null ? (
-                        <form onSubmit={next} className="grid gap-4" noValidate>
-                            <DialogHeader>
+                        <form onSubmit={next} className="grid min-w-0" noValidate>
+                            <DialogHeader className={HEADER}>
                                 <DialogTitle className="capitalize">Retract An Application</DialogTitle>
                                 <DialogDescription>Choose the application you want to take back from the Ministry.</DialogDescription>
                             </DialogHeader>
 
                             {retractable.length === 0 ? (
-                                <p className="text-sm">You have no applications that can be retracted right now.</p>
+                                <p className="px-6 py-5 text-sm">You have no applications that can be retracted right now.</p>
                             ) : (
-                                <fieldset className="fieldset gap-3 py-0">
-                                    <div>
-                                        <label className="label text-base-content text-sm font-medium capitalize" htmlFor="retract-case">
+                                // min-w-0: a fieldset is at least as wide as its widest option otherwise, which cut off the fields.
+                                <fieldset className="fieldset w-full min-w-0 gap-4 px-6 py-5">
+                                    <div className="grid min-w-0 gap-1.5">
+                                        <label className="text-base-content text-sm font-medium capitalize" htmlFor="retract-case">
                                             Application *
                                         </label>
                                         <select
                                             ref={selectRef}
                                             id="retract-case"
-                                            className="select select-sm w-full"
+                                            className="select w-full max-w-full min-w-0"
                                             required
                                             value={data.caseId}
                                             onChange={(e) => setData((d) => ({ ...d, caseId: e.target.value }))}
@@ -185,21 +176,22 @@ export function RetractRequestDialog({
                                         <InputError id="retract-case-error" message={errors.case} className="mt-1" />
                                     </div>
 
-                                    <div>
-                                        <label className="label text-base-content text-sm font-medium capitalize" htmlFor="retract-reason">
+                                    <div className="grid min-w-0 gap-1.5">
+                                        <label className="text-base-content text-sm font-medium capitalize" htmlFor="retract-reason">
                                             Reason
                                         </label>
                                         <textarea
                                             id="retract-reason"
                                             rows={3}
                                             maxLength={REASON_MAX}
-                                            className="textarea textarea-sm w-full"
+                                            className="textarea w-full max-w-full min-w-0"
+                                            placeholder="For example, the quantity needs to change before the Ministry reviews it."
                                             value={data.reason}
                                             onChange={(e) => setData((d) => ({ ...d, reason: e.target.value }))}
                                             aria-invalid={errors.reason ? true : undefined}
                                             aria-describedby={errors.reason ? 'retract-reason-error retract-reason-hint' : 'retract-reason-hint'}
                                         />
-                                        <p id="retract-reason-hint" className="label text-helper">
+                                        <p id="retract-reason-hint" className="text-helper text-sm">
                                             Optional. The Ministry sees it on the application's history.
                                         </p>
                                         <InputError id="retract-reason-error" message={errors.reason} className="mt-1" />
@@ -207,7 +199,7 @@ export function RetractRequestDialog({
                                 </fieldset>
                             )}
 
-                            <DialogFooter>
+                            <DialogFooter className={FOOTER}>
                                 <button type="button" className="btn btn-sm capitalize max-md:h-11" onClick={close} disabled={busy}>
                                     Cancel
                                 </button>
@@ -219,28 +211,30 @@ export function RetractRequestDialog({
                             </DialogFooter>
                         </form>
                     ) : (
-                        <div className="grid gap-4">
-                            <DialogHeader>
+                        <div className="grid min-w-0">
+                            <DialogHeader className={HEADER}>
                                 <DialogTitle className="capitalize">Retract This Application?</DialogTitle>
                                 <DialogDescription>
                                     <span className="font-mono font-medium">{match.reference ?? 'No reference'}</span>
                                 </DialogDescription>
                             </DialogHeader>
 
-                            <dl className="border-base-300 rounded-box grid gap-2 border p-3 text-sm">
-                                <div>
-                                    <dt className="text-base-content/70 capitalize">Application</dt>
-                                    <dd className="font-medium">{match.item ?? 'Not described yet'}</dd>
-                                </div>
-                                <div>
-                                    <dt className="text-base-content/70 capitalize">Status</dt>
-                                    <dd className="font-medium">{match.vendor_status_label}</dd>
-                                </div>
-                            </dl>
+                            <div className="grid gap-4 px-6 py-5">
+                                <dl className="border-accent rounded-box grid gap-2 border p-3 text-sm">
+                                    <div>
+                                        <dt className="text-base-content/70 capitalize">Application</dt>
+                                        <dd className="font-medium">{match.item ?? 'Not described yet'}</dd>
+                                    </div>
+                                    <div>
+                                        <dt className="text-base-content/70 capitalize">Status</dt>
+                                        <dd className="font-medium">{match.vendor_status_label}</dd>
+                                    </div>
+                                </dl>
 
-                            <p className="text-sm">This takes the application back from the Ministry. You can edit it and re-submit it.</p>
+                                <p className="text-sm">This takes the application back from the Ministry. You can edit it and re-submit it.</p>
+                            </div>
 
-                            <DialogFooter>
+                            <DialogFooter className={FOOTER}>
                                 <button
                                     ref={confirmCancelRef}
                                     type="button"

@@ -80,8 +80,11 @@ it('hides the fields the template leaves out', function () {
 
     expect(RequestSections::hiddenFields($code))->toContain(
         'quantity_requested', 'purpose_of_request', 'purpose_summary',
-        'stock_expiries', 'no_stock_on_hand', 'tender_issue_explanation', 'outstanding_order_note',
+        'tender_issue_explanation', 'outstanding_order_note',
     )
+        // Kyle, 2026-12-09: the stock items table is shown, as on the other request types.
+        ->and(RequestSections::hiddenFields($code))->not->toContain('stock_expiries', 'no_stock_on_hand')
+        ->and($required['stock'])->toHaveKeys(['stock_expiries.item_name', 'stock_expiries.batch_number', 'stock_expiries.expiry_date', 'stock_expiries.quantity'])
         // Kyle, 2026-11-30 (the PDF letter): shown again, optional.
         ->and(RequestSections::hiddenFields($code))->not->toContain('clinical_note', 'tender_awards.country_of_origin')
         ->and($required['item_tender']['clinical_note'])->toBeFalse()
@@ -91,7 +94,6 @@ it('hides the fields the template leaves out', function () {
         ->and(RequestSections::hiddenFields($code))->not->toContain('variation_kind')
         ->and($required['item_tender'])->not->toHaveKey('quantity_requested')
         ->and($required['item_tender']['tender_reference'])->toBeTrue()
-        ->and($required['stock'])->not->toHaveKey('stock_expiries.item_name')
         ->and($required['stock']['quantity_on_hand'])->toBeTrue()
         ->and($required['stock']['average_monthly_consumption'])->toBeTrue()
         ->and($required['stock']['stock_location'])->toBeFalse()

@@ -77,8 +77,8 @@ const SLICE_6B_COLUMNS = [
     ],
     'case_purchase_orders' => [
         'id' => 'bigint', 'case_id' => 'nchar(26)', 'sort_order' => 'smallint', 'supplier_name' => 'nvarchar(200)',
-        'po_number' => 'nvarchar(64)', 'quantity_ordered' => 'decimal(14,2)', 'ordered_on' => 'date',
-        'quantity_delivered' => 'decimal(14,2)', 'delivery_eta' => 'date', 'delivery_status' => 'nvarchar(120)',
+        'po_number' => 'nvarchar(64)', 'quantity_ordered' => 'nvarchar(64)', 'ordered_on' => 'date', // 2026-12-09: free text
+        'quantity_delivered' => 'nvarchar(64)', 'delivery_eta' => 'date', 'delivery_status' => 'nvarchar(120)',
         'delivery_state' => 'nvarchar(32)', 'delivery_date' => 'date', // 2026-11-23
         'pack_size' => 'nvarchar(100)', 'delivery_note' => 'nvarchar(100)', // 2026-11-25
         'order_kind' => 'nvarchar(20)', // 2026-11-27
@@ -185,7 +185,8 @@ it('sets the documented column defaults', function () {
         ->and($quotation['technical_status'])->toContain('PENDING')
         ->and($quotation['is_recommended'])->toContain('0')
         ->and($defaults('procurement_types')['is_active'])->toContain('1')
-        ->and($defaults('case_purchase_orders')['quantity_delivered'])->toContain('0');
+        // Kyle, 2026-12-09: free text, no default.
+        ->and($defaults('case_purchase_orders')['quantity_delivered'] ?? null)->toBeNull();
 });
 
 // Slice F1 ---------------------------------------------------------------------------

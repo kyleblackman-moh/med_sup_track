@@ -416,9 +416,9 @@ final class RequestLetter
                     return [
                         $this->text($o->award?->supplier_name ?? $o->supplier_name) ?? '',
                         $this->text($o->po_number) ?? '',
-                        $this->withUnit($o->quantity_ordered, $pack) ?? '',
+                        $this->orderQuantity($o->quantity_ordered, $pack),
                         $o->ordered_on?->format('F j, Y') ?? '',
-                        $this->withUnit($o->quantity_delivered, $pack) ?? '',
+                        $this->orderQuantity($o->quantity_delivered, $pack),
                         $this->withUnit($o->quantityOutstanding(), $pack) ?? '',
                         $delivered ?? '',
                     ];
@@ -781,9 +781,9 @@ final class RequestLetter
                     return [
                         $this->text($o->award?->supplier_name ?? $o->supplier_name) ?? '',
                         $this->text($o->po_number) ?? '',
-                        $this->withUnit($o->quantity_ordered, $pack) ?? '',
+                        $this->orderQuantity($o->quantity_ordered, $pack),
                         $o->ordered_on?->format('F j, Y') ?? '',
-                        $this->withUnit($o->quantity_delivered, $pack) ?? '',
+                        $this->orderQuantity($o->quantity_delivered, $pack),
                         $this->withUnit($o->quantityOutstanding(), $pack) ?? '',
                         $this->deliveryCell($o) ?? '',
                     ];
@@ -1257,6 +1257,14 @@ final class RequestLetter
      * "6,250 boxes of 28 tablets" with the row's pack size, else "60,000 each"
      * with the unit of measure; "0" stays bare, as the paper letters show it.
      */
+    /** Kyle, 2026-12-09: a free-text order quantity: a plain number with its unit, anything else as typed. */
+    private function orderQuantity(?string $quantity, ?string $packSize): string
+    {
+        $number = CasePurchaseOrder::number($quantity);
+
+        return ($number !== null ? $this->withUnit($number, $packSize) : $this->text($quantity)) ?? '';
+    }
+
     private function withUnit(?string $quantity, ?string $packSize = null): ?string
     {
         if ($quantity === null || ! is_numeric($quantity)) {

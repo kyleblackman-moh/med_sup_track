@@ -93,7 +93,7 @@ export function AwardedSupplierSection({ api }: { api: FormApi }) {
                     // FORM-ERR-1 (A): every message of the row in one list under it, in column order.
                     const errorsId = fieldId.rowErrors('tender_awards', row.key);
                     const errors = collectRowErrors(['id', ...columns.map((c) => c.key)], (name) => api.cellError('tender_awards', row, index, name));
-                    const input = (name: string, kind: 'text' | 'decimal' = 'text', maxLength?: number) => (
+                    const input = (name: string, kind: 'text' | 'decimal' | 'money' = 'text', maxLength?: number) => (
                         <EntryInput
                             id={fieldId.cell('tender_awards', row.key, name)}
                             label={label(name)}
@@ -126,7 +126,7 @@ export function AwardedSupplierSection({ api }: { api: FormApi }) {
                             {country && input('country_of_origin', 'text', 100)}
                             {input('country_of_manufacture', 'text', 100)}
                             {input('quantity_awarded', 'decimal')}
-                            {input('unit_cost', 'decimal')}
+                            {input('unit_cost', 'money')}
                             {input('percentage_awarded', 'decimal')}
                             <EntryValue label="Total Cost" rowLabel={rowLabel} value={shown?.line_cost ?? '—'} />
                         </EntryRow>

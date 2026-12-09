@@ -158,3 +158,22 @@ it('lists only the own organisation\'s retractable applications, with the listed
                 'vendor_status_label' => $b->status->vendorLabel(),
             ]));
 });
+
+it('puts Retract beside New Request, not on the rows, in a dialog with stacked full-width fields', function () {
+    // Kyle, 2026-12-09.
+    $page = file_get_contents(resource_path('js/pages/requests/index.tsx'));
+    $dialog = file_get_contents(resource_path('js/components/requests/retract-request-dialog.tsx'));
+
+    expect($page)->toContain('<RetractRequestDialog retractable={retractable} />}
+                        {can.create && <NewRequestButton />}')
+        ->and(substr_count($page, '<RetractRequestDialog'))->toBe(1)
+        ->and($dialog)->not->toContain('caseId')
+        ->and($dialog)->toContain('<Undo2')
+        // The teal top line, divided header and footer, Cancel and Continue on the right.
+        ->and($dialog)->toContain('className="border-t-secondary gap-0 border-t-4 p-0"')
+        ->and($dialog)->toContain("const FOOTER = 'border-accent border-t px-6 py-4 sm:justify-end';")
+        // A fieldset is as wide as its widest option unless min-w-0: the fields fit edge to edge.
+        ->and($dialog)->toContain('fieldset w-full min-w-0')
+        ->and($dialog)->toContain('className="select w-full max-w-full min-w-0"')
+        ->and($dialog)->toContain('placeholder="For example, the quantity needs to change before the Ministry reviews it."');
+});

@@ -146,15 +146,17 @@ it('lists submitted requests before drafts, newest updated first, with and witho
         ->and(listIds($this, $vendor, 'NOR-2026'))->toBe([$insulin->id, $tube->id]);
 });
 
-it('keeps the search in the paging links', function () {
+it('shows ten requests a page and keeps the search in the paging links', function () {
     $vendor = vendorUser(vendorOrg());
-    foreach (range(1, 21) as $i) {
+    expect(RequestController::PER_PAGE)->toBe(10);
+    foreach (range(1, 11) as $i) {
         listedRequest($vendor, 'AD_HOC_TENDER_UNABLE', ['item_description' => "Feeding tube {$i}"], null, $i);
     }
 
     $props = pageProps($this->actingAs($vendor)->get(route('requests.index', ['q' => 'feeding']))->assertOk());
 
     expect($props['requests']['last_page'])->toBe(2)
+        ->and($props['requests']['data'])->toHaveCount(10)
         ->and($props['requests']['next_page_url'])->toContain('q=feeding');
 });
 

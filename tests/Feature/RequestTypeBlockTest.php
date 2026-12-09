@@ -170,16 +170,28 @@ it('renders section 1 with the type cards, then the cycle dates and the question
         ->and(RequestSections::CYCLE_END_BEFORE_START)->toBe('The tender cycle end cannot be before its start.');
 });
 
-it('fits up to 13 steps in the step bar without a scroll bar', function () {
+it('fits the steps in the step bar on one row, with short names and no problem dots', function () {
     $strip = file_get_contents(resource_path('js/components/ui/progress-strip.tsx'));
+    $page = file_get_contents(resource_path('js/pages/requests/ad-hoc/edit.tsx'));
+    preg_match('/const STEP_NAME: Record<FormSectionKey, string> = \\{(.*?)\\};/s', $page, $names);
+    preg_match_all("/^\\s*(\\w+): '([^']+)',$/m", $names[1] ?? '', $pairs, PREG_SET_ORDER);
+    $short = collect($pairs)->mapWithKeys(fn (array $m) => [$m[1] => $m[2]]);
 
     // Kyle, 2026-11-30: the most a form shows is a Change of Manufacturer Tender Variation after a Yes.
     expect(count(RequestSections::visible(ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER, true, true)))->toBe(12)
-        // Kyle, 2026-12-09: "N. Label" links that wrap onto a second row rather than scroll; never truncated.
+        // Kyle, 2026-12-09: a one- or two-word name for every section, tight spacing, no scroll bar; never truncated.
+        ->and($short->keys()->sort()->values()->all())->toBe(collect(array_keys(RequestSections::LABELS))->sort()->values()->all())
+        ->and($short->every(fn (string $name) => str_word_count($name) <= 2))->toBeTrue()
+        ->and($short->only(['request_type', 'item_tender', 'awarded_supplier', 'existing_arrangement', 'stock', 'quotation_comparison', 'additional_notes', 'documents'])->values()->all())
+        ->toBe(['Type', 'Item', 'Supplier', 'Orders', 'Stock', 'Quotations', 'Notes', 'Docs'])
         ->and($strip)->not->toContain('overflow-x-auto')
-        ->and($strip)->not->toContain('min-w-max')
-        ->and($strip)->toContain('flex flex-wrap items-center gap-1')
+        ->and($strip)->toContain('flex min-w-0 flex-1 flex-wrap items-center justify-between gap-0.5')
+        ->and($strip)->toContain('px-2 py-1.5')
         ->and($strip)->toContain('whitespace-nowrap')
+        // No problem dots; only the current step is a teal pill.
+        ->and($strip)->not->toContain('status-warning')
+        ->and($strip)->not->toContain('problem')
+        ->and($strip)->toContain("isCurrent ? 'bg-secondary/10 text-secondary font-semibold' : 'text-base-content/60")
         ->and($strip)->not->toContain('truncate')
         ->and($strip)->not->toContain('CircleAlert');
 });

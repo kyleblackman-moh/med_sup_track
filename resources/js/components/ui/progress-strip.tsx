@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils';
+import { Check } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 export interface ProgressItem {
@@ -6,10 +7,18 @@ export interface ProgressItem {
     label: string;
     /** The section's anchor, for example "#section-stock". */
     href: string;
+    /** Kyle, 2026-12-09: the one- or two-word name shown in the bar ("Type"); the full label is read out with it. */
+    short?: string;
     /** The marker text; defaults to the position in the list. */
     number?: number;
-    /** v0.4: the section has something to fix (from the server's issues); a small error dot on its marker. */
-    problem?: boolean;
+    /** Kyle, 2026-12-09: the section is complete (the server's state from the last save): a green check. */
+    done?: boolean;
+}
+
+/** Kyle, 2026-12-09: the counter at the end of the bar, "2 / 6 Done": the required sections that are complete. */
+export interface ProgressCount {
+    done: number;
+    total: number;
 }
 
 /** The application header's height (design.md section 5). */
@@ -104,18 +113,15 @@ function useCurrentSection(hrefs: string[], strip: React.RefObject<HTMLElement |
 }
 
 /**
- * Kyle, 2026-12-09: the form's step bar. It shows WHERE THE USER IS on the
- * form, not what is complete (each section's state pill shows that). One row
- * of quiet links, "1. Request Type", in a white bordered bar; the current one
- * is a soft tinted pill (aria-current="step"). A section with something to fix
- * carries a small warning dot (and says so to screen readers). Kyle,
- * 2026-12-09: up to 13 steps fit with no scroll bar: the steps wrap onto a
- * second row when one row is full, and each row's steps share its width.
- * A label never breaks or truncates.
- * The items, their order and labels come from the server; nothing here knows
- * about completion or readiness.
+ * Kyle, 2026-12-09: the form's step bar. One row of short steps ("1. Type",
+ * "2. Item"), tightly spaced, in a white bordered bar. Only the current step
+ * is a soft teal pill (aria-current="step"); the others are muted text, and a
+ * complete one carries a green check. Problems are not marked here (the error
+ * summary and each section show them). A single counter pill on the right,
+ * "2 / 6 Done", sums up the required sections. If a form ever has more steps
+ * than one row holds, they wrap rather than scroll; a label never truncates.
  */
-export function ProgressStrip({ items, label = 'Form progress' }: { items: ProgressItem[]; label?: string }) {
+export function ProgressStrip({ items, count, label = 'Form progress' }: { items: ProgressItem[]; count?: ProgressCount; label?: string }) {
     const ref = useRef<HTMLElement>(null);
     const [current, choose] = useCurrentSection(
         items.map((item) => item.href),
@@ -123,32 +129,42 @@ export function ProgressStrip({ items, label = 'Form progress' }: { items: Progr
     );
 
     return (
-        <nav ref={ref} aria-label={label} className="bg-base-100 border-accent rounded-box border p-1.5 shadow-sm">
-            <ol className="flex flex-wrap items-center gap-1">
+        <nav ref={ref} aria-label={label} className="bg-base-100 border-accent rounded-box flex items-center gap-2 border p-1.5 shadow-sm">
+            <ol className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-0.5">
                 {items.map((item, i) => {
                     const isCurrent = i === current;
 
                     return (
-                        <li key={item.key} className="flex-auto">
+                        <li key={item.key}>
                             <a
                                 href={item.href}
+                                title={item.label}
                                 onClick={() => choose(i)}
                                 aria-current={isCurrent ? 'step' : undefined}
                                 className={cn(
-                                    'rounded-field focus-visible:outline-primary flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-sm font-medium whitespace-nowrap outline-offset-2 focus-visible:outline-2 motion-safe:transition-colors',
-                                    isCurrent ? 'bg-secondary/10 text-secondary font-semibold' : 'text-base-content/70 hover:bg-base-200 hover:text-base-content',
+                                    'rounded-field focus-visible:outline-primary flex items-center gap-1 px-2 py-1.5 text-sm font-medium whitespace-nowrap capitalize outline-offset-2 focus-visible:outline-2 motion-safe:transition-colors',
+                                    isCurrent ? 'bg-secondary/10 text-secondary font-semibold' : 'text-base-content/60 hover:bg-base-200 hover:text-base-content',
                                 )}
                             >
+                                {item.done && !isCurrent ? (
+                                    <Check aria-hidden="true" className="text-success size-3.5 shrink-0" strokeWidth={3} />
+                                ) : null}
                                 <span className="tabular-nums">{item.number ?? i + 1}.</span>
-                                <span>{item.label}</span>
-                                {item.problem && <span aria-hidden="true" className="status status-warning" />}
+                                <span aria-hidden={item.short ? true : undefined}>{item.short ?? item.label}</span>
+                                {item.short && <span className="sr-only">{item.label}</span>}
                                 {isCurrent && <span className="sr-only">, current section</span>}
-                                {item.problem && <span className="sr-only">, has items to fix</span>}
+                                {item.done && <span className="sr-only">, complete</span>}
                             </a>
                         </li>
                     );
                 })}
             </ol>
+            {count && (
+                <span className="badge badge-ghost shrink-0 tabular-nums capitalize">
+                    {count.done} / {count.total} Done
+                    <span className="sr-only"> (required sections complete)</span>
+                </span>
+            )}
         </nav>
     );
 }

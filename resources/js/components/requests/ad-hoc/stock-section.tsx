@@ -62,7 +62,7 @@ export function StockSection({ api }: { api: FormApi }) {
     const onHandTotal = sumPercent([onHand]);
     const mismatch = listed !== null && onHandTotal !== null && listed !== onHandTotal;
     const plain = (value: string) => value.replace(/\.00$/, '').replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-    // Kyle, 2026-11-30: the Tender Variation template's stock has no items list (left out of the server's map).
+    // The items list shows when the server's map has it (Kyle, 2026-12-09: every type, the Tender Variation template too).
     const showItems = optional('stock_expiries.item_name') !== undefined;
 
     return (

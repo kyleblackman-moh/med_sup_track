@@ -8,6 +8,7 @@ import { collectRowErrors, EntryInlineCheck } from './entry-fields';
 import { FieldGrid, FieldHint, GridRow, inputClass, TableError, TextAreaField } from './fields';
 import { text, type FormApi } from './form-api';
 import { fieldId } from './form-state';
+import { MoneyInput } from './money-input';
 import { PriceSection } from './price-section';
 import { AddRowButton, RemoveRowButton, RowsNote } from './row-controls';
 
@@ -150,7 +151,18 @@ export function QuotationSection({ api }: { api: FormApi }) {
                                         aria-describedby={qtyHintId}
                                     />
                                 ),
-                                unit_price: input('unit_price', 'decimal'),
+                                unit_price: (
+                                    <MoneyInput
+                                        id={id('unit_price')}
+                                        value={text(row.values.unit_price)}
+                                        className={cn(inputClass(Boolean(api.cellError('quotations', row, index, 'unit_price'))), 'tabular-nums')}
+                                        aria-label={`${labelOf('unit_price')}, ${rowLabel}`}
+                                        aria-required={optional('quotations.unit_price') === false ? true : undefined}
+                                        aria-invalid={api.cellError('quotations', row, index, 'unit_price') ? true : undefined}
+                                        aria-describedby={api.cellError('quotations', row, index, 'unit_price') ? errorsId : undefined}
+                                        onChange={(value) => api.setCell('quotations', row.key, 'unit_price', value)}
+                                    />
+                                ),
                                 vat_rate: input('vat_rate', 'decimal'),
                                 quantity_available_now: input('quantity_available_now', 'decimal'),
                                 lead_time_days: input('lead_time_days', 'text', config.max_lengths.lead_time_days),

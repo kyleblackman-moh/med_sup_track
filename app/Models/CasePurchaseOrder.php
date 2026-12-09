@@ -14,9 +14,8 @@ class CasePurchaseOrder extends Model
 {
     use BelongsToCase;
 
-    /** Mirrors the database default. */
+    /** Mirrors the database default. Kyle, 2026-12-09: quantity_delivered has none (free text). */
     protected $attributes = [
-        'quantity_delivered' => '0',
         'order_kind' => 'ORIGINAL_TENDER',
     ];
 
@@ -45,9 +44,8 @@ class CasePurchaseOrder extends Model
         return [
             'sort_order' => 'integer',
             'award_id' => 'integer',
-            'quantity_ordered' => 'decimal:2',
+            // Kyle, 2026-12-09: Qty Ordered and Qty Delivered are free text (no cast).
             'ordered_on' => 'date',
-            'quantity_delivered' => 'decimal:2',
             'delivery_eta' => 'date',
             'delivery_state' => DeliveryState::class,
             'delivery_date' => 'date',
@@ -63,16 +61,27 @@ class CasePurchaseOrder extends Model
 
     /**
      * quantity_ordered - quantity_delivered (blank delivered counts as 0). Kyle, 2026-12-08: never below
-     * zero; an over-delivery reads 0.00 here, and submission is refused (RequestSections::orders).
+     * zero. Kyle, 2026-12-09: the quantities are free text, so it is worked out only when both are plain
+     * numbers (thousands commas allowed); otherwise there is none.
      */
     public function quantityOutstanding(): ?string
     {
-        if ($this->quantity_ordered === null) {
+        $ordered = self::number($this->quantity_ordered);
+        $delivered = trim((string) $this->quantity_delivered) === '' ? '0' : self::number($this->quantity_delivered);
+        if ($ordered === null || $delivered === null) {
             return null;
         }
 
-        $outstanding = Decimal::round2(Decimal::sub($this->quantity_ordered, $this->quantity_delivered ?? '0'));
+        $outstanding = Decimal::round2(Decimal::sub($ordered, $delivered));
 
         return Decimal::compare($outstanding, '0') < 0 ? '0.00' : $outstanding;
+    }
+
+    /** A typed quantity as a plain number ("3,000" is "3000"); null when it is blank or has words in it. */
+    public static function number(?string $value): ?string
+    {
+        $plain = str_replace(',', '', trim((string) $value));
+
+        return preg_match('/^\d+(\.\d+)?$/', $plain) === 1 ? $plain : null;
     }
 }
