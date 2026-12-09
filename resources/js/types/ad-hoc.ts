@@ -165,4 +165,16 @@ export interface RequestFormView {
     expiry: FormExpiry;
     /** FORM-SAVE-1 (A5d): "3 Things Need Fixing Before You Can Submit", or null when nothing blocks. */
     issue_heading: string | null;
+    /**
+     * Kyle, 2026-12-09: the sections each request type would show (the server's own lists), so the form
+     * switches the moment a type or the previous-request answer changes. Keyed by type code ('' = none),
+     * then "yes" (previous request answered Yes) or "other".
+     */
+    layouts?: Record<string, Record<'yes' | 'other', FormLayout>>;
+}
+
+/** One type's sections, in form order (RequestFormView::layouts). */
+export interface FormLayout {
+    sections: { key: FormSectionKey; label: string; optional: boolean; note: string | null; required: Record<string, boolean> }[];
+    shows_previous_orders: boolean;
 }

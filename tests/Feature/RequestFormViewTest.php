@@ -395,3 +395,36 @@ it('marks the request type cards as a required choice', function () {
     expect($cards)->toMatch('/<RadioOption\b[^>]*\brequired\b/s')
         ->and(file_get_contents(resource_path('js/components/ui/radio-group.tsx')))->toMatch('/<input\s+type="radio"[^>]*\brequired=\{required\}/s');
 });
+
+// Kyle, 2026-12-09: the form switches sections the moment a type is chosen, from the server's own lists.
+
+it('sends each type its sections exactly as the form shows them once that type is saved', function (string $from, ?bool $answer) {
+    [$case, $vendor] = newDraft($from);
+    saveDraft($case, $vendor, ['previous_request_in_cycle' => $answer]);
+    $layouts = formProp($this, $case, $vendor)['layouts'];
+
+    expect(array_keys($layouts))->toBe(['', ProcurementTypeProfile::NOT_SELECTED, ...ProcurementTypeProfile::REQUEST_TYPES])
+        ->and($layouts[''])->toBe($layouts[ProcurementTypeProfile::NOT_SELECTED]);
+
+    foreach (ProcurementTypeProfile::REQUEST_TYPES as $to) {
+        $this->actingAs($vendor)->put(route('requests.type', $case->id), ['procurement_type' => $to])->assertSessionHasNoErrors();
+        $form = formProp($this, $case->fresh(), $vendor);
+        $shown = collect($form['sections'])->where('visible', true)->values();
+        $promised = collect($layouts[$to][$answer === true ? 'yes' : 'other']['sections']);
+
+        expect($promised->pluck('key')->all())->toBe($shown->pluck('key')->all(), "{$from} to {$to}")
+            ->and($promised->pluck('label')->all())->toBe($shown->pluck('label')->all())
+            ->and($promised->pluck('note')->all())->toBe($shown->pluck('note')->all())
+            ->and($promised->pluck('required', 'key')->all())->toBe($shown->pluck('required', 'key')->all())
+            ->and($layouts[$to][$answer === true ? 'yes' : 'other']['shows_previous_orders'])->toBe($form['shows_previous_orders']);
+    }
+})->with(['TENDER_EXCESS', 'AD_HOC_EMERGENCY', 'TENDER_VARIATION'])->with(['unanswered' => null, 'yes' => true]);
+
+it('changes the type without rebuilding the page, and shows the chosen card at once', function () {
+    $page = file_get_contents(resource_path('js/pages/requests/ad-hoc/edit.tsx'));
+
+    expect($page)->toMatch("/route\\('requests\\.type', detail\\.id\\),\\s*\\{ procurement_type: code \\},\\s*\\{\\s*preserveState: true,/")
+        ->and($page)->toContain('setPendingType(code);')
+        ->and($page)->toContain("const shownType = pendingType ?? detail.request_type ?? '';")
+        ->and($page)->toContain('value: shownType,');
+});

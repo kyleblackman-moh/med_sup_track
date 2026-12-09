@@ -46,8 +46,8 @@ interface FormPanelProps {
  * V2-2: one section of the request form (never collapsible). The label,
  * state and note come from the server (the "form" prop). The anchor is
  * "section-<key>", the target of the step bar's links. Kyle, 2026-12-09:
- * the title sits above its white card with the state pill on the right; no
- * number disc and no shaded header band (the step bar keeps the numbers).
+ * the title ("8. Documents") sits above its white card with the state pill on
+ * the right; no number disc and no shaded header band.
  */
 export function FormPanel({ section, issues, children }: FormPanelProps) {
     const headingId = useId();
@@ -58,7 +58,7 @@ export function FormPanel({ section, issues, children }: FormPanelProps) {
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <div className="min-w-0">
                     <h2 id={headingId} className="font-display text-xl leading-tight font-semibold capitalize">
-                        {numbered && <span className="sr-only">{section.number}. </span>}
+                        {numbered && <span className="tabular-nums">{section.number}. </span>}
                         {section.label}
                     </h2>
                     {issues.length > 0 && (

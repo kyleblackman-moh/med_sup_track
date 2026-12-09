@@ -7,8 +7,11 @@ use App\Models\CaseQuotation;
 use App\Models\CaseStockExpiry;
 use App\Models\CaseTenderAward;
 use App\Models\ProcurementCase;
+use App\Models\ProcurementType;
+use App\Models\ProcurementTypeDocument;
 use App\Submissions\ExpiryRisk;
 use App\Submissions\FormWording;
+use App\Submissions\ProcurementTypeProfile;
 use App\Submissions\ReadinessReport;
 use App\Submissions\RequestSections;
 use App\Submissions\RequisitionMessages;
@@ -64,7 +67,49 @@ final class RequestFormView
                 RequestSections::caseFormCode($case),
                 $case->previous_request_in_cycle,
             ),
+            'layouts' => self::layouts($case),
         ];
+    }
+
+    /**
+     * Kyle, 2026-12-09: the sections each request type would show, so the form
+     * can switch them the moment a type is chosen and save in the background.
+     * Nothing new is decided here: every list is RequestSections::visible for
+     * that type (with the case's variation kind), its documents rule and the
+     * previous-request answer, exactly as the form shows after the save. Keyed
+     * by type code (NOT_SELECTED, and '' for the Ad Hoc card with no reason yet,
+     * which saves as NOT_SELECTED), then "yes" (the previous-request answer is
+     * Yes) or "other" (No or not answered).
+     *
+     * @return array<string, array{yes: array<string, mixed>, other: array<string, mixed>}>
+     */
+    public static function layouts(ProcurementCase $case): array
+    {
+        $kind = $case->requisition?->variation_kind;
+        $none = ProcurementTypeProfile::NOT_SELECTED;
+        $ids = ProcurementType::whereIn('code', [$none, ...ProcurementTypeProfile::REQUEST_TYPES])->pluck('id', 'code');
+        $needsDocuments = ProcurementTypeDocument::whereIn('procurement_type_id', $ids->values())
+            ->where('is_required', true)->distinct()->pluck('procurement_type_id')->all();
+
+        $layouts = [];
+        foreach (['', $none, ...ProcurementTypeProfile::REQUEST_TYPES] as $type) {
+            $saved = $type === '' ? $none : $type;
+            $code = RequestSections::formCode($saved, $kind);
+            $documents = in_array($ids->get($saved), $needsDocuments, true);
+            $required = RequestSections::requiredFields($code);
+
+            foreach (['yes' => true, 'other' => null] as $answer => $previous) {
+                $layouts[$type][$answer] = [
+                    'sections' => array_map(fn (array $section) => [
+                        ...$section,
+                        'required' => $required[$section['key']],
+                    ], RequestSections::visible($code, $documents, $previous)),
+                    'shows_previous_orders' => RequestSections::showsPreviousOrders($code, $previous),
+                ];
+            }
+        }
+
+        return $layouts;
     }
 
     /**

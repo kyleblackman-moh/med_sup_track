@@ -27,7 +27,14 @@ import { StickyActionBar } from '@/components/ui/sticky-action-bar';
 import AppLayout from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
-import { type AdHocPageProps, type ChildSection, type FormSectionKey, type RequestFormView, type SavedFlash } from '@/types/ad-hoc';
+import {
+    type AdHocPageProps,
+    type ChildSection,
+    type FormSectionKey,
+    type FormSectionView,
+    type RequestFormView,
+    type SavedFlash,
+} from '@/types/ad-hoc';
 import { Head, router } from '@inertiajs/react';
 import { ArrowRight, CircleAlert, Info, LoaderCircle, Save, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
@@ -83,7 +90,9 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
     const [review, setReview] = useState<Review>('none');
     const [reviewFailed, setReviewFailed] = useState(false);
     const [deleting, setDeleting] = useState(false);
-    const [changingType, setChangingType] = useState(false);
+    // Kyle, 2026-12-09: the type just chosen, shown at once while it saves in the background (null: none pending).
+    const [pendingType, setPendingType] = useState<string | null>(null);
+    const typeRequest = useRef<string | null>(null);
     // V2-4: Save draft is pending while it waits for the autosave to finish.
     const [savingDraft, setSavingDraft] = useState(false);
     // MASTER.md section 7: Review and Submit is busy while it saves and asks the server (no second press).
@@ -128,10 +137,53 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
 
     const visibleKeys = (view: RequestFormView) => view.sections.filter((section) => section.visible).map((section) => section.key);
 
+    /** The server's section list for a type and previous-request answer (undefined on an older page). */
+    const layoutFor = (code: string, previous: boolean | null) => form.layouts?.[code]?.[previous === true ? 'yes' : 'other'];
+
     /**
-     * Save what was typed, then change the type through the server and reload
-     * only the form's props. The note shows when a section that was visible
-     * before the change is not visible after it.
+     * Kyle, 2026-12-09: the sections shown now: the server's list for the chosen type and answer
+     * (so a change shows at once), with each section's state from the last save; a section the
+     * last save did not show starts as Not Complete, or Optional when nothing in it is required.
+     */
+    const shownType = pendingType ?? detail.request_type ?? '';
+    const layout = layoutFor(shownType, state.previousRequest);
+    const savedByKey = new Map(form.sections.map((section) => [section.key, section]));
+    // The rules the last save used, to tell whether a section's state still holds.
+    const savedRules = new Map(
+        (layoutFor(detail.request_type ?? '', detail.previous_request_in_cycle)?.sections ?? []).map((section) => [section.key, section]),
+    );
+    const sections: FormSectionView[] = layout
+        ? [
+              ...layout.sections.map((section, index): FormSectionView => {
+                  const saved = savedByKey.get(section.key);
+                  const fresh = section.note ? 'blocked' : section.optional ? 'optional' : 'incomplete';
+                  const rule = savedRules.get(section.key);
+                  const sameRule = saved?.visible && rule?.optional === section.optional && rule.note === section.note;
+
+                  return {
+                      key: section.key,
+                      label: section.label,
+                      number: index + 1,
+                      visible: true,
+                      state: sameRule ? saved.state : fresh,
+                      note: section.note,
+                      required: section.required,
+                  };
+              }),
+              ...form.sections
+                  .filter((section) => !layout.sections.some((shown) => shown.key === section.key))
+                  .map((section) => ({ ...section, number: null, visible: false })),
+          ]
+        : form.sections;
+    const shownKeys = sections.filter((section) => section.visible).map((section) => section.key);
+
+    /**
+     * Kyle, 2026-12-09: the chosen type shows at once: the card is selected and
+     * the form switches to that type's sections (the server's own list, from
+     * form.layouts). Then, in the background, what was typed is saved and the
+     * type is changed through the server, reloading only the form's props
+     * without rebuilding the page (preserveState). If the change fails the
+     * form goes back to the saved type and shows the error.
      *
      * FORM-SAVE-1 (A3): the type is its own request and never waits on the
      * other edits being valid: a partial save carries on, and if the save
@@ -139,25 +191,39 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
      * the other edits are not saved yet.
      */
     const changeType = async (code: string) => {
-        const before = visibleKeys(form);
-        const othersSaved = await autosave.flush();
+        const before = shownKeys;
+        const after = layoutFor(code, state.previousRequest)?.sections.map((section) => section.key);
+        typeRequest.current = code;
+        setPendingType(code);
         setTypeNotice(null);
+        setReview('none');
+        if (after) {
+            setTypeHidSections(before.some((key) => !after.includes(key)));
+        }
+        const othersSaved = await autosave.flush();
+        if (typeRequest.current !== code) {
+            return; // another type was chosen while this one waited for the save
+        }
         router.put(
             route('requests.type', detail.id),
             { procurement_type: code },
             {
+                preserveState: true,
                 preserveScroll: true,
                 only: FORM_PROPS,
-                onStart: () => setChangingType(true),
                 onSuccess: (page) => {
-                    const after = visibleKeys((page.props as unknown as { form: RequestFormView }).form);
-                    setTypeHidSections(before.some((key) => !after.includes(key)));
-                    setReview('none');
+                    const saved = visibleKeys((page.props as unknown as { form: RequestFormView }).form);
+                    setTypeHidSections(before.some((key) => !saved.includes(key)));
                     if (!othersSaved) {
                         setTypeNotice(config.messages.type_saved_others_pending);
                     }
                 },
-                onFinish: () => setChangingType(false),
+                onFinish: () => {
+                    if (typeRequest.current === code) {
+                        typeRequest.current = null;
+                        setPendingType(null);
+                    }
+                },
             },
         );
     };
@@ -191,7 +257,7 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
         window.setTimeout(() => document.querySelector<HTMLElement>(`[id^="${fieldId.cell(section, row.key, '')}"]`)?.focus(), 0);
     };
 
-    const sectionByKey = new Map(form.sections.map((section) => [section.key, section]));
+    const sectionByKey = new Map(sections.map((section) => [section.key, section]));
     const notSavedItems = autosave.partial?.items ?? [];
     const notSavedErrors = Object.fromEntries(notSavedItems.map((item) => [item.key, item.message]));
 
@@ -303,10 +369,10 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
                 api={api}
                 typeChoice={
                     detail.type_options && {
-                        value: detail.request_type ?? '',
+                        value: shownType,
                         options: detail.type_options,
                         onChange: (code) => void changeType(code),
-                        disabled: changingType,
+                        disabled: false,
                         error: errors?.procurement_type,
                         showHiddenNote: typeHidSections,
                     }
@@ -343,7 +409,7 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
         ),
     };
 
-    const visible = form.sections.filter((section) => section.visible);
+    const visible = sections.filter((section) => section.visible);
 
     // v0.4 readiness: what still blocks Review and Submit, from the last save (the server's issues, or
     // the fields that save left out). The bar counts them and links to the first; the strip marks their sections.
