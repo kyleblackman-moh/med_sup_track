@@ -33,7 +33,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
     return (
         <div className="w-full min-w-0 space-y-5 px-4 py-4 lg:px-6">
             <header className="space-y-1">
-                <h1 className="text-xl font-semibold capitalize">Settings</h1>
+                <h1 className="font-display text-xl font-semibold capitalize">Settings</h1>
                 <p className="text-base-content/70 text-sm">Manage your profile and account settings</p>
             </header>
 

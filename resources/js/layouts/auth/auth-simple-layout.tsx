@@ -16,7 +16,7 @@ export default function AuthSimpleLayout({ children, title, description }: AuthL
     return (
         <AuthShell>
             <div className="space-y-1 text-center">
-                <h1 className="text-xl font-semibold capitalize">{title}</h1>
+                <h1 className="font-display text-xl font-semibold capitalize">{title}</h1>
                 {description && <p className="text-base-content/70 text-sm">{description}</p>}
             </div>
             <div className="mt-6">{children}</div>

@@ -63,7 +63,7 @@ export function SidebarBrand({ logo }: { logo?: string | null }) {
                 <AppLogoMark className="is-drawer-close:size-8" />
             )}
             <span className="is-drawer-close:hidden grid gap-0.5">
-                <span className="text-sidebar-foreground text-sm leading-tight font-semibold">{APP_BRAND.descriptor}</span>
+                <span className="font-display text-sidebar-foreground text-sm leading-tight font-semibold">{APP_BRAND.descriptor}</span>
                 <span className="text-sidebar-foreground/70 text-xs leading-tight">{APP_BRAND.country}</span>
             </span>
         </span>

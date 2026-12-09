@@ -600,7 +600,10 @@ export default function CaseShow({
                         <div className="modal-box w-11/12 max-w-3xl p-0">
                             <header className="bg-base-100 border-base-300 sticky top-0 z-10 flex items-start justify-between gap-2 border-b px-4 py-3">
                                 <div className="min-w-0">
-                                    <h2 id="next-step-panel-title" className="flex items-center gap-2 text-base font-semibold capitalize">
+                                    <h2
+                                        id="next-step-panel-title"
+                                        className="font-display flex items-center gap-2 text-base font-semibold capitalize"
+                                    >
                                         <Signpost className="size-4 shrink-0" aria-hidden="true" />
                                         {next_step?.stage || 'Your Next Step'}
                                     </h2>

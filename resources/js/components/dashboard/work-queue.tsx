@@ -105,7 +105,7 @@ export const DESK_ICONS: Record<string, LucideIcon> = {
     ps: Landmark,
 };
 
-const HEADERS = ['Reference', 'Medication / Supply Item', 'Tender Type', 'Readiness', 'Waiting', 'Action'] as const;
+const HEADERS = ['Reference', 'Medication / Supply Item', 'Tender Type', 'Waiting', 'Action'] as const;
 
 /** Display only: the readiness tags (server tags other than Emergency, which marks the tender type) and their look. */
 const READINESS: Record<string, { icon: LucideIcon; className: string }> = {
@@ -114,7 +114,8 @@ const READINESS: Record<string, { icon: LucideIcon; className: string }> = {
 };
 
 /** The row's Review button: opens the pop-up, above the row's stretched link. */
-const REVIEW_BTN = 'btn btn-sm btn-outline btn-primary relative z-10 whitespace-nowrap capitalize transition-transform active:scale-[0.97]';
+const REVIEW_BTN =
+    'btn btn-sm bg-base-100 border-base-300 text-base-content relative z-10 whitespace-nowrap capitalize transition-transform active:scale-[0.97]';
 
 type SortOrder = 'recent' | 'longest';
 
@@ -125,12 +126,7 @@ function TenderBadge({ item }: { item: QueueRow }) {
     const urgent = item.tags.some((tag) => tag.key === 'emergency');
 
     return (
-        <span
-            className={cn(
-                'badge badge-sm gap-1 whitespace-nowrap',
-                urgent ? 'badge-soft badge-error' : 'bg-accent text-accent-content border-accent',
-            )}
-        >
+        <span className={cn('badge badge-sm gap-1 whitespace-nowrap', urgent ? 'badge-soft badge-error' : 'badge-secondary')}>
             {urgent && <Siren className="size-3 shrink-0" aria-hidden="true" />}
             {item.type_label ?? '—'}
         </span>
@@ -221,7 +217,7 @@ function ReviewDialog({ item, onClose }: { item: QueueRow | null; onClose: () =>
                     <header className="border-base-300 flex items-start justify-between gap-3 border-b pb-3">
                         <div className="min-w-0">
                             <p className={cn(dataTableRefClass, 'text-base-content/70')}>{item.reference_no ?? '—'}</p>
-                            <h2 id="review-title" className="text-lg leading-snug font-semibold">
+                            <h2 id="review-title" className="font-display text-lg leading-snug font-semibold">
                                 {item.item_description ?? '—'}
                             </h2>
                         </div>
@@ -285,7 +281,7 @@ interface WorkQueueProps {
 /**
  * Kyle, 2026-12-08 (his Stitch mock-up): the "Approval Queue": one table of the
  * tasks waiting on the user (Reference, Medication / Supply Item, Tender Type,
- * Readiness, Waiting, Action), a search (server-side, a partial reload of
+ * Waiting, Action; readiness shows in the Review pop-up), a search (server-side, a partial reload of
  * "queue") and a sort toggle (Most Recent First, the server's order, or
  * Longest Waiting First, by the time each task arrived). Review opens a
  * pop-up with the task's facts. Rows, tags and the waiting text come from the
@@ -319,11 +315,10 @@ export function WorkQueue({ queue, casesHref = null }: WorkQueueProps) {
     return (
         <section aria-labelledby="approval-queue-heading" className="flex min-w-0 flex-col gap-3">
             <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
-                <h2 id="approval-queue-heading" className="flex items-center gap-2 text-lg font-semibold capitalize">
+                <h2 id="approval-queue-heading" className="font-display text-xl font-semibold capitalize">
                     Approval Queue
-                    <span className="badge badge-sm badge-primary tabular-nums">
-                        {queue.total}
-                        <span className="sr-only"> {queue.total === 1 ? 'task' : 'tasks'}</span>
+                    <span className="sr-only">
+                        , {queue.total} {queue.total === 1 ? 'task' : 'tasks'}
                     </span>
                 </h2>
                 {queue.total > 0 && (
@@ -352,7 +347,7 @@ export function WorkQueue({ queue, casesHref = null }: WorkQueueProps) {
                 )}
             </div>
 
-            <div className="card bg-base-100 border-base-300 min-w-0 overflow-hidden border">
+            <div className="card rounded-box bg-base-100 border-base-300 min-w-0 overflow-hidden border">
                 {queue.empty ? (
                     <EmptyState
                         live
@@ -390,7 +385,7 @@ export function WorkQueue({ queue, casesHref = null }: WorkQueueProps) {
                                         <DataTableHeaderCell
                                             key={h}
                                             className={cn(
-                                                'bg-base-200 text-base-content/70 border-base-300 px-4 text-xs font-semibold tracking-wide whitespace-nowrap uppercase',
+                                                'bg-accent text-base-content/70 border-base-300 px-4 text-xs font-semibold tracking-wide whitespace-nowrap uppercase',
                                                 h === 'Medication / Supply Item' && 'w-full',
                                                 h === 'Action' && 'text-right',
                                             )}
@@ -418,9 +413,6 @@ export function WorkQueue({ queue, casesHref = null }: WorkQueueProps) {
                                                 <TenderBadge item={item} />
                                                 <PriorityBadge priority={item.priority} className="badge-sm" />
                                             </span>
-                                        </DataTableCell>
-                                        <DataTableCell className={cn(cell, 'border-base-300')}>
-                                            <Readiness item={item} />
                                         </DataTableCell>
                                         <DataTableCell className={cn(cell, 'border-base-300 whitespace-nowrap')}>
                                             <Waiting item={item} />
@@ -451,7 +443,6 @@ export function WorkQueue({ queue, casesHref = null }: WorkQueueProps) {
                                         <ItemCell item={item} />
                                         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
                                             <TenderBadge item={item} />
-                                            <Readiness item={item} />
                                             <Waiting item={item} />
                                         </div>
                                     </div>

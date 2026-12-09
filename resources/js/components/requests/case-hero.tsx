@@ -51,7 +51,7 @@ export function CaseHero({ hero }: { hero: CaseHeroView }) {
                         <p className="text-base-content/70 tracking-caption text-xs font-medium uppercase">Request</p>
                         {/* Kyle, 2026-11-24: the page's one h1 is the drug and DIN (the server's heading, else
                             "New Request") in the large mono the reference used; the reference sits under it. */}
-                        <h1 className="text-hero-ref tracking-title leading-tight font-bold text-balance break-words">{hero.heading}</h1>
+                        <h1 className="font-display text-hero-ref tracking-title leading-tight font-bold text-balance break-words">{hero.heading}</h1>
                         {hero.reference && (
                             <p className="text-base-content/70 text-hero-title leading-snug font-medium tabular-nums">{hero.reference}</p>
                         )}

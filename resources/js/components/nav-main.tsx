@@ -1,5 +1,4 @@
 import { badgeText } from '@/lib/notifications';
-import { cn } from '@/lib/utils';
 import { type NavItem } from '@/types';
 import { Link } from '@inertiajs/react';
 
@@ -12,7 +11,7 @@ interface NavMainProps {
 
 /**
  * One group of drawer links (Blueprint: daisyUI menu w-full). The active item
- * carries menu-active (a grey hue on the dark teal panel, Kyle 2026-12-08) and aria-current="page" together. In the icon rail the
+ * carries menu-active (the mock-up's primary container, Kyle 2026-12-08) and aria-current="page" together. In the icon rail the
  * label hides and a tooltip names the link. An item with a count (QUERIES-1)
  * ends in a badge (Blueprint: menu with icons and badge); in the icon rail a
  * dot on the icon stands in for it and the tooltip carries the number. A group
@@ -37,7 +36,7 @@ export function NavMain({ items = [], label, activeUrl }: NavMainProps) {
                             className={
                                 active
                                     ? 'menu-active is-drawer-close:tooltip is-drawer-close:tooltip-right motion-safe:transition-colors'
-                                    : 'hover:bg-sidebar-accent focus-visible:bg-sidebar-accent is-drawer-close:tooltip is-drawer-close:tooltip-right motion-safe:transition-colors'
+                                    : 'text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:bg-sidebar-accent is-drawer-close:tooltip is-drawer-close:tooltip-right motion-safe:transition-colors'
                             }
                             data-tip={count > 0 ? `${item.title} (${badgeText(count)})` : item.title}
                             aria-current={active ? 'page' : undefined}
@@ -53,12 +52,7 @@ export function NavMain({ items = [], label, activeUrl }: NavMainProps) {
                             <span className="is-drawer-close:hidden">{item.title}</span>
                             {count > 0 && (
                                 <span
-                                    className={cn(
-                                        'badge badge-sm is-drawer-close:hidden ms-auto tabular-nums',
-                                        active
-                                            ? 'border-sidebar bg-sidebar text-sidebar-foreground'
-                                            : 'border-sidebar-foreground bg-sidebar-foreground text-sidebar',
-                                    )}
+                                    className="badge badge-sm border-sidebar-badge bg-sidebar-badge text-sidebar-foreground is-drawer-close:hidden ms-auto tabular-nums"
                                     aria-hidden="true"
                                 >
                                     {badgeText(count)}

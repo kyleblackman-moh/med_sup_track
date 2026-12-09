@@ -40,7 +40,7 @@ export function NavUser() {
                 aria-label={`Account menu for ${auth.user.name}`}
             >
                 <span className="avatar avatar-placeholder shrink-0">
-                    <span className="bg-accent text-accent-content grid size-8 place-items-center rounded-full">
+                    <span className="bg-sidebar-badge text-sidebar-foreground grid size-8 place-items-center rounded-full">
                         <span className="text-xs font-semibold">{initials}</span>
                     </span>
                 </span>

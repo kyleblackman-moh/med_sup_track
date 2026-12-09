@@ -66,7 +66,7 @@ export default function ReceiptPage({ receipt }: { receipt: Receipt }) {
                         <header className="border-base-300 flex flex-wrap items-end justify-between gap-4 border-b pb-4">
                             <div className="space-y-1">
                                 <p className="text-base-content/70 text-sm">Ministry of Health · Non-objection request</p>
-                                <h1 className="text-2xl font-semibold capitalize">Submission Receipt</h1>
+                                <h1 className="font-display text-2xl font-semibold capitalize">Submission Receipt</h1>
                             </div>
 
                             <section aria-label="Reference No." className="border-base-content rounded-box border-2 px-5 py-3 text-center">

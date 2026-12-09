@@ -409,7 +409,7 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
                     </div>
                 )}
 
-                <div data-sticky-strip className="bg-base-200/95 sticky top-16 z-10 -mx-4 px-4 py-3 md:-mx-6 md:px-6 print:hidden">
+                <div data-sticky-strip className="bg-base-200/95 sticky top-16 z-10 -mx-4 px-4 py-3 md:-mx-6 md:px-6 lg:top-0 print:hidden">
                     <ProgressStrip items={progress} label="Form sections" />
                 </div>
 

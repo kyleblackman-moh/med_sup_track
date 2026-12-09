@@ -438,7 +438,7 @@ it('builds the queue table from real table cells, with a stretched row link and 
     // OVERNIGHT-3 (B2): the shared DataTable (scope="col", --subtle header, overflow-x-auto).
     // Kyle, 2026-12-08 (his mock-up): one Approval Queue table; Review opens a pop-up.
     expect($source)->toContain('<DataTableHeaderCell')
-        ->toContain("const HEADERS = ['Reference', 'Medication / Supply Item', 'Tender Type', 'Readiness', 'Waiting', 'Action'] as const;")
+        ->toContain("const HEADERS = ['Reference', 'Medication / Supply Item', 'Tender Type', 'Waiting', 'Action'] as const;")
         ->toContain('<DataTableRow key={item.id} linked>')
         ->toContain('<DataTable')
         ->toContain('h-16') // Kyle, 2026-12-07: taller rows for the bolder 16px item name.

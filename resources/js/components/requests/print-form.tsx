@@ -52,7 +52,7 @@ export function PrintForm({ print, backHref, backLabel }: { print: PrintFormView
                         <header className="border-base-300 flex flex-wrap items-end justify-between gap-4 border-b pb-4 print:break-inside-avoid">
                             <div className="min-w-0 space-y-1">
                                 <p className="text-base-content/70 text-sm">Ministry of Health · Non-objection request</p>
-                                <h1 className="text-2xl font-semibold capitalize">Request Form</h1>
+                                <h1 className="font-display text-2xl font-semibold capitalize">Request Form</h1>
                                 <p className="font-medium">{header.type}</p>
                             </div>
 

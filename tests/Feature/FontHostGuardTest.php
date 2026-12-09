@@ -39,13 +39,16 @@ it('imports no font package in the JS entry', function () {
     expect($entry)->not->toContain('@fontsource');
 });
 
-it('declares Inter and JetBrains Mono latin-only from the installed packages and uses them for the font tokens', function () {
+// Kyle, 2026-12-08: his mock-up's fonts replace Inter and JetBrains Mono, the same way (latin-only CSS @font-face).
+it('declares the mock-up fonts latin-only from the installed packages and uses them for the font tokens', function () {
     $css = file_get_contents(resource_path('css/app.css'));
 
-    expect(substr_count($css, '@font-face'))->toBe(2)
-        ->and($css)->toContain("url('../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2')")
-        ->and($css)->toContain("url('../../node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2')")
-        ->and($css)->toMatch("/--font-sans:\\s*'Inter Variable',/")
-        ->and($css)->toMatch("/--font-mono:\\s*'JetBrains Mono Variable',/")
+    expect(substr_count($css, '@font-face'))->toBe(3)
+        ->and($css)->toContain("url('../../node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2')")
+        ->and($css)->toContain("url('../../node_modules/@fontsource-variable/wix-madefor-display/files/wix-madefor-display-latin-wght-normal.woff2')")
+        ->and($css)->toContain("url('../../node_modules/@fontsource-variable/red-hat-mono/files/red-hat-mono-latin-wght-normal.woff2')")
+        ->and($css)->toMatch("/--font-sans:\\s*'Instrument Sans Variable',/")
+        ->and($css)->toMatch("/--font-display:\\s*'Wix Madefor Display Variable',/")
+        ->and($css)->toMatch("/--font-mono:\\s*'Red Hat Mono Variable',/")
         ->and($css)->not->toContain('Roboto');
 });

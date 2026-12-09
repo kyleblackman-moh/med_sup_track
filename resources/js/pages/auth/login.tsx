@@ -47,7 +47,7 @@ export default function Login({ status, canResetPassword }: LoginProps) {
             <Head title="Sign in" />
 
             <div className="text-center">
-                <h1 className="text-xl font-semibold capitalize">Sign In to Your Account</h1>
+                <h1 className="font-display text-xl font-semibold capitalize">Sign In to Your Account</h1>
                 <p className="text-base-content/70 mt-1 text-sm">Enter the email and password for your account.</p>
             </div>
 

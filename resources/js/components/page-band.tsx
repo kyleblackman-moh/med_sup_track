@@ -50,7 +50,7 @@ export function PageBand({ icon: Icon, title, subtitle, aside }: PageBandProps) 
                         </div>
                     </div>
                     <div className="min-w-0">
-                        <h1 className="text-xl leading-tight font-bold tracking-tight capitalize sm:text-2xl">{title}</h1>
+                        <h1 className="font-display text-xl leading-tight font-bold tracking-tight capitalize sm:text-2xl">{title}</h1>
                         {subtitle && <div className="text-primary-content/85 text-sm capitalize">{subtitle}</div>}
                     </div>
                 </div>

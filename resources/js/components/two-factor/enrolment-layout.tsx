@@ -56,7 +56,7 @@ export default function EnrolmentLayout({ title, description, step, children }: 
                     )}
 
                     <div className="space-y-1">
-                        <h1 className="text-xl font-semibold capitalize">{title}</h1>
+                        <h1 className="font-display text-xl font-semibold capitalize">{title}</h1>
                         <p className="text-base-content/70 text-sm">{description}</p>
                     </div>
 

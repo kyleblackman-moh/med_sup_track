@@ -145,7 +145,7 @@ export default function Edit({ case: detail, readiness, config, documents, can }
                 {/* Status only: the form's actions are in the footer row at the bottom (CLAUDE.md, UI). */}
                 <header className="flex flex-wrap items-center justify-between gap-4">
                     <div className="min-w-0 space-y-1">
-                        <h1 className="text-2xl font-semibold">{detail.requisition.item_description || 'New Request'}</h1>
+                        <h1 className="font-display text-2xl font-semibold">{detail.requisition.item_description || 'New Request'}</h1>
                         <p className="text-base-content/70 text-sm">
                             {config.procurement_type.name}
                             {detail.reference_no && (

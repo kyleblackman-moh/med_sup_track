@@ -66,7 +66,8 @@ type LoadState = 'idle' | 'loading' | 'ready' | 'error';
  * 10. Esc closes, arrow keys move through the rows, and focus goes back to the
  * bell on close.
  */
-export function NotificationBell() {
+/** Kyle, 2026-12-08: "boxed" is the dashboard header's bordered square (his mock-up); the default is a ghost circle. */
+export function NotificationBell({ boxed = false }: { boxed?: boolean } = {}) {
     const shared = usePage<SharedData>().props.unreadNotificationsCount;
     const { count, setCount } = useUnreadCount(typeof shared === 'number' ? shared : 0);
     const [rows, setRows] = useState<NotificationRow[]>([]);
@@ -154,7 +155,11 @@ export function NotificationBell() {
             <button
                 ref={bellRef}
                 type="button"
-                className="btn btn-ghost btn-circle btn-sm motion-safe:transition-transform motion-safe:active:scale-95"
+                className={
+                    boxed
+                        ? 'btn btn-square btn-sm bg-base-100 border-base-300 motion-safe:transition-transform motion-safe:active:scale-95'
+                        : 'btn btn-ghost btn-circle btn-sm motion-safe:transition-transform motion-safe:active:scale-95'
+                }
                 popoverTarget={POPOVER_ID}
                 style={{ anchorName: ANCHOR } as CSSProperties}
                 aria-label={bellLabel(count)}
@@ -165,7 +170,7 @@ export function NotificationBell() {
                 <span className="indicator">
                     <Bell className="size-5" aria-hidden="true" />
                     {count > 0 && (
-                        <span data-bell-badge className="indicator-item badge badge-primary badge-xs px-1 tabular-nums" aria-hidden="true">
+                        <span data-bell-badge className="indicator-item badge badge-error badge-xs px-1 tabular-nums" aria-hidden="true">
                             {badgeText(count)}
                         </span>
                     )}

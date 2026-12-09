@@ -1,6 +1,8 @@
 import { RISE } from '@/components/dashboard/motion';
 import { WorkQueue, type DashboardQueue, type WorkQueueData } from '@/components/dashboard/work-queue';
+import { NotificationBell } from '@/components/notification-bell';
 import { FlashMessages } from '@/components/requests/flash-messages';
+import { useIsDesktop } from '@/hooks/use-is-desktop';
 import AppLayout from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem, type SharedData } from '@/types';
@@ -43,23 +45,28 @@ function today(): string {
  */
 export default function Dashboard({ queue }: Props) {
     const { can } = usePage<SharedData>().props;
+    const desktop = useIsDesktop();
     // DASH-1: the one crumb is the page itself, from the named route.
     const breadcrumbs: BreadcrumbItem[] = [{ title: DASHBOARD_TITLE, href: route('dashboard') }];
 
     return (
-        <AppLayout breadcrumbs={breadcrumbs}>
+        <AppLayout breadcrumbs={breadcrumbs} bellInPage>
             <Head title={DASHBOARD_TITLE} />
             <div className="flex w-full min-w-0 flex-1 flex-col gap-5 px-4 py-4 lg:px-6">
                 {/* Kyle, 2026-12-08 (his Stitch mock-up): title and subtitle, the date on the right. */}
                 <header className={cn(RISE[1], 'border-base-300 flex flex-col justify-between gap-3 border-b pb-4 sm:flex-row sm:items-center')}>
                     <div>
-                        <h1 className="text-2xl font-bold tracking-tight capitalize">{DASHBOARD_TITLE}</h1>
+                        <h1 className="font-display text-2xl font-bold tracking-tight capitalize">{DASHBOARD_TITLE}</h1>
                         <p className="text-base-content/70 text-sm capitalize">{DASHBOARD_SUBTITLE}</p>
                     </div>
-                    <p className="border-base-300 bg-base-100 rounded-field flex items-center gap-2 self-start border px-3 py-1.5 text-sm font-medium tabular-nums sm:self-auto">
-                        <CalendarDays className="text-base-content/70 size-4" aria-hidden="true" />
-                        {today()}
-                    </p>
+                    <div className="flex items-center gap-2 self-start sm:self-auto">
+                        <p className="border-base-300 bg-base-100 rounded-field flex h-8 items-center gap-2 border px-3 text-xs font-semibold tabular-nums">
+                            <CalendarDays className="text-base-content/70 size-4" aria-hidden="true" />
+                            {today()}
+                        </p>
+                        {/* Kyle, 2026-12-08: no top bar from lg, so the bell sits here (phones keep it in their bar). */}
+                        {desktop && <NotificationBell boxed />}
+                    </div>
                 </header>
 
                 {/* Kyle, 2026-11-26: a reviewer or Legal officer lands here after recording their part. */}
