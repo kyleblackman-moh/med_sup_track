@@ -22,6 +22,8 @@ export const TONE_CLASSES: Record<StatusTone, string> = {
     fuchsia: 'bg-status-fuchsia/10 text-status-fuchsia border-status-fuchsia/20',
     lime: 'bg-status-lime/10 text-status-lime border-status-lime/20',
     slate: 'bg-status-slate/10 text-status-slate border-status-slate/20',
+    orange: 'bg-status-orange/10 text-status-orange border-status-orange/20',
+    stone: 'bg-status-stone/10 text-status-stone border-status-stone/20',
 };
 
 interface StatusPillProps {

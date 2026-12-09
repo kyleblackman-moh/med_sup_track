@@ -66,8 +66,8 @@ it('names the vendor while a query to it is open', function () {
     $case = aoCase(CaseStatus::IN_REVIEW, ['technical_track' => TrackStatus::QUERY_OPEN, 'funding_track' => TrackStatus::CONFIRMED]);
     aoQuery($case);
 
-    expect(ActionOwner::staff($case))->toBe(['label' => 'NIPDEC to Action', 'tone' => 'warning'])
-        ->and(ActionOwner::vendor($case))->toBe(['label' => 'Vendor to view', 'tone' => 'warning']);
+    expect(ActionOwner::staff($case))->toBe(['label' => 'NIPDEC to Action', 'tone' => 'orange'])
+        ->and(ActionOwner::vendor($case))->toBe(['label' => 'Vendor to view', 'tone' => 'orange']);
 });
 
 it('keeps the vendor on "Under review" otherwise', function () {

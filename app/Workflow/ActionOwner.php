@@ -48,7 +48,8 @@ final class ActionOwner
     /** What the vendor sees while a query to it is open. */
     public const VENDOR_VIEW = 'Vendor to view';
 
-    public const VENDOR_TONE = 'warning';
+    /** Kyle, 2026-12-09: orange, as Retracted: both wait on the vendor (amber is Returned to CMO). */
+    public const VENDOR_TONE = 'orange';
 
     /** The withExists alias lists use, so a row never costs a query. */
     public const LOADED = 'open_vendor_query';

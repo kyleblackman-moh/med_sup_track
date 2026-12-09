@@ -1,4 +1,5 @@
 import { StatusPill } from '@/components/ui/status-pill';
+import { TypeBadge } from '@/components/ui/type-badge';
 import { type CaseHeroView } from '@/types/requests';
 import { FileText } from 'lucide-react';
 import { type ReactNode } from 'react';
@@ -43,7 +44,12 @@ export function CaseHero({ hero, eyebrow = 'Request' }: { hero: CaseHeroView; ey
 
                 <dl className="sm:divide-accent grid min-w-0 gap-3 sm:flex sm:flex-wrap sm:items-center sm:divide-x">
                     <MetaCell label="Request Type">
-                        {hero.type ? hero.type.label : <span className="text-base-content/70 font-medium">{hero.type_unset_label}</span>}
+                        {/* Kyle, 2026-12-09: the type in its own colour, as in the lists. */}
+                        {hero.type ? (
+                            <TypeBadge tone={hero.type.tone}>{hero.type.label}</TypeBadge>
+                        ) : (
+                            <span className="text-base-content/70 font-medium">{hero.type_unset_label}</span>
+                        )}
                     </MetaCell>
                     <MetaCell label="Status">
                         <StatusPill label={hero.status_label} tone={hero.status_tone} resubmitted={hero.resubmitted} />

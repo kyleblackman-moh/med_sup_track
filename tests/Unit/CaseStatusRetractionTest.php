@@ -10,8 +10,8 @@ it('keeps RETRACTED open, with the same word for staff and vendor', function () 
     expect(CaseStatus::RETRACTED->isTerminal())->toBeFalse()
         ->and(CaseStatus::RETRACTED->label())->toBe('Retracted')
         ->and(CaseStatus::RETRACTED->vendorLabel())->toBe('Retracted')
-        ->and(CaseStatus::RETRACTED->tone())->toBe('warning')
-        ->and(CaseStatus::RETRACTED->vendorTone())->toBe('warning');
+        ->and(CaseStatus::RETRACTED->tone())->toBe('orange')
+        ->and(CaseStatus::RETRACTED->vendorTone())->toBe('orange');
 });
 
 it('lets the vendor edit only a draft or a retracted request', function () {

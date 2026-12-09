@@ -12,6 +12,7 @@ use App\Enums\ReviewOutcome;
 use App\Enums\Role;
 use App\Enums\ScanStatus;
 use App\Enums\TrackStatus;
+use App\Http\Controllers\DocumentController;
 use App\Http\Resources\Requests\RequestDetailResource;
 use App\Http\Resources\Requests\RequestSummary;
 use App\Models\CaseAssignment;
@@ -636,6 +637,12 @@ final class StaffCaseDetail
                 'uploaded_by' => $d->uploader?->name,
                 'visibility' => $d->visibility === DocumentVisibility::INTERNAL ? 'Internal' : 'External',
                 'can_download' => $gate->allows('download', $d),
+                // Kyle, 2026-12-09: what the View pop-up shows it as ('pdf' or 'image'); null when it can only be downloaded.
+                'view_as' => match (true) {
+                    ! in_array($d->mime, DocumentController::VIEWABLE, true) => null,
+                    $d->mime === 'application/pdf' => 'pdf',
+                    default => 'image',
+                },
             ])->values()->all();
     }
 

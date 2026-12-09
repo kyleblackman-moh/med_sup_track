@@ -20,8 +20,8 @@ import { AppLogoMark, SidebarBrand } from './app-logo';
 
 const mainNavItems: NavItem[] = [
     {
-        // Kyle, 2026-11-26: the staff landing page is "To Do" (was Dashboard). Kyle, 2026-12-08: "CMO Dashboard".
-        title: 'CMO Dashboard',
+        // Kyle, 2026-11-26: the staff landing page is "To Do" (was Dashboard). Kyle, 2026-12-08: "CMO Dashboard". Kyle, 2026-12-09: "To Do" again.
+        title: 'To Do',
         url: '/dashboard',
         icon: LayoutDashboard,
         section: 'dashboard',

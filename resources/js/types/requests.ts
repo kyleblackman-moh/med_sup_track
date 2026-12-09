@@ -60,7 +60,8 @@ export interface CaseHeroView {
     /** V2-4b: the page's h1: the item description, else "New Request". */
     heading: string;
     /** The type's label and lucide icon name; null while no type is chosen. */
-    type: { label: string; icon: string } | null;
+    /** Kyle, 2026-12-09: tone is the type's colour (TypeBadge). */
+    type: { label: string; icon: string; tone: string } | null;
     /** Shown in place of the type while it is null ("Not chosen yet"). */
     type_unset_label: string;
     status_label: string;

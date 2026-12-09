@@ -66,6 +66,7 @@ final class CaseHero
             'type' => $type === null || $code === ProcurementTypeProfile::NOT_SELECTED ? null : [
                 'label' => $type->name,
                 'icon' => RequestDetailResource::TYPE_ICONS[$code] ?? self::DEFAULT_TYPE_ICON,
+                'tone' => ProcurementTypeProfile::tone($code), // Kyle, 2026-12-09
             ],
             'type_unset_label' => self::TYPE_UNSET,
             // Kyle, 2026-11-26: who acts next (ActionOwner); the vendor's stays "Under review" but for its own query.

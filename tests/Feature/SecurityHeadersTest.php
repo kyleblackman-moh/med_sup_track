@@ -54,6 +54,17 @@ it('uses this Content-Security-Policy, report-only', function () {
         ->and($policy)->toContain("object-src 'none'");
 });
 
+// Kyle, 2026-12-09: only an inline (View) document file may be framed, and only by this app.
+it('lets this app frame an inline document file, and nothing else', function () {
+    expect(SecurityHeaders::contentSecurityPolicy(true))->toContain("frame-ancestors 'self'")
+        ->and(SecurityHeaders::contentSecurityPolicy(true))->not->toContain("frame-ancestors 'none'")
+        ->and(SecurityHeaders::contentSecurityPolicy())->toContain("frame-ancestors 'none'");
+
+    $source = file_get_contents(app_path('Http/Controllers/DocumentController.php'));
+    expect($source)->toContain('if ($inline) {')
+        ->and($source)->toContain('$request->attributes->set(SecurityHeaders::FRAMABLE_BY_SELF, true);');
+});
+
 it('can enforce the policy from config', function () {
     config(['security.headers.csp_report_only' => false]);
 

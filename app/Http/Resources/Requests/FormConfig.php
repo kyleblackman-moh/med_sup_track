@@ -26,6 +26,7 @@ final class FormConfig
                 'code' => $type->code,
                 'name' => $type->name,
                 'category' => $type->category?->value, // null for AD_HOC
+                'tone' => ProcurementTypeProfile::tone($type->code), // Kyle, 2026-12-09
             ],
             'is_pharm' => $type->category === ProcurementCategory::PHARM,
             'allowed_sections' => $profile->allowedSections,

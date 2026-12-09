@@ -148,7 +148,7 @@ export function CaseTable({ page, sort, dir, onSort, showOrganisation, loading, 
                                               {showOrganisation && <td className="whitespace-nowrap max-lg:hidden">{row.organisation ?? '—'}</td>}
                                               <td className="whitespace-nowrap">
                                                   {/* Kyle, 2026-12-09: each type its own colour; an emergency keeps its icon. */}
-                                                  <TypeBadge tone={row.type_tone} className={row.emergency ? 'font-semibold' : undefined}>
+                                                  <TypeBadge tone={row.type_tone}>
                                                       {row.emergency && <CircleAlert className="size-3 shrink-0" aria-hidden="true" />}
                                                       {typeLabel(row.procurement_type)}
                                                   </TypeBadge>

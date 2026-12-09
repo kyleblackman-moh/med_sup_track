@@ -17,18 +17,25 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class SecurityHeaders
 {
+    /**
+     * Kyle, 2026-12-09: a request attribute set by DocumentController::file for an inline (View) file, so
+     * the case page's View pop-up can show it. Only this app may frame it; every other response stays DENY.
+     */
+    public const FRAMABLE_BY_SELF = 'security.framable_by_self';
+
     public function handle(Request $request, Closure $next): Response
     {
         $response = $next($request);
         $headers = $response->headers;
+        $framable = $request->attributes->get(self::FRAMABLE_BY_SELF) === true;
 
         $headers->set('X-Content-Type-Options', 'nosniff');
-        $headers->set('X-Frame-Options', 'DENY');
+        $headers->set('X-Frame-Options', $framable ? 'SAMEORIGIN' : 'DENY');
         $headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
         $headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
         $headers->set(
             config('security.headers.csp_report_only', true) ? 'Content-Security-Policy-Report-Only' : 'Content-Security-Policy',
-            self::contentSecurityPolicy(),
+            self::contentSecurityPolicy($framable),
         );
 
         if ($request->isSecure()) {
@@ -38,7 +45,7 @@ class SecurityHeaders
         return $response;
     }
 
-    public static function contentSecurityPolicy(): string
+    public static function contentSecurityPolicy(bool $framableBySelf = false): string
     {
         $dev = self::viteDevOrigin();
         $devHttp = $dev === null ? '' : ' '.$dev;
@@ -51,7 +58,7 @@ class SecurityHeaders
             "img-src 'self' data:".$devHttp,
             "font-src 'self' data:".$devHttp,
             "connect-src 'self'".$devHttp.$devWs,
-            "frame-ancestors 'none'",
+            $framableBySelf ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
             "form-action 'self'",
             "base-uri 'self'",
             "object-src 'none'",

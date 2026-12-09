@@ -16,6 +16,7 @@ import { RetractedNotice } from '@/components/requests/retracted-notice';
 import { RowList } from '@/components/requests/row-list';
 import { SupportingDocuments } from '@/components/requests/supporting-documents';
 import { StatusPill } from '@/components/ui/status-pill';
+import { TypeBadge } from '@/components/ui/type-badge';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { type DocumentGroup, type FormConfig, type Readiness, type RequestDetail, type UploadRules } from '@/types/requests';
@@ -146,8 +147,9 @@ export default function Edit({ case: detail, readiness, config, documents, can }
                 <header className="flex flex-wrap items-center justify-between gap-4">
                     <div className="min-w-0 space-y-1">
                         <h1 className="font-display text-2xl font-semibold">{detail.requisition.item_description || 'New Request'}</h1>
-                        <p className="text-base-content/70 text-sm">
-                            {config.procurement_type.name}
+                        <p className="text-base-content/70 flex flex-wrap items-center gap-x-1 text-sm">
+                            {/* Kyle, 2026-12-09: the type in its own colour, as in the lists. */}
+                            <TypeBadge tone={config.procurement_type.tone}>{config.procurement_type.name}</TypeBadge>
                             {detail.reference_no && (
                                 <>
                                     {' · '}

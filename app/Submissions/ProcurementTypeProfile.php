@@ -106,22 +106,29 @@ final readonly class ProcurementTypeProfile
     ) {}
 
     /**
-     * Kyle, 2026-12-09: each request type has its own colour wherever it is listed, so they can be told
-     * apart at a glance. The server sends the tone; React maps it to badge classes (TypeBadge).
+     * Kyle, 2026-12-09: each request type has its own colour, the same wherever it shows, so the types
+     * can be told apart at a glance. The server sends the tone; TypeBadge maps it to the request-type
+     * palette in resources/css/app.css (--type-<tone>).
      */
     public const TONES = [
-        self::AD_HOC_EMERGENCY => 'error',
-        self::AD_HOC_TENDER_UNABLE => 'warning',
-        self::AD_HOC_NOT_AWARDED => 'info',
-        self::TENDER_VARIATION => 'secondary',
-        self::TENDER_EXCESS => 'primary',
-        self::SPECIAL_REQUEST => 'success',
+        self::AD_HOC_EMERGENCY => 'emergency',
+        self::AD_HOC_TENDER_UNABLE => 'tender-unable',
+        self::AD_HOC_NOT_AWARDED => 'not-awarded',
+        self::TENDER_VARIATION => 'variation',
+        self::TENDER_EXCESS => 'excess',
+        self::SPECIAL_REQUEST => 'special',
+        'AD_HOC' => 'ad-hoc',
+        'AD_HOC_PHARM' => 'pharm',
+        'AD_HOC_NON_PHARM' => 'non-pharm',
     ];
 
-    /** The type's tone (TONES); 'neutral' for any other type, and for none. */
+    /** The tone of a draft with no type yet, and of an unknown type: a plain outline. */
+    public const UNSET_TONE = 'unset';
+
+    /** The type's tone (TONES); UNSET_TONE for any other type, and for none. */
     public static function tone(?string $code): string
     {
-        return self::TONES[$code] ?? 'neutral';
+        return self::TONES[$code] ?? self::UNSET_TONE;
     }
 
     /** Unknown codes get no sections at all (fail closed). */

@@ -2,23 +2,34 @@ import { cn } from '@/lib/utils';
 import { type ReactNode } from 'react';
 
 /**
- * Kyle, 2026-12-09: the request type as a coloured badge, one colour per type, so the types can be
- * told apart in a list. The tone comes from the server (ProcurementTypeProfile::TONES); this maps it
- * to static classes. The type's name is always the text, never the colour alone.
+ * Kyle, 2026-12-09: the request type as a badge in its own colour, the same everywhere it shows (lists,
+ * the dashboard, the request page and form). The tone comes from the server
+ * (ProcurementTypeProfile::TONES); the colours are the request-type palette in resources/css/app.css.
+ * A solid fill with white text, so a type never reads as a status pill (a tint with a dot). The type's
+ * name is always the text, never the colour alone.
  */
-const TYPE_TONE: Record<string, string> = {
-    error: 'badge-soft badge-error',
-    warning: 'badge-soft badge-warning',
-    info: 'badge-soft badge-info',
-    secondary: 'badge-soft badge-secondary',
-    primary: 'badge-soft badge-primary',
-    success: 'badge-soft badge-success',
-    neutral: 'badge-ghost',
+export const TYPE_CLASSES: Record<string, string> = {
+    emergency: 'bg-type-emergency border-type-emergency text-type-content',
+    'tender-unable': 'bg-type-tender-unable border-type-tender-unable text-type-content',
+    'not-awarded': 'bg-type-not-awarded border-type-not-awarded text-type-content',
+    variation: 'bg-type-variation border-type-variation text-type-content',
+    excess: 'bg-type-excess border-type-excess text-type-content',
+    special: 'bg-type-special border-type-special text-type-content',
+    'ad-hoc': 'bg-type-ad-hoc border-type-ad-hoc text-type-content',
+    pharm: 'bg-type-pharm border-type-pharm text-type-content',
+    'non-pharm': 'bg-type-non-pharm border-type-non-pharm text-type-content',
+    unset: 'badge-outline text-base-content/70',
 };
 
 export function TypeBadge({ tone, children, className }: { tone: string | null | undefined; children: ReactNode; className?: string }) {
     return (
-        <span className={cn('badge badge-sm h-auto gap-1 py-0.5 font-medium whitespace-nowrap', TYPE_TONE[tone ?? 'neutral'] ?? TYPE_TONE.neutral, className)}>
+        <span
+            className={cn(
+                'badge badge-sm h-auto gap-1 py-0.5 font-semibold whitespace-nowrap',
+                TYPE_CLASSES[tone ?? 'unset'] ?? TYPE_CLASSES.unset,
+                className,
+            )}
+        >
             {children}
         </span>
     );

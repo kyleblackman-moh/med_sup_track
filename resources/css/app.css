@@ -65,6 +65,24 @@
     --status-fuchsia: hsl(294.7, 72.4%, 39.8%); /* #a21caf with PS, 5.4:1 */
     --status-lime: hsl(86.2, 69%, 22.7%); /* #3f6212 letter issued (olive, apart from success green), 6.1:1 */
     --status-slate: hsl(215.3, 19.3%, 34.5%); /* #475569 closed, 6.5:1 */
+    /* Kyle, 2026-12-09: every status its own colour (Withdrawn was Draft's grey; Retracted was Returned's amber). */
+    --status-orange: hsl(17.5, 88.3%, 40.4%); /* #c2410c retracted, and a vendor to action (both wait on the vendor), 4.7:1 */
+    --status-stone: hsl(24, 5.4%, 29.6%); /* #57534e withdrawn (warm grey, apart from Draft's cool grey), 7.0:1 */
+
+    /* Request-type palette (Kyle, 2026-12-09): one colour per request type, the same everywhere
+       (TypeBadge). ProcurementTypeProfile::TONES decides which line a type gets. A type badge is a
+       solid fill with white text, so it never reads as a status pill (a tint with a dot).
+       Contrast of white text on each fill is noted per line, all >= 4.5:1. */
+    --type-content: hsl(0, 0%, 100%);
+    --type-emergency: hsl(0, 72.2%, 42.2%); /* #b91c1c Ad Hoc - Emergency, 6.5:1 */
+    --type-tender-unable: hsl(17.5, 88.3%, 40.4%); /* #c2410c Ad Hoc - Tender Unable to Supply, 5.2:1 */
+    --type-not-awarded: hsl(224.3, 76.3%, 48%); /* #1d4ed8 Ad Hoc - Not Awarded, 6.7:1 */
+    --type-variation: hsl(176.1, 69.4%, 21.8%); /* #115e59 Variation of Tender, 7.6:1 */
+    --type-excess: hsl(272.1, 71.7%, 47.1%); /* #7e22ce Excess Tender, 7.1:1 */
+    --type-special: hsl(142.1, 72.2%, 29.2%); /* #15803d Special Request, 5.0:1 */
+    --type-ad-hoc: hsl(215.3, 25%, 26.7%); /* #334155 Ad Hoc Purchase (old), 10.4:1 */
+    --type-pharm: hsl(336.2, 74.4%, 35.3%); /* #9d174d Ad Hoc Purchase (Pharm) (old), 7.6:1 */
+    --type-non-pharm: hsl(22.7, 82.5%, 31.4%); /* #92400e Ad Hoc Purchase (Non-Pharm) (old), 7.1:1 */
 
     --radius-selector: 0.375rem;
     --radius-field: 0.5rem;
@@ -224,6 +242,19 @@
     --color-status-fuchsia: var(--status-fuchsia);
     --color-status-lime: var(--status-lime);
     --color-status-slate: var(--status-slate);
+    --color-status-orange: var(--status-orange);
+    --color-status-stone: var(--status-stone);
+    /* The request-type palette (defined in the "moh" theme above). */
+    --color-type-content: var(--type-content);
+    --color-type-emergency: var(--type-emergency);
+    --color-type-tender-unable: var(--type-tender-unable);
+    --color-type-not-awarded: var(--type-not-awarded);
+    --color-type-variation: var(--type-variation);
+    --color-type-excess: var(--type-excess);
+    --color-type-special: var(--type-special);
+    --color-type-ad-hoc: var(--type-ad-hoc);
+    --color-type-pharm: var(--type-pharm);
+    --color-type-non-pharm: var(--type-non-pharm);
 
     /* V2-4 (design.md 0.7.2 section 2): the navy application shell. */
     --color-navy: var(--navy);

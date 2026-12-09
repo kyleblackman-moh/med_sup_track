@@ -476,6 +476,28 @@ it('redirects an allowed user to a signed link and audits the download', functio
     $this->actingAs(caseUser(Role::Cmo))->get($url)->assertForbidden(); // the link is bound to one user
 });
 
+// Kyle, 2026-12-09: the View pop-up frames the file; only that inline link may be framed, and only by this app.
+it('serves a viewed PDF inline and framable by this app only, and a download as an attachment', function () {
+    $case = staffCase();
+    $document = makeDocument($case, 'signed_request');
+    $cmo = caseUser(Role::Cmo);
+
+    $view = $this->actingAs($cmo)->get(route('cases.documents.view', [$case, $document]))->assertRedirect()->headers->get('Location');
+    $file = $this->actingAs($cmo)->get($view)->assertOk();
+    expect($view)->toContain('inline=1')
+        ->and($file->headers->get('Content-Disposition'))->toStartWith('inline')
+        ->and($file->headers->get('X-Frame-Options'))->toBe('SAMEORIGIN')
+        ->and($file->headers->get('Content-Security-Policy-Report-Only'))->toContain("frame-ancestors 'self'");
+
+    $download = $this->actingAs($cmo)->get(route('cases.documents.download', [$case, $document]))->headers->get('Location');
+    $attachment = $this->actingAs($cmo)->get($download)->assertOk();
+    expect($attachment->headers->get('Content-Disposition'))->toStartWith('attachment')
+        ->and($attachment->headers->get('X-Frame-Options'))->toBe('DENY');
+
+    $row = collect(ownProps($this->actingAs($cmo)->get(route('cases.show', $case)))['documents'])->firstWhere('id', $document->id);
+    expect($row['view_as'])->toBe('pdf');
+});
+
 it('lets an assigned officer download', function () {
     $case = staffCase();
     $document = makeDocument($case, 'signed_request');
@@ -575,6 +597,7 @@ it('gives every status its tone, for staff and for the vendor', function (CaseSt
     expect($status->tone())->toBe($staff)
         ->and($status->vendorTone())->toBe($vendor);
 })->with([
+    // Kyle, 2026-12-09: every status its own colour.
     [CaseStatus::DRAFT, 'neutral', 'neutral'],
     [CaseStatus::SUBMITTED, 'info', 'info'],
     [CaseStatus::CMO_INTAKE, 'indigo', 'violet'],
@@ -587,8 +610,9 @@ it('gives every status its tone, for staff and for the vendor', function (CaseSt
     [CaseStatus::NON_OBJECTION_GRANTED, 'success', 'violet'],
     [CaseStatus::LETTER_ISSUED, 'lime', 'success'],
     [CaseStatus::CLOSED, 'slate', 'slate'],
-    [CaseStatus::WITHDRAWN, 'neutral', 'neutral'],
+    [CaseStatus::WITHDRAWN, 'stone', 'stone'],
     [CaseStatus::REJECTED_FINAL, 'danger', 'danger'],
+    [CaseStatus::RETRACTED, 'orange', 'orange'],
 ]);
 
 // Kyle, 2026-12-09: View opens a document in the browser before it is downloaded.
@@ -599,9 +623,9 @@ it('opens a document to view inline, and downloads it as an attachment', functio
     expect(route('cases.documents.view', ['procurementCase' => 'X', 'document' => 'Y'], false))->toBe('/cases/X/documents/Y/view')
         ->and(DocumentController::VIEWABLE)->toBe(['application/pdf', 'image/png', 'image/jpeg'])
         ->and($source)->toContain('$inline ? HeaderUtils::DISPOSITION_INLINE : HeaderUtils::DISPOSITION_ATTACHMENT')
-        ->and($documents)->toContain('href={viewUrl(doc)}')
-        ->and($documents)->toContain('target="_blank"')
-        ->and($documents)->toContain('rel="noopener noreferrer"')
+        ->and($documents)->toContain('onClick={() => setViewing(doc)}')
+        ->and($documents)->toContain('<iframe src={viewUrl}')
+        ->and($documents)->toContain('Open In New Tab')
         ->and($documents)->toContain('even:bg-base-200/50');
 });
 
@@ -610,8 +634,8 @@ it('sends each request type its own tone', function () {
     $tones = collect(ProcurementTypeProfile::REQUEST_TYPES)->map(fn (string $code) => ProcurementTypeProfile::tone($code));
 
     expect($tones->unique()->count())->toBe(count(ProcurementTypeProfile::REQUEST_TYPES))
-        ->and(ProcurementTypeProfile::tone(null))->toBe('neutral')
-        ->and(ProcurementTypeProfile::tone(ProcurementTypeProfile::AD_HOC_EMERGENCY))->toBe('error');
+        ->and(ProcurementTypeProfile::tone(null))->toBe(ProcurementTypeProfile::UNSET_TONE)
+        ->and(ProcurementTypeProfile::tone(ProcurementTypeProfile::AD_HOC_EMERGENCY))->toBe('emergency');
 
     $case = staffCase();
     $row = collect(pageProps($this->actingAs(caseUser(Role::Cmo))->get(route('cases.index')))['cases']['data'])->firstWhere('id', $case->id);

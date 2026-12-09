@@ -319,7 +319,8 @@ export function WorkQueue({ queue, casesHref = null }: WorkQueueProps) {
         <section aria-labelledby="approval-queue-heading" className="flex min-w-0 flex-col gap-3">
             <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
                 <h2 id="approval-queue-heading" className="font-display text-xl font-semibold capitalize">
-                    Approval Queue
+                    {/* Kyle, 2026-12-09: "To Do" (was "Approval Queue"). */}
+                    To Do
                     <span className="sr-only">
                         , {queue.total} {queue.total === 1 ? 'task' : 'tasks'}
                     </span>
@@ -378,7 +379,7 @@ export function WorkQueue({ queue, casesHref = null }: WorkQueueProps) {
                 ) : (
                     <div className={search.searching ? 'opacity-70 transition-opacity' : 'transition-opacity'}>
                         <DataTable
-                            caption={`Approval queue, ${SORT_LABELS[sort]}`}
+                            caption={`To do, ${SORT_LABELS[sort]}`}
                             className="table-sm table min-w-[52rem] lg:min-w-0"
                             wrapperClassName="max-md:hidden"
                         >
@@ -432,7 +433,7 @@ export function WorkQueue({ queue, casesHref = null }: WorkQueueProps) {
                         </DataTable>
 
                         {/* Phones: the same rows as a list; the reference link covers the row, Review sits at the end. */}
-                        <ul className="list md:hidden" aria-label={`Approval queue, ${SORT_LABELS[sort]}`}>
+                        <ul className="list md:hidden" aria-label={`To do, ${SORT_LABELS[sort]}`}>
                             {rows.map((item) => (
                                 <li
                                     key={item.id}

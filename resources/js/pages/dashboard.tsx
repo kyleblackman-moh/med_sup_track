@@ -17,7 +17,7 @@ interface Props {
     queue: DashboardQueue | null;
 }
 
-/** Kyle, 2026-12-08: the page title, plain text (the To Do band is gone); the side panel link says "CMO Dashboard". */
+/** Kyle, 2026-12-08: the page title, plain text (the To Do band is gone); the side panel link says "To Do" (Kyle, 2026-12-09). */
 export const DASHBOARD_TITLE = 'Chief Medical Officer Dashboard';
 export const DASHBOARD_SUBTITLE = 'Medical Supplies Tracking System';
 

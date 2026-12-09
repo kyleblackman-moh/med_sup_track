@@ -57,7 +57,9 @@ enum CaseStatus: string
     {
         // Was: every in-progress stage "info". Changed on purpose: one tone per stage.
         return match ($this) {
-            self::DRAFT, self::WITHDRAWN => 'neutral',
+            // Kyle, 2026-12-09: every status its own colour, the same everywhere.
+            self::DRAFT => 'neutral',
+            self::WITHDRAWN => 'stone',
             self::SUBMITTED => 'info',
             self::CMO_INTAKE => 'indigo',
             self::IN_REVIEW => 'violet',
@@ -68,7 +70,8 @@ enum CaseStatus: string
             self::NON_OBJECTION_GRANTED => 'success',
             self::LETTER_ISSUED => 'lime',
             self::CLOSED => 'slate',
-            self::RETURNED_TO_CMO, self::RETRACTED => 'warning',
+            self::RETURNED_TO_CMO => 'warning',
+            self::RETRACTED => 'orange',
             self::REJECTED_FINAL => 'danger',
         };
     }
@@ -81,13 +84,14 @@ enum CaseStatus: string
      */
     public function vendorTone(): string
     {
-        // Kyle, 2026-12-04: a retracted request waits on the vendor, so it is a warning, not a draft's neutral.
+        // Kyle, 2026-12-04: a retracted request waits on the vendor (Kyle, 2026-12-09: orange, as the staff pill).
         if ($this === self::RETRACTED) {
-            return 'warning';
+            return 'orange';
         }
 
         return match ($this->vendorGroup()) {
-            'DRAFT', 'WITHDRAWN' => 'neutral',
+            'DRAFT' => 'neutral',
+            'WITHDRAWN' => 'stone', // Kyle, 2026-12-09: as the staff pill
             'SUBMITTED' => 'info',
             'UNDER_REVIEW' => 'violet',
             'LETTER_ISSUED' => 'success',

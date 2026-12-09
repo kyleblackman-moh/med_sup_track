@@ -59,7 +59,9 @@ export type StatusTone =
     | 'purple'
     | 'fuchsia'
     | 'lime'
-    | 'slate';
+    | 'slate'
+    | 'orange'
+    | 'stone';
 
 /** A row of the staff case list. */
 export interface StaffCaseListRow extends StaffCaseSummary {
@@ -255,6 +257,8 @@ export interface StaffDocument {
     uploaded_by: string | null;
     visibility: 'Internal' | 'External';
     can_download: boolean;
+    /** Kyle, 2026-12-09: how the View pop-up shows it; null when it can only be downloaded. */
+    view_as: 'pdf' | 'image' | null;
 }
 
 export interface TimelineEntry {
