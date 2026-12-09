@@ -9,7 +9,9 @@ use App\Models\ProcurementCase;
 use App\Models\Scopes\VisibleToUserScope;
 use App\Models\User;
 use App\Submissions\ProcurementTypeProfile;
+use App\Support\Display;
 use App\Support\SqlLike;
+use App\Support\SystemHealth;
 use App\Support\WorkQueue;
 use App\Workflow\Actions\RecordHardcopy;
 use App\Workflow\NextStep;
@@ -274,7 +276,9 @@ final class DashboardView
      * - tags: factual text tags, each with an icon: "Returned" (naming Legal or
      *   the PS office when the return says so), "Hardcopy Pending" (hardcopy not
      *   yet received in a status that needs it) and "Emergency" (the request
-     *   type, not a priority).
+     *   type, not a priority);
+     * - submitted: the (latest) submission date as text; priority: the CMO's
+     *   Critical / Vital / Essential, or null until set (Kyle, 2026-12-08).
      *
      * @param  list<array<string, mixed>>  $items
      * @return list<array<string, mixed>>
@@ -290,7 +294,7 @@ final class DashboardView
         (new VisibleToUserScope)->applyFor($query, $user);
         $cases = $query->with('procurementType:id,code,name')
             ->whereIn('cases.id', $ids)
-            ->get(['cases.id', 'cases.status', 'cases.procurement_type_id', 'cases.hardcopy_received_on'])
+            ->get(['cases.id', 'cases.status', 'cases.procurement_type_id', 'cases.hardcopy_received_on', 'cases.submitted_at', 'cases.resubmitted_at', 'cases.priority'])
             ->keyBy(fn (ProcurementCase $case) => (string) $case->id);
 
         $returnedIds = $cases->filter(fn (ProcurementCase $case) => $case->status === CaseStatus::RETURNED_TO_CMO)->keys()->all();
@@ -311,6 +315,9 @@ final class DashboardView
                 'type_label' => $case?->procurementType?->name,
                 'waiting' => self::waiting($item['days_waiting']),
                 'tags' => $case === null ? [] : self::tags($case, $returnedFrom->get($item['case_id'])),
+                // Kyle, 2026-12-08: the dashboard's review pop-up shows when it was submitted and the CMO's priority.
+                'submitted' => $case === null ? null : Display::date($case->latestSubmittedAt()?->copy()->timezone(SystemHealth::TIMEZONE)),
+                'priority' => $case?->priority?->toArray(),
             ];
         }, $items);
     }

@@ -2,8 +2,10 @@ import { RISE } from '@/components/dashboard/motion';
 import { WorkQueue, type DashboardQueue, type WorkQueueData } from '@/components/dashboard/work-queue';
 import { FlashMessages } from '@/components/requests/flash-messages';
 import AppLayout from '@/layouts/app-layout';
+import { cn } from '@/lib/utils';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, usePage } from '@inertiajs/react';
+import { CalendarDays } from 'lucide-react';
 
 interface Props {
     /** Every staff user's queue (empty without queue permissions); null only for a vendor. */
@@ -16,8 +18,20 @@ interface Props {
     queue: DashboardQueue | null;
 }
 
-/** Kyle, 2026-12-08: the page title, plain text (the To Do band is gone). */
-export const DASHBOARD_TITLE = 'CMO Dashboard';
+/** Kyle, 2026-12-08: the page title, plain text (the To Do band is gone); the side panel link says "CMO Dashboard". */
+export const DASHBOARD_TITLE = 'Chief Medical Officer Dashboard';
+export const DASHBOARD_SUBTITLE = 'Medical Supplies Tracking System';
+
+/** Today in Port of Spain, as the header's date chip shows it ("Tue, 8 Dec 2026"). */
+function today(): string {
+    return new Intl.DateTimeFormat('en-GB', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'America/Port_of_Spain',
+    }).format(new Date());
+}
 
 /**
  * Kyle, 2026-11-26: the staff landing page (Kyle, 2026-12-08: titled "CMO Dashboard"): only
@@ -27,7 +41,7 @@ export const DASHBOARD_TITLE = 'CMO Dashboard';
  * Application Requests. Vendors land on their Requests list. Never shows
  * permission or role names; the routes authorise again.
  */
-export default function Dashboard({ summary, queue }: Props) {
+export default function Dashboard({ queue }: Props) {
     const { can } = usePage<SharedData>().props;
     // DASH-1: the one crumb is the page itself, from the named route.
     const breadcrumbs: BreadcrumbItem[] = [{ title: DASHBOARD_TITLE, href: route('dashboard') }];
@@ -36,9 +50,16 @@ export default function Dashboard({ summary, queue }: Props) {
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={DASHBOARD_TITLE} />
             <div className="flex w-full min-w-0 flex-1 flex-col gap-5 px-4 py-4 lg:px-6">
-                <header className={RISE[1]}>
-                    <h1 className="text-2xl font-bold tracking-tight capitalize">{DASHBOARD_TITLE}</h1>
-                    {summary && <p className="text-base-content/70 text-sm capitalize">{summary}</p>}
+                {/* Kyle, 2026-12-08 (his Stitch mock-up): title and subtitle, the date on the right. */}
+                <header className={cn(RISE[1], 'border-base-300 flex flex-col justify-between gap-3 border-b pb-4 sm:flex-row sm:items-center')}>
+                    <div>
+                        <h1 className="text-2xl font-bold tracking-tight capitalize">{DASHBOARD_TITLE}</h1>
+                        <p className="text-base-content/70 text-sm capitalize">{DASHBOARD_SUBTITLE}</p>
+                    </div>
+                    <p className="border-base-300 bg-base-100 rounded-field flex items-center gap-2 self-start border px-3 py-1.5 text-sm font-medium tabular-nums sm:self-auto">
+                        <CalendarDays className="text-base-content/70 size-4" aria-hidden="true" />
+                        {today()}
+                    </p>
                 </header>
 
                 {/* Kyle, 2026-11-26: a reviewer or Legal officer lands here after recording their part. */}

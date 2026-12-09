@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\CasePriority;
 use App\Enums\CaseStatus;
 use App\Enums\Role;
 use App\Http\Resources\Dashboard\DashboardView;
@@ -297,6 +298,21 @@ function queueRowsOf($test, User $user, ProcurementCase $case): array
     return array_values(array_filter($queue['items'], fn (array $row) => $row['case_id'] === $case->id));
 }
 
+// Kyle, 2026-12-08: the review pop-up shows the submission date and the CMO's priority.
+it('sends the submission date and the priority on each row', function () {
+    $cmo = caseUser(Role::Cmo);
+    $case = dashCase(CaseStatus::NON_OBJECTION_GRANTED, 'Dash priority item');
+    $case->forceFill(['submitted_at' => '2026-12-08 02:30:00'])->save(); // 7 Dec in Port of Spain
+
+    [$row] = queueRowsOf($this, $cmo, $case);
+    expect($row['submitted'])->toBe('7 Dec 2026')
+        ->and($row['priority'])->toBeNull();
+
+    $case->forceFill(['priority' => CasePriority::CRITICAL])->save();
+    [$row] = queueRowsOf($this, $cmo, $case);
+    expect($row['priority'])->toMatchArray(['value' => CasePriority::CRITICAL->value, 'label' => 'Critical']);
+});
+
 it('builds each row on the server: link, type, plain waiting text and the action label', function () {
     $cmo = caseUser(Role::Cmo);
     $case = dashCase(CaseStatus::NON_OBJECTION_GRANTED, 'Dash row item');
@@ -420,15 +436,16 @@ it('builds the queue table from real table cells, with a stretched row link and 
     $source = file_get_contents(resource_path('js/components/dashboard/work-queue.tsx'));
 
     // OVERNIGHT-3 (B2): the shared DataTable (scope="col", --subtle header, overflow-x-auto).
-    // Kyle, 2026-11-26: the desk headings replace the filter chips.
+    // Kyle, 2026-12-08 (his mock-up): one Approval Queue table; Review opens a pop-up.
     expect($source)->toContain('<DataTableHeaderCell')
-        ->toContain("const HEADERS = ['Reference', 'Request', 'Status', 'Waiting', 'Action'] as const;")
+        ->toContain("const HEADERS = ['Reference', 'Medication / Supply Item', 'Tender Type', 'Readiness', 'Waiting', 'Action'] as const;")
         ->toContain('<DataTableRow key={item.id} linked>')
         ->toContain('<DataTable')
         ->toContain('h-16') // Kyle, 2026-12-07: taller rows for the bolder 16px item name.
         ->toContain("cn(dataTableRefClass, 'text-primary text-sm font-semibold', rowLink)")
         ->toContain('relative z-10')
-        ->toContain('queue.sections.map')
+        ->toContain('rows.map((item)')
+        ->toContain('<dialog ref={ref} className="modal"')
         ->not->toContain('<FilterChips')
         ->toContain('min-w-[52rem] lg:min-w-0')
         ->not->toContain('fetch(')->not->toContain('axios')->not->toContain('localStorage')

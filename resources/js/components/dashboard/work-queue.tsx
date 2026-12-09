@@ -1,27 +1,30 @@
 import { ExpiryFlag } from '@/components/cases/expiry-flag';
+import { PriorityBadge } from '@/components/cases/priority-panel';
 import { DataTable, DataTableCell, DataTableHeaderCell, DataTableRow, dataTableRefClass } from '@/components/ui/data-table';
 import { EmptyState } from '@/components/ui/empty-state';
 import { type FilterChip } from '@/components/ui/filter-chips';
-import { StatusPill, TONE_CLASSES } from '@/components/ui/status-pill';
 import { useLiveSearch } from '@/hooks/use-live-search';
 import { rowLink } from '@/lib/row-link';
 import { cn } from '@/lib/utils';
-import { type ExpiryFlag as ExpiryFlagData, type StatusTone } from '@/types/cases';
+import { type CasePriority, type ExpiryFlag as ExpiryFlagData, type StatusTone } from '@/types/cases';
 import { Link } from '@inertiajs/react';
 import {
+    ArrowDownUp,
     ArrowRight,
     Clock3,
-    FileClock,
     FlaskConical,
     HandCoins,
     Landmark,
+    Lock,
     Scale,
     Search,
     Siren,
     Stethoscope,
     Undo2,
+    X,
     type LucideIcon,
 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 /** One WorkQueue item (WorkQueue::for), as the "workQueue" prop sends it. */
 export interface WorkQueueItem {
@@ -64,6 +67,9 @@ export interface QueueRow extends WorkQueueItem {
     /** Elapsed time as plain text from the server ("Today", "3 days"); never coloured. */
     waiting: string;
     tags: QueueTag[];
+    /** Kyle, 2026-12-08: the (latest) submission date as text, and the CMO's priority (null until set). */
+    submitted?: string | null;
+    priority?: CasePriority | null;
 }
 
 /** DASH-1: one filter chip, built by the server (DashboardView::queue); the shared FilterChip shape. */
@@ -84,20 +90,13 @@ export interface DashboardQueue {
     truncated: boolean;
 }
 
-/** The props a chip, the search or the clear link reloads. */
+/** The props the search or the clear link reloads. */
 const QUEUE_PROPS = ['queue'];
 
 /** The longest search the server accepts (DashboardView::SEARCH_MAX). */
 const SEARCH_MAX = 100;
 
-/** Display only: the icon of each server tag. */
-const TAG_ICONS: Record<string, LucideIcon> = {
-    undo: Undo2,
-    'file-clock': FileClock,
-    siren: Siren,
-};
-
-/** Display only: an icon per desk heading (WorkQueue::DESKS keys). Unknown keys get none. */
+/** Display only: an icon per desk (WorkQueue::DESKS keys). Unknown keys get none. */
 export const DESK_ICONS: Record<string, LucideIcon> = {
     cmo: Stethoscope,
     technocrats: FlaskConical,
@@ -106,32 +105,174 @@ export const DESK_ICONS: Record<string, LucideIcon> = {
     ps: Landmark,
 };
 
-const HEADERS = ['Reference', 'Request', 'Status', 'Waiting', 'Action'] as const;
+const HEADERS = ['Reference', 'Medication / Supply Item', 'Tender Type', 'Readiness', 'Waiting', 'Action'] as const;
 
-/** The row's action: a real link to the case page (the same place the row opens). */
-const ACTION_BTN = 'btn btn-sm btn-primary gap-1.5 whitespace-nowrap capitalize shadow-sm transition-transform active:scale-[0.97]';
+/** Display only: the readiness tags (server tags other than Emergency, which marks the tender type) and their look. */
+const READINESS: Record<string, { icon: LucideIcon; className: string }> = {
+    hardcopy: { icon: Lock, className: 'badge badge-sm badge-soft badge-warning' },
+    returned: { icon: Undo2, className: 'badge badge-sm badge-soft badge-warning' },
+};
 
-function Tag({ tag }: { tag: QueueTag }) {
-    const Icon = TAG_ICONS[tag.icon];
+/** The row's Review button: opens the pop-up, above the row's stretched link. */
+const REVIEW_BTN = 'btn btn-sm btn-outline btn-primary relative z-10 whitespace-nowrap capitalize transition-transform active:scale-[0.97]';
+
+type SortOrder = 'recent' | 'longest';
+
+const SORT_LABELS: Record<SortOrder, string> = { recent: 'Most Recent First', longest: 'Longest Waiting First' };
+
+/** The request type as a badge: an Emergency request in the error tone with an icon, the rest plain. */
+function TenderBadge({ item }: { item: QueueRow }) {
+    const urgent = item.tags.some((tag) => tag.key === 'emergency');
 
     return (
-        <span className={cn('badge badge-sm shrink-0 gap-1 whitespace-nowrap capitalize', TONE_CLASSES[tag.tone])}>
-            {Icon && <Icon className="size-3 shrink-0" aria-hidden="true" />}
-            {tag.label}
+        <span
+            className={cn(
+                'badge badge-sm gap-1 whitespace-nowrap',
+                urgent ? 'badge-soft badge-error' : 'bg-accent text-accent-content border-accent',
+            )}
+        >
+            {urgent && <Siren className="size-3 shrink-0" aria-hidden="true" />}
+            {item.type_label ?? '—'}
         </span>
     );
 }
 
-/** The second line of a row: the tags, then the request type and organisation. */
-function RowMeta({ item }: { item: QueueRow }) {
+/** The readiness tags ("Hardcopy Pending", "Returned by …"), or a dash when nothing is outstanding. */
+function Readiness({ item }: { item: QueueRow }) {
+    const tags = item.tags.filter((tag) => READINESS[tag.key]);
+    if (tags.length === 0) {
+        return <span className="text-base-content/60">—</span>;
+    }
+
     return (
-        <span className="text-base-content/80 mt-0.5 flex min-w-0 items-center gap-1.5 text-xs">
-            {item.tags.map((tag) => (
-                <Tag key={tag.key} tag={tag} />
-            ))}
-            <ExpiryFlag flag={item.expiry_flag} />
-            <span className="truncate">{[item.type_label, item.organisation].filter(Boolean).join(' · ') || '—'}</span>
+        <span className="flex flex-wrap gap-1">
+            {tags.map((tag) => {
+                const { icon: Icon, className } = READINESS[tag.key];
+
+                return (
+                    <span key={tag.key} className={cn(className, 'gap-1 whitespace-nowrap capitalize')}>
+                        <Icon className="size-3 shrink-0" aria-hidden="true" />
+                        {tag.label}
+                    </span>
+                );
+            })}
         </span>
+    );
+}
+
+/** The item name, then the vendor and any expiry flag. */
+function ItemCell({ item }: { item: QueueRow }) {
+    return (
+        <>
+            <span className="text-base-content block truncate text-sm font-semibold" title={item.item_description ?? undefined}>
+                {item.item_description ?? '—'}
+            </span>
+            <span className="text-base-content/70 mt-0.5 flex min-w-0 items-center gap-1.5 text-xs">
+                <ExpiryFlag flag={item.expiry_flag} />
+                <span className="truncate">{item.organisation ?? '—'}</span>
+            </span>
+        </>
+    );
+}
+
+/** The plain waiting text with its clock (never coloured: no targets until sla_policies has them). */
+function Waiting({ item }: { item: QueueRow }) {
+    return (
+        <span className="text-base-content/80 inline-flex items-center gap-1.5 tabular-nums">
+            <Clock3 className="size-4 shrink-0" aria-hidden="true" />
+            {item.waiting}
+        </span>
+    );
+}
+
+/** Where the pop-up's main button goes: the case's Next Step pop-up, or the Queries tab for a query task. */
+function nextStepHref(item: QueueRow): string {
+    return item.href.includes('?') ? item.href : `${item.href}#next-step`;
+}
+
+/**
+ * Kyle, 2026-12-08 (his Stitch mock-up): Review opens a pop-up (a native modal
+ * dialog, like the case page's Next Step) with the task's facts; its main
+ * button goes to the case's Next Step, where the action itself is taken.
+ */
+function ReviewDialog({ item, onClose }: { item: QueueRow | null; onClose: () => void }) {
+    const ref = useRef<HTMLDialogElement>(null);
+
+    useEffect(() => {
+        const dialog = ref.current;
+        if (item && dialog && !dialog.open) {
+            dialog.showModal();
+        }
+    }, [item]);
+
+    const facts: [string, string][] = item
+        ? [
+              ['Vendor', item.organisation ?? '—'],
+              ['Waiting Time', item.waiting],
+              ['Queue Stage', item.desk_label ?? item.status_label],
+              ['Submitted', item.submitted ?? '—'],
+          ]
+        : [];
+
+    return (
+        <dialog ref={ref} className="modal" aria-labelledby="review-title" onClose={onClose}>
+            {item && (
+                <div className="modal-box w-11/12 max-w-lg">
+                    <header className="border-base-300 flex items-start justify-between gap-3 border-b pb-3">
+                        <div className="min-w-0">
+                            <p className={cn(dataTableRefClass, 'text-base-content/70')}>{item.reference_no ?? '—'}</p>
+                            <h2 id="review-title" className="text-lg leading-snug font-semibold">
+                                {item.item_description ?? '—'}
+                            </h2>
+                        </div>
+                        <form method="dialog">
+                            <button type="submit" className="btn btn-ghost btn-sm btn-square" aria-label="Close review" autoFocus>
+                                <X className="size-4" aria-hidden="true" />
+                            </button>
+                        </form>
+                    </header>
+
+                    <div className="mt-4 flex flex-wrap items-center gap-2">
+                        <TenderBadge item={item} />
+                        <PriorityBadge priority={item.priority} className="badge-sm" />
+                        <Readiness item={item} />
+                    </div>
+
+                    <dl className="bg-base-200 border-base-300 rounded-box mt-4 grid grid-cols-2 gap-4 border p-4">
+                        {facts.map(([label, value]) => (
+                            <div key={label} className="min-w-0">
+                                <dt className="text-base-content/70 text-xs font-semibold tracking-wide uppercase">{label}</dt>
+                                <dd className="text-base-content mt-0.5 truncate text-sm tabular-nums" title={value}>
+                                    {value}
+                                </dd>
+                            </div>
+                        ))}
+                    </dl>
+
+                    <p className="text-base-content/80 mt-4 text-sm">
+                        Next step: <span className="text-base-content font-semibold capitalize">{item.action}</span>
+                    </p>
+
+                    <div className="modal-action">
+                        <form method="dialog">
+                            <button type="submit" className="btn btn-sm btn-ghost capitalize">
+                                Cancel
+                            </button>
+                        </form>
+                        <Link
+                            href={nextStepHref(item)}
+                            className="btn btn-sm btn-primary gap-1.5 capitalize transition-transform active:scale-[0.97]"
+                        >
+                            {item.action}
+                            <ArrowRight className="size-4" aria-hidden="true" />
+                        </Link>
+                    </div>
+                </div>
+            )}
+            <form method="dialog" className="modal-backdrop">
+                <button type="submit">Close</button>
+            </form>
+        </dialog>
     );
 }
 
@@ -141,126 +282,15 @@ interface WorkQueueProps {
     casesHref?: string | null;
 }
 
-/** One desk's tasks: the table (md and up) or a list (phones). */
-function QueueSection({ section }: { section: DashboardQueue['sections'][number] }) {
-    // OVERNIGHT-3 (B2): the shared DataTable; queue rows are 56px (two lines).
-    const cell = 'h-16 px-4';
-    const headingId = `todo-${section.key}-heading`;
-    const Icon = DESK_ICONS[section.key];
-
-    return (
-        <section aria-labelledby={headingId} className="border-base-content/15 border-t first:border-t-0">
-            <h2
-                id={headingId}
-                className="bg-accent text-accent-content border-l-primary border-b-primary/30 flex scroll-mt-4 items-center gap-3 border-b border-l-4 px-4 py-3 text-base font-bold capitalize sm:px-6"
-            >
-                {Icon && (
-                    <span className="avatar avatar-placeholder">
-                        <span className="bg-primary text-primary-content w-8 rounded-lg">
-                            <Icon className="size-4" aria-hidden="true" />
-                        </span>
-                    </span>
-                )}
-                {section.label}
-                <span className="badge badge-primary badge-sm font-bold tabular-nums">
-                    {section.items.length}
-                    <span className="sr-only"> {section.items.length === 1 ? 'task' : 'tasks'}</span>
-                </span>
-            </h2>
-            <DataTable
-                caption={`${section.label}, most recent first`}
-                className="table-sm table min-w-[52rem] lg:min-w-0"
-                wrapperClassName="max-md:hidden"
-            >
-                <thead>
-                    <tr className="capitalize">
-                        {HEADERS.map((h) => (
-                            <DataTableHeaderCell
-                                key={h}
-                                className={cn(
-                                    'bg-base-300 text-base-content border-base-content/15 px-4 text-xs font-semibold tracking-wide uppercase',
-                                    h === 'Request' && 'w-full',
-                                    (h === 'Waiting' || h === 'Action') && 'text-right',
-                                )}
-                            >
-                                {h}
-                            </DataTableHeaderCell>
-                        ))}
-                    </tr>
-                </thead>
-                <tbody>
-                    {section.items.map((item) => (
-                        // The reference link covers the row (rowLink); no onClick on the row.
-                        <DataTableRow key={item.id} linked>
-                            <DataTableCell className={cn(cell, 'border-base-content/10 whitespace-nowrap')}>
-                                <Link href={item.href} className={cn(dataTableRefClass, 'text-primary text-sm font-semibold', rowLink)}>
-                                    {item.reference_no ?? '—'}
-                                    <span className="sr-only">: {item.action}</span>
-                                </Link>
-                            </DataTableCell>
-                            <DataTableCell className={cn(cell, 'border-base-content/10 max-w-0')}>
-                                <span className="text-base-content block truncate text-base font-bold" title={item.item_description ?? undefined}>
-                                    {item.item_description ?? '—'}
-                                </span>
-                                <RowMeta item={item} />
-                            </DataTableCell>
-                            <DataTableCell className={cn(cell, 'border-base-content/10 whitespace-nowrap')}>
-                                <StatusPill label={item.status_label} tone={item.status_tone} inColumn className="capitalize" />
-                            </DataTableCell>
-                            <DataTableCell className={cn(cell, 'border-base-content/10 text-right whitespace-nowrap tabular-nums')}>
-                                <span className="text-base-content inline-flex items-center gap-1.5 font-medium">
-                                    <Clock3 className="text-base-content/70 size-4" aria-hidden="true" />
-                                    {item.waiting}
-                                </span>
-                            </DataTableCell>
-                            <DataTableCell className={cn(cell, 'border-base-content/10 text-right whitespace-nowrap')}>
-                                {/* A real link to the same case page, above the row overlay. */}
-                                <Link href={item.href} tabIndex={-1} className={cn(ACTION_BTN, 'relative z-10')}>
-                                    {item.action}
-                                    <ArrowRight className="size-4" aria-hidden="true" />
-                                </Link>
-                            </DataTableCell>
-                        </DataTableRow>
-                    ))}
-                </tbody>
-            </DataTable>
-
-            {/* Phones: the same rows as a list; the reference link covers the row, the action sits at the end. */}
-            <ul className="list md:hidden" aria-label={`${section.label}, most recent first`}>
-                {section.items.map((item) => (
-                    <li key={item.id} className="list-row hover:bg-base-200 focus-within:bg-base-200 relative items-center transition-colors">
-                        <div className="list-col-grow min-w-0">
-                            <Link href={item.href} className={cn(dataTableRefClass, 'text-primary text-sm font-semibold', rowLink)}>
-                                {item.reference_no ?? '—'}
-                                <span className="sr-only">: {item.action}</span>
-                            </Link>
-                            <div className="text-base-content truncate text-base font-bold">{item.item_description ?? '—'}</div>
-                            <RowMeta item={item} />
-                            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
-                                <StatusPill label={item.status_label} tone={item.status_tone} className="capitalize" />
-                                <span className="text-base-content/80 tabular-nums">{item.waiting}</span>
-                            </div>
-                        </div>
-                        <Link href={item.href} tabIndex={-1} className={cn(ACTION_BTN, 'relative z-10')}>
-                            {item.action}
-                            <ArrowRight className="size-4" aria-hidden="true" />
-                        </Link>
-                    </li>
-                ))}
-            </ul>
-        </section>
-    );
-}
-
 /**
- * Kyle, 2026-11-26: "To Do" (was "Needs My Action", DASH-1). Only the tasks
- * waiting on the user, under who acts on them (CMO to Action, Technocrats to
- * Action, CAB to Action, Legal to Action, PS to Action / Non-Objection), most
- * recent first; "No task to complete." when there are none. The search stays
- * (server-side, a partial reload of "queue"); the filter chips left (the
- * headings group the tasks). Rows, order, headings, tags and the waiting text
- * all come from the server (WorkQueue, DashboardView::queue). No SLA wording,
- * targets or colouring of time.
+ * Kyle, 2026-12-08 (his Stitch mock-up): the "Approval Queue": one table of the
+ * tasks waiting on the user (Reference, Medication / Supply Item, Tender Type,
+ * Readiness, Waiting, Action), a search (server-side, a partial reload of
+ * "queue") and a sort toggle (Most Recent First, the server's order, or
+ * Longest Waiting First, by the time each task arrived). Review opens a
+ * pop-up with the task's facts. Rows, tags and the waiting text come from the
+ * server (WorkQueue, DashboardView::queue). No SLA wording, targets or
+ * colouring of time.
  */
 export function WorkQueue({ queue, casesHref = null }: WorkQueueProps) {
     const search = useLiveSearch({
@@ -271,67 +301,181 @@ export function WorkQueue({ queue, casesHref = null }: WorkQueueProps) {
         only: QUEUE_PROPS,
         maxLength: SEARCH_MAX,
     });
+    const [sort, setSort] = useState<SortOrder>('recent');
+    const [reviewing, setReviewing] = useState<QueueRow | null>(null);
+
+    // The server sends most recent first; "longest" reorders by when each task arrived (oldest first).
+    const rows = useMemo(() => {
+        if (sort === 'recent') {
+            return queue.items;
+        }
+
+        return [...queue.items].sort((a, b) => (a.waiting_since ?? '￿').localeCompare(b.waiting_since ?? '￿'));
+    }, [queue.items, sort]);
+
+    // OVERNIGHT-3 (B2): the shared DataTable; queue rows are 64px (two lines).
+    const cell = 'h-16 px-4';
 
     return (
-        <div className="card bg-base-100 border-base-content/20 min-w-0 overflow-hidden border shadow-md">
-            {queue.total > 0 && (
-                <div className="border-base-content/15 bg-base-200 flex flex-wrap items-center justify-between gap-3 border-b p-4 sm:px-6">
-                    <p className="text-base-content text-sm font-semibold capitalize">Most recent first</p>
-                    <label className={search.searching ? 'input input-sm w-full opacity-70 sm:w-72' : 'input input-sm w-full sm:w-72'}>
-                        <Search className="text-base-content/70 size-4 shrink-0" aria-hidden="true" />
-                        <input
-                            type="search"
-                            className="grow"
-                            value={search.value}
-                            onChange={(e) => search.setValue(e.target.value)}
-                            maxLength={SEARCH_MAX}
-                            placeholder="Reference, item or organisation"
-                            aria-label="Search your tasks"
-                        />
-                    </label>
-                </div>
-            )}
+        <section aria-labelledby="approval-queue-heading" className="flex min-w-0 flex-col gap-3">
+            <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
+                <h2 id="approval-queue-heading" className="flex items-center gap-2 text-lg font-semibold capitalize">
+                    Approval Queue
+                    <span className="badge badge-sm badge-primary tabular-nums">
+                        {queue.total}
+                        <span className="sr-only"> {queue.total === 1 ? 'task' : 'tasks'}</span>
+                    </span>
+                </h2>
+                {queue.total > 0 && (
+                    <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
+                        <label className={cn('input input-sm w-full sm:w-72', search.searching && 'opacity-70')}>
+                            <Search className="text-base-content/70 size-4 shrink-0" aria-hidden="true" />
+                            <input
+                                type="search"
+                                className="grow"
+                                value={search.value}
+                                onChange={(e) => search.setValue(e.target.value)}
+                                maxLength={SEARCH_MAX}
+                                placeholder="Reference, item or vendor"
+                                aria-label="Search your tasks"
+                            />
+                        </label>
+                        <button
+                            type="button"
+                            className="btn btn-sm btn-outline gap-1.5 capitalize"
+                            onClick={() => setSort((current) => (current === 'recent' ? 'longest' : 'recent'))}
+                        >
+                            <ArrowDownUp className="size-4" aria-hidden="true" />
+                            {SORT_LABELS[sort]}
+                        </button>
+                    </div>
+                )}
+            </div>
 
-            {queue.empty ? (
-                <EmptyState
-                    live
-                    message={queue.empty.message}
-                    action={
-                        queue.empty.clear ? (
-                            <Link
-                                href={queue.clear_href}
-                                only={QUEUE_PROPS}
-                                preserveState
-                                preserveScroll
-                                className="btn btn-sm capitalize transition-transform active:scale-[0.97]"
-                            >
-                                Clear Search
-                            </Link>
-                        ) : (
-                            casesHref && (
-                                <Link href={casesHref} className="btn btn-sm capitalize transition-transform active:scale-[0.97]">
-                                    Open Application Requests
+            <div className="card bg-base-100 border-base-300 min-w-0 overflow-hidden border">
+                {queue.empty ? (
+                    <EmptyState
+                        live
+                        message={queue.empty.message}
+                        action={
+                            queue.empty.clear ? (
+                                <Link
+                                    href={queue.clear_href}
+                                    only={QUEUE_PROPS}
+                                    preserveState
+                                    preserveScroll
+                                    className="btn btn-sm capitalize transition-transform active:scale-[0.97]"
+                                >
+                                    Clear Search
                                 </Link>
+                            ) : (
+                                casesHref && (
+                                    <Link href={casesHref} className="btn btn-sm capitalize transition-transform active:scale-[0.97]">
+                                        Open Application Requests
+                                    </Link>
+                                )
                             )
-                        )
-                    }
-                />
-            ) : (
-                <div className={search.searching ? 'opacity-70 transition-opacity' : 'transition-opacity'}>
-                    {queue.sections.map((section) => (
-                        <QueueSection key={section.key} section={section} />
-                    ))}
-                </div>
-            )}
-            {queue.truncated && (
-                <div className="border-base-content/15 text-base-content/80 flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2.5 text-sm">
-                    <p>Showing some tasks only. Use Application Requests for the full list.</p>
-                    <Link href={route('cases.index')} className="btn btn-ghost btn-sm capitalize transition-transform active:scale-[0.97]">
-                        Application Requests
-                        <ArrowRight className="size-4" aria-hidden="true" />
-                    </Link>
-                </div>
-            )}
-        </div>
+                        }
+                    />
+                ) : (
+                    <div className={search.searching ? 'opacity-70 transition-opacity' : 'transition-opacity'}>
+                        <DataTable
+                            caption={`Approval queue, ${SORT_LABELS[sort]}`}
+                            className="table-sm table min-w-[52rem] lg:min-w-0"
+                            wrapperClassName="max-md:hidden"
+                        >
+                            <thead>
+                                <tr className="capitalize">
+                                    {HEADERS.map((h) => (
+                                        <DataTableHeaderCell
+                                            key={h}
+                                            className={cn(
+                                                'bg-base-200 text-base-content/70 border-base-300 px-4 text-xs font-semibold tracking-wide whitespace-nowrap uppercase',
+                                                h === 'Medication / Supply Item' && 'w-full',
+                                                h === 'Action' && 'text-right',
+                                            )}
+                                        >
+                                            {h}
+                                        </DataTableHeaderCell>
+                                    ))}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {rows.map((item) => (
+                                    // The reference link covers the row (rowLink); no onClick on the row.
+                                    <DataTableRow key={item.id} linked>
+                                        <DataTableCell className={cn(cell, 'border-base-300 whitespace-nowrap')}>
+                                            <Link href={item.href} className={cn(dataTableRefClass, 'text-primary text-sm font-semibold', rowLink)}>
+                                                {item.reference_no ?? '—'}
+                                                <span className="sr-only">: {item.action}</span>
+                                            </Link>
+                                        </DataTableCell>
+                                        <DataTableCell className={cn(cell, 'border-base-300 max-w-0')}>
+                                            <ItemCell item={item} />
+                                        </DataTableCell>
+                                        <DataTableCell className={cn(cell, 'border-base-300 whitespace-nowrap')}>
+                                            <span className="flex flex-wrap items-center gap-1">
+                                                <TenderBadge item={item} />
+                                                <PriorityBadge priority={item.priority} className="badge-sm" />
+                                            </span>
+                                        </DataTableCell>
+                                        <DataTableCell className={cn(cell, 'border-base-300')}>
+                                            <Readiness item={item} />
+                                        </DataTableCell>
+                                        <DataTableCell className={cn(cell, 'border-base-300 whitespace-nowrap')}>
+                                            <Waiting item={item} />
+                                        </DataTableCell>
+                                        <DataTableCell className={cn(cell, 'border-base-300 text-right whitespace-nowrap')}>
+                                            <button type="button" className={REVIEW_BTN} onClick={() => setReviewing(item)}>
+                                                Review
+                                                <span className="sr-only"> {item.reference_no}</span>
+                                            </button>
+                                        </DataTableCell>
+                                    </DataTableRow>
+                                ))}
+                            </tbody>
+                        </DataTable>
+
+                        {/* Phones: the same rows as a list; the reference link covers the row, Review sits at the end. */}
+                        <ul className="list md:hidden" aria-label={`Approval queue, ${SORT_LABELS[sort]}`}>
+                            {rows.map((item) => (
+                                <li
+                                    key={item.id}
+                                    className="list-row hover:bg-base-200 focus-within:bg-base-200 relative items-center transition-colors"
+                                >
+                                    <div className="list-col-grow min-w-0">
+                                        <Link href={item.href} className={cn(dataTableRefClass, 'text-primary text-sm font-semibold', rowLink)}>
+                                            {item.reference_no ?? '—'}
+                                            <span className="sr-only">: {item.action}</span>
+                                        </Link>
+                                        <ItemCell item={item} />
+                                        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
+                                            <TenderBadge item={item} />
+                                            <Readiness item={item} />
+                                            <Waiting item={item} />
+                                        </div>
+                                    </div>
+                                    <button type="button" className={REVIEW_BTN} onClick={() => setReviewing(item)}>
+                                        Review
+                                        <span className="sr-only"> {item.reference_no}</span>
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                )}
+                {queue.truncated && (
+                    <div className="border-base-300 text-base-content/80 flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2.5 text-sm">
+                        <p>Showing some tasks only. Use Application Requests for the full list.</p>
+                        <Link href={route('cases.index')} className="btn btn-ghost btn-sm capitalize transition-transform active:scale-[0.97]">
+                            Application Requests
+                            <ArrowRight className="size-4" aria-hidden="true" />
+                        </Link>
+                    </div>
+                )}
+            </div>
+
+            <ReviewDialog item={reviewing} onClose={() => setReviewing(null)} />
+        </section>
     );
 }
