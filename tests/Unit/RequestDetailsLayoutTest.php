@@ -60,3 +60,15 @@ it('shows the quotations table only, and no case facts card on the case page', f
     expect(requestDetailsSource())->toContain("section.key === 'quotation_comparison' ? orderNotes.rest.filter(isTable)")
         ->and($case)->not->toContain('aria-label="Case summary"');
 });
+
+it('shows the Documents tab in the Calm style with download and upload details', function () {
+    $case = file_get_contents(__DIR__.'/../../resources/js/pages/cases/show.tsx');
+    $docs = file_get_contents(__DIR__.'/../../resources/js/components/cases/case-documents.tsx');
+
+    expect($case)->toContain('<CaseDocuments')
+        ->and($docs)->toContain('HEAD_ROW')
+        ->toContain('rowLink')
+        ->toContain('relative z-10') // Download sits above the row's stretched button
+        ->toContain('canDownload && doc.can_download')
+        ->toContain('print:table-row');
+});

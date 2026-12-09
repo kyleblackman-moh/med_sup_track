@@ -11,9 +11,11 @@ type SummarySection = RequestSummaryView['sections'][number];
 /** The server's empty value (App\Support\Display::EMPTY). */
 const EMPTY = '—';
 
-const LABEL = 'text-base-content/70 text-xs font-semibold tracking-wide uppercase';
-const HEAD_ROW = 'bg-accent/45 text-base-content border-accent text-xs font-semibold tracking-wide uppercase';
-const CARD = 'card bg-base-100 border-accent/80 border-l-secondary min-w-0 overflow-hidden border border-l-4 shadow-md print:break-inside-avoid-page';
+export const LABEL = 'text-base-content/70 text-xs font-semibold tracking-wide uppercase';
+/** Shared with the case page's Documents tab. */
+export const HEAD_ROW = 'bg-accent/45 text-base-content border-accent text-xs font-semibold tracking-wide uppercase';
+export const CARD =
+    'card bg-base-100 border-accent/80 border-l-secondary min-w-0 overflow-hidden border border-l-4 shadow-md print:break-inside-avoid-page';
 
 /** Item and Tender: the reference shown as a chip beside the heading. */
 const CONTRACT_REFERENCE = 'Contract Reference';

@@ -1,4 +1,5 @@
 import { CaseActions, formatDay } from '@/components/cases/case-actions';
+import { CaseDocuments } from '@/components/cases/case-documents';
 import { CaseTimeline } from '@/components/cases/case-timeline';
 import { CaseEndedAlert, EndCasePanel } from '@/components/cases/end-case';
 import { ExpiryFlag } from '@/components/cases/expiry-flag';
@@ -514,63 +515,12 @@ export default function CaseShow({
                                     <>
                                         {!summary && <RequisitionView content={detail} isPharm={isPharm} tab="documents" />}
 
-                                        <Card title="Documents" id="documents-heading" icon={FileText}>
-                                            {documents.length === 0 ? (
-                                                <p className="text-base-content/70 text-sm">No documents available.</p>
-                                            ) : (
-                                                <div className="-mx-4 max-w-none overflow-x-auto">
-                                                    <table className="table-sm table">
-                                                        <caption className="sr-only">Documents on this case</caption>
-                                                        <thead>
-                                                            <tr className="bg-secondary text-secondary-content text-xs font-semibold tracking-wide uppercase">
-                                                                {['Document', 'Type', 'Version', 'Uploaded', 'Uploaded by', 'Visibility'].map((h) => (
-                                                                    <th key={h} scope="col" className="whitespace-nowrap">
-                                                                        {h}
-                                                                    </th>
-                                                                ))}
-                                                                <th scope="col">
-                                                                    <span className="sr-only">Download</span>
-                                                                </th>
-                                                            </tr>
-                                                        </thead>
-                                                        <tbody>
-                                                            {documents.map((doc) => (
-                                                                <tr key={doc.id} className="even:bg-accent/30 hover:bg-selected transition-colors">
-                                                                    <td className="break-all">{doc.display_name}</td>
-                                                                    <td>{doc.purpose_label}</td>
-                                                                    <td className="tabular-nums">{doc.version}</td>
-                                                                    <td className="whitespace-nowrap tabular-nums">
-                                                                        {formatDateTime(doc.uploaded_at)}
-                                                                    </td>
-                                                                    <td>{doc.uploaded_by ?? '—'}</td>
-                                                                    <td>
-                                                                        <span
-                                                                            className={
-                                                                                doc.visibility === 'Internal'
-                                                                                    ? 'badge badge-soft badge-neutral badge-sm capitalize'
-                                                                                    : 'badge badge-outline badge-sm capitalize'
-                                                                            }
-                                                                        >
-                                                                            {doc.visibility}
-                                                                        </span>
-                                                                    </td>
-                                                                    <td className="text-right whitespace-nowrap">
-                                                                        {can.download_documents && doc.can_download && (
-                                                                            <a
-                                                                                href={route('cases.documents.download', [detail.id, doc.id])}
-                                                                                className="btn btn-ghost btn-xs capitalize active:scale-[0.97]"
-                                                                            >
-                                                                                Download<span className="sr-only"> {doc.display_name}</span>
-                                                                            </a>
-                                                                        )}
-                                                                    </td>
-                                                                </tr>
-                                                            ))}
-                                                        </tbody>
-                                                    </table>
-                                                </div>
-                                            )}
-                                        </Card>
+                                        {/* Kyle, 2026-12-08: the Calm Documents table (his picture). */}
+                                        <CaseDocuments
+                                            documents={documents}
+                                            canDownload={can.download_documents}
+                                            downloadUrl={(doc) => route('cases.documents.download', [detail.id, doc.id])}
+                                        />
                                     </>
                                 )}
 
