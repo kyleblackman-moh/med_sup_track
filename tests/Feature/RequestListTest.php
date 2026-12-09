@@ -138,10 +138,11 @@ it('never lists another organisation\'s requests, whatever the search', function
         ->and(listIds($this, $other, $q))->toBe($q === null || $q !== 'Insulin' ? [$theirs->id] : []);
 })->with([null, 'feeding', '02345678', 'NOR-2026', 'Insulin']);
 
-it('keeps the newest-updated-first order, with and without a search', function () {
+// Kyle, 2026-12-09: submitted requests first, then drafts; newest updated first in each.
+it('lists submitted requests before drafts, newest updated first, with and without a search', function () {
     [$vendor, $tube, $insulin, $draft] = searchFixture();
 
-    expect(listIds($this, $vendor))->toBe([$draft->id, $insulin->id, $tube->id])
+    expect(listIds($this, $vendor))->toBe([$insulin->id, $tube->id, $draft->id])
         ->and(listIds($this, $vendor, 'NOR-2026'))->toBe([$insulin->id, $tube->id]);
 });
 
@@ -165,7 +166,7 @@ it('sends each row with exactly the list columns', function () {
     $rows = pageProps($this->actingAs($vendor)->get(route('requests.index'))->assertOk())['requests']['data'];
 
     expect(array_keys($rows[0]))->toBe([
-        'id', 'reference_no', 'status_label', 'status_group', 'status_tone', 'retracted', 'resubmitted', 'procurement_type',
+        'id', 'reference_no', 'status_label', 'status_group', 'status_tone', 'retracted', 'resubmitted', 'hardcopy_due', 'procurement_type',
         'item_description', 'vendor_reference', 'updated_at', 'can',
     ])
         ->and(collect($rows)->firstWhere('reference_no', null))->not->toBeNull(); // drafts: "Not assigned" on screen
@@ -184,3 +185,41 @@ it('titles the list with the organisation short name, else its name', function (
     'no short name' => [null, 'Caribbean Medical Supplies Ltd - Requests'],
     'blank short name' => ['  ', 'Caribbean Medical Supplies Ltd - Requests'],
 ]);
+
+// Kyle, 2026-12-09: the filter chips, the Hardcopy Due badge and numbered pages.
+it('sends the filter chips with their counts, Under Review being every open request', function () {
+    [$vendor] = searchFixture(); // two submitted (hardcopy not received), one draft
+
+    $props = pageProps($this->actingAs($vendor)->get(route('requests.index'))->assertOk());
+
+    expect($props['chips'])->toBe([
+        ['key' => '', 'label' => 'All', 'count' => 3],
+        ['key' => 'under_review', 'label' => 'Under Review', 'count' => 2],
+        ['key' => 'hardcopy_due', 'label' => 'Hardcopy Due', 'count' => 2],
+        ['key' => 'drafts', 'label' => 'Drafts', 'count' => 1],
+        ['key' => 'granted', 'label' => 'Granted', 'count' => 0],
+    ]);
+});
+
+it('filters by Under Review and marks rows still waiting on the hardcopy', function () {
+    [$vendor, $tube, $insulin] = searchFixture();
+
+    $rows = pageProps($this->actingAs($vendor)->get(route('requests.index', ['group' => 'under_review']))->assertOk())['requests']['data'];
+
+    expect(array_column($rows, 'id'))->toBe([$insulin->id, $tube->id])
+        ->and(array_column($rows, 'hardcopy_due'))->toBe([true, true]);
+});
+
+it('sends a link for every page and the first row number', function () {
+    $vendor = vendorUser(vendorOrg());
+    foreach (range(1, 21) as $i) {
+        listedRequest($vendor, 'AD_HOC_TENDER_UNABLE', ['item_description' => "Feeding tube {$i}"], null, $i);
+    }
+
+    $page = pageProps($this->actingAs($vendor)->get(route('requests.index', ['page' => 2, 'q' => 'feeding']))->assertOk())['requests'];
+
+    expect(array_column($page['pages'], 'page'))->toBe([1, 2])
+        ->and($page['pages'][0]['url'])->toContain('q=feeding')
+        ->and($page['from'])->toBe(21)
+        ->and($page['to'])->toBe(21);
+});

@@ -36,6 +36,8 @@ export interface RequestSummary {
     retracted: boolean;
     /** Kyle, 2026-12-04: it was re-submitted after a retraction (the Re-submitted badge). */
     resubmitted: boolean;
+    /** Kyle, 2026-12-09: still waiting on the hardcopy (the Hardcopy Due badge). */
+    hardcopy_due?: boolean;
     procurement_type: ProcurementTypeSummary;
     item_description: string | null;
     vendor_reference: string | null;

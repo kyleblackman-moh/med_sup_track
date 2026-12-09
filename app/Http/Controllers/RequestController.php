@@ -70,7 +70,7 @@ class RequestController extends Controller
         $search = mb_substr(trim((string) $request->query('q', '')), 0, self::SEARCH_MAX);
         // UI-4: a count card's filter; anything unknown is ignored.
         $group = (string) $request->query('group', '');
-        $group = array_key_exists($group, RequestGroups::LABELS) ? $group : '';
+        $group = array_key_exists($group, RequestGroups::CHIPS) ? $group : '';
 
         // The global scope keeps a vendor to its own organisation, search or not.
         $query = ActionOwner::withOpenVendorQuery(ProcurementCase::query())
@@ -80,7 +80,9 @@ class RequestController extends Controller
             self::matching($query, $search);
         }
 
+        // Kyle, 2026-12-09: submitted requests first, then drafts and retracted ones; newest updated first in each.
         $page = $query
+            ->orderByRaw("CASE WHEN cases.status IN ('".CaseStatus::DRAFT->value."','".CaseStatus::RETRACTED->value."') THEN 1 ELSE 0 END")
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
             ->paginate(20)
@@ -92,14 +94,15 @@ class RequestController extends Controller
             // UI-4: the count cards. One grouped query for the user's own organisation;
             // the search and the card filter never change them. Lazy, so a partial
             // reload that does not ask for them (the live search) skips the query.
-            'groups' => function () use ($request) {
-                $counts = RequestGroups::counts(ProcurementCase::query()->where('cases.org_id', $request->user()->org_id));
-
-                return array_map(
-                    fn (string $key) => ['key' => $key, 'label' => RequestGroups::LABELS[$key], 'count' => $counts[$key]],
-                    array_keys(RequestGroups::LABELS),
-                );
-            },
+            'groups' => fn () => array_map(
+                fn (string $key) => ['key' => $key, 'label' => RequestGroups::LABELS[$key], 'count' => $this->groupCounts($request)[$key]],
+                array_keys(RequestGroups::LABELS),
+            ),
+            // Kyle, 2026-12-09: the filter chips (All, Under Review, Hardcopy Due, Drafts, Granted) and their counts.
+            'chips' => fn () => RequestGroups::chips(
+                $this->groupCounts($request),
+                ProcurementCase::query()->where('cases.org_id', $request->user()->org_id)->count(),
+            ),
             'requests' => [
                 'data' => RequestSummaryResource::collection($page->getCollection())->resolve($request),
                 'current_page' => $page->currentPage(),
@@ -107,6 +110,14 @@ class RequestController extends Controller
                 'total' => $page->total(),
                 'prev_page_url' => $page->previousPageUrl(),
                 'next_page_url' => $page->nextPageUrl(),
+                // Kyle, 2026-12-09: numbered pages. The first row's number, and every page's link (20 a page).
+                'from' => $page->firstItem(),
+                'to' => $page->lastItem(),
+                'pages' => array_map(
+                    fn (int $n, string $url) => ['page' => $n, 'url' => $url],
+                    array_keys($urls = $page->getUrlRange(1, $page->lastPage())),
+                    $urls,
+                ),
             ],
             // Kyle, 2026-12-04: the Retract button (a page-level flag; the shared `can` never gains keys).
             'can' => $this->can($request, [
@@ -116,6 +127,15 @@ class RequestController extends Controller
             // The Retract dialog's dropdown; only for a user who may retract. Lazy, like `groups`: a partial reload that does not ask for it skips the query.
             'retractable' => fn () => $request->user()->can(Permission::CaseRetractOwn->value) ? $this->retractable($request) : [],
         ]);
+    }
+
+    /** @var array<string, int>|null The count cards' counts, once per request (cards and chips share them). */
+    private ?array $groupCounts = null;
+
+    /** @return array<string, int> */
+    private function groupCounts(Request $request): array
+    {
+        return $this->groupCounts ??= RequestGroups::counts(ProcurementCase::query()->where('cases.org_id', $request->user()->org_id));
     }
 
     /** "{organisation label} - requests": the organisation's short name if set, otherwise its name. */

@@ -29,6 +29,21 @@ final class RequestGroups
 
     public const GRANTED = 'granted';
 
+    /** Kyle, 2026-12-09: a filter chip only, not a card: every open request (In Progress and Hardcopy Due). */
+    public const UNDER_REVIEW = 'under_review';
+
+    /**
+     * Kyle, 2026-12-09: the filter chips, in order ('' is All). Under Review is
+     * In Progress plus Hardcopy Due.
+     */
+    public const CHIPS = [
+        '' => 'All',
+        self::UNDER_REVIEW => 'Under Review',
+        self::HARDCOPY_DUE => 'Hardcopy Due',
+        self::DRAFTS => 'Drafts',
+        self::GRANTED => 'Granted',
+    ];
+
     /** Card order and labels. */
     public const LABELS = [
         self::DRAFTS => 'Drafts',
@@ -64,6 +79,7 @@ final class RequestGroups
             self::GRANTED => $query->whereIn('cases.status', self::values(self::GRANTED_STATUSES)),
             self::HARDCOPY_DUE => $query->whereIn('cases.status', self::values(self::OPEN))->whereNull('cases.hardcopy_received_on'),
             self::IN_PROGRESS => $query->whereIn('cases.status', self::values(self::OPEN))->whereNotNull('cases.hardcopy_received_on'),
+            self::UNDER_REVIEW => $query->whereIn('cases.status', self::values(self::OPEN)),
         };
     }
 
@@ -96,6 +112,30 @@ final class RequestGroups
         }
 
         return $counts;
+    }
+
+    /**
+     * Kyle, 2026-12-09: the chips' counts from the cards' counts and the
+     * organisation's total (All includes withdrawn and finally rejected requests).
+     *
+     * @param  array<string, int>  $counts
+     * @return list<array{key: string, label: string, count: int}>
+     */
+    public static function chips(array $counts, int $all): array
+    {
+        $count = fn (string $key) => match ($key) {
+            '' => $all,
+            self::UNDER_REVIEW => $counts[self::IN_PROGRESS] + $counts[self::HARDCOPY_DUE],
+            default => $counts[$key],
+        };
+
+        return array_map(fn (string $key) => ['key' => $key, 'label' => self::CHIPS[$key], 'count' => $count($key)], array_keys(self::CHIPS));
+    }
+
+    /** True when the request waits on its hardcopy (the Hardcopy Due group). */
+    public static function hardcopyDue(S $status, bool $hardcopyReceived): bool
+    {
+        return self::of($status, $hardcopyReceived) === self::HARDCOPY_DUE;
     }
 
     /** @param  list<S>  $statuses */

@@ -36,8 +36,21 @@ function optionLabel(c: RetractableCase): string {
  * which opens the application for editing. The server decides everything: it
  * answers one neutral message on `case` for every failure.
  */
-/** onBand: the trigger sits on the page's blue band (PageBand). */
-export function RetractRequestDialog({ retractable, onBand = false }: { retractable: RetractableCase[]; onBand?: boolean }) {
+/**
+ * onBand: the trigger sits on the page's blue band (PageBand). Kyle, 2026-12-09:
+ * caseId puts the trigger on that application's row and chooses it when the dialog opens.
+ */
+export function RetractRequestDialog({
+    retractable,
+    onBand = false,
+    caseId,
+    className,
+}: {
+    retractable: RetractableCase[];
+    onBand?: boolean;
+    caseId?: string;
+    className?: string;
+}) {
     const [open, setOpen] = useState(false);
     const [step, setStep] = useState<Step>('form');
     const [data, setData] = useState(EMPTY);
@@ -107,14 +120,28 @@ export function RetractRequestDialog({ retractable, onBand = false }: { retracta
 
     return (
         <>
-            <button
-                type="button"
-                className={cn(onBand ? pageBandSecondaryButton : 'btn btn-outline btn-warning btn-sm capitalize', 'max-md:h-11')}
-                onClick={() => setOpen(true)}
-            >
-                <Undo2 className="size-4" aria-hidden="true" />
-                Retract
-            </button>
+            {caseId ? (
+                <button
+                    type="button"
+                    className={cn('btn btn-sm bg-base-100 border-accent capitalize max-md:h-11', className)}
+                    onClick={() => {
+                        setData({ ...EMPTY, caseId });
+                        setOpen(true);
+                    }}
+                >
+                    Retract
+                    <span className="sr-only"> {retractable.find((c) => c.id === caseId)?.reference ?? 'this application'}</span>
+                </button>
+            ) : (
+                <button
+                    type="button"
+                    className={cn(onBand ? pageBandSecondaryButton : 'btn btn-outline btn-warning btn-sm capitalize', 'max-md:h-11')}
+                    onClick={() => setOpen(true)}
+                >
+                    <Undo2 className="size-4" aria-hidden="true" />
+                    Retract
+                </button>
+            )}
 
             <Dialog open={open} onOpenChange={(next) => !next && close()}>
                 <DialogContent

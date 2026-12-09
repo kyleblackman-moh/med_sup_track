@@ -6,6 +6,7 @@ use App\Enums\CaseStatus;
 use App\Models\ProcurementCase;
 use App\Models\User;
 use App\Submissions\ProcurementTypeProfile;
+use App\Support\RequestGroups;
 use App\Workflow\ActionOwner;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -13,8 +14,9 @@ use Illuminate\Support\Facades\Gate;
 
 /**
  * Vendor-facing summary of a request. Built field by field: nothing internal
- * (organisation, creator, file number, holder, tracks, hardcopy, raw status)
- * is ever included. Call ->resolve() so there is no "data" wrapper.
+ * (organisation, creator, file number, holder, tracks, hardcopy dates or
+ * recorder, raw status) is ever included; hardcopy_due is the vendor's own
+ * Hardcopy Due group. Call ->resolve() so there is no "data" wrapper.
  *
  * @property ProcurementCase $resource
  */
@@ -40,6 +42,8 @@ class RequestSummaryResource extends JsonResource
             // Kyle, 2026-12-04: retracted (the page offers Edit and Re-submit) and re-submitted (the badge).
             'retracted' => $case->status === CaseStatus::RETRACTED,
             'resubmitted' => $case->resubmitted_at !== null,
+            // Kyle, 2026-12-09: the Hardcopy Due badge, the same rule as the vendor's Hardcopy Due card.
+            'hardcopy_due' => RequestGroups::hardcopyDue($case->status, $case->hardcopyReceived()),
 
             'procurement_type' => [
                 'code' => $type->code,
