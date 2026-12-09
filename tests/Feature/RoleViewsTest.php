@@ -103,5 +103,6 @@ it('hides the tabs in the page when the server sends nothing', function () {
 
     expect($show)->toContain('tracking: tracking !== null')
         ->toContain('history: timeline !== null')
-        ->toContain('queries: queryOnly || queries.queries.length > 0 || queries.raise !== null');
+        // Kyle, 2026-12-08: Raise Query is a pop-up, so the tab waits for a query.
+        ->toContain('queries: queryOnly || queries.queries.length > 0,');
 });

@@ -382,6 +382,8 @@ export interface StaffQueryMessage {
 export interface StaffQuery {
     id: string;
     title: string;
+    /** Kyle, 2026-12-08: the subject the raiser typed, or null. */
+    subject: string | null;
     route_label: string;
     status_label: string;
     status_tone: StatusTone;

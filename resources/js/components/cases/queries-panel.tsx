@@ -2,7 +2,6 @@ import { actionTextareaClass } from '@/components/cases/action-panel';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { RadioGroup } from '@/components/ui/radio-group';
 import { StatusPill } from '@/components/ui/status-pill';
 import { cn } from '@/lib/utils';
 import { type StaffQueries, type StaffQuery, type StaffQueryMessage } from '@/types/cases';
@@ -11,6 +10,8 @@ import { ChevronRight, MessageSquarePlus, Reply } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 
 const BODY_MAX = 2000;
+/** QueryService::SUBJECT_MAX. */
+const SUBJECT_MAX = 150;
 
 /** The message box shared by Raise, Answer and Add a Message (and the Queries page). */
 export function MessageField({
@@ -53,65 +54,122 @@ export function MessageField({
 }
 
 /**
- * Raise a query on one of the routes the server allows this user: one bar
- * (Blueprint collapse) that opens the form, with its button at the end.
+ * Kyle, 2026-12-08: Raise Query as a pop-up window (the header's Raise Query
+ * and the Queries tab's New Query both open it). The case reference and item,
+ * Send Query To (the routes the server allows this user; the first is chosen),
+ * and the message. Cancel, the close button, Esc or a click outside close it;
+ * a sent query calls onSent with the route's label.
  */
-function RaiseQuery({ caseId, routes }: { caseId: string; routes: { id: number; label: string }[] }) {
-    const form = useForm<{ route: string; body: string }>({ route: routes.length === 1 ? String(routes[0].id) : '', body: '' });
+export function RaiseQueryDialog({
+    caseId,
+    routes,
+    reference,
+    open,
+    onOpenChange,
+    onSent,
+}: {
+    caseId: string;
+    routes: { id: number; label: string }[];
+    reference: string;
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    onSent: (routeLabel: string) => void;
+}) {
+    const form = useForm<{ route: string; subject: string; body: string }>({
+        route: routes.length > 0 ? String(routes[0].id) : '',
+        subject: '',
+        body: '',
+    });
     const errors = form.errors as Record<string, string>;
-    const [open, setOpen] = useState(false);
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
+        const label = routes.find((r) => String(r.id) === form.data.route)?.label ?? '';
         form.post(route('cases.queries.store', caseId), {
             preserveScroll: true,
             onSuccess: () => {
-                form.reset('body');
-                setOpen(false);
+                form.reset('subject', 'body');
+                onOpenChange(false);
+                onSent(label);
             },
         });
     };
 
     return (
-        <details
-            className="collapse-plus border-base-300 rounded-box bg-base-100 collapse min-w-0 border"
-            open={open || Object.keys(errors).length > 0}
-            onToggle={(e) => setOpen(e.currentTarget.open)}
-        >
-            <summary className="collapse-title hover:bg-base-200 min-h-0 py-3 ps-4 pe-10 font-medium capitalize motion-safe:transition-colors">
-                <span className="flex items-center gap-2">
-                    <MessageSquarePlus className="text-base-content/70 size-4 shrink-0" aria-hidden="true" />
-                    Raise a Query
-                </span>
-            </summary>
-            <form onSubmit={submit} noValidate className="collapse-content min-w-0 space-y-3 px-4">
-                <RadioGroup
-                    name="query-route"
-                    legend="Send To"
-                    options={routes.map((r) => ({ value: String(r.id), label: r.label }))}
-                    value={form.data.route}
-                    onChange={(value) => form.setData('route', value)}
-                    optionId={(r) => `query-route-${r.value}`}
-                    describedBy="query-route-error"
-                >
-                    <InputError id="query-route-error" message={errors.route} />
-                </RadioGroup>
-                <MessageField id="query-body" value={form.data.body} onChange={(v) => form.setData('body', v)} error={errors.body} />
-                <div className="border-base-300 flex justify-end gap-2 border-t pt-3">
-                    <Button type="button" variant="ghost" size="sm" className="capitalize" disabled={form.processing} onClick={() => setOpen(false)}>
-                        Cancel
-                    </Button>
-                    <Button
-                        type="submit"
-                        size="sm"
-                        className="capitalize active:scale-[0.97]"
-                        disabled={form.processing || form.data.route === '' || form.data.body.trim() === ''}
-                    >
-                        {form.processing ? 'Sending…' : 'Raise Query'}
-                    </Button>
-                </div>
-            </form>
-        </details>
+        <Dialog open={open} onOpenChange={(o) => !form.processing && onOpenChange(o)}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle className="flex items-center gap-2 capitalize">
+                        <MessageSquarePlus className="size-4 shrink-0" aria-hidden="true" />
+                        Send Query
+                    </DialogTitle>
+                    <DialogDescription className="truncate font-mono text-sm">{reference}</DialogDescription>
+                </DialogHeader>
+                <form onSubmit={submit} noValidate className="min-w-0 space-y-3">
+                    <fieldset className="fieldset py-0">
+                        <label className="label text-base-content text-sm font-medium capitalize" htmlFor="query-route">
+                            Send Query To
+                        </label>
+                        <select
+                            id="query-route"
+                            className="select w-full"
+                            value={form.data.route}
+                            onChange={(e) => form.setData('route', e.target.value)}
+                            aria-invalid={errors.route ? true : undefined}
+                            aria-describedby="query-route-error"
+                        >
+                            {routes.map((r) => (
+                                <option key={r.id} value={String(r.id)}>
+                                    {r.label}
+                                </option>
+                            ))}
+                        </select>
+                        <InputError id="query-route-error" message={errors.route} />
+                    </fieldset>
+                    <fieldset className="fieldset py-0">
+                        <label className="label text-base-content text-sm font-medium capitalize" htmlFor="query-subject">
+                            Subject
+                        </label>
+                        <input
+                            id="query-subject"
+                            type="text"
+                            className="input w-full"
+                            maxLength={SUBJECT_MAX}
+                            value={form.data.subject}
+                            onChange={(e) => form.setData('subject', e.target.value)}
+                            aria-invalid={errors.subject ? true : undefined}
+                            aria-describedby="query-subject-hint query-subject-error"
+                            autoFocus
+                        />
+                        <p id="query-subject-hint" className="label">
+                            Optional. Up to {SUBJECT_MAX} characters.
+                        </p>
+                        <InputError id="query-subject-error" message={errors.subject} />
+                    </fieldset>
+                    <MessageField id="query-body" value={form.data.body} onChange={(v) => form.setData('body', v)} error={errors.body} />
+                    <DialogFooter>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="capitalize"
+                            disabled={form.processing}
+                            onClick={() => onOpenChange(false)}
+                        >
+                            Cancel
+                        </Button>
+                        <Button
+                            type="submit"
+                            size="sm"
+                            className="capitalize active:scale-[0.97]"
+                            disabled={form.processing || form.data.route === '' || form.data.body.trim() === ''}
+                        >
+                            {form.processing ? 'Sending…' : 'Send Query'}
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
     );
 }
 
@@ -221,7 +279,10 @@ function QueryRow({ caseId, query }: { caseId: string; query: StaffQuery }) {
                             className={cn('text-base-content/70 mt-0.5 size-4 shrink-0 motion-safe:transition-transform', expanded && 'rotate-90')}
                             aria-hidden="true"
                         />
-                        <span className="min-w-0 break-words">{query.title}</span>
+                        <span className="min-w-0 break-words">
+                            {query.subject && <span className="block font-semibold">{query.subject}</span>}
+                            <span className={cn(query.subject && 'text-base-content/70 block text-xs')}>{query.title}</span>
+                        </span>
                     </button>
                     {actionNeeded && <span className="badge badge-soft badge-warning badge-sm ms-6 mt-1 capitalize">Action needed</span>}
                 </td>
@@ -359,18 +420,25 @@ function QueryRow({ caseId, query }: { caseId: string; query: StaffQuery }) {
 /**
  * OVERNIGHT-2 (D2): the staff Queries tab. Every word comes from the server's
  * QueryView DTO; the server authorises every request again. Kyle, 2026-12-07:
- * Raise a Query sits above a table of the case's queries.
+ * New Query (the Raise Query pop-up) sits above a table of the case's queries.
  */
-export function QueriesPanel({ caseId, data }: { caseId: string; data: StaffQueries }) {
+export function QueriesPanel({ caseId, data, onNewQuery }: { caseId: string; data: StaffQueries; onNewQuery?: () => void }) {
     const waiting = data.queries.filter((q) => q.needs_my_answer || q.needs_my_forward).length;
 
     return (
         <section aria-labelledby="queries-heading" className="flex min-w-0 flex-col gap-3">
-            <h2 id="queries-heading" className="flex flex-wrap items-center gap-2 text-lg font-semibold capitalize">
-                Queries
-                {waiting > 0 && <span className="badge badge-soft badge-warning badge-sm capitalize">{waiting} need your action</span>}
-            </h2>
-            {data.raise && <RaiseQuery caseId={caseId} routes={data.raise.routes} />}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 id="queries-heading" className="flex flex-wrap items-center gap-2 text-lg font-semibold capitalize">
+                    Queries
+                    {waiting > 0 && <span className="badge badge-soft badge-warning badge-sm capitalize">{waiting} need your action</span>}
+                </h2>
+                {data.raise && onNewQuery && (
+                    <Button type="button" size="sm" variant="outline" className="capitalize" onClick={onNewQuery}>
+                        <MessageSquarePlus className="size-4" aria-hidden="true" />
+                        New Query
+                    </Button>
+                )}
+            </div>
             {data.queries.length === 0 ? (
                 <p className="text-base-content/70 text-sm">There are no queries on this case.</p>
             ) : (

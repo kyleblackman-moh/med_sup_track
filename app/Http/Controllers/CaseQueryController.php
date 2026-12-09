@@ -33,12 +33,17 @@ class CaseQueryController extends Controller
 
         $validated = $request->validate([
             'route' => ['required', 'integer'],
+            'subject' => ['nullable', 'string', 'max:'.QueryService::SUBJECT_MAX],
             'body' => ['required', 'string', 'min:'.QueryService::BODY_MIN, 'max:'.QueryService::BODY_MAX],
-        ], self::messages() + ['route.required' => 'Choose who the query goes to.', 'route.integer' => 'Choose who the query goes to from the list.']);
+        ], self::messages() + [
+            'route.required' => 'Choose who the query goes to.',
+            'route.integer' => 'Choose who the query goes to from the list.',
+            'subject.max' => 'Subject needs to be '.QueryService::SUBJECT_MAX.' characters or fewer.',
+        ]);
 
         abort_if(QueryAccess::raisableRoutes($request->user(), $case)->isEmpty(), 403);
 
-        $service->raise($case, $request->user(), (int) $validated['route'], $validated['body']);
+        $service->raise($case, $request->user(), (int) $validated['route'], $validated['body'], $validated['subject'] ?? null);
 
         return back()->with('success', 'Query raised.');
     }

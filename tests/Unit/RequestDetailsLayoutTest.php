@@ -47,8 +47,9 @@ it('names table captions and column keys the server sends', function () {
     }
 });
 
-it('opens rows from a stretched arrow button and prints every details row open', function () {
-    expect(requestDetailsSource())->toContain('rowLink')
+it('opens a row\'s details from a click anywhere on the row, and prints every details row open', function () {
+    expect(requestDetailsSource())->toContain('onClick={expandable ? () => toggle(i) : undefined}')
+        ->toContain('e.stopPropagation()')
         ->toContain('aria-expanded={isOpen}')
         ->toContain('print:table-row')
         ->not->toContain('even:bg-');
@@ -61,14 +62,30 @@ it('shows the quotations table only, and no case facts card on the case page', f
         ->and($case)->not->toContain('aria-label="Case summary"');
 });
 
-it('shows the Documents tab in the Calm style with download and upload details', function () {
+it('shows the Documents tab as one plain table with every column in the row', function () {
     $case = file_get_contents(__DIR__.'/../../resources/js/pages/cases/show.tsx');
     $docs = file_get_contents(__DIR__.'/../../resources/js/components/cases/case-documents.tsx');
 
     expect($case)->toContain('<CaseDocuments')
         ->and($docs)->toContain('HEAD_ROW')
-        ->toContain('rowLink')
-        ->toContain('relative z-10') // Download sits above the row's stretched button
-        ->toContain('canDownload && doc.can_download')
-        ->toContain('print:table-row');
+        ->not->toContain('CARD')
+        ->not->toContain('aria-expanded')
+        ->toContain('canDownload && doc.can_download');
+
+    foreach (['Row', 'Document', 'Type', 'Version', 'Uploaded', 'Uploaded By', 'Visibility', 'Action'] as $column) {
+        expect($docs)->toMatch('/<th[^>]*>\s*'.$column.'\s*</');
+    }
+});
+
+it('raises a query in a pop-up from the header and the Queries tab', function () {
+    $case = file_get_contents(__DIR__.'/../../resources/js/pages/cases/show.tsx');
+    $panel = file_get_contents(__DIR__.'/../../resources/js/components/cases/queries-panel.tsx');
+
+    expect($case)->toContain('onClick={() => setRaiseOpen(true)}')
+        ->toContain('<RaiseQueryDialog')
+        ->toContain('Query sent to ${routeLabel}')
+        ->and($panel)->toContain('export function RaiseQueryDialog')
+        ->toContain('Send Query To')
+        ->toContain('New Query')
+        ->not->toContain('Raise a Query');
 });

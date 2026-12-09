@@ -7,7 +7,7 @@ import { FileJourney } from '@/components/cases/file-journey';
 import { FundingFigures, type FundingSummary } from '@/components/cases/funding-figures';
 import { NextStepCard } from '@/components/cases/next-step-card';
 import { PriorityBadge, PriorityPicker } from '@/components/cases/priority-panel';
-import { QueriesPanel } from '@/components/cases/queries-panel';
+import { QueriesPanel, RaiseQueryDialog } from '@/components/cases/queries-panel';
 import { SendOnwardPanel } from '@/components/cases/send-onward';
 import { type TabId as RequisitionTab } from '@/components/requests/fields';
 import { FlashMessages } from '@/components/requests/flash-messages';
@@ -252,8 +252,8 @@ export default function CaseShow({
     const tabs = buildTabs(detail, summary !== null, queryOnly, queryWaiting, {
         tracking: tracking !== null,
         history: timeline !== null,
-        // CAB raises no queries and none are sent to it: no Queries tab when there is nothing to read or raise.
-        queries: queryOnly || queries.queries.length > 0 || queries.raise !== null,
+        // Kyle, 2026-12-08: the Queries tab shows only once the case has a query; Raise Query is a pop-up.
+        queries: queryOnly || queries.queries.length > 0,
     });
     const [active, setActive] = useState<TabId>(() => tabFromUrl(tabs.map((t) => t.id)));
     const isPharm = detail.category === 'PHARM';
@@ -327,6 +327,24 @@ export default function CaseShow({
     const heading = queryOnly ? title : itemName?.trim() || title;
     const showDin = !queryOnly && din !== null && din.trim() !== '' && itemName?.trim();
     const canRaiseQuery = !queryOnly && queries.raise !== null;
+    const [raiseOpen, setRaiseOpen] = useState(false);
+    const [toast, setToast] = useState<string | null>(null);
+    useEffect(() => {
+        if (!toast) {
+            return;
+        }
+        const timer = window.setTimeout(() => setToast(null), 4000);
+        return () => window.clearTimeout(timer);
+    }, [toast]);
+    const querySent = (routeLabel: string) => {
+        show('queries');
+        setToast(routeLabel ? `Query sent to ${routeLabel}` : 'Query sent');
+    };
+
+    // Kyle, 2026-12-08: no "Next Step" wording. The header button names where the file goes
+    // ("Forward to CAB and Technocrats"), from the server's main action; it opens the same pop-up.
+    const mainAction = next_step?.actions.find((a) => a.primary) ?? next_step?.actions[0];
+    const actionLabel = mainAction?.destination ? `Forward to ${mainAction.destination}` : (mainAction?.label ?? 'Case Actions');
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -365,7 +383,8 @@ export default function CaseShow({
                                         <button
                                             type="button"
                                             className="btn btn-sm bg-base-100 border-base-300 capitalize active:scale-[0.97]"
-                                            onClick={() => show('queries')}
+                                            aria-haspopup="dialog"
+                                            onClick={() => setRaiseOpen(true)}
                                         >
                                             <MessagesSquare className="size-4" aria-hidden="true" />
                                             Raise Query
@@ -384,7 +403,7 @@ export default function CaseShow({
                                                     onClick={() => setPanelOpen(true)}
                                                 >
                                                     <Signpost className="size-4" aria-hidden="true" />
-                                                    Next Step
+                                                    {actionLabel}
                                                     <ArrowRight className="size-4" aria-hidden="true" />
                                                 </button>
                                             </div>
@@ -509,7 +528,13 @@ export default function CaseShow({
                                           active === 'orders' ||
                                           active === 'quotations') && <RequisitionView content={detail} isPharm={isPharm} tab={active} />}
 
-                                {active === 'queries' && <QueriesPanel caseId={detail.id} data={queries} />}
+                                {active === 'queries' && (
+                                    <QueriesPanel
+                                        caseId={detail.id}
+                                        data={queries}
+                                        onNewQuery={canRaiseQuery ? () => setRaiseOpen(true) : undefined}
+                                    />
+                                )}
 
                                 {active === 'documents' && (
                                     <>
@@ -588,12 +613,12 @@ export default function CaseShow({
                                         className="font-display flex items-center gap-2 text-base font-semibold capitalize"
                                     >
                                         <Signpost className="size-4 shrink-0" aria-hidden="true" />
-                                        {next_step?.stage || 'Your Next Step'}
+                                        {next_step?.stage || 'Case Actions'}
                                     </h2>
                                     <p className="text-base-content/70 truncate text-sm">{title}</p>
                                 </div>
                                 <form method="dialog">
-                                    <button type="submit" className="btn btn-ghost btn-sm btn-square" aria-label="Close your next step" autoFocus>
+                                    <button type="submit" className="btn btn-ghost btn-sm btn-square" aria-label="Close case actions" autoFocus>
                                         <X className="size-4" aria-hidden="true" />
                                     </button>
                                 </form>
@@ -632,6 +657,26 @@ export default function CaseShow({
                             <button type="submit">Close</button>
                         </form>
                     </dialog>
+                )}
+
+                {canRaiseQuery && queries.raise && (
+                    <RaiseQueryDialog
+                        caseId={detail.id}
+                        routes={queries.raise.routes}
+                        reference={[detail.reference_no, itemName?.trim()].filter(Boolean).join(' · ')}
+                        open={raiseOpen}
+                        onOpenChange={setRaiseOpen}
+                        onSent={querySent}
+                    />
+                )}
+
+                {toast && (
+                    <div className="toast toast-end toast-bottom z-40 print:hidden" role="status" aria-live="polite">
+                        <div className="alert alert-success alert-soft text-sm shadow-md">
+                            <CircleCheck className="size-4 shrink-0" aria-hidden="true" />
+                            <span>{toast}</span>
+                        </div>
+                    </div>
                 )}
             </div>
 

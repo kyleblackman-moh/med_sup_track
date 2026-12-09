@@ -191,7 +191,7 @@ export function NextStepCard({
     return (
         <>
             <ActionPanel
-                title="Next Step"
+                title="Case Actions"
                 icon={Signpost}
                 actions={
                     <>

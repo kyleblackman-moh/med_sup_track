@@ -149,11 +149,7 @@ export function CaseActions({ caseId, hardcopy, can, psOutcome }: Props) {
     const showPsOutcome = !can.record_ps_decision && psOutcome !== null;
 
     if (!canCorrectHardcopy && !showPsOutcome) {
-        return (
-            <p className="text-base-content/70 px-1 text-sm">
-                There are no other actions on this case. The step that moves the file on is in the Next Step card.
-            </p>
-        );
+        return <p className="text-base-content/70 px-1 text-sm">There are no other actions on this case.</p>;
     }
 
     return (

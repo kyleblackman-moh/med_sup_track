@@ -82,6 +82,8 @@ final class QueryView
         return [
             'id' => (string) $query->getKey(),
             'title' => $query->type->label().': '.$from.' to '.$to,
+            // Kyle, 2026-12-08: the subject the raiser typed; null for one saved with the type's name.
+            'subject' => $query->subject !== $query->type->label() ? $query->subject : null,
             'route_label' => $query->via_cmo ? 'Via the '.StageWording::CMO_OFFICE : 'Direct',
             'status_label' => $query->status->label(),
             'status_tone' => $query->status->tone(),

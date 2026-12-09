@@ -34,9 +34,14 @@ final class QueryService
 
     public const BODY_MAX = 2000;
 
-    public function raise(ProcurementCase $case, User $user, int $routeId, string $body): CaseQuery
+    /** Kyle, 2026-12-08: the subject the raiser types (optional, up to SUBJECT_MAX); else the query type's name. */
+    public const SUBJECT_MAX = 150;
+
+    public function raise(ProcurementCase $case, User $user, int $routeId, string $body, ?string $subject = null): CaseQuery
     {
-        return DB::transaction(function () use ($case, $user, $routeId, $body) {
+        $subject = trim((string) $subject);
+
+        return DB::transaction(function () use ($case, $user, $routeId, $body, $subject) {
             $case = $this->lockCase($case);
 
             /** @var QueryRoute|null $route */
@@ -48,7 +53,7 @@ final class QueryService
             $query = (new CaseQuery)->forceFill([
                 'case_id' => $case->getKey(),
                 'type' => $route->query_type,
-                'subject' => $route->query_type->label(),
+                'subject' => $subject !== '' ? $subject : $route->query_type->label(),
                 'raised_by_role' => $route->from_role,
                 'raised_by_user_id' => $user->getKey(),
                 'raised_to_role' => $route->to_role,
@@ -68,6 +73,7 @@ final class QueryService
                 'via_cmo' => $route->via_cmo,
                 'message_id' => $message->getKey(),
                 'body_length' => mb_strlen($body),
+                'subject_length' => mb_strlen($subject), // the text itself stays on the query, never in the audit
             ], $user);
 
             $this->announce($case, $query, $message);

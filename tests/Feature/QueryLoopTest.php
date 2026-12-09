@@ -648,3 +648,35 @@ it("cannot raise a query on a closed case, and staff never reach a draft's", fun
     $this->actingAs($this->a['cmo'])->post(route('cases.queries.store', $draft), ['route' => qlRoute('cmo', 'legal_officer')->id, 'body' => 'Hello there'])
         ->assertNotFound();
 });
+
+// Kyle, 2026-12-08: the Raise Query pop-up's optional Subject.
+it('saves the subject the raiser types, shows it to staff, and keeps it out of the audit log', function () {
+    $this->actingAs($this->a['legal'])->post(route('cases.queries.store', $this->case), [
+        'route' => qlRoute('legal_officer', 'technocrat')->id,
+        'subject' => 'Missing stability data',
+        'body' => 'Please confirm the stability data.',
+    ])->assertSessionHasNoErrors();
+
+    $query = CaseQuery::withoutGlobalScopes()->where('case_id', $this->case->id)->sole();
+    $row = DB::table('audit_logs')->where('case_id', $this->case->id)->where('action', AuditAction::QueryRaised->value)->sole();
+
+    expect($query->subject)->toBe('Missing stability data')
+        ->and(QueryView::forStaff($this->case, $this->a['legal'])['queries'][0]['subject'])->toBe('Missing stability data')
+        ->and((string) $row->metadata)->not->toContain('stability')
+        ->and(json_decode((string) $row->metadata, true)['subject_length'])->toBe(22);
+});
+
+it('keeps the query type as the subject when none is typed, and shows no subject', function () {
+    $query = qlRaise($this->a['legal'], $this->case, qlRoute('legal_officer', 'technocrat'));
+
+    expect($query->subject)->toBe($query->type->label())
+        ->and(QueryView::forStaff($this->case, $this->a['legal'])['queries'][0]['subject'])->toBeNull();
+});
+
+it('refuses a subject over 150 characters', function () {
+    $this->actingAs($this->a['legal'])->post(route('cases.queries.store', $this->case), [
+        'route' => qlRoute('legal_officer', 'technocrat')->id,
+        'subject' => str_repeat('a', QueryService::SUBJECT_MAX + 1),
+        'body' => 'Hello there',
+    ])->assertSessionHasErrors('subject');
+});

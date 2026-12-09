@@ -1,5 +1,4 @@
 import { StatusPill } from '@/components/ui/status-pill';
-import { rowLink } from '@/lib/row-link';
 import { cn } from '@/lib/utils';
 import { type StatusTone } from '@/types/cases';
 import { type RequestSummaryView, type SummaryBlock, type SummaryFieldsBlock, type SummaryTableBlock } from '@/types/summary';
@@ -289,8 +288,10 @@ function DetailTable({ table, captioned }: { table: SummaryTableBlock; captioned
                                         <tr
                                             className={cn(
                                                 'border-accent/50',
-                                                expandable && 'hover:bg-base-200/40 focus-within:bg-base-200/40 relative transition-colors',
+                                                expandable && 'hover:bg-base-200/40 focus-within:bg-base-200/40 cursor-pointer transition-colors',
                                             )}
+                                            // Kyle, 2026-12-08: a click anywhere on the row opens its details (the arrow is the keyboard control).
+                                            onClick={expandable ? () => toggle(i) : undefined}
                                         >
                                             <td className="text-base-content/80 ps-6 font-mono text-sm tabular-nums">{i + 1}</td>
                                             {main.map((column, c) =>
@@ -308,11 +309,14 @@ function DetailTable({ table, captioned }: { table: SummaryTableBlock; captioned
                                                 <td className="pe-6 text-right print:hidden">
                                                     <button
                                                         type="button"
-                                                        className={cn('btn btn-sm btn-square bg-base-100 border-accent text-secondary', rowLink)}
+                                                        className="btn btn-sm btn-square bg-base-100 border-accent text-secondary"
                                                         aria-expanded={isOpen}
                                                         aria-controls={detailsId}
                                                         aria-label={`${isOpen ? 'Hide' : 'Show'} details for ${name}`}
-                                                        onClick={() => toggle(i)}
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            toggle(i);
+                                                        }}
                                                     >
                                                         <ChevronDown
                                                             className={cn('size-4 motion-safe:transition-transform', isOpen && 'rotate-180')}
