@@ -4,12 +4,15 @@ use App\Enums\CaseStatus;
 use App\Enums\Permission;
 use App\Enums\Role;
 use App\Enums\ScanStatus;
+use App\Http\Controllers\DocumentController;
+use App\Http\Controllers\StaffCaseController;
 use App\Models\CaseQuotation;
 use App\Models\CaseRequisition;
 use App\Models\Document;
 use App\Models\Organisation;
 use App\Models\ProcurementCase;
 use App\Models\User;
+use App\Submissions\ProcurementTypeProfile;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -294,9 +297,11 @@ it('rejects the MOH organisation as an organisation filter', function () {
         ->assertSessionHasErrors('org');
 });
 
-it('paginates 25 to a page', function () {
+// Kyle, 2026-12-09: ten a page, as the vendor's list.
+it('paginates 10 to a page', function () {
     $org = vendorOrg();
-    foreach (range(1, 27) as $i) {
+    expect(StaffCaseController::PER_PAGE)->toBe(10);
+    foreach (range(1, 12) as $i) {
         staffCase(['org_id' => $org->id]);
     }
     $cmo = caseUser(Role::Cmo);
@@ -304,21 +309,21 @@ it('paginates 25 to a page', function () {
     $first = pageProps($this->actingAs($cmo)->get(route('cases.index', ['org' => $org->id])))['cases'];
     $second = pageProps($this->actingAs($cmo)->get(route('cases.index', ['org' => $org->id, 'page' => 2])))['cases'];
 
-    expect($first['data'])->toHaveCount(25)
-        ->and($first['total'])->toBe(27)
+    expect($first['data'])->toHaveCount(10)
+        ->and($first['total'])->toBe(12)
         ->and($first['last_page'])->toBe(2)
         ->and($first['next_page_url'])->toContain('org='.$org->id)
         ->and($second['data'])->toHaveCount(2);
 });
 
-it('runs the same number of queries for 25 rows as for 2 (no N+1)', function () {
+it('runs the same number of queries for a full page as for 2 rows (no N+1)', function () {
     $cmo = caseUser(Role::Cmo);
     $small = vendorOrg();
     $large = vendorOrg();
     foreach (range(1, 2) as $i) {
         staffCase(['org_id' => $small->id]);
     }
-    foreach (range(1, 25) as $i) {
+    foreach (range(1, 10) as $i) {
         staffCase(['org_id' => $large->id]);
     }
 
@@ -585,3 +590,38 @@ it('gives every status its tone, for staff and for the vendor', function (CaseSt
     [CaseStatus::WITHDRAWN, 'neutral', 'neutral'],
     [CaseStatus::REJECTED_FINAL, 'danger', 'danger'],
 ]);
+
+// Kyle, 2026-12-09: View opens a document in the browser before it is downloaded.
+it('opens a document to view inline, and downloads it as an attachment', function () {
+    $source = file_get_contents(app_path('Http/Controllers/DocumentController.php'));
+    $documents = file_get_contents(resource_path('js/components/cases/case-documents.tsx'));
+
+    expect(route('cases.documents.view', ['procurementCase' => 'X', 'document' => 'Y'], false))->toBe('/cases/X/documents/Y/view')
+        ->and(DocumentController::VIEWABLE)->toBe(['application/pdf', 'image/png', 'image/jpeg'])
+        ->and($source)->toContain('$inline ? HeaderUtils::DISPOSITION_INLINE : HeaderUtils::DISPOSITION_ATTACHMENT')
+        ->and($documents)->toContain('href={viewUrl(doc)}')
+        ->and($documents)->toContain('target="_blank"')
+        ->and($documents)->toContain('rel="noopener noreferrer"')
+        ->and($documents)->toContain('even:bg-base-200/50');
+});
+
+// Kyle, 2026-12-09: each request type has its own colour, from the server.
+it('sends each request type its own tone', function () {
+    $tones = collect(ProcurementTypeProfile::REQUEST_TYPES)->map(fn (string $code) => ProcurementTypeProfile::tone($code));
+
+    expect($tones->unique()->count())->toBe(count(ProcurementTypeProfile::REQUEST_TYPES))
+        ->and(ProcurementTypeProfile::tone(null))->toBe('neutral')
+        ->and(ProcurementTypeProfile::tone(ProcurementTypeProfile::AD_HOC_EMERGENCY))->toBe('error');
+
+    $case = staffCase();
+    $row = collect(pageProps($this->actingAs(caseUser(Role::Cmo))->get(route('cases.index')))['cases']['data'])->firstWhere('id', $case->id);
+    expect($row['type_tone'])->toBe(ProcurementTypeProfile::tone($case->procurementType?->code));
+});
+
+// Kyle, 2026-12-09: Critical, Vital and Essential sit in one rounded, bordered group with dividers.
+it('groups the priority buttons in a rounded border with dividers', function () {
+    $picker = file_get_contents(resource_path('js/components/cases/priority-panel.tsx'));
+
+    expect($picker)->toContain('join border-accent divide-accent rounded-field divide-x border')
+        ->and($picker)->toContain("'btn btn-xs join-item border-0 capitalize'");
+});

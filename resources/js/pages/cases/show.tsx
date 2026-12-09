@@ -554,6 +554,7 @@ export default function CaseShow({
                                             documents={documents}
                                             canDownload={can.download_documents}
                                             downloadUrl={(doc) => route('cases.documents.download', [detail.id, doc.id])}
+                                            viewUrl={(doc) => route('cases.documents.view', [detail.id, doc.id])}
                                         />
                                     </>
                                 )}

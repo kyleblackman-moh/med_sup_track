@@ -70,6 +70,8 @@ class ProcurementTypeSeeder extends Seeder
             [D::evidence, 'Evidence', false, FormDocumentText::HINTS['evidence']],
             // Kyle, 2026-11-24: a block for anything else the vendor wants to add. Kyle, 2026-12-08: Additional Documents.
             [D::other_supporting, 'Additional Documents', false, FormDocumentText::HINTS['other_supporting']],
+            // Kyle, 2026-12-09: the signed request, its own upload.
+            [D::signed_request, FormDocumentText::SIGNED_LABEL, false, FormDocumentText::HINTS['signed_request']],
         ];
 
         return [

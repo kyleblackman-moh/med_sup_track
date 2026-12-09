@@ -1,6 +1,5 @@
 import { CaseFilters, hasActiveFilters } from '@/components/cases/case-filters';
 import { CaseTable } from '@/components/cases/case-table';
-import { ReferenceLookup } from '@/components/dashboard/reference-lookup';
 import { PageContent, PageHeader } from '@/components/page-header';
 import { NewRequestButton } from '@/components/requests/new-request-button';
 import { FilterChips, type FilterChip } from '@/components/ui/filter-chips';
@@ -18,14 +17,13 @@ interface Props {
     options: CaseListOptions;
     abilities: CaseListCan;
     /** Kyle, 2026-11-26 (moved from the dashboard): the hardcopy reference box, for hardcopy.confirm holders; the lookup authorises itself. */
-    hardcopyLookup?: boolean;
 }
 
 // Kyle, 2026-11-26: the staff case list is "Application Requests" (was Cases).
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Application Requests', href: '/cases' }];
 
 /** Staff case register (slice 9a). Read-only; filters, sorting and paging are server-side and live in the URL. */
-export default function CasesIndex({ chips, cases, filters, options, abilities, hardcopyLookup = false }: Props) {
+export default function CasesIndex({ chips, cases, filters, options, abilities }: Props) {
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
     const [loading, setLoading] = useState(false);
 
@@ -79,8 +77,6 @@ export default function CasesIndex({ chips, cases, filters, options, abilities, 
                     }
                     actions={abilities.create ? <NewRequestButton /> : undefined}
                 />
-
-                {hardcopyLookup && <ReferenceLookup />}
 
                 <FilterChips label="Filter application requests by status" chips={chips} />
 

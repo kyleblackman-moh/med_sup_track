@@ -191,7 +191,8 @@ function DocumentCell({ row, caseId, group, rules, readOnly, reloadProps, onBusy
     const nothing = uploads.items.length === 0 && group.documents.length === 0;
 
     return (
-        <tr className="border-accent align-top">
+        // Kyle, 2026-12-09: alternate rows shaded.
+        <tr className="border-accent even:bg-base-200/50 align-top">
             <td className="text-base-content/70 tabular-nums">{row}</td>
             <th scope="row" className="min-w-48 font-normal">
                 <span id={titleId} className="block text-sm leading-snug font-semibold capitalize">

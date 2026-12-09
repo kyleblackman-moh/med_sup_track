@@ -13,6 +13,8 @@ export interface ProcurementTypeSummary {
     category: 'PHARM' | 'NON_PHARM' | 'AD_HOC' | null; // null for the tender types and an unselected draft
     /** V2-1b: false until the vendor chooses a type ("Not selected"). */
     selected: boolean;
+    /** Kyle, 2026-12-09: the type's colour (ProcurementTypeProfile::TONES), for TypeBadge; sent on the list rows. */
+    tone?: string;
 }
 
 /** V2-1b: a type a request-form draft may change to (RequestDetailResource type_options). */

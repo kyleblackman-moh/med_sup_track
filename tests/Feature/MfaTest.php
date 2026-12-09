@@ -60,7 +60,7 @@ function mfaAudit(User $user, string $action): int
 
 // 1. Enforcement -----------------------------------------------------------------------
 
-it('sends an unenrolled user from any protected route to MFA setup (staff and vendor)', function (Role $role, string $route) {
+it('sends an unenrolled staff user from any protected route to MFA setup', function (Role $role, string $route) {
     $user = mfaFresh($role);
 
     $this->actingAs($user)->get(route($route))->assertRedirect(route('security.mfa.setup'));
@@ -69,8 +69,25 @@ it('sends an unenrolled user from any protected route to MFA setup (staff and ve
 })->with([
     'staff' => [Role::Cmo, 'cases.index'],
     'staff dashboard' => [Role::Technocrat, 'dashboard'],
-    'vendor' => [Role::VendorApplicant, 'requests.index'],
 ]);
+
+// Kyle, 2026-12-09: vendors sign in with their password alone.
+it('never sends a vendor to MFA setup', function () {
+    $vendor = mfaFresh(Role::VendorApplicant);
+
+    expect(MfaEnforcement::required($vendor))->toBeFalse();
+    $this->actingAs($vendor)->get(route('requests.index'))->assertOk();
+});
+
+it('signs a vendor in without a code, even one with an authenticator', function (bool $enrolled) {
+    $vendor = $enrolled ? vendorUser(vendorOrg(), ['password' => MFA_PASSWORD]) : mfaFresh(Role::VendorApplicant);
+    expect(MfaEnforcement::enrolled($vendor))->toBe($enrolled);
+
+    $this->post('/login', ['email' => $vendor->email, 'password' => MFA_PASSWORD])
+        ->assertRedirect()
+        ->assertSessionMissing('login.id');
+    $this->assertAuthenticatedAs($vendor);
+})->with(['enrolled' => [true], 'not enrolled' => [false]]);
 
 it('lets an enrolled user (the factory default) straight through', function () {
     $user = caseUser(Role::Cmo);
@@ -113,7 +130,7 @@ it('enrols with the QR and secret, confirms a code, shows the codes once, then l
     // Shown once: the page is gone after the acknowledgement.
     $this->actingAs($user)->get(route('security.mfa.recovery-codes'))->assertRedirect(route('security.edit'));
     $this->actingAs($user)->get(route('security.mfa.recovery-codes.download'))->assertRedirect(route('security.edit'));
-})->with([Role::Cmo, Role::VendorApplicant]);
+})->with([Role::Cmo, Role::Technocrat]);
 
 it('regenerates the session id when enrolment is confirmed', function () {
     $user = mfaFresh();

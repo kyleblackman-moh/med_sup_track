@@ -51,6 +51,7 @@ class RequestSummaryResource extends JsonResource
                 'category' => $type->category?->value, // null for the tender types and NOT_SELECTED
                 // V2-1b: false until the vendor chooses a type (the list shows the label muted).
                 'selected' => $type->code !== ProcurementTypeProfile::NOT_SELECTED,
+                'tone' => ProcurementTypeProfile::tone($type->code), // Kyle, 2026-12-09
             ],
             'item_description' => $requisition?->item_description,
             'vendor_reference' => $requisition?->vendor_reference,

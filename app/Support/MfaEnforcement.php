@@ -32,4 +32,19 @@ final class MfaEnforcement
     {
         return filled($user->two_factor_secret) && $user->two_factor_confirmed_at !== null;
     }
+
+    /**
+     * Kyle, 2026-12-09: whether this user must set up an authenticator. Staff only: a vendor signs in
+     * with their password alone.
+     */
+    public static function required(User $user): bool
+    {
+        return self::enforced() && ! $user->isVendor();
+    }
+
+    /** Kyle, 2026-12-09: whether sign-in asks this user for a code (staff with a confirmed authenticator; never a vendor). */
+    public static function challenges(User $user): bool
+    {
+        return ! $user->isVendor() && self::enrolled($user);
+    }
 }

@@ -1,7 +1,7 @@
 import { HEAD_ROW } from '@/components/requests/request-details';
 import { cn } from '@/lib/utils';
 import { type StaffDocument } from '@/types/cases';
-import { Download } from 'lucide-react';
+import { Download, Eye } from 'lucide-react';
 
 const TZ = 'America/Port_of_Spain';
 
@@ -18,10 +18,13 @@ function formatDateTime(iso: string | null): string {
 export function CaseDocuments({
     documents,
     downloadUrl,
+    viewUrl,
     canDownload,
 }: {
     documents: StaffDocument[];
     downloadUrl: (doc: StaffDocument) => string;
+    /** Kyle, 2026-12-09: opens the file in a new tab to read before downloading. */
+    viewUrl: (doc: StaffDocument) => string;
     /** The page's download_documents flag; each document also says whether it may be downloaded. */
     canDownload: boolean;
 }) {
@@ -51,7 +54,7 @@ export function CaseDocuments({
                 </thead>
                 <tbody>
                     {documents.map((doc, i) => (
-                        <tr key={doc.id} className="border-accent/50 hover:bg-base-200/40 transition-colors">
+                        <tr key={doc.id} className="border-accent/50 even:bg-base-200/50 hover:bg-base-200/40 transition-colors">
                             <td className="text-base-content/80 ps-6 font-mono text-sm tabular-nums">{i + 1}</td>
                             <th scope="row" className="text-left font-semibold break-all">
                                 {doc.display_name}
@@ -72,13 +75,24 @@ export function CaseDocuments({
                             </td>
                             <td className="pe-6 text-right whitespace-nowrap">
                                 {canDownload && doc.can_download && (
-                                    <a
-                                        href={downloadUrl(doc)}
-                                        className="btn btn-sm bg-base-100 border-accent text-secondary capitalize active:scale-[0.97]"
-                                    >
-                                        <Download className="size-4" aria-hidden="true" />
-                                        Download<span className="sr-only"> {doc.display_name}</span>
-                                    </a>
+                                    <div className="inline-flex gap-2">
+                                        <a
+                                            href={viewUrl(doc)}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="btn btn-sm btn-ghost text-secondary capitalize active:scale-[0.97]"
+                                        >
+                                            <Eye className="size-4" aria-hidden="true" />
+                                            View<span className="sr-only"> {doc.display_name} (opens in a new tab)</span>
+                                        </a>
+                                        <a
+                                            href={downloadUrl(doc)}
+                                            className="btn btn-sm bg-base-100 border-accent text-secondary capitalize active:scale-[0.97]"
+                                        >
+                                            <Download className="size-4" aria-hidden="true" />
+                                            Download<span className="sr-only"> {doc.display_name}</span>
+                                        </a>
+                                    </div>
                                 )}
                             </td>
                         </tr>

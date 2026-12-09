@@ -3,6 +3,7 @@ import { PriorityBadge } from '@/components/cases/priority-panel';
 import { DataTable, DataTableCell, DataTableHeaderCell, DataTableRow, dataTableRefClass } from '@/components/ui/data-table';
 import { EmptyState } from '@/components/ui/empty-state';
 import { type FilterChip } from '@/components/ui/filter-chips';
+import { TypeBadge } from '@/components/ui/type-badge';
 import { useLiveSearch } from '@/hooks/use-live-search';
 import { rowLink } from '@/lib/row-link';
 import { cn } from '@/lib/utils';
@@ -64,6 +65,8 @@ interface QueueTag {
 export interface QueueRow extends WorkQueueItem {
     href: string;
     type_label: string | null;
+    /** Kyle, 2026-12-09: the type's colour (ProcurementTypeProfile::TONES). */
+    type_tone?: string;
     /** Elapsed time as plain text from the server ("Today", "3 days"); never coloured. */
     waiting: string;
     tags: QueueTag[];
@@ -121,20 +124,15 @@ type SortOrder = 'recent' | 'longest';
 
 const SORT_LABELS: Record<SortOrder, string> = { recent: 'Most Recent First', longest: 'Longest Waiting First' };
 
-/** The request type as a badge: an Emergency request in the error tone with an icon, the rest plain. */
+/** The request type as a badge in its own colour (Kyle, 2026-12-09); an Emergency request keeps its icon. */
 function TenderBadge({ item }: { item: QueueRow }) {
     const urgent = item.tags.some((tag) => tag.key === 'emergency');
 
     return (
-        <span
-            className={cn(
-                'badge badge-sm gap-1 whitespace-nowrap',
-                urgent ? 'badge-soft badge-error' : 'bg-accent text-accent-content border-accent',
-            )}
-        >
+        <TypeBadge tone={item.type_tone}>
             {urgent && <Siren className="size-3 shrink-0" aria-hidden="true" />}
             {item.type_label ?? '—'}
-        </span>
+        </TypeBadge>
     );
 }
 

@@ -9,6 +9,8 @@ export interface StaffCaseSummary {
     reference_no: string | null;
     organisation: string | null;
     procurement_type: string | null;
+    /** Kyle, 2026-12-09: the type's colour (ProcurementTypeProfile::TONES), for TypeBadge. */
+    type_tone: string;
     item_description: string | null;
     status: string;
     status_label: string;

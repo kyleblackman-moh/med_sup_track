@@ -313,6 +313,7 @@ final class DashboardView
                 // Kyle, 2026-11-27: a query task opens the case on its Queries tab.
                 'href' => route('cases.show', str_starts_with($item['step'], 'query_') ? [$item['case_id'], 'tab' => 'queries'] : $item['case_id'], false),
                 'type_label' => $case?->procurementType?->name,
+                'type_tone' => ProcurementTypeProfile::tone($case?->procurementType?->code), // Kyle, 2026-12-09
                 'waiting' => self::waiting($item['days_waiting']),
                 'tags' => $case === null ? [] : self::tags($case, $returnedFrom->get($item['case_id'])),
                 // Kyle, 2026-12-08: the dashboard's review pop-up shows when it was submitted and the CMO's priority.

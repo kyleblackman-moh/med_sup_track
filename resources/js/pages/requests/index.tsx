@@ -5,6 +5,7 @@ import { NewRequestButton } from '@/components/requests/new-request-button';
 import { HEAD_ROW } from '@/components/requests/request-details';
 import { RetractRequestDialog, type RetractableCase } from '@/components/requests/retract-request-dialog';
 import { StatusPill } from '@/components/ui/status-pill';
+import { TypeBadge } from '@/components/ui/type-badge';
 import { useLiveSearch } from '@/hooks/use-live-search';
 import AppLayout from '@/layouts/app-layout';
 import { rowLink } from '@/lib/row-link';
@@ -256,7 +257,10 @@ export default function Index({ title, filters, groups, chips, requests, can, re
                                                         <span className="text-base-content/60 italic">Draft · Unassigned</span>
                                                     )}
                                                 </td>
-                                                <td>{request.procurement_type.name}</td>
+                                                <td>
+                                                    {/* Kyle, 2026-12-09: each type its own colour. */}
+                                                    <TypeBadge tone={request.procurement_type.tone}>{request.procurement_type.name}</TypeBadge>
+                                                </td>
                                                 <td className="font-medium">
                                                     {request.item_description ?? (
                                                         <span className="text-base-content/60 font-normal italic">No item selected yet</span>

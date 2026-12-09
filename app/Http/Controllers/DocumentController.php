@@ -26,6 +26,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class DocumentController extends Controller
 {
+    /** Kyle, 2026-12-09: the file types a View link shows in the browser. */
+    public const VIEWABLE = ['application/pdf', 'image/png', 'image/jpeg'];
+
     public function store(Request $request, ProcurementCase $procurementCase, DocumentUploadService $uploads): RedirectResponse
     {
         $validated = $request->validate([
@@ -77,8 +80,11 @@ class DocumentController extends Controller
             404,
         );
 
+        // Kyle, 2026-12-09: a View link (signed with inline=1) shows a PDF or an image in the browser;
+        // anything else is always a download.
+        $inline = $request->query('inline') === '1' && in_array($document->mime, self::VIEWABLE, true);
         $disposition = HeaderUtils::makeDisposition(
-            HeaderUtils::DISPOSITION_ATTACHMENT,
+            $inline ? HeaderUtils::DISPOSITION_INLINE : HeaderUtils::DISPOSITION_ATTACHMENT,
             $document->original_name,
             preg_replace('/[^\x20-\x7E]/', '_', $document->original_name) ?: 'document',
         );

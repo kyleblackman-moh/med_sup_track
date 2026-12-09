@@ -60,7 +60,8 @@ export function PriorityPicker({ caseId, current, options }: { caseId: string; c
             <span id="case-priority-label" className="text-base-content/70 text-sm font-medium capitalize">
                 Priority
             </span>
-            <div className="flex gap-1">
+            {/* Kyle, 2026-12-09: one rounded, bordered group with dividers between the three. */}
+            <div className="join border-accent divide-accent rounded-field divide-x border">
                 {options.map((option) => {
                     const chosen = option.value === current?.value;
 
@@ -72,7 +73,7 @@ export function PriorityPicker({ caseId, current, options }: { caseId: string; c
                             disabled={saving !== null}
                             onClick={() => choose(option.value)}
                             className={cn(
-                                'btn btn-xs capitalize',
+                                'btn btn-xs join-item border-0 capitalize',
                                 chosen ? 'btn-primary' : cn('btn-ghost text-base-content/70', PRIORITY_HOVER[option.tone]),
                             )}
                         >

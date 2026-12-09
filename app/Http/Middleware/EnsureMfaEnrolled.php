@@ -9,7 +9,7 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * MFA-1: a signed-in user (staff or vendor) without a confirmed authenticator
+ * MFA-1: a signed-in staff user (Kyle, 2026-12-09: not a vendor) without a confirmed authenticator
  * can reach only the MFA setup pages, the Fortify two-factor routes, password
  * confirmation and sign out. Everything else redirects to /security/mfa/setup.
  *
@@ -29,7 +29,8 @@ class EnsureMfaEnrolled
     {
         $user = $request->user();
 
-        if ($user === null || ! MfaEnforcement::enforced() || $user->password_change_required) {
+        // Kyle, 2026-12-09: vendors sign in with their password alone (MfaEnforcement::required).
+        if ($user === null || ! MfaEnforcement::required($user) || $user->password_change_required) {
             return $next($request);
         }
 

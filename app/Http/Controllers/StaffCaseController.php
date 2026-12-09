@@ -43,7 +43,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class StaffCaseController extends Controller
 {
-    private const PER_PAGE = 25;
+    /** Kyle, 2026-12-09: ten a page, as the vendor's list (RequestController::PER_PAGE). */
+    public const PER_PAGE = 10;
 
     /** 'days' is days since the latest submission: that date in the opposite direction. */
     private const SORTS = ['submitted_at', 'reference_no', 'status', 'days'];
@@ -116,9 +117,7 @@ class StaffCaseController extends Controller
         $today = CarbonImmutable::now(StaffCaseSummary::TIMEZONE)->startOfDay();
 
         return Inertia::render('cases/index', [
-            // Kyle, 2026-11-26 (moved from the dashboard): the "Hardcopy arrived?" reference box for
-            // hardcopy.confirm holders (show/hide only; the lookup and the mark authorise).
-            'hardcopyLookup' => ! $request->user()->isVendor() && $request->user()->can(Permission::HardcopyConfirm->value),
+            // Kyle, 2026-12-09: no "Hardcopy arrived?" box here any more (the hardcopy is recorded on the case page).
             'chips' => self::statusChips($base, $filters),
             'cases' => [
                 'data' => $page->getCollection()->map(fn (ProcurementCase $c) => StaffCaseSummary::fields($c, $today))->values()->all(),
@@ -270,5 +269,14 @@ class StaffCaseController extends Controller
         abort_unless($document->scan_status === ScanStatus::CLEAN && Gate::allows('download', $document), 404);
 
         return redirect()->away($links->issue($document, $request->user()));
+    }
+
+    /** Kyle, 2026-12-09: the same checks as download; the file opens in the browser to read first. */
+    public function view(Request $request, ProcurementCase $procurementCase, Document $document, DocumentDownloadLinks $links): RedirectResponse
+    {
+        abort_unless($request->user()->can(Permission::DocumentDownload->value), 403);
+        abort_unless($document->scan_status === ScanStatus::CLEAN && Gate::allows('download', $document), 404);
+
+        return redirect()->away($links->issue($document, $request->user(), inline: true));
     }
 }

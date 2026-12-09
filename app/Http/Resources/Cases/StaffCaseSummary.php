@@ -30,6 +30,7 @@ final class StaffCaseSummary
             'reference_no' => $case->reference_no,
             'organisation' => $case->organisation?->name,
             'procurement_type' => $case->procurementType?->name,
+            'type_tone' => ProcurementTypeProfile::tone($case->procurementType?->code), // Kyle, 2026-12-09
             // Kyle, 2026-12-08 (his spec): an Ad Hoc emergency reads as a red type badge in the list.
             'emergency' => $case->procurementType?->code === ProcurementTypeProfile::AD_HOC_EMERGENCY,
             'item_description' => $case->requisition?->item_description !== null

@@ -45,7 +45,8 @@ final class AuthenticateOrChallenge
             ]);
         }
 
-        if (MfaEnforcement::enrolled($user)) {
+        // Kyle, 2026-12-09: a vendor is never asked for a code (MfaEnforcement::challenges).
+        if (MfaEnforcement::challenges($user)) {
             $request->session()->put([
                 'login.id' => $user->getKey(),
                 'login.remember' => false, // FIX-1: no remember-me cookie

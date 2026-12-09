@@ -135,6 +135,9 @@ Route::middleware(['auth', 'case.area', 'can:viewStaffCases,'.ProcurementCase::c
         Route::get('{queryCase}', 'show')->name('show');
         Route::get('{procurementCase}/documents/{document}/download', 'download')
             ->scopeBindings()->middleware('throttle:60,1')->name('documents.download');
+        // Kyle, 2026-12-09: view a document in the browser before downloading it.
+        Route::get('{procurementCase}/documents/{document}/view', 'view')
+            ->scopeBindings()->middleware('throttle:60,1')->name('documents.view');
         // 2026-11-24: the printable form, for anyone who can view the case (hidden and DRAFT: 404).
         Route::get('{procurementCase}/print', 'print')->middleware('throttle:30,1')->name('print');
         // 2026-11-24: the request letter PDF, for anyone who can view the case (hidden and DRAFT: 404).

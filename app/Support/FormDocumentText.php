@@ -18,5 +18,10 @@ final class FormDocumentText
         'regulatory' => 'Drug registration, licences, certificates and product specifications.',
         'evidence' => 'Stock and usage records, supplier correspondence and sample or test reports.',
         'other_supporting' => 'Anything else that supports the request.',
+        // Kyle, 2026-12-09.
+        'signed_request' => 'The request signed by the applicant.',
     ];
+
+    /** Kyle, 2026-12-09: the signed request's heading on the request form. */
+    public const SIGNED_LABEL = 'Signed Document';
 }

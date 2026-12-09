@@ -1,7 +1,6 @@
 <?php
 
 use App\Enums\CaseStatus as S;
-use App\Enums\Permission;
 use App\Enums\Role;
 use App\Http\Controllers\HardcopyLookupController;
 use App\Models\ProcurementCase;
@@ -63,12 +62,8 @@ it('finds nothing for a partial reference or a case out of scope', function () {
         ->assertSessionHasErrors(['reference' => HardcopyLookupController::NOT_FOUND]);
 });
 
-// Kyle, 2026-11-26: the reference box moved from the dashboard (now To Do) to Application Requests,
-// for hardcopy.confirm holders only.
-it('shows the lookup on Application Requests only for hardcopy.confirm holders', function () {
-    $viewer = caseUser(Role::Technocrat);
-    $viewer->givePermissionTo(Permission::CaseViewAll->value);
-
-    expect(pageProps($this->actingAs(caseUser(Role::CmoRegistry))->get(route('cases.index')))['hardcopyLookup'])->toBeTrue()
-        ->and(pageProps($this->actingAs($viewer)->get(route('cases.index')))['hardcopyLookup'])->toBeFalse();
+// Kyle, 2026-12-09: Application Requests no longer shows the "Hardcopy arrived?" box, to anyone.
+it('shows no hardcopy lookup on Application Requests', function () {
+    expect(pageProps($this->actingAs(caseUser(Role::CmoRegistry))->get(route('cases.index'))))->not->toHaveKey('hardcopyLookup')
+        ->and(file_get_contents(resource_path('js/pages/cases/index.tsx')))->not->toContain('ReferenceLookup');
 });

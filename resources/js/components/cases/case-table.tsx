@@ -2,6 +2,7 @@ import { ExpiryFlag } from '@/components/cases/expiry-flag';
 import { PriorityBadge } from '@/components/cases/priority-panel';
 import { PageNumbers } from '@/components/ui/join-pagination';
 import { StatusPill } from '@/components/ui/status-pill';
+import { TypeBadge } from '@/components/ui/type-badge';
 import { rowLink } from '@/lib/row-link';
 import { cn } from '@/lib/utils';
 import { type CaseFilters, type CaseListPage } from '@/types/cases';
@@ -146,14 +147,11 @@ export function CaseTable({ page, sort, dir, onSort, showOrganisation, loading, 
                                               </td>
                                               {showOrganisation && <td className="whitespace-nowrap max-lg:hidden">{row.organisation ?? '—'}</td>}
                                               <td className="whitespace-nowrap">
-                                                  {row.emergency ? (
-                                                      <span className="badge badge-sm badge-soft badge-error gap-1 font-semibold">
-                                                          <CircleAlert className="size-3 shrink-0" aria-hidden="true" />
-                                                          {typeLabel(row.procurement_type)}
-                                                      </span>
-                                                  ) : (
-                                                      typeLabel(row.procurement_type)
-                                                  )}
+                                                  {/* Kyle, 2026-12-09: each type its own colour; an emergency keeps its icon. */}
+                                                  <TypeBadge tone={row.type_tone} className={row.emergency ? 'font-semibold' : undefined}>
+                                                      {row.emergency && <CircleAlert className="size-3 shrink-0" aria-hidden="true" />}
+                                                      {typeLabel(row.procurement_type)}
+                                                  </TypeBadge>
                                               </td>
                                               <td className="whitespace-nowrap">
                                                   <StatusPill

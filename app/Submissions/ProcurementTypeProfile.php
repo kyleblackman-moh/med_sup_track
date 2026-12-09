@@ -105,6 +105,25 @@ final readonly class ProcurementTypeProfile
         public array $requiredSections,
     ) {}
 
+    /**
+     * Kyle, 2026-12-09: each request type has its own colour wherever it is listed, so they can be told
+     * apart at a glance. The server sends the tone; React maps it to badge classes (TypeBadge).
+     */
+    public const TONES = [
+        self::AD_HOC_EMERGENCY => 'error',
+        self::AD_HOC_TENDER_UNABLE => 'warning',
+        self::AD_HOC_NOT_AWARDED => 'info',
+        self::TENDER_VARIATION => 'secondary',
+        self::TENDER_EXCESS => 'primary',
+        self::SPECIAL_REQUEST => 'success',
+    ];
+
+    /** The type's tone (TONES); 'neutral' for any other type, and for none. */
+    public static function tone(?string $code): string
+    {
+        return self::TONES[$code] ?? 'neutral';
+    }
+
     /** Unknown codes get no sections at all (fail closed). */
     public static function for(ProcurementType|string $type): self
     {
