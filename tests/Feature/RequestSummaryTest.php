@@ -490,3 +490,35 @@ it('shows the old columns for rows saved before 2026-11-30', function () {
             'variation_type' => 'Price', 'existing_detail' => 'Unit cost 1.25', 'effective_detail' => 'From 1 Jan 2027',
         ]);
 });
+
+// Kyle, 2026-12-08 ("Calm" spec, step 2): the line beside each heading on the case page, and badge tones.
+it('sends the awards, orders and stock lines beside their headings, and null for the other sections', function () {
+    [$case, $vendor] = summaryDraft();
+    $summary = summaryOf($case, $vendor);
+    $awards = $case->tenderAwards()->count();
+    $orders = $case->purchaseOrders()->count();
+
+    expect(summarySection($summary, 'awarded_supplier')['meta'])->toStartWith($awards.' '.($awards === 1 ? 'Supplier' : 'Suppliers'))
+        ->and(summarySection($summary, 'existing_arrangement')['meta'])->toStartWith($orders.' '.($orders === 1 ? 'Order' : 'Orders'))
+        ->and(summarySection($summary, 'stock')['meta'])->not->toBeNull()
+        ->and(summarySection($summary, 'request_type')['meta'])->toBeNull()
+        ->and(summarySection($summary, 'quotation_comparison')['meta'])->toBeNull();
+});
+
+it('adds the awards total and the quantity delivered when they are entered', function () {
+    [$case, $vendor] = summaryDraft();
+    $summary = summaryOf($case, $vendor);
+
+    // adHocPayload: 2,100 x 1.25 + 700 x 1.30 = 3,535.00; adHocOrdersFor: 1,200 delivered.
+    expect(summarySection($summary, 'awarded_supplier')['meta'])->toBe('2 Suppliers · Total $3,535.00')
+        ->and(summarySection($summary, 'existing_arrangement')['meta'])->toMatch('/ · [\d,.]+ Delivered$/');
+});
+
+it('gives the order rows a delivery-status tone only where the status has one', function () {
+    [$case, $vendor] = summaryDraft();
+    $table = summaryTable(summaryOf($case, $vendor), 'existing_arrangement', 'Purchase Orders Under the Original Tender');
+
+    // adHocOrdersFor: PO-1001 is a Partial Delivery.
+    expect($table['rows'][0]['cells']['delivery_status'])->toBe('Partial Delivery')
+        ->and($table['rows'][0]['tones'])->toBe(['delivery_status' => 'warning']);
+});

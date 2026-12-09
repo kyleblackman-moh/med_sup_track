@@ -95,6 +95,8 @@ final class RequestSummary
                 'key' => $section['key'],
                 'number' => $i + 1,
                 'label' => $section['label'],
+                // Kyle, 2026-12-08 ("Calm" spec): the short line beside the heading on the case page.
+                'meta' => self::meta($case, $section['key']),
                 'blocks' => match ($section['key']) {
                     'request_type' => self::requestType($case),
                     'item_tender' => self::itemTender($case),
@@ -375,7 +377,9 @@ final class RequestSummary
                 : ($po->delivery_state?->label() ?? Display::text($po->delivery_status)),
             'delivery_date' => self::date($po->delivery_date ?? $po->delivery_eta),
             'quantity_outstanding' => Display::quantity($po->quantityOutstanding()),
-        ])->values()->all());
+        ])->values()->all(), $orders->map(fn (CasePurchaseOrder $po) => array_filter([
+            'delivery_status' => self::deliveryTone($po->delivery_state),
+        ]))->values()->all());
     }
 
     private static function stock(ProcurementCase $case): array
@@ -427,7 +431,9 @@ final class RequestSummary
                 'expiry_date' => self::date($b->expiry_date),
                 'quantity' => Display::quantity($b->quantity),
                 'days_remaining' => Display::daysRemaining(ExpiryRisk::daysRemaining($b->expiry_date, $today)),
-            ])->values()->all());
+            ])->values()->all(), $case->stockExpiries->map(fn (CaseStockExpiry $b) => array_filter([
+                'days_remaining' => self::expiryTone(ExpiryRisk::daysRemaining($b->expiry_date, $today)),
+            ]))->values()->all());
 
             if (($mismatch = self::listedMismatch($case)) !== null) {
                 $blocks[] = ['type' => 'warning', 'title' => 'The stock items do not add up to the Qty on Hand', 'lines' => [$mismatch]];
@@ -574,17 +580,96 @@ final class RequestSummary
         return ['type' => 'fields', 'items' => $items];
     }
 
+    /** Kyle, 2026-12-08: an expiry within this many days shows as a warning badge. */
+    public const EXPIRY_WARNING_DAYS = 90;
+
+    /** The vendor's delivery status as a badge tone; Other and an old free-text status stay plain. */
+    public static function deliveryTone(?DeliveryState $state): ?string
+    {
+        return match ($state) {
+            DeliveryState::FULLY_DELIVERED => 'success',
+            DeliveryState::PARTIALLY_DELIVERED => 'warning',
+            DeliveryState::NOT_DELIVERED => 'neutral',
+            default => null,
+        };
+    }
+
+    /** Days to expiry as a badge tone: expired (or due today) red, within 90 days amber, otherwise plain. */
+    public static function expiryTone(?int $days): ?string
+    {
+        return match (true) {
+            $days === null => null,
+            $days <= 0 => 'danger',
+            $days <= self::EXPIRY_WARNING_DAYS => 'warning',
+            default => null,
+        };
+    }
+
+    /**
+     * Kyle, 2026-12-08 ("Calm" spec): the line beside a section's heading on the case page:
+     * the awards' count and total, the orders' count and quantity delivered, the stock
+     * items' count and location. Null for the other sections.
+     */
+    private static function meta(ProcurementCase $case, string $key): ?string
+    {
+        $count = fn (int $n, string $one, string $many) => number_format($n).' '.($n === 1 ? $one : $many);
+
+        switch ($key) {
+            case 'awarded_supplier':
+                $totals = $case->tenderAwards->map(fn (CaseTenderAward $a) => $a->total())->filter(fn ($t) => $t !== null);
+                $line = $count($case->tenderAwards->count(), 'Supplier', 'Suppliers');
+
+                return $totals->isEmpty()
+                    ? $line
+                    : $line.' · Total '.Display::money($totals->reduce(fn (string $sum, string $t) => Decimal::add($sum, $t), '0'));
+
+            case 'existing_arrangement':
+                $orders = $case->purchaseOrders;
+                if (RequestSections::showsPreviousOrders((string) $case->procurementType?->code, $case->previous_request_in_cycle)) {
+                    $orders = $orders->concat($case->previousOrders);
+                }
+                $delivered = $orders->pluck('quantity_delivered')->filter(fn ($q) => $q !== null && is_numeric($q));
+                $line = $count($orders->count(), 'Order', 'Orders');
+
+                return $delivered->isEmpty()
+                    ? $line
+                    : $line.' · '.Display::quantity($delivered->reduce(fn (string $sum, $q) => Decimal::add($sum, (string) $q), '0')).' Delivered';
+
+            case 'stock':
+                $r = $case->requisition;
+                $location = Display::text($r?->stock_location);
+                $parts = [];
+                if (! in_array('stock_expiries', self::hidden($case), true) && ! $r?->no_stock_on_hand) {
+                    $parts[] = $count($case->stockExpiries->count(), 'Stock Item', 'Stock Items');
+                }
+                if ($location !== Display::EMPTY) {
+                    $parts[] = $location;
+                }
+
+                return $parts === [] ? null : implode(' · ', $parts);
+
+            default:
+                return null;
+        }
+    }
+
     /**
      * @param  array<string, string>  $columns
      * @param  list<array<string, string>>  $rows
+     * @param  array<int, array<string, string>>  $tones
      */
-    private static function table(string $caption, string $rowLabel, array $columns, array $rows): array
+    private static function table(string $caption, string $rowLabel, array $columns, array $rows, array $tones = []): array
     {
         return [
             'type' => 'table',
             'caption' => $caption,
             'columns' => array_map(fn (string $key, string $label) => ['key' => $key, 'label' => $label], array_keys($columns), $columns),
-            'rows' => array_map(fn (array $cells, int $i) => ['label' => "{$rowLabel} ".($i + 1), 'cells' => $cells], $rows, array_keys($rows)),
+            // Kyle, 2026-12-08: a row's tones (cell key => status tone) show those cells as badges.
+            'rows' => array_map(fn (array $cells, int $i) => [
+                'label' => "{$rowLabel} ".($i + 1),
+                'cells' => $cells,
+                ...(($tones[$i] ?? []) !== [] ? ['tones' => $tones[$i]] : []),
+            ], $rows, array_keys($rows)),
             'empty' => $rows === [] ? self::NONE : null,
         ];
     }

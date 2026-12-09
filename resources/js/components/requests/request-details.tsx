@@ -1,5 +1,7 @@
+import { StatusPill } from '@/components/ui/status-pill';
 import { rowLink } from '@/lib/row-link';
 import { cn } from '@/lib/utils';
+import { type StatusTone } from '@/types/cases';
 import { type RequestSummaryView, type SummaryBlock, type SummaryFieldsBlock, type SummaryTableBlock } from '@/types/summary';
 import { ChevronDown, NotebookText, TriangleAlert } from 'lucide-react';
 import { Fragment, type ReactNode, useId, useState } from 'react';
@@ -109,27 +111,8 @@ function Section({ id, section }: { id: string; section: SummarySection }) {
     // A table gets its own caption line when the card holds anything besides it.
     const captioned = blocks.length > 1;
 
-    let meta: string | null = null;
-    if (AWARD_COUNT in awards.taken) {
-        const n = awards.taken[AWARD_COUNT];
-        meta = `${n} ${n === '1' ? 'Supplier' : 'Suppliers'}`;
-        if (present(awards.taken[AWARD_TOTAL])) {
-            meta += ` · Total ${awards.taken[AWARD_TOTAL]}`;
-        }
-    } else if (Object.keys(orderNotes.taken).length > 0) {
-        const count = tables.reduce((sum, t) => sum + t.rows.length, 0);
-        meta = `${count} ${count === 1 ? 'Order' : 'Orders'}`;
-    } else if (section.key === 'stock') {
-        const items = tables.find((t) => t.caption === 'Stock Items');
-        const location = blocks
-            .filter(isFields)
-            .flatMap((b) => b.items)
-            .find((i) => i.label === 'Location')?.value;
-        meta = [items ? `${items.rows.length} ${items.rows.length === 1 ? 'Stock Item' : 'Stock Items'}` : null, present(location) ? location : null]
-            .filter(Boolean)
-            .join(' · ');
-    }
-    const headerNote = meta || (expandable && !captioned ? ROW_HINT : null);
+    // The server's line (RequestSummary::meta), else the row hint.
+    const headerNote = section.meta || (expandable && !captioned ? ROW_HINT : null);
 
     return (
         <section id={id} aria-labelledby={headingId} className="min-w-0 space-y-2">
@@ -313,7 +296,7 @@ function DetailTable({ table, captioned }: { table: SummaryTableBlock; captioned
                                                     </th>
                                                 ) : (
                                                     <td key={column.key} className="tabular-nums">
-                                                        {row.cells[column.key]}
+                                                        <Cell value={row.cells[column.key]} tone={row.tones?.[column.key]} />
                                                     </td>
                                                 ),
                                             )}
@@ -338,7 +321,12 @@ function DetailTable({ table, captioned }: { table: SummaryTableBlock; captioned
                                         {expandable && (
                                             <tr id={detailsId} className={cn('bg-base-200/25 print:table-row', isOpen ? 'table-row' : 'hidden')}>
                                                 <td colSpan={main.length + 2} className="p-4">
-                                                    <DetailsTable caption={`Details: ${name}`} columns={details} cells={row.cells} />
+                                                    <DetailsTable
+                                                        caption={`Details: ${name}`}
+                                                        columns={details}
+                                                        cells={row.cells}
+                                                        tones={row.tones}
+                                                    />
                                                 </td>
                                             </tr>
                                         )}
@@ -357,10 +345,12 @@ function DetailsTable({
     caption,
     columns,
     cells,
+    tones,
 }: {
     caption: string;
     columns: { key: string; label: string }[];
     cells: Record<string, string>;
+    tones?: Record<string, StatusTone>;
 }): ReactNode {
     return (
         <div className="border-accent bg-base-100 rounded-field max-w-full overflow-x-auto border">
@@ -379,7 +369,7 @@ function DetailsTable({
                     <tr>
                         {columns.map((column) => (
                             <td key={column.key} className="break-words whitespace-pre-line tabular-nums">
-                                {cells[column.key]}
+                                <Cell value={cells[column.key]} tone={tones?.[column.key]} />
                             </td>
                         ))}
                     </tr>
@@ -387,4 +377,9 @@ function DetailsTable({
             </table>
         </div>
     );
+}
+
+/** A cell the server gave a tone (delivery status, days to expiry) shows as a status badge. */
+function Cell({ value, tone }: { value: string | undefined; tone?: StatusTone }) {
+    return tone && value ? <StatusPill label={value} tone={tone} /> : <>{value}</>;
 }
