@@ -1,4 +1,4 @@
-import { CaseActions, formatDay, hardcopyText } from '@/components/cases/case-actions';
+import { CaseActions, formatDay } from '@/components/cases/case-actions';
 import { CaseTimeline } from '@/components/cases/case-timeline';
 import { CaseEndedAlert, EndCasePanel } from '@/components/cases/end-case';
 import { ExpiryFlag } from '@/components/cases/expiry-flag';
@@ -313,7 +313,6 @@ export default function CaseShow({
         ['Procurement Type', detail.procurement_type ?? '—'],
         ['Current Holder', detail.holder_label ?? '—'],
         ['Submitted', formatDate(detail.submitted_at)],
-        ...(queryOnly ? [] : ([['Hardcopy', hardcopyText(hardcopy)]] as [string, string][])),
         ...(detail.file_no ? ([['File Number', detail.file_no, true]] as [string, string, boolean][]) : []),
     ];
 
@@ -475,29 +474,29 @@ export default function CaseShow({
 
                             <Tabs tabs={tabs} active={active} onSelect={show} label="Case sections" className="border-base-300 capitalize" />
 
-                            {/* Kyle, 2026-12-08 (his spec, "Summary strip"): the case facts in one card under the tabs. */}
-                            <section
-                                aria-label="Case summary"
-                                className="card bg-base-100 border-base-300 border-l-secondary border border-l-4 shadow-lg"
-                            >
-                                <dl className="card-body grid grid-cols-2 gap-x-6 gap-y-3 p-4 sm:grid-cols-3 xl:grid-cols-6">
-                                    {facts.map(([label, value, mono]) => (
-                                        <div key={label} className="min-w-0">
-                                            <dt className="text-base-content/70 text-xs font-semibold tracking-wide uppercase">{label}</dt>
-                                            <dd
-                                                className={mono ? 'mt-1 truncate font-mono text-sm font-medium' : 'mt-1 truncate text-sm font-medium'}
-                                                title={value}
-                                            >
-                                                {label === 'Hardcopy' && !hardcopy ? (
-                                                    <span className="badge badge-sm badge-soft badge-warning font-semibold">{value}</span>
-                                                ) : (
-                                                    value
-                                                )}
-                                            </dd>
-                                        </div>
-                                    ))}
-                                </dl>
-                            </section>
+                            {/* Kyle, 2026-12-08 (his spec, "Summary strip"): the case facts in one card, on Request Details only (no hardcopy line). */}
+                            {active === 'details' && (
+                                <section
+                                    aria-label="Case summary"
+                                    className="card bg-base-100 border-base-300 border-l-secondary border border-l-4 shadow-lg"
+                                >
+                                    <dl className="card-body grid grid-cols-2 gap-x-6 gap-y-3 p-4 sm:grid-cols-3 xl:grid-cols-6">
+                                        {facts.map(([label, value, mono]) => (
+                                            <div key={label} className="min-w-0">
+                                                <dt className="text-base-content/70 text-xs font-semibold tracking-wide uppercase">{label}</dt>
+                                                <dd
+                                                    className={
+                                                        mono ? 'mt-1 truncate font-mono text-sm font-medium' : 'mt-1 truncate text-sm font-medium'
+                                                    }
+                                                    title={value}
+                                                >
+                                                    {value}
+                                                </dd>
+                                            </div>
+                                        ))}
+                                    </dl>
+                                </section>
+                            )}
 
                             <div
                                 role="tabpanel"
