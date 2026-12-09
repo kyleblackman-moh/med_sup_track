@@ -53,3 +53,10 @@ it('opens rows from a stretched arrow button and prints every details row open',
         ->toContain('print:table-row')
         ->not->toContain('even:bg-');
 });
+
+it('shows the quotations table only, and no case facts card on the case page', function () {
+    $case = file_get_contents(__DIR__.'/../../resources/js/pages/cases/show.tsx');
+
+    expect(requestDetailsSource())->toContain("section.key === 'quotation_comparison' ? orderNotes.rest.filter(isTable)")
+        ->and($case)->not->toContain('aria-label="Case summary"');
+});

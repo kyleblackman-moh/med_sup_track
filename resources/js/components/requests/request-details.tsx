@@ -101,7 +101,9 @@ function Section({ id, section }: { id: string; section: SummarySection }) {
     const notes = takeFields(reference.rest, NOTE_FIELDS);
     const awards = takeFields(notes.rest, [AWARD_COUNT, AWARD_TOTAL]);
     const orderNotes = takeFields(awards.rest, ORDER_NOTES);
-    const blocks = orderNotes.rest;
+    // Kyle, 2026-12-08 (his Calm picture): Quotation Comparison is the quotations table only;
+    // the RFQ and price fields stay on the review page and the print form.
+    const blocks = section.key === 'quotation_comparison' ? orderNotes.rest.filter(isTable) : orderNotes.rest;
 
     const chip = reference.taken[CONTRACT_REFERENCE];
     const noteValues = NOTE_FIELDS.filter((label) => label in notes.taken);

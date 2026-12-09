@@ -107,10 +107,6 @@ type TabId = 'tracking' | RequisitionTab | 'queries' | 'history';
 
 const TZ = 'America/Port_of_Spain';
 
-function formatDate(iso: string | null): string {
-    return iso ? new Date(iso).toLocaleDateString('en-TT', { timeZone: TZ, day: 'numeric', month: 'short', year: 'numeric' }) : '—';
-}
-
 function formatDateTime(iso: string | null): string {
     return iso ? new Date(iso).toLocaleString('en-TT', { timeZone: TZ, dateStyle: 'medium', timeStyle: 'short' }) : '—';
 }
@@ -330,13 +326,6 @@ export default function CaseShow({
     const heading = queryOnly ? title : itemName?.trim() || title;
     const showDin = !queryOnly && din !== null && din.trim() !== '' && itemName?.trim();
     const canRaiseQuery = !queryOnly && queries.raise !== null;
-    const facts: [string, string, boolean?][] = [
-        ['Organisation', detail.organisation ?? '—'],
-        ['Procurement Type', detail.procurement_type ?? '—'],
-        ['Current Holder', detail.holder_label ?? '—'],
-        ['Submitted', formatDate(detail.submitted_at)],
-        ...(detail.file_no ? ([['File Number', detail.file_no, true]] as [string, string, boolean][]) : []),
-    ];
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -500,29 +489,7 @@ export default function CaseShow({
 
                             <Tabs tabs={tabs} active={active} onSelect={show} label="Case sections" className="border-base-300 capitalize" />
 
-                            {/* Kyle, 2026-12-08 (his spec, "Summary strip"): the case facts in one card, on Request Details only (no hardcopy line). */}
-                            {active === 'details' && (
-                                <section
-                                    aria-label="Case summary"
-                                    className="card bg-base-100 border-base-300 border-l-secondary border border-l-4 shadow-lg"
-                                >
-                                    <dl className="card-body grid grid-cols-2 gap-x-6 gap-y-3 p-4 sm:grid-cols-3 xl:grid-cols-6">
-                                        {facts.map(([label, value, mono]) => (
-                                            <div key={label} className="min-w-0">
-                                                <dt className="text-base-content/70 text-xs font-semibold tracking-wide uppercase">{label}</dt>
-                                                <dd
-                                                    className={
-                                                        mono ? 'mt-1 truncate font-mono text-sm font-medium' : 'mt-1 truncate text-sm font-medium'
-                                                    }
-                                                    title={value}
-                                                >
-                                                    {value}
-                                                </dd>
-                                            </div>
-                                        ))}
-                                    </dl>
-                                </section>
-                            )}
+                            {/* Kyle, 2026-12-08: no case facts card on Request Details (his Calm picture). */}
 
                             <div
                                 role="tabpanel"
