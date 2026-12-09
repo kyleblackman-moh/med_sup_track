@@ -38,6 +38,7 @@ it('reads the labels and column keys the server sends', function () {
 it('opens the RFQ band and every specs row in print', function () {
     expect(quotationComparisonSource())->toContain('print:grid')
         ->toContain('print:table-row')
+        ->toContain('rowLink')
         ->toContain('aria-expanded={rfqOpen}')
         ->toContain('aria-expanded={open}');
 });

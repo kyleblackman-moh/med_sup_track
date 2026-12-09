@@ -1,3 +1,4 @@
+import { rowLink } from '@/lib/row-link';
 import { cn } from '@/lib/utils';
 import { type SummaryBlock, type SummaryFieldsBlock, type SummaryTableBlock } from '@/types/summary';
 import { ChevronDown, ListChecks } from 'lucide-react';
@@ -15,18 +16,20 @@ const RFQ_FIELDS: [string, string][] = [
     ['Basis of Recommendation', 'Basis of Rec.'],
 ];
 
-/** The specs drawer under a quotation row: the server's column key and its label. */
-const SPEC_COLUMNS: [string, string][] = [
+/** Kyle, 2026-12-08: the details table under a quotation row: the server's column key and its label. */
+const DETAIL_COLUMNS: [string, string][] = [
     ['subtotal', 'Subtotal'],
-    ['vat_rate', 'VAT %'],
     ['vat', 'VAT'],
     ['ex_stock', 'Ex Stock'],
+    ['brand', 'Brand'],
     ['manufacturer', 'Manufacturer'],
     ['country_of_origin', 'Country of Origin'],
     ['country_of_manufacture', 'Country of Manufacture'],
     ['remarks', 'Remarks'],
-    ['reason', 'Reason for Justification'],
 ];
+
+/** The teal header cell shared by the overview and details tables. */
+const HEAD_CELL = 'whitespace-nowrap';
 
 const LABEL = 'text-base-content/70 text-xs font-semibold tracking-wide uppercase';
 
@@ -65,8 +68,9 @@ function StripItem({ label, children }: { label: string; children: ReactNode }) 
  * Kyle, 2026-12-08: the Quotation Comparison on the case page's Request Details.
  * The header's RFQ Details button opens the five RFQ fields in a tinted band; a
  * four-part decision strip (recommended supplier, unit price with the tender
- * and previous prices, total incl. VAT, price variance); a six-column table
- * whose Specs button opens the rest of each row underneath; Notes on Bid in
+ * and previous prices, total incl. VAT, price variance); the streamlined
+ * table (No., Supplier, Qty, Unit Price, Total Price, Lead Time) whose row
+ * click opens the full quotation in a table underneath; Notes on Bid in
  * one quiet footer line. Every value is the server's display text; in print
  * the band and every specs row show open.
  */
@@ -98,7 +102,10 @@ export function QuotationComparison({ blocks, heading }: { blocks: SummaryBlock[
     return (
         <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-                {heading}
+                <div className="min-w-0">
+                    {heading}
+                    <p className="text-base-content/70 text-sm print:hidden">Click a row or its arrow to view the full quotation details.</p>
+                </div>
                 <button
                     type="button"
                     className="btn btn-sm bg-base-100 border-base-300 capitalize print:hidden"
@@ -155,25 +162,33 @@ export function QuotationComparison({ blocks, heading }: { blocks: SummaryBlock[
                 (table.rows.length === 0 ? (
                     <p className="text-base-content/70 text-sm">{table.empty}</p>
                 ) : (
+                    // Kyle, 2026-12-08 (streamlined): No., Supplier, Qty, Unit Price, Total Price, Lead Time; a click on the
+                    // row (the arrow button stretched over it, rowLink) opens the full quotation in a table underneath.
                     <div className="border-base-300 rounded-box max-w-full overflow-x-auto border print:overflow-visible">
-                        <table className="table-sm table">
+                        <table className="table">
                             <caption className="sr-only">{table.caption}</caption>
                             <thead>
                                 <tr className="bg-secondary text-secondary-content text-xs font-semibold tracking-wide uppercase">
-                                    <th scope="col">Supplier</th>
-                                    <th scope="col">Recommended</th>
-                                    <th scope="col" className="text-right">
+                                    <th scope="col" className={HEAD_CELL}>
+                                        No.
+                                    </th>
+                                    <th scope="col" className={HEAD_CELL}>
+                                        Supplier
+                                    </th>
+                                    <th scope="col" className={HEAD_CELL}>
                                         Qty
                                     </th>
-                                    <th scope="col" className="text-right">
+                                    <th scope="col" className={HEAD_CELL}>
                                         Unit Price
                                     </th>
-                                    <th scope="col" className="text-right">
-                                        Total (Incl. VAT)
+                                    <th scope="col" className={HEAD_CELL}>
+                                        Total Price
                                     </th>
-                                    <th scope="col">Lead Time</th>
-                                    <th scope="col">
-                                        <span className="sr-only">Specs</span>
+                                    <th scope="col" className={HEAD_CELL}>
+                                        Lead Time
+                                    </th>
+                                    <th scope="col" className={cn(HEAD_CELL, 'text-right')}>
+                                        Details
                                     </th>
                                 </tr>
                             </thead>
@@ -181,60 +196,70 @@ export function QuotationComparison({ blocks, heading }: { blocks: SummaryBlock[
                                 {table.rows.map((row, i) => {
                                     const c = row.cells;
                                     const open = openRows.has(i);
-                                    const specsId = `${bandId}-specs-${i}`;
-                                    const sub = [c.brand, c.country_of_origin].filter(present).join(' · ');
+                                    const detailsId = `${bandId}-details-${i}`;
 
                                     return (
                                         <Fragment key={row.label}>
-                                            <tr className={cn(i % 2 === 1 && 'bg-accent/30')}>
-                                                <th scope="row" className="min-w-40 text-left font-normal">
-                                                    <span className="block font-semibold">{c.supplier_name ?? EMPTY}</span>
-                                                    {sub && <span className="text-base-content/70 block text-xs">{sub}</span>}
-                                                </th>
-                                                <td>
-                                                    {c.recommended === 'Yes' ? (
-                                                        <span className="badge badge-sm badge-secondary font-semibold">Recommended</span>
-                                                    ) : (
-                                                        <span className="text-base-content/50">{EMPTY}</span>
+                                            <tr
+                                                className={cn(
+                                                    'border-base-300 hover:bg-selected focus-within:bg-selected relative transition-colors',
+                                                    i % 2 === 1 && 'bg-accent/30',
+                                                )}
+                                            >
+                                                <td className="font-mono text-sm tabular-nums">{i + 1}</td>
+                                                <th scope="row" className="text-left font-semibold whitespace-nowrap">
+                                                    {c.supplier_name ?? EMPTY}
+                                                    {c.recommended === 'Yes' && (
+                                                        <span className="badge badge-sm badge-secondary ms-2 font-semibold">Recommended</span>
                                                     )}
-                                                </td>
-                                                <td className="text-right tabular-nums">{c.quantity_offered ?? EMPTY}</td>
-                                                <td className="text-right tabular-nums">{c.unit_price ?? EMPTY}</td>
-                                                <td className="text-right font-semibold tabular-nums">{c.total_price ?? EMPTY}</td>
-                                                <td className="whitespace-nowrap">{c.lead_time_days ?? EMPTY}</td>
+                                                </th>
+                                                <td className="whitespace-nowrap tabular-nums">{c.quantity_offered ?? EMPTY}</td>
+                                                <td className="whitespace-nowrap tabular-nums">{c.unit_price ?? EMPTY}</td>
+                                                <td className="font-semibold whitespace-nowrap tabular-nums">{c.total_price ?? EMPTY}</td>
+                                                <td className="whitespace-nowrap tabular-nums">{c.lead_time_days ?? EMPTY}</td>
                                                 <td className="text-right print:hidden">
                                                     <button
                                                         type="button"
-                                                        className="btn btn-ghost btn-xs capitalize"
+                                                        className={cn('btn btn-sm btn-square bg-base-100 border-base-300 text-primary', rowLink)}
                                                         aria-expanded={open}
-                                                        aria-controls={specsId}
+                                                        aria-controls={detailsId}
+                                                        aria-label={`${open ? 'Hide' : 'Show'} full quotation details for ${c.supplier_name ?? row.label}`}
                                                         onClick={() => toggleRow(i)}
                                                     >
-                                                        Specs
-                                                        <span className="sr-only"> for {c.supplier_name ?? row.label}</span>
                                                         <ChevronDown
-                                                            className={cn('size-3.5 motion-safe:transition-transform', open && 'rotate-180')}
+                                                            className={cn('size-4 motion-safe:transition-transform', open && 'rotate-180')}
                                                             aria-hidden="true"
                                                         />
                                                     </button>
                                                 </td>
                                             </tr>
-                                            <tr id={specsId} className={cn('bg-base-200 print:table-row', open ? 'table-row' : 'hidden')}>
-                                                <td colSpan={7}>
-                                                    <dl className="grid gap-x-6 gap-y-3 py-1 sm:grid-cols-3 xl:grid-cols-5">
-                                                        <div className="min-w-0">
-                                                            <dt className={LABEL}>Row</dt>
-                                                            <dd className="mt-0.5 text-sm">{row.label}</dd>
-                                                        </div>
-                                                        {SPEC_COLUMNS.map(([key, label]) => (
-                                                            <div key={key} className="min-w-0">
-                                                                <dt className={LABEL}>{label}</dt>
-                                                                <dd className="mt-0.5 text-sm break-words whitespace-pre-line tabular-nums">
-                                                                    {c[key] ?? EMPTY}
-                                                                </dd>
-                                                            </div>
-                                                        ))}
-                                                    </dl>
+                                            <tr id={detailsId} className={cn('print:table-row', open ? 'table-row' : 'hidden')}>
+                                                <td colSpan={7} className="p-4">
+                                                    <div className="border-base-300 rounded-field max-w-full overflow-x-auto border">
+                                                        <table className="table">
+                                                            <caption className="sr-only">
+                                                                Full quotation details: {c.supplier_name ?? row.label}
+                                                            </caption>
+                                                            <thead>
+                                                                <tr className="bg-secondary text-secondary-content text-xs font-semibold tracking-wide uppercase">
+                                                                    {DETAIL_COLUMNS.map(([key, label]) => (
+                                                                        <th key={key} scope="col" className={HEAD_CELL}>
+                                                                            {label}
+                                                                        </th>
+                                                                    ))}
+                                                                </tr>
+                                                            </thead>
+                                                            <tbody>
+                                                                <tr>
+                                                                    {DETAIL_COLUMNS.map(([key]) => (
+                                                                        <td key={key} className="break-words whitespace-pre-line tabular-nums">
+                                                                            {c[key] ?? EMPTY}
+                                                                        </td>
+                                                                    ))}
+                                                                </tr>
+                                                            </tbody>
+                                                        </table>
+                                                    </div>
                                                 </td>
                                             </tr>
                                         </Fragment>
