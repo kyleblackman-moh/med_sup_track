@@ -9,8 +9,13 @@ import { useEffect } from 'react';
  */
 export function useCanonicalUrl(path: string) {
     useEffect(() => {
-        if (window.location.pathname !== path) {
-            router.replace({ url: path + window.location.search + window.location.hash, preserveScroll: true, preserveState: true });
-        }
+        // Next tick: on a full page load this effect runs before Inertia's router has its page, and replace() would crash.
+        const timer = window.setTimeout(() => {
+            if (window.location.pathname !== path) {
+                router.replace({ url: path + window.location.search + window.location.hash, preserveScroll: true, preserveState: true });
+            }
+        }, 0);
+
+        return () => window.clearTimeout(timer);
     }, [path]);
 }

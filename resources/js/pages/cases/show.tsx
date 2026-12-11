@@ -6,7 +6,7 @@ import { CaseEndedAlert, EndCasePanel } from '@/components/cases/end-case';
 import { ExpiryFlag } from '@/components/cases/expiry-flag';
 import { FileJourney } from '@/components/cases/file-journey';
 import { FundingFigures, type FundingSummary } from '@/components/cases/funding-figures';
-import { HardcopyQuestion } from '@/components/cases/hardcopy-question';
+import { HardcopyQuestion, HardcopyUpload } from '@/components/cases/hardcopy-question';
 import { NextStepCard } from '@/components/cases/next-step-card';
 import { PriorityBadge, PriorityPicker } from '@/components/cases/priority-panel';
 import { QueriesPanel, RaiseQueryDialog } from '@/components/cases/queries-panel';
@@ -20,6 +20,7 @@ import { type TabItem, Tabs } from '@/components/ui/tabs';
 import { useCanonicalUrl } from '@/hooks/use-canonical-url';
 import AppLayout from '@/layouts/app-layout';
 import { caseTitle } from '@/lib/case-title';
+import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
 import {
     type AssignmentEntry,
@@ -327,7 +328,7 @@ export default function CaseShow({
     }, [panelOpen]);
 
     // Kyle, 2026-12-08: once the header has scrolled out of view, a Back to Top button
-    // shows at the bottom right (the Next Step button no longer floats).
+    // shows at the bottom left (the Next Step button no longer floats).
     useEffect(() => {
         const anchor = anchorRef.current;
         if (!anchor || typeof IntersectionObserver === 'undefined') {
@@ -384,84 +385,90 @@ export default function CaseShow({
 
             <div className="flex min-w-0 flex-1 flex-col">
                 <div className="flex min-w-0 flex-col">
-                    {/* Kyle, 2026-12-08 (his spec, 4.3): the item, its DIN and status; the priority below; Raise Query and the Next Step on the right. */}
+                    {/* Kyle, 2026-12-11: what the case is on the left, who acts next on the right; the CMO's controls in a card below. */}
                     <header ref={anchorRef} className="px-4 pt-4 lg:px-6">
-                        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-                            <div className="min-w-0 space-y-3">
-                                <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                                    <h1 className="font-display text-2xl font-bold">{heading}</h1>
-                                    {showDin && (
-                                        <span className="badge badge-sm bg-accent text-accent-content border-accent font-mono font-semibold">
-                                            DIN {din}
-                                        </span>
-                                    )}
-                                    <StatusPill
-                                        label={detail.status_label}
-                                        tone={detail.status_tone}
-                                        resubmitted={detail.resubmitted}
-                                        className="capitalize"
-                                    />
-                                </div>
-                                {/* Kyle, 2026-12-08: the CMO picks the priority right here; everyone else sees the badge. */}
-                                <div className="flex flex-wrap items-start gap-x-10 gap-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+                            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+                                <h1 className="font-display text-2xl font-bold">{heading}</h1>
+                                {showDin && (
+                                    <span className="badge badge-sm bg-accent text-accent-content border-accent font-mono font-semibold">
+                                        DIN {din}
+                                    </span>
+                                )}
+                            </div>
+                            <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
+                                <StatusPill
+                                    label={detail.status_label}
+                                    tone={detail.status_tone}
+                                    resubmitted={detail.resubmitted}
+                                    className="capitalize"
+                                />
+                                {(canRaiseQuery || hasNextStep) && (
+                                    <div className="flex flex-wrap items-center gap-2 print:hidden">
+                                        {canRaiseQuery && (
+                                            <button
+                                                type="button"
+                                                className="btn btn-sm bg-base-100 border-base-300 capitalize active:scale-[0.97]"
+                                                aria-haspopup="dialog"
+                                                onClick={() => setRaiseOpen(true)}
+                                            >
+                                                <MessagesSquare className="size-4" aria-hidden="true" />
+                                                Raise Query
+                                            </button>
+                                        )}
+                                        {hasNextStep && (
+                                            <div className="flex min-h-9 items-center">
+                                                <div className="aura text-base-100 shadow-none before:hidden after:hidden print:hidden">
+                                                    <button
+                                                        ref={triggerRef}
+                                                        type="button"
+                                                        className="btn btn-primary btn-sm hover:bg-secondary hover:border-secondary capitalize shadow-none active:scale-[0.97]"
+                                                        aria-haspopup="dialog"
+                                                        aria-expanded={panelOpen}
+                                                        aria-controls={NEXT_STEP_PANEL}
+                                                        onClick={() => setPanelOpen(true)}
+                                                    >
+                                                        <Signpost className="size-4" aria-hidden="true" />
+                                                        {actionLabel}
+                                                        <ArrowRight className="size-4" aria-hidden="true" />
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        {guided && flow ? (
+                            <section
+                                aria-label="Priority and hardcopy"
+                                className="card card-border border-base-300 bg-base-100 @container mt-4 print:hidden"
+                            >
+                                <div className="card-body grid gap-x-6 gap-y-4 p-4 @4xl:grid-cols-3">
                                     {can.set_priority ? (
                                         <PriorityPicker caseId={detail.id} current={detail.priority ?? null} options={priority_options} />
                                     ) : (
                                         <PriorityBadge priority={detail.priority} />
                                     )}
-                                    {guided && flow && (
-                                        <HardcopyQuestion caseId={detail.id} flow={flow} hardcopy={hardcopy} canRecord={can.record_hardcopy} />
+                                    <HardcopyQuestion caseId={detail.id} flow={flow} hardcopy={hardcopy} canRecord={can.record_hardcopy} />
+                                    <HardcopyUpload caseId={detail.id} flow={flow} canRecord={can.record_hardcopy} />
+                                </div>
+                            </section>
+                        ) : (
+                            // Kyle, 2026-12-08: the CMO picks the priority right here; everyone else sees the badge.
+                            (can.set_priority || detail.priority) && (
+                                <div className="mt-3">
+                                    {can.set_priority ? (
+                                        <PriorityPicker caseId={detail.id} current={detail.priority ?? null} options={priority_options} />
+                                    ) : (
+                                        <PriorityBadge priority={detail.priority} />
                                     )}
                                 </div>
-                            </div>
-                            {(canRaiseQuery || hasNextStep) && (
-                                <div className="flex flex-wrap items-center gap-2 print:hidden">
-                                    {canRaiseQuery && (
-                                        <button
-                                            type="button"
-                                            className="btn btn-sm bg-base-100 border-base-300 capitalize active:scale-[0.97]"
-                                            aria-haspopup="dialog"
-                                            onClick={() => setRaiseOpen(true)}
-                                        >
-                                            <MessagesSquare className="size-4" aria-hidden="true" />
-                                            Raise Query
-                                        </button>
-                                    )}
-                                    {hasNextStep && (
-                                        <div className="flex min-h-9 items-center">
-                                            <div className="aura text-base-100 shadow-none before:hidden after:hidden print:hidden">
-                                                <button
-                                                    ref={triggerRef}
-                                                    type="button"
-                                                    className="btn btn-primary btn-sm hover:bg-secondary hover:border-secondary capitalize shadow-none active:scale-[0.97]"
-                                                    aria-haspopup="dialog"
-                                                    aria-expanded={panelOpen}
-                                                    aria-controls={NEXT_STEP_PANEL}
-                                                    onClick={() => setPanelOpen(true)}
-                                                >
-                                                    <Signpost className="size-4" aria-hidden="true" />
-                                                    {actionLabel}
-                                                    <ArrowRight className="size-4" aria-hidden="true" />
-                                                </button>
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
-                            )}
-                        </div>
+                            )
+                        )}
                         <ExpiryFlag flag={detail.expiry_flag} variant="alert" className="mt-3" />
                     </header>
-
-                    {floating && (
-                        <button
-                            type="button"
-                            className="btn btn-primary btn-sm hover:bg-secondary hover:border-secondary fixed end-6 bottom-6 z-30 capitalize shadow-lg motion-safe:transition-opacity motion-safe:starting:opacity-0 print:hidden"
-                            onClick={backToTop}
-                        >
-                            <ArrowUp className="size-4" aria-hidden="true" />
-                            Back to Top
-                        </button>
-                    )}
 
                     <div className="min-w-0 flex-1 px-4 py-4 lg:px-6">
                         <div className="flex min-w-0 flex-col gap-4">
@@ -660,10 +667,29 @@ export default function CaseShow({
                             )}
                         </div>
                     </div>
+
+                    {/* Kyle, 2026-12-11: on the left, beside the menu. It keeps its own row at the end of the page, so it never covers Next. */}
+                    <button
+                        type="button"
+                        className={cn(
+                            'btn btn-primary btn-sm hover:bg-secondary hover:border-secondary sticky bottom-6 z-10 mb-4 ml-4 self-start capitalize shadow-lg lg:ml-6 print:hidden',
+                            !floating && 'invisible',
+                        )}
+                        onClick={backToTop}
+                    >
+                        <ArrowUp className="size-4" aria-hidden="true" />
+                        Back to Top
+                    </button>
                 </div>
 
                 {guided && flow && answering && (
-                    <AnswerVendorDialog caseId={detail.id} reference={detail.reference_no} flow={flow} onClose={() => setAnswering(false)} />
+                    <AnswerVendorDialog
+                        caseId={detail.id}
+                        reference={detail.reference_no}
+                        flow={flow}
+                        canRecordHardcopy={can.record_hardcopy}
+                        onClose={() => setAnswering(false)}
+                    />
                 )}
                 {flow?.can_replace_letter && replacing && <ReplaceLetterDialog caseId={detail.id} flow={flow} onClose={() => setReplacing(false)} />}
 

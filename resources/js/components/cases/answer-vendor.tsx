@@ -1,3 +1,4 @@
+import { HardcopyUpload } from '@/components/cases/hardcopy-question';
 import { MessageField } from '@/components/cases/queries-panel';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
@@ -81,15 +82,19 @@ export function AnswerVendorDialog({
     caseId,
     reference,
     flow,
+    canRecordHardcopy,
     onClose,
 }: {
     caseId: string;
     reference: string | null;
     flow: CaseFlow;
+    canRecordHardcopy: boolean;
     onClose: () => void;
 }) {
     const [kind, setKind] = useState<'letter' | 'query' | null>(null);
     const [choosing, setChoosing] = useState(false);
+    // A second request would cut off a scan still uploading, so the choices wait for it.
+    const [uploading, setUploading] = useState(false);
     const letter = useForm<{ file: File | null; letter_date: string }>({ file: null, letter_date: flow.today });
     const query = useForm({ subject: '', body: '' });
     const processing = letter.processing || query.processing;
@@ -129,7 +134,7 @@ export function AnswerVendorDialog({
                 : 'Query Vendor';
 
     return (
-        <Dialog open onOpenChange={(open) => !open && !processing && onClose()}>
+        <Dialog open onOpenChange={(open) => !open && !processing && !uploading && onClose()}>
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle>{title}</DialogTitle>
@@ -137,15 +142,29 @@ export function AnswerVendorDialog({
                 </DialogHeader>
 
                 {kind === null && (
-                    <div className="grid gap-3">
-                        <button type="button" className="btn btn-primary h-auto justify-start gap-3 py-4 text-left" onClick={() => setKind('letter')}>
+                    <div className="grid min-w-0 grid-cols-1 gap-3">
+                        <div className="border-base-300 rounded-box mb-1 border p-3">
+                            <HardcopyUpload
+                                caseId={caseId}
+                                flow={flow}
+                                canRecord={canRecordHardcopy}
+                                idPrefix="complete-hardcopy"
+                                onBusy={setUploading}
+                            />
+                        </div>
+                        <button
+                            type="button"
+                            className="btn btn-primary h-auto justify-start gap-3 py-4 text-left"
+                            disabled={uploading}
+                            onClick={() => setKind('letter')}
+                        >
                             <FileUp className="size-5 shrink-0" aria-hidden="true" />
                             <span className="capitalize">Upload Non-Objection Letter</span>
                         </button>
                         <button
                             type="button"
                             className="btn btn-outline h-auto justify-start gap-3 py-4 text-left"
-                            disabled={!flow.can_query}
+                            disabled={!flow.can_query || uploading}
                             aria-describedby={flow.can_query ? undefined : 'query-unavailable'}
                             onClick={() => setKind('query')}
                         >

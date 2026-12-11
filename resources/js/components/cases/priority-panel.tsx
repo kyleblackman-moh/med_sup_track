@@ -1,8 +1,8 @@
 import InputError from '@/components/input-error';
+import { SegmentedToggle } from '@/components/ui/segmented-toggle';
 import { cn } from '@/lib/utils';
 import { type CasePriority } from '@/types/cases';
 import { router, usePage } from '@inertiajs/react';
-import { Check } from 'lucide-react';
 import { useState } from 'react';
 
 /** The server's priority tone (CasePriority::tone) to static badge classes. */
@@ -25,19 +25,18 @@ export function PriorityBadge({ priority, className }: { priority: CasePriority 
     );
 }
 
-/** Kyle, 2026-12-10: more pronounced. Each option carries its colour (the server's tone), full strength once chosen. */
-const PRIORITY_BUTTON: Record<string, { plain: string; chosen: string }> = {
-    error: { plain: 'btn-soft btn-error', chosen: 'btn-error' },
-    warning: { plain: 'btn-soft btn-warning', chosen: 'btn-warning' },
-    info: { plain: 'btn-soft btn-info', chosen: 'btn-info' },
+/** The chosen option wears its colour (the server's tone); the others stay neutral (Kyle, 2026-12-11). */
+const PRIORITY_CHOSEN: Record<string, string> = {
+    error: 'btn-error',
+    warning: 'btn-warning',
+    info: 'btn-info',
 };
 
 /**
  * Kyle, 2026-12-08: the CMO sets the application's priority from the top of
- * the case page: Critical, Vital or Essential as one button group; a click
+ * the case page: Critical, Essential or Vital as one button group; a click
  * saves it (case.set_priority; shown only when the server allows it, and the
- * server checks again). Kyle, 2026-12-10: bold colours; the chosen one is solid
- * with a tick (never colour alone).
+ * server checks again).
  */
 export function PriorityPicker({ caseId, current, options }: { caseId: string; current: CasePriority | null; options: CasePriority[] }) {
     const [saving, setSaving] = useState<string | null>(null);
@@ -52,39 +51,16 @@ export function PriorityPicker({ caseId, current, options }: { caseId: string; c
     };
 
     return (
-        <div
-            role="group"
-            aria-labelledby="case-priority-label"
-            aria-describedby={error ? 'case-priority-error' : undefined}
-            className="flex flex-wrap items-center gap-2"
+        <SegmentedToggle
+            id="case-priority"
+            label="Priority"
+            options={options.map((option) => ({ value: option.value, label: option.label, chosenClass: PRIORITY_CHOSEN[option.tone] }))}
+            value={current?.value ?? null}
+            saving={saving}
+            onChange={choose}
+            describedBy={error ? 'case-priority-error' : undefined}
         >
-            <span id="case-priority-label" className="text-sm font-semibold capitalize">
-                Priority
-            </span>
-            {/* Kyle, 2026-12-09: one rounded, bordered group with dividers between the three. */}
-            <div className="join border-accent divide-accent rounded-field divide-x border">
-                {options.map((option) => {
-                    const chosen = option.value === current?.value;
-
-                    return (
-                        <button
-                            key={option.value}
-                            type="button"
-                            aria-pressed={chosen}
-                            disabled={saving !== null}
-                            onClick={() => choose(option.value)}
-                            className={cn(
-                                'btn btn-sm join-item border-0 font-bold capitalize',
-                                PRIORITY_BUTTON[option.tone]?.[chosen ? 'chosen' : 'plain'] ?? (chosen ? 'btn-primary' : 'btn-ghost'),
-                            )}
-                        >
-                            {chosen && <Check className="size-4" aria-hidden="true" />}
-                            {saving === option.value ? 'Saving…' : option.label}
-                        </button>
-                    );
-                })}
-            </div>
             <InputError id="case-priority-error" message={error} />
-        </div>
+        </SegmentedToggle>
     );
 }
