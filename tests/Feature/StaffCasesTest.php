@@ -647,7 +647,7 @@ it('groups the priority buttons in a rounded border with dividers', function () 
     $picker = file_get_contents(resource_path('js/components/cases/priority-panel.tsx'));
 
     expect($picker)->toContain('join border-accent divide-accent rounded-field divide-x border')
-        ->and($picker)->toContain("'btn btn-xs join-item border-0 capitalize'");
+        ->and($picker)->toContain("'btn btn-sm join-item border-0 font-bold capitalize'");
 });
 
 // Kyle, 2026-12-09: the case page's address reads the drug name, then the id.

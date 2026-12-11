@@ -36,6 +36,7 @@ enum AuditAction: string
     case CaseAssignmentCreated = 'case.assignment_created';
     case CaseHardcopyReceived = 'case.hardcopy_received';
     case CaseHardcopyReversed = 'case.hardcopy_reversed';
+    case CaseHardcopyNotReceived = 'case.hardcopy_not_received'; // Kyle, 2026-12-10: the CMO answered No
     case CaseForwardedForReview = 'case.forwarded_for_review';
     case CaseTechnicalReviewRecorded = 'case.technical_review_recorded';
     case CaseFundingRecorded = 'case.funding_recorded';
@@ -49,6 +50,11 @@ enum AuditAction: string
     case CaseAssignmentCancelled = 'case.assignment_cancelled'; // TERMINAL-1: the case was withdrawn or rejected
     case CaseRetracted = 'case.retracted'; // Kyle, 2026-12-04: the vendor took a submitted request back to edit
     case CasePrioritySet = 'case.priority_set'; // Kyle, 2026-12-08: the CMO set Critical, Vital or Essential (old and new values only)
+    // Kyle, 2026-12-10: a letter or vendor query sent now or in 24 hours (ids, dates and flags only, never the text).
+    case CaseSendQueued = 'case.send_queued';
+    case CaseSendDelivered = 'case.send_delivered';
+    case CaseSendCancelled = 'case.send_cancelled';
+    case CaseSendFailed = 'case.send_failed';
     case CaseResubmitted = 'case.resubmitted'; // Kyle, 2026-12-04: a retracted request was submitted again
 
     // OVERNIGHT-2 (D2): query loops. Ids, counts and fixed codes only, never the message text.

@@ -29,5 +29,7 @@
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
+        <!-- The full process; the short-process tests turn this on themselves. -->
+        <env name="WORKFLOW_CMO_ONLY" value="false" force="true"/>
     </php>
 </phpunit>

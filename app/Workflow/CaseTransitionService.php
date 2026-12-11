@@ -15,6 +15,7 @@ use App\Workflow\Exceptions\InvalidTransition;
 use App\Workflow\Exceptions\PsInstructionRequired;
 use App\Workflow\Exceptions\ReasonRequired;
 use App\Workflow\Exceptions\StaleTransition;
+use App\Workflow\Sends\CaseSends;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -139,6 +140,11 @@ final class CaseTransitionService
             // TERMINAL-1: open queries cancelled, active assignments closed, in this transaction.
             if (TerminalCloseOut::applies($to)) {
                 TerminalCloseOut::run($locked, $to, $actor);
+            }
+
+            // Kyle, 2026-12-10: the case moved, so a letter or query still waiting to go is cancelled with it.
+            if ($from === CaseStatus::CMO_INTAKE || $from === CaseStatus::LETTER_ISSUED) {
+                CaseSends::cancelFor($locked, $actor);
             }
 
             Audit::record(

@@ -3,8 +3,12 @@
 namespace App\Workflow;
 
 use App\Enums\CaseStatus as S;
+use App\Enums\DocumentPurpose;
+use App\Enums\DocumentVisibility;
 use App\Enums\Permission as P;
+use App\Enums\ScanStatus;
 use App\Enums\TrackStatus;
+use App\Models\Document;
 use App\Models\ProcurementCase;
 use App\Models\User;
 use App\Submissions\SubmissionReadiness;
@@ -81,7 +85,7 @@ final class TransitionRules
             // IN_REVIEW has no single holder: the tracks run in parallel.
             new TransitionRule('T3', [S::CMO_INTAKE], S::IN_REVIEW, P::CaseRouteToReview->value,
                 holderRole: null, resetTracks: ['technical_track', 'funding_track'],
-                pendingGuards: ['assignments_created']),
+                pendingGuards: ['assignments_created'], disabledBy: ShortProcess::CONFIG),
 
             // The gate (spec 6.4). Only the CMO path; the automatic system path is a later slice.
             new TransitionRule('T4', [S::IN_REVIEW], S::READY_FOR_FILE, P::FilePrepare->value,
@@ -155,6 +159,11 @@ final class TransitionRules
             // Kyle, 2026-12-04: re-submission of a retracted request.
             new TransitionRule('T19', [S::RETRACTED], S::SUBMITTED, P::CaseRetractOwn->value,
                 holderRole: 'cmo_registry', guard: self::submitGuard(...)),
+
+            // Kyle, 2026-12-10, "until further notice": the short process. The CMO sends the signed
+            // letter from the case page (CaseSends), with no review, Legal or PS stage recorded.
+            new TransitionRule('T20', [S::CMO_INTAKE], S::LETTER_ISSUED, P::LetterIssue->value,
+                holderRole: 'cmo', guard: self::letterSentGuard(...), enabledBy: ShortProcess::CONFIG),
         ];
     }
 
@@ -217,6 +226,9 @@ final class TransitionRules
         'file_no' => 'File number has not been entered',
         'returned_by_ps' => 'Only a case returned by the PS can go back to the PS',
         'letter_date' => 'The letter date has not been recorded',
+        'letter_file' => 'The signed letter has not been uploaded and checked',
+        'priority' => 'The priority has not been set',
+        'hardcopy' => '"Hardcopy Received?" has not been answered',
         'letter_channel' => 'Record when the letter was emailed or when the hardcopy was sent',
     ];
 
@@ -257,6 +269,30 @@ final class TransitionRules
         }
         if ($row?->letter_emailed_on === null && $row?->letter_hardcopy_sent_on === null) {
             $missing[] = 'letter_channel';
+        }
+
+        if ($missing !== []) {
+            throw new GateNotPassed($missing);
+        }
+    }
+
+    /** T20: priority, the hardcopy answer, the letter date, and the current letter virus-checked and visible to the vendor. */
+    private static function letterSentGuard(ProcurementCase $case, User $actor): void
+    {
+        $row = ProcurementCase::withoutGlobalScopes()->whereKey($case->getKey())->firstOrFail();
+
+        $missing = ShortProcess::unanswered($row);
+        if ($row->letter_date === null) {
+            $missing[] = 'letter_date';
+        }
+        $sent = Document::withoutGlobalScopes()->current()
+            ->where('case_id', $row->getKey())
+            ->where('purpose', DocumentPurpose::non_objection_letter->value)
+            ->where('visibility', DocumentVisibility::EXTERNAL->value)
+            ->where('scan_status', ScanStatus::CLEAN->value)
+            ->exists();
+        if (! $sent) {
+            $missing[] = 'letter_file';
         }
 
         if ($missing !== []) {

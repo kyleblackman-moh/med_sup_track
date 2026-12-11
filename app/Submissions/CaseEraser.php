@@ -53,6 +53,7 @@ final class CaseEraser
         'case_track_events',
         'case_assignments',
         'queries',
+        'case_sends',
         'letters',
         'notifications',
     ];

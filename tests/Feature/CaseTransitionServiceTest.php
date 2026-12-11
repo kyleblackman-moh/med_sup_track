@@ -68,6 +68,8 @@ const EXPECTED_RULES = [
     // Kyle, 2026-12-04: the vendor retracts a submitted request and re-submits it.
     'T18' => [['SUBMITTED', 'CMO_INTAKE', 'IN_REVIEW', 'READY_FOR_FILE', 'FILE_PREPARED', 'WITH_LEGAL', 'WITH_PS', 'RETURNED_TO_CMO'], 'RETRACTED'],
     'T19' => [['RETRACTED'], 'SUBMITTED'],
+    // Kyle, 2026-12-10: the short process (tests/Feature/ShortProcessTest.php); off in the tests here.
+    'T20' => [['CMO_INTAKE'], 'LETTER_ISSUED'],
 ];
 
 /** Expected new current_holder_role per rule (spec 6.2). */
@@ -75,7 +77,7 @@ const EXPECTED_HOLDERS = [
     'T1' => 'cmo_registry', 'T2' => 'cmo', 'T3' => null, 'T4' => 'cmo', 'T5' => 'cmo',
     'T6' => 'legal_officer', 'T7' => 'ps_office', 'T8' => 'cmo', 'T9' => 'cmo', 'T10' => 'cmo',
     'T11' => null, 'T12' => 'legal_officer', 'T13' => 'cmo', 'T14' => null, 'T15V' => null, 'T15' => null,
-    'T16' => null, 'T17' => 'ps_office', 'T18' => null, 'T19' => 'cmo_registry',
+    'T16' => null, 'T17' => 'ps_office', 'T18' => null, 'T19' => 'cmo_registry', 'T20' => 'cmo',
 ];
 
 const EXPECTED_PENDING_GUARDS = [
@@ -99,6 +101,7 @@ const EXPECTED_PENDING_GUARDS = [
     'T17' => [], // slice 10e: replaced by the real returned-by-PS guard
     'T18' => [],
     'T19' => [], // the same real guard as T1
+    'T20' => [],
 ];
 
 function rule(string $code): TransitionRule
@@ -109,7 +112,8 @@ function rule(string $code): TransitionRule
 
 function enabledCodes(): array
 {
-    return collect(TransitionRules::all())->filter->enabled->pluck('code')->all();
+    // T20 is switched on by workflow.cmo_only (ShortProcessTest).
+    return collect(TransitionRules::all())->filter->enabled->reject(fn (TransitionRule $r) => $r->code === 'T20')->pluck('code')->all();
 }
 
 function service(): CaseTransitionService
@@ -252,7 +256,7 @@ function expectNothingWritten(ProcurementCase $case, string $status): void
 
 // 1. Registry -------------------------------------------------------------------
 
-it('defines T1-T19 with the expected from and to statuses', function () {
+it('defines T1-T20 with the expected from and to statuses', function () {
     $actual = collect(TransitionRules::all())->mapWithKeys(fn (TransitionRule $r) => [
         $r->code => [array_map(fn (CaseStatus $s) => $s->value, $r->from), $r->to->value],
     ])->all();

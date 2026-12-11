@@ -4,6 +4,7 @@ namespace App\Http\Resources\Cases;
 
 use App\Enums\CasePriority;
 use App\Enums\CaseStatus;
+use App\Enums\DocumentPurpose;
 use App\Enums\DocumentVisibility;
 use App\Enums\Permission;
 use App\Enums\ReturnKind;
@@ -37,6 +38,7 @@ use App\Workflow\Actions\SetCasePriority;
 use App\Workflow\FileTracking;
 use App\Workflow\FundingTicks;
 use App\Workflow\NextStep;
+use App\Workflow\ShortProcess;
 use App\Workflow\StageWording;
 use App\Workflow\TrackCalculator;
 use App\Workflow\TransitionRules;
@@ -67,8 +69,12 @@ final class StaffCaseDetail
         ]);
 
         $canForward = $case->status === CaseStatus::CMO_INTAKE
+            && TransitionRules::find(CaseStatus::CMO_INTAKE, CaseStatus::IN_REVIEW) !== null // off in the short process
             && Gate::forUser($user)->allows('act', [$case, Permission::CaseRouteToReview->value]);
         $reviewForms = self::reviewForms($case, $user);
+        // Kyle, 2026-12-10: the short process hides Where Is The File, History and Raise Query.
+        $short = ShortProcess::covers($case);
+        $queries = QueryView::forStaff($case, $user);
 
         // Slice 10c: the same checks PrepareFile, SendToLegal and RecordLegalDecision run.
         // Kyle, 2026-12-03 (Group D2): Create File Number shows once the gate passes (In review)
@@ -106,6 +112,8 @@ final class StaffCaseDetail
             // Slice 10e: the case's existing file number when it has one (a second round), else the config prefix.
             // NEXT-STEP-1: the Next Step card (staff only; the vendor DTOs never carry it).
             'next_step' => NextStep::for($case, $user),
+            // Kyle, 2026-12-10: the CMO's guided read (Vendor, CMO, Vendor); null for everyone else.
+            'flow' => CaseFlow::for($case, $user),
             // Kyle, 2026-12-03: the next running number in the series (PrepareFile::suggest), editable.
             'file_no_default' => $canPrepare ? (filled($case->file_no) ? (string) $case->file_no : PrepareFile::suggest()) : null,
             'legal_form' => $canDecide ? [
@@ -150,11 +158,11 @@ final class StaffCaseDetail
             'expiry_flag' => ExpiryRisk::flag($case),
             // Kyle, 2026-12-03 (Group E): History and Where Is The File are not sent to
             // Technocrats, CAB or Legal (case.history.view, tracking.view), so the page has nothing to show.
-            'timeline' => $user->can(Permission::CaseHistoryView->value) ? self::timeline($case) : null,
+            'timeline' => ! $short && $user->can(Permission::CaseHistoryView->value) ? self::timeline($case) : null,
             // Kyle, 2026-11-24: the Where Is The File tab: where the file is, days per unit and every stage visit.
             // Kyle, 2026-11-26: "Where Is The File" adds the lanes (FileTracking::path).
             // Kyle, 2026-11-26: a Technocrat, CAB or Legal officer sees the times of their own part only (ViewerScope).
-            'tracking' => ! $user->can(Permission::TrackingView->value) ? null : (function () use ($case, $user) {
+            'tracking' => $short || ! $user->can(Permission::TrackingView->value) ? null : (function () use ($case, $user) {
                 $stages = FileTracking::timeline($case);
 
                 return FileTracking::forViewer([
@@ -168,7 +176,7 @@ final class StaffCaseDetail
             // Slice 10b: the outcome forms this user may use (empty for everyone else).
             'review_forms' => $reviewForms,
             // OVERNIGHT-2 (D2): the queries this user may see, and the routes they may raise one on.
-            'queries' => QueryView::forStaff($case, $user),
+            'queries' => $short ? [...$queries, 'raise' => null] : $queries,
             // A page prop named "can" replaces the shared one, so the shared
             // navigation flags are repeated here (as in RequestController).
             'can' => [
@@ -254,6 +262,7 @@ final class StaffCaseDetail
             // Kyle, 2026-12-09: url_key is the bare id here: the address never names the item to a query-only viewer.
             'case' => [...StaffCaseSummary::fields($case), 'url_key' => (string) $case->getKey(), 'item_description' => null, 'category' => null, 'file_no' => null],
             'next_step' => null,
+            'flow' => null,
             'file_no_default' => null,
             'legal_form' => null,
             'returned' => null,
@@ -629,6 +638,8 @@ final class StaffCaseDetail
             ->orderBy('uploaded_at')->orderBy('id')
             ->get()
             ->filter(fn (Document $d) => $gate->allows('view', $d))
+            // Kyle, 2026-12-10: the letter is listed once it has been sent.
+            ->reject(fn (Document $d) => $d->purpose === DocumentPurpose::non_objection_letter && $d->visibility === DocumentVisibility::INTERNAL)
             ->map(fn (Document $d) => [
                 'id' => $d->id,
                 'display_name' => $d->original_name,

@@ -574,7 +574,7 @@ final class RequestSummary
             ->mapWithKeys(fn (ProcurementTypeDocument $d) => [$d->purpose->value => $d->label]);
         $forStaff = $forStaff && ! $forPrint; // the Visibility column and the CLEAN filter below
 
-        $documents = Document::withoutGlobalScopes()->current()
+        $documents = Document::withoutGlobalScopes()->current()->ofRequest()
             ->where('case_id', $case->getKey())
             ->when($forPrint, fn ($q) => $q->where('visibility', DocumentVisibility::EXTERNAL->value)->where('scan_status', ScanStatus::CLEAN->value))
             ->when($forStaff, fn ($q) => $q->where('scan_status', ScanStatus::CLEAN->value))

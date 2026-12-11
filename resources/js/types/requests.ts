@@ -85,7 +85,11 @@ export interface RequestDetail extends RequestSummary {
     /** Calendar date (Y-m-d) the Ministry received the hardcopy, or null. */
     hardcopy_received_on: string | null;
     /** Slice 10f: once the letter is issued, its date (Y-m-d) and reference; null before. */
-    letter: { date: string; reference: string | null } | null;
+    letter: {
+        date: string;
+        reference: string | null;
+        /** Kyle, 2026-12-10: the signed letter to download, when it was sent here. */ document_id: string | null;
+    } | null;
     /** V2-1b: request-form drafts only. The current type code and the types it may change to. */
     request_type?: string;
     type_options?: RequestTypeOption[];

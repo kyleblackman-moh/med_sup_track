@@ -553,7 +553,7 @@ it('delivers a CMO query to the vendor at once and the answer straight back to t
 
 // Vendors ----------------------------------------------------------------------------------
 
-it('gives a vendor nothing for any transition except approved, rejected and retracted', function () {
+it('gives a vendor nothing for any transition except approved, rejected, retracted and the letter sent by the CMO', function () {
     $case = qvCase($this->a, S::IN_REVIEW);
 
     $failures = [];
@@ -567,6 +567,7 @@ it('gives a vendor nothing for any transition except approved, rejected and retr
 
                 $expected = match ($rule->to) {
                     S::NON_OBJECTION_GRANTED => [$this->a['vendor']->id.':VendorApplicationApproved'],
+                    S::LETTER_ISSUED => $from === S::CMO_INTAKE ? [$this->a['vendor']->id.':VendorLetterIssued'] : [], // Kyle, 2026-12-10
                     S::REJECTED_FINAL => [$this->a['vendor']->id.':VendorApplicationRejected'],
                     S::RETRACTED => [$this->a['vendor']->id.':VendorApplicationRetracted'],
                     default => [],

@@ -8,8 +8,8 @@ use App\Notifications\Channels\CaseDatabaseChannel;
 use Illuminate\Notifications\Messages\MailMessage;
 
 /**
- * NOTIF-2: the ONLY notifications a vendor user receives about a case (four
- * classes). Always the bell and an email. The constructor takes the case id
+ * NOTIF-2: the ONLY notifications a vendor user receives about a case (the
+ * classes here). Always the bell and an email. The constructor takes the case id
  * and reference and nothing else, so no query text, message, reason,
  * document name or internal wording can reach one: each class is a single
  * fixed sentence. Security emails (password, activation) are separate.

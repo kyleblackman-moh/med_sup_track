@@ -13,6 +13,7 @@ use App\Models\ProcurementTypeDocument;
 use App\Models\User;
 use App\Support\Audit;
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -21,7 +22,7 @@ use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
- * Accepts a vendor upload: authorise, inspect, store under a random key, record
+ * Accepts an upload: authorise, inspect, store under a random key, record
  * the row and its audit, then queue the malware scan after commit.
  *
  * The client's name, extension and mime type are never trusted; the display
@@ -42,6 +43,32 @@ final class DocumentUploadService
             throw ValidationException::withMessages(['purpose' => 'This document is not part of this type of request.']);
         }
 
+        return $this->persist($case, $user, $purpose, $file, $supersedesId, DocumentVisibility::EXTERNAL);
+    }
+
+    /**
+     * Kyle, 2026-12-10: the CMO's own files (DocumentPurpose::ministry): the signed
+     * letter and the hardcopy scan. Always stored INTERNAL, replacing the current
+     * file of the same kind (the earlier one is kept). The calling action
+     * authorises the user and the case's status first.
+     */
+    public function storeFromMinistry(ProcurementCase $case, User $user, DocumentPurpose $purpose, UploadedFile $file): Document
+    {
+        if ($user->isVendor() || ! in_array($purpose->value, DocumentPurpose::ministry(), true)) {
+            throw new AuthorizationException;
+        }
+
+        $current = Document::withoutGlobalScopes()->current()
+            ->where('case_id', $case->getKey())
+            ->where('purpose', $purpose->value)
+            ->orderByDesc('version')
+            ->value('id');
+
+        return $this->persist($case, $user, $purpose, $file, $current === null ? null : (string) $current, DocumentVisibility::INTERNAL);
+    }
+
+    private function persist(ProcurementCase $case, User $user, DocumentPurpose $purpose, UploadedFile $file, ?string $supersedesId, DocumentVisibility $visibility): Document
+    {
         $this->enforceCaseLimits($case, (int) $file->getSize());
 
         try {
@@ -80,7 +107,7 @@ final class DocumentUploadService
             $sha256 = $this->hashStored($key);
             $size = $disk->size($key);
 
-            return DB::transaction(function () use ($case, $user, $purpose, $supersedesId, $inspected, $id, $key, $sha256, $size) {
+            return DB::transaction(function () use ($case, $user, $purpose, $supersedesId, $visibility, $inspected, $id, $key, $sha256, $size) {
                 $version = 1;
 
                 if ($supersedesId !== null) {
@@ -111,7 +138,7 @@ final class DocumentUploadService
                     'size_bytes' => $size,
                     'sha256' => $sha256,
                     'scan_status' => ScanStatus::PENDING,
-                    'visibility' => DocumentVisibility::EXTERNAL, // vendor uploads only in this slice
+                    'visibility' => $visibility,
                     'uploaded_by' => $user->getKey(),
                     'uploaded_at' => CarbonImmutable::now('UTC'),
                 ])->save();

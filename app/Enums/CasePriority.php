@@ -10,8 +10,8 @@ namespace App\Enums;
 enum CasePriority: string
 {
     case CRITICAL = 'CRITICAL';
+    case ESSENTIAL = 'ESSENTIAL'; // Kyle, 2026-12-10: Critical, Essential, Vital, in this order
     case VITAL = 'VITAL';
-    case ESSENTIAL = 'ESSENTIAL';
 
     public function label(): string
     {

@@ -39,7 +39,7 @@ final class RequestReceipt
             ->mapWithKeys(fn (ProcurementTypeDocument $d) => [$d->purpose->value => $d->label]);
         $order = $labels->keys();
 
-        $documents = Document::withoutGlobalScopes()->current()
+        $documents = Document::withoutGlobalScopes()->current()->ofRequest()
             ->where('case_id', $case->getKey())
             ->where('scan_status', ScanStatus::CLEAN->value)
             ->orderBy('uploaded_at')->orderBy('id')->get()

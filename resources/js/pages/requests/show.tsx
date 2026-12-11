@@ -132,6 +132,12 @@ export default function Show({ case: detail, documents, readiness, can, ended, s
                             )}
                             .
                         </p>
+                        {detail.letter.document_id && (
+                            <a href={route('documents.download', detail.letter.document_id)} className="btn btn-sm btn-primary capitalize">
+                                <FileDown className="size-4" aria-hidden="true" />
+                                Download Letter
+                            </a>
+                        )}
                     </div>
                 )}
 

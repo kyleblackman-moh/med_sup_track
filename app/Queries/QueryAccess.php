@@ -260,7 +260,8 @@ final class QueryAccess
     /** @return array<string, true> the routes (from, to, type) with a query not yet ended on $case */
     private static function openRouteKeys(ProcurementCase $case): array
     {
-        return CaseQuery::query()
+        // No visibility scope: callers checked the case, and a query sent later runs with nobody signed in.
+        return CaseQuery::withoutGlobalScopes()
             ->where('case_id', $case->getKey())
             ->whereNotIn('status', QueryStatus::endedValues())
             ->get(['raised_by_role', 'raised_to_role', 'type'])

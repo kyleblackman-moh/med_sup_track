@@ -121,6 +121,9 @@ class DevSampleCase extends Command
             return self::FAILURE;
         }
 
+        // Kyle, 2026-12-10: samples walk the full process, whatever the setting.
+        config(['workflow.cmo_only' => false]);
+
         $this->typeCode = (string) $this->option('type');
         if (! in_array($this->typeCode, ProcurementTypeProfile::REQUEST_TYPES, true)) {
             $this->error("Unknown type \"{$this->typeCode}\". Use one of: ".implode(', ', ProcurementTypeProfile::REQUEST_TYPES).'.');

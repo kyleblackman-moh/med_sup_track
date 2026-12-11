@@ -31,6 +31,9 @@ final class StageWording
     /** Stands for the case's vendor organisation, resolved by NextStep. */
     public const VENDOR = '{vendor}';
 
+    /** Kyle, 2026-12-10: CMO Intake in the short process (Vendor, CMO, Vendor). */
+    public const SHORT_INTAKE = 'Set the priority, answer whether the hardcopy was received, then read the request and its documents. Complete sends {vendor} the non-objection letter or a query.';
+
     /**
      * Every status: stage (Title Case), holder (null when nobody holds the
      * file) and the default instruction. A guard test fails if one is missing.

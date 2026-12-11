@@ -16,6 +16,7 @@ use App\Submissions\ExpiryRisk;
 use App\Workflow\ActionOwner;
 use App\Workflow\Actions\RecordLegalDecision;
 use App\Workflow\Actions\RouteReturnedCase;
+use App\Workflow\ShortProcess;
 use App\Workflow\TrackCalculator;
 use App\Workflow\TransitionRules;
 use Carbon\CarbonImmutable;
@@ -91,7 +92,10 @@ final class WorkQueue
             // Kyle, 2026-12-03 (Group D): no intake step (automatic on submit); one "Create File Number"
             // step once the gate passes (was Mark Ready for File, then Prepare File).
             // Kyle, 2026-12-07: no Hardcopy Pending step; the hardcopy is recorded in Next Step only.
-            'forward' => ['To Forward for Review', 'Forward for Review', [Permission::CaseRouteToReview], [CaseStatus::CMO_INTAKE], 'status'],
+            // Kyle, 2026-12-10: in the short process the CMO reads the case and answers the vendor.
+            'forward' => ShortProcess::on()
+                ? ['Requests to Review', 'Review Request', [Permission::LetterIssue], [CaseStatus::CMO_INTAKE], 'status']
+                : ['To Forward for Review', 'Forward for Review', [Permission::CaseRouteToReview], [CaseStatus::CMO_INTAKE], 'status'],
             'gate' => ['File Numbers to Create', 'Create File Number', [Permission::FilePrepare], [CaseStatus::IN_REVIEW, CaseStatus::READY_FOR_FILE], 'status'],
             'legal' => ['To Send to Legal', 'Send to Legal Unit', [Permission::FilePrepare], [CaseStatus::FILE_PREPARED], 'status'],
             // Any permission of a routing rule out of RETURNED_TO_CMO; canRoute() decides per case.
@@ -182,6 +186,7 @@ final class WorkQueue
                 ->selectRaw('MAX(case_transitions.created_at)')
                 ->whereColumn('case_transitions.case_id', 'cases.id')
                 ->whereColumn('case_transitions.to_status', 'cases.status')])
+            ->withCount(['sends as waiting_sends' => fn ($q) => $q->withoutGlobalScopes()->waiting()])
             ->orderByDesc('cases.submitted_at') // Kyle, 2026-11-26: the cap keeps the most recent.
             ->limit(self::MAX_CASES + 1)
             ->get();
@@ -331,6 +336,8 @@ final class WorkQueue
     private static function stepApplies(string $key, ProcurementCase $case): bool
     {
         return match ($key) {
+            // Nothing to do while the letter or query waits to go.
+            'forward' => ! $case->waiting_sends,
             'gate' => $case->status === CaseStatus::READY_FOR_FILE || TransitionRules::gateMissing($case) === [],
             default => true,
         };

@@ -173,6 +173,32 @@ export interface StaffCaseAbilities {
     set_priority: boolean;
 }
 
+/** Kyle, 2026-12-10 (Vendor, CMO, Vendor): the server's `flow` prop (CaseFlow), for the CMO only. */
+export interface CaseFlow {
+    /** Walk the case screen by screen, ending in Complete. */
+    guided: boolean;
+    hardcopy_answer: 'yes' | 'no' | null;
+    hardcopy_scan: { name: string; state: 'checking' | 'ready' | 'refused' } | null;
+    unanswered: ('priority' | 'hardcopy')[];
+    can_query: boolean;
+    can_replace_letter: boolean;
+    waiting: {
+        id: string;
+        kind: 'LETTER' | 'QUERY' | 'REPLACEMENT';
+        /** True during the 24 hours; false once it is going. */
+        scheduled: boolean;
+        due_label: string;
+        checking: boolean;
+        file_name: string | null;
+        subject: string | null;
+        body: string | null;
+        by: string | null;
+    } | null;
+    failure: string | null;
+    today: string;
+    limits: { max_size_kb: number; subject: number; body_min: number; body: number };
+}
+
 /** TERMINAL-1 (staff): how a withdrawn or rejected case ended; the server's `ended` prop. */
 export interface CaseEnded {
     label: string;

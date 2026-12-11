@@ -24,7 +24,7 @@ final class RequestDocuments
         $gate = Gate::forUser($user);
         $canChange = DocumentAccess::canChange($case, $user);
 
-        $documents = Document::withoutGlobalScopes()->current()
+        $documents = Document::withoutGlobalScopes()->current()->ofRequest()
             ->where('case_id', $case->getKey())
             ->orderBy('uploaded_at')->orderBy('id')
             ->get()

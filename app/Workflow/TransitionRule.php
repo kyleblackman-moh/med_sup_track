@@ -35,12 +35,16 @@ final readonly class TransitionRule
         // Kyle, 2026-12-03: run by the system (no permission check on the triggering
         // user; actor_id null on the history row, audit actor "system").
         public bool $system = false,
+        // Kyle, 2026-12-10: a boolean config key that switches the rule off while it is true.
+        public ?string $disabledBy = null,
     ) {}
 
     /** Enabled in code and, when it names one, by its config flag. */
     public function isEnabled(): bool
     {
-        return $this->enabled && ($this->enabledBy === null || (bool) config($this->enabledBy));
+        return $this->enabled
+            && ($this->enabledBy === null || (bool) config($this->enabledBy))
+            && ($this->disabledBy === null || ! config($this->disabledBy));
     }
 
     public function appliesFrom(CaseStatus $status): bool

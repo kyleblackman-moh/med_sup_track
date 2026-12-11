@@ -64,6 +64,12 @@ class Document extends Model
                 ->whereColumn('successor.supersedes_id', $this->qualifyColumn('id')));
     }
 
+    /** The vendor's own request documents, without the CMO's letter and hardcopy scan. */
+    public function scopeOfRequest(Builder $query): void
+    {
+        $query->whereNotIn($this->qualifyColumn('purpose'), DocumentPurpose::ministry());
+    }
+
     public function isCurrent(): bool
     {
         return $this->withdrawn_at === null

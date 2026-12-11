@@ -125,6 +125,9 @@ final class NextStep
 
     private function instruction(string $default): string
     {
+        if ($this->case->status === S::CMO_INTAKE && ShortProcess::on()) {
+            return str_replace(StageWording::VENDOR, $this->vendor, StageWording::SHORT_INTAKE);
+        }
         if ($this->case->status !== S::RETURNED_TO_CMO) {
             return $default;
         }
@@ -238,6 +241,11 @@ final class NextStep
     private function actions(array $checklist): array
     {
         $r = $this->reference;
+
+        // Kyle, 2026-12-10: in the short process the CMO answers from the end of the page (CaseFlow), not from here.
+        if ($this->case->status === S::CMO_INTAKE && ShortProcess::on()) {
+            return [];
+        }
 
         $actions = match ($this->case->status) {
             // Kyle, 2026-12-03 (Group D1): intake is automatic on submit, so SUBMITTED has no action.

@@ -157,6 +157,7 @@ class ProcurementCase extends Model
             'funding_track' => TrackStatus::class,
             'hardcopy_received_at' => 'datetime',
             'hardcopy_received_on' => 'date',
+            'hardcopy_answered_no_at' => 'datetime', // Kyle, 2026-12-10
             'technical_completed_at' => 'datetime',
             'funding_completed_at' => 'datetime',
             'submitted_at' => 'datetime',
@@ -184,6 +185,12 @@ class ProcurementCase extends Model
         return $this->hardcopy_received_on !== null;
     }
 
+    /** Kyle, 2026-12-10: "Hardcopy Received?" has an answer, Yes or No. */
+    public function hardcopyAnswered(): bool
+    {
+        return $this->hardcopyReceived() || $this->hardcopy_answered_no_at !== null;
+    }
+
     public function organisation(): BelongsTo
     {
         return $this->belongsTo(Organisation::class, 'org_id');
@@ -192,6 +199,12 @@ class ProcurementCase extends Model
     public function procurementType(): BelongsTo
     {
         return $this->belongsTo(ProcurementType::class);
+    }
+
+    /** Letters and vendor queries the CMO chose to send (CaseSends). */
+    public function sends(): HasMany
+    {
+        return $this->hasMany(CaseSend::class, 'case_id');
     }
 
     public function assignments(): HasMany

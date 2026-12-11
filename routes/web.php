@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\SystemHealthController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\CaseQueryController;
+use App\Http\Controllers\CaseSendController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\HardcopyLookupController;
@@ -167,6 +168,20 @@ Route::middleware(['auth', 'case.area', 'can:viewStaffCases,'.ProcurementCase::c
             // Kyle, 2026-12-08: Critical, Vital or Essential (the CMO only).
             Route::post('{procurementCase}/priority', 'setPriority')->name('priority');
             Route::post('{procurementCase}/hardcopy/reverse', 'reverseHardcopy')->name('hardcopy.reverse');
+        });
+
+        // Kyle, 2026-12-10 (Vendor, CMO, Vendor): the hardcopy answer and scan, and the letter or query sent now or in 24 hours.
+        Route::controller(CaseSendController::class)->group(function () {
+            Route::middleware('throttle:20,1')->group(function () {
+                Route::post('{procurementCase}/hardcopy/not-received', 'hardcopyNo')->name('hardcopy.no');
+                Route::post('{procurementCase}/send/query', 'query')->name('send.query');
+                Route::post('{procurementCase}/send/{send}/cancel', 'cancel')->name('send.cancel');
+            });
+            Route::middleware('throttle:uploads')->group(function () {
+                Route::post('{procurementCase}/hardcopy/scan', 'hardcopyScan')->name('hardcopy.scan');
+                Route::post('{procurementCase}/send/letter', 'letter')->name('send.letter');
+                Route::post('{procurementCase}/send/letter/replace', 'replaceLetter')->name('send.letter.replace');
+            });
         });
 
         // OVERNIGHT-2 (D2): query loops. An unknown or invisible query or message is 404.

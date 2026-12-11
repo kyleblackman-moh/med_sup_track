@@ -1,3 +1,4 @@
+import { AnswerVendorDialog, FlowFooter, ReplaceLetterDialog, SendNotice } from '@/components/cases/answer-vendor';
 import { CaseActions, formatDay } from '@/components/cases/case-actions';
 import { CaseDocuments } from '@/components/cases/case-documents';
 import { CaseTimeline } from '@/components/cases/case-timeline';
@@ -5,6 +6,7 @@ import { CaseEndedAlert, EndCasePanel } from '@/components/cases/end-case';
 import { ExpiryFlag } from '@/components/cases/expiry-flag';
 import { FileJourney } from '@/components/cases/file-journey';
 import { FundingFigures, type FundingSummary } from '@/components/cases/funding-figures';
+import { HardcopyQuestion } from '@/components/cases/hardcopy-question';
 import { NextStepCard } from '@/components/cases/next-step-card';
 import { PriorityBadge, PriorityPicker } from '@/components/cases/priority-panel';
 import { QueriesPanel, RaiseQueryDialog } from '@/components/cases/queries-panel';
@@ -22,6 +24,7 @@ import { type BreadcrumbItem } from '@/types';
 import {
     type AssignmentEntry,
     type CaseEnded,
+    type CaseFlow,
     type CasePriority,
     type GateState,
     type GrantedLine,
@@ -49,6 +52,7 @@ import {
     ArrowUp,
     CircleCheck,
     FileText,
+    FileUp,
     History,
     Info,
     Mail,
@@ -102,6 +106,8 @@ interface Props {
     funding_summary?: FundingSummary | null;
     /** OVERNIGHT-2 (D2): the queries this user may see, and the routes they may raise one on. */
     queries: StaffQueries;
+    /** Kyle, 2026-12-10 (Vendor, CMO, Vendor): the CMO's guided read and its answer; null for everyone else. */
+    flow: CaseFlow | null;
     can: StaffCaseAbilities;
 }
 
@@ -239,6 +245,7 @@ export default function CaseShow({
     summary,
     funding_summary: fundingSummary = null,
     queries,
+    flow,
     can,
 }: Props) {
     // Kyle, 2026-12-09: the address bar reads the drug name ("/cases/panadol-500mg-<id>").
@@ -269,8 +276,17 @@ export default function CaseShow({
         setRouteOpen(true);
     };
 
+    // Kyle, 2026-12-10: the guided read. The record's screens in order, and which have been opened.
+    const guided = flow?.guided === true;
+    const screens = tabs.filter((t) => t.id !== 'queries' && t.id !== 'tracking' && t.id !== 'history');
+    const screen = screens.findIndex((t) => t.id === active);
+    const [opened, setOpened] = useState<TabId[]>([active]);
+    const [answering, setAnswering] = useState(false);
+    const [replacing, setReplacing] = useState(false);
+
     const show = (next: TabId) => {
         setActive(next);
+        setOpened((seen) => (seen.includes(next) ? seen : [...seen, next]));
         const url = new URL(window.location.href);
         url.searchParams.set('tab', next);
         window.history.replaceState(window.history.state, '', url);
@@ -284,7 +300,10 @@ export default function CaseShow({
     const dialogRef = useRef<HTMLDialogElement>(null);
     const anchorRef = useRef<HTMLElement>(null);
     const hasNextStep = Boolean(
-        !queryOnly && next_step && (next_step.stage || next_step.instruction || next_step.actions.length > 0 || next_step.checklist.length > 0),
+        !queryOnly &&
+            !guided &&
+            next_step &&
+            (next_step.stage || next_step.instruction || next_step.actions.length > 0 || next_step.checklist.length > 0),
     );
 
     useEffect(() => {
@@ -384,11 +403,16 @@ export default function CaseShow({
                                     />
                                 </div>
                                 {/* Kyle, 2026-12-08: the CMO picks the priority right here; everyone else sees the badge. */}
-                                {can.set_priority ? (
-                                    <PriorityPicker caseId={detail.id} current={detail.priority ?? null} options={priority_options} />
-                                ) : (
-                                    <PriorityBadge priority={detail.priority} />
-                                )}
+                                <div className="flex flex-wrap items-start gap-x-10 gap-y-3">
+                                    {can.set_priority ? (
+                                        <PriorityPicker caseId={detail.id} current={detail.priority ?? null} options={priority_options} />
+                                    ) : (
+                                        <PriorityBadge priority={detail.priority} />
+                                    )}
+                                    {guided && flow && (
+                                        <HardcopyQuestion caseId={detail.id} flow={flow} hardcopy={hardcopy} canRecord={can.record_hardcopy} />
+                                    )}
+                                </div>
                             </div>
                             {(canRaiseQuery || hasNextStep) && (
                                 <div className="flex flex-wrap items-center gap-2 print:hidden">
@@ -453,6 +477,8 @@ export default function CaseShow({
 
                             <FlashMessages />
 
+                            {flow && <SendNotice caseId={detail.id} flow={flow} />}
+
                             {queryOnly && (
                                 <div role="status" className="alert alert-soft alert-info">
                                     <Info className="size-5" aria-hidden="true" />
@@ -515,6 +541,17 @@ export default function CaseShow({
                                                 .join(', ')}
                                         </p>
                                     </div>
+                                    {flow?.can_replace_letter && flow.waiting === null && (
+                                        <button
+                                            type="button"
+                                            className="btn btn-sm capitalize print:hidden"
+                                            aria-haspopup="dialog"
+                                            onClick={() => setReplacing(true)}
+                                        >
+                                            <FileUp className="size-4" aria-hidden="true" />
+                                            Replace Letter
+                                        </button>
+                                    )}
                                 </div>
                             )}
 
@@ -607,9 +644,28 @@ export default function CaseShow({
                                     </div>
                                 )}
                             </div>
+
+                            {guided && flow && screen >= 0 && (
+                                <FlowFooter
+                                    flow={flow}
+                                    next={
+                                        screen < screens.length - 1
+                                            ? { label: screens[screen + 1].label, go: () => show(screens[screen + 1].id) }
+                                            : null
+                                    }
+                                    back={screen > 0 ? () => show(screens[screen - 1].id) : null}
+                                    unread={screens.filter((t) => !opened.includes(t.id)).map((t) => t.label)}
+                                    onComplete={() => setAnswering(true)}
+                                />
+                            )}
                         </div>
                     </div>
                 </div>
+
+                {guided && flow && answering && (
+                    <AnswerVendorDialog caseId={detail.id} reference={detail.reference_no} flow={flow} onClose={() => setAnswering(false)} />
+                )}
+                {flow?.can_replace_letter && replacing && <ReplaceLetterDialog caseId={detail.id} flow={flow} onClose={() => setReplacing(false)} />}
 
                 {!queryOnly && (
                     <dialog

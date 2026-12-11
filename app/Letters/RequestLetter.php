@@ -1114,7 +1114,7 @@ final class RequestLetter
     /** @return Collection<int, Document> The vendor's current external clean documents, in upload order. */
     private function letterDocuments(): Collection
     {
-        return Document::withoutGlobalScopes()->current()
+        return Document::withoutGlobalScopes()->current()->ofRequest()
             ->where('case_id', $this->case->getKey())
             ->where('visibility', DocumentVisibility::EXTERNAL->value)
             ->where('scan_status', ScanStatus::CLEAN->value)

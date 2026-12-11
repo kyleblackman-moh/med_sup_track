@@ -9,6 +9,7 @@ use App\Enums\ReviewDesk;
 use App\Events\CaseTransitioned;
 use App\Events\DocumentQuarantined;
 use App\Events\HardcopyRecorded;
+use App\Events\LetterReplaced;
 use App\Events\PasswordChanged as PasswordChangedEvent;
 use App\Events\QueryMessageDelivered;
 use App\Events\QueryMessageHeld;
@@ -41,6 +42,7 @@ use App\Notifications\Queries\QueryRaised;
 use App\Notifications\Vendor\VendorApplicationApproved;
 use App\Notifications\Vendor\VendorApplicationRejected;
 use App\Notifications\Vendor\VendorApplicationRetracted;
+use App\Notifications\Vendor\VendorLetterIssued;
 use App\Notifications\Vendor\VendorNotification;
 use App\Notifications\Vendor\VendorQueryReceived;
 use App\Notifications\Vendor\VendorQueryResponseSent;
@@ -65,8 +67,9 @@ use Throwable;
  * assignment, never a role name in code; query recipients from the query's
  * route). Sending never fails or rolls back the action.
  *
- * Vendors receive exactly four notifications (Vendor\*): a query made
- * visible to them, their own response sent, approved, rejected. Nothing else.
+ * Vendors receive only the fixed Vendor\* notifications: a query made visible
+ * to them, their own response sent, approved, rejected, retracted, and the
+ * letter ready to download. Nothing else.
  */
 final class NotificationSubscriber
 {
@@ -83,6 +86,7 @@ final class NotificationSubscriber
             DocumentQuarantined::class => 'onQuarantine',
             PasswordReset::class => 'onPasswordReset',
             PasswordChangedEvent::class => 'onPasswordChanged',
+            LetterReplaced::class => 'onLetterReplaced',
             QueryMessageHeld::class => 'onQueryHeld',
             QueryMessageDelivered::class => 'onQueryDelivered',
         ];
@@ -106,6 +110,8 @@ final class NotificationSubscriber
             CaseStatus::WITH_LEGAL => $this->send($r->forStage($case, Permission::LegalConfirm), FileSentToLegal::for($case), notTold: $by),
             CaseStatus::WITH_PS => $this->withPs($case, $event->from, $by),
             CaseStatus::NON_OBJECTION_GRANTED => $this->granted($case, $by),
+            // Kyle, 2026-12-10: the short process. (In the full process the vendor was told at NON_OBJECTION_GRANTED.)
+            CaseStatus::LETTER_ISSUED => $event->from === CaseStatus::CMO_INTAKE ? $this->sendToVendor($case, VendorLetterIssued::for($case)) : null,
             CaseStatus::REJECTED_FINAL => $this->sendToVendor($case, VendorApplicationRejected::for($case)),
             // Staff never see a draft, so a draft withdrawn by its vendor tells nobody.
             CaseStatus::WITHDRAWN => $event->actor->isVendor() && $event->from !== CaseStatus::DRAFT
@@ -348,6 +354,15 @@ final class NotificationSubscriber
         $case = $document === null ? null : ProcurementCase::withoutGlobalScopes()->find($document->case_id);
 
         $this->send($this->recipients->admins(), new InfectedUpload($event->documentId, $case?->getKey(), $case?->reference_no));
+    }
+
+    /** Kyle, 2026-12-10: the vendor is told again when its letter is replaced. */
+    public function onLetterReplaced(LetterReplaced $event): void
+    {
+        $case = ProcurementCase::withoutGlobalScopes()->find($event->caseId);
+        if ($case !== null) {
+            $this->sendToVendor($case, VendorLetterIssued::for($case));
+        }
     }
 
     public function onPasswordReset(PasswordReset $event): void

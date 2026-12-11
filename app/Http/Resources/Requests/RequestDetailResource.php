@@ -15,6 +15,7 @@ use App\Submissions\ExpiryRisk;
 use App\Submissions\ProcurementTypeProfile;
 use App\Submissions\RequisitionRules;
 use App\Support\Decimal;
+use App\Workflow\Sends\CaseSends;
 use BackedEnum;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
@@ -101,14 +102,19 @@ class RequestDetailResource extends JsonResource
         return $options;
     }
 
-    /** @return array{date: string, reference: string|null}|null */
+    /** @return array{date: string, reference: string|null, document_id: string|null}|null */
     private static function letter(ProcurementCase $case): ?array
     {
         if (! in_array($case->status, [CaseStatus::LETTER_ISSUED, CaseStatus::CLOSED], true) || $case->letter_date === null) {
             return null;
         }
 
-        return ['date' => $case->letter_date->toDateString(), 'reference' => $case->letter_reference];
+        return [
+            'date' => $case->letter_date->toDateString(),
+            'reference' => $case->letter_reference,
+            // Kyle, 2026-12-10: the signed letter, when the CMO sent it from the case page.
+            'document_id' => CaseSends::issuedLetter($case)?->id,
+        ];
     }
 
     /**

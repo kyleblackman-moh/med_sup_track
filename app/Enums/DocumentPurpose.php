@@ -30,4 +30,14 @@ enum DocumentPurpose: string
     case purchase_orders_delivery = 'purchase_orders_delivery';
     case outstanding_order_status = 'outstanding_order_status';
     case other_supporting = 'other_supporting';
+
+    // Kyle, 2026-12-10: uploaded by the CMO's Office, never part of the vendor's request.
+    case non_objection_letter = 'non_objection_letter';
+    case hardcopy_request = 'hardcopy_request';
+
+    /** @return list<string> the purposes only the CMO's Office uploads */
+    public static function ministry(): array
+    {
+        return [self::non_objection_letter->value, self::hardcopy_request->value];
+    }
 }
