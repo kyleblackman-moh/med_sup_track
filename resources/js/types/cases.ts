@@ -102,6 +102,24 @@ export interface CaseListPage {
     next_page_url: string | null;
 }
 
+/** Kyle, 2026-12-11: one row of Applications in Queue (SendQueueController): the case and what waits to be sent on it. */
+export interface QueueRow extends StaffCaseListRow {
+    send: {
+        id: string;
+        kind: 'LETTER' | 'QUERY' | 'REPLACEMENT';
+        kind_label: string;
+        due_at: string;
+        due_label: string;
+        /** The letter's virus check has not ended. */
+        checking: boolean;
+        by: string | null;
+    };
+}
+
+export interface QueuePage extends Omit<CaseListPage, 'data'> {
+    data: QueueRow[];
+}
+
 export interface CaseListOptions {
     statuses: OptionList;
     types: OptionList;

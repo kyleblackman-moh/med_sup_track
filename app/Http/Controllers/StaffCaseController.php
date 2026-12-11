@@ -17,7 +17,6 @@ use App\Models\Organisation;
 use App\Models\ProcurementCase;
 use App\Models\ProcurementType;
 use App\Notifications\Bell;
-use App\Submissions\ExpiryRisk;
 use App\Submissions\RetractionSnapshot;
 use App\Support\SqlLike;
 use App\Workflow\ActionOwner;
@@ -96,14 +95,7 @@ class StaffCaseController extends Controller
 
         // The pill (ActionOwner): the vendor's short name and the open-query flag, without a query per row.
         $page = ActionOwner::withOpenVendorQuery($base())
-            ->with([
-                'organisation:id,name,short_name', 'procurementType:id,name',
-                'requisition:id,case_id,item_description,'.implode(',', ExpiryRisk::REQUISITION_COLUMNS),
-                'stockExpiries:'.implode(',', ExpiryRisk::BATCH_COLUMNS),
-                // The current holders (CaseHolders), without a query per row.
-                'assignments' => fn ($q) => $q->whereNull('completed_at')->whereNull('cancelled_at'),
-                'assignments.user:id,name',
-            ])
+            ->with(StaffCaseSummary::relations())
             ->when($filters['status'] ?? null, fn ($q, $v) => $q->where('cases.status', $v))
             ->when(($filters['awaiting'] ?? null) === 'funding', fn ($q) => self::awaitingFunding($q))
             // Kyle, 2026-12-04: 'days' follows the latest submission (resubmitted_at, else submitted_at).

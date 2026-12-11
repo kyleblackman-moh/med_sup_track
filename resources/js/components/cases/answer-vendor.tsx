@@ -1,12 +1,28 @@
 import { HardcopyUpload } from '@/components/cases/hardcopy-question';
 import { MessageField } from '@/components/cases/queries-panel';
 import InputError from '@/components/input-error';
+import { PageRefresh } from '@/components/page-refresh';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { FileDrop } from '@/components/ui/file-drop';
+import { cn } from '@/lib/utils';
 import { type CaseFlow } from '@/types/cases';
-import { router, useForm, usePoll } from '@inertiajs/react';
-import { ArrowLeft, ArrowRight, CircleAlert, CircleCheck, Clock, FileUp, LoaderCircle, MessageSquarePlus, Send, X } from 'lucide-react';
+import { router, useForm } from '@inertiajs/react';
+import {
+    ArrowLeft,
+    ArrowRight,
+    ChevronRight,
+    CircleAlert,
+    CircleCheck,
+    Clock,
+    FileUp,
+    LoaderCircle,
+    type LucideIcon,
+    MessageSquarePlus,
+    Send,
+    X,
+} from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 
 const LABEL = 'label text-base-content text-sm font-medium capitalize';
@@ -136,41 +152,42 @@ export function AnswerVendorDialog({
     return (
         <Dialog open onOpenChange={(open) => !open && !processing && !uploading && onClose()}>
             <DialogContent>
-                <DialogHeader>
+                {/* Kyle, 2026-12-11: the reference above the title, and a rule under both. */}
+                <DialogHeader className="border-base-300 -mx-6 gap-2 border-b px-6 pb-4 text-left">
+                    <DialogDescription className="font-mono text-xs font-medium">{reference ?? 'This request'}</DialogDescription>
                     <DialogTitle>{title}</DialogTitle>
-                    <DialogDescription className="font-mono">{reference ?? 'This request'}</DialogDescription>
                 </DialogHeader>
 
                 {kind === null && (
                     <div className="grid min-w-0 grid-cols-1 gap-3">
-                        <div className="border-base-300 rounded-box mb-1 border p-3">
-                            <HardcopyUpload
-                                caseId={caseId}
-                                flow={flow}
-                                canRecord={canRecordHardcopy}
-                                idPrefix="complete-hardcopy"
-                                onBusy={setUploading}
-                            />
-                        </div>
-                        <button
-                            type="button"
-                            className="btn btn-primary h-auto justify-start gap-3 py-4 text-left"
+                        {/* Kyle, 2026-12-11: not shown once the hardcopy is uploaded (unless its virus check refused it). */}
+                        {(flow.hardcopy_scan === null || flow.hardcopy_scan.state === 'refused') && (
+                            <div className="border-base-300 rounded-box mb-1 border p-4">
+                                <HardcopyUpload
+                                    caseId={caseId}
+                                    flow={flow}
+                                    canRecord={canRecordHardcopy}
+                                    idPrefix="complete-hardcopy"
+                                    onBusy={setUploading}
+                                />
+                            </div>
+                        )}
+                        <DecisionCard
+                            icon={FileUp}
+                            title="Upload Non-Objection Letter"
+                            text="Approve the request. The vendor receives the signed letter."
+                            primary
                             disabled={uploading}
                             onClick={() => setKind('letter')}
-                        >
-                            <FileUp className="size-5 shrink-0" aria-hidden="true" />
-                            <span className="capitalize">Upload Non-Objection Letter</span>
-                        </button>
-                        <button
-                            type="button"
-                            className="btn btn-outline h-auto justify-start gap-3 py-4 text-left"
+                        />
+                        <DecisionCard
+                            icon={MessageSquarePlus}
+                            title="Query Vendor"
+                            text="Ask for clarification before you decide."
                             disabled={!flow.can_query || uploading}
-                            aria-describedby={flow.can_query ? undefined : 'query-unavailable'}
+                            describedBy={flow.can_query ? undefined : 'query-unavailable'}
                             onClick={() => setKind('query')}
-                        >
-                            <MessageSquarePlus className="size-5 shrink-0" aria-hidden="true" />
-                            <span className="capitalize">Query Vendor</span>
-                        </button>
+                        />
                         {!flow.can_query && (
                             <p id="query-unavailable" className="text-base-content/70 text-sm">
                                 A query to the vendor is already open. Reply to it on the Queries tab.
@@ -262,6 +279,47 @@ export function AnswerVendorDialog({
     );
 }
 
+/** Kyle, 2026-12-11: one way to answer the vendor: an icon, its name and what it does. */
+function DecisionCard({
+    icon: Icon,
+    title,
+    text,
+    primary = false,
+    disabled,
+    describedBy,
+    onClick,
+}: {
+    icon: LucideIcon;
+    title: string;
+    text: string;
+    primary?: boolean;
+    disabled: boolean;
+    describedBy?: string;
+    onClick: () => void;
+}) {
+    return (
+        <button
+            type="button"
+            className={cn(
+                'btn h-auto w-full justify-start gap-4 p-4 text-left whitespace-normal',
+                primary ? 'btn-primary' : 'btn-outline border-base-300 hover:bg-base-200 hover:text-base-content',
+            )}
+            disabled={disabled}
+            aria-describedby={describedBy}
+            onClick={onClick}
+        >
+            <span className={cn('rounded-field grid size-10 shrink-0 place-items-center', primary ? 'bg-primary-content/15' : 'bg-base-200')}>
+                <Icon className="size-5" aria-hidden="true" />
+            </span>
+            <span className="grid min-w-0 grow gap-1">
+                <span className="text-sm font-semibold capitalize">{title}</span>
+                <span className="text-xs leading-normal font-normal">{text}</span>
+            </span>
+            <ChevronRight className="size-4 shrink-0" aria-hidden="true" />
+        </button>
+    );
+}
+
 function LetterFields({
     data,
     onFile,
@@ -279,25 +337,14 @@ function LetterFields({
 }) {
     return (
         <>
-            <fieldset className="fieldset py-0">
-                <label className={LABEL} htmlFor="letter-file">
-                    Signed Letter
-                </label>
-                <input
-                    id="letter-file"
-                    type="file"
-                    accept="application/pdf,.pdf"
-                    aria-required="true"
-                    className="file-input w-full"
-                    onChange={(e) => onFile(e.target.files?.[0] ?? null)}
-                    aria-invalid={fileError ? true : undefined}
-                    aria-describedby="letter-file-hint letter-file-error"
-                />
-                <p id="letter-file-hint" className="label whitespace-normal">
-                    {data.file ? `Chosen: ${data.file.name}` : `PDF only, up to ${Math.round(flow.limits.max_size_kb / 1024)} MB.`}
-                </p>
-                <InputError id="letter-file-error" message={fileError} />
-            </fieldset>
+            <FileDrop
+                id="letter-file"
+                label="Signed Letter"
+                file={data.file}
+                onFile={onFile}
+                hint={`PDF only, up to ${Math.round(flow.limits.max_size_kb / 1024)} MB.`}
+                error={fileError}
+            />
             <fieldset className="fieldset py-0">
                 <label className={LABEL} htmlFor="sent-letter-date">
                     Letter Date
@@ -419,11 +466,4 @@ export function SendNotice({ caseId, flow }: { caseId: string; flow: CaseFlow })
             )}
         </>
     );
-}
-
-/** While a virus check runs, the page asks again every few seconds. */
-function PageRefresh() {
-    usePoll(5000);
-
-    return null;
 }

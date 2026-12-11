@@ -121,7 +121,7 @@ const ModalContent = React.forwardRef<HTMLDivElement, ModalProps>(({ className, 
                 setOpen(false);
             }}
         >
-            <div ref={ref} className={cn('modal-box grid gap-4', className)} {...props}>
+            <div ref={ref} className={cn('modal-box grid gap-4 shadow-none', className)} {...props}>
                 {children}
                 {showClose && (
                     <button type="button" className="btn btn-sm btn-circle btn-ghost absolute top-3 right-3" onClick={() => setOpen(false)}>

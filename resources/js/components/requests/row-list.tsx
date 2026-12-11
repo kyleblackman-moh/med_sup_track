@@ -284,7 +284,7 @@ export function RowList({ caseId, section, def, rows, totals, required, cap, con
                 }}
                 onClose={() => setEditing(null)}
             >
-                <div className="modal-box w-11/12 max-w-3xl">
+                <div className="modal-box w-11/12 max-w-3xl shadow-none">
                     {editing && (
                         <form onSubmit={submitDialog} noValidate className="grid gap-4">
                             <div className="grid gap-1">

@@ -8,6 +8,7 @@ use App\Models\ProcurementCase;
 use App\Notifications\Vendor\VendorLetterIssued;
 use App\Queries\QueryAccess;
 use App\Submissions\RetractCase;
+use App\Support\WorkQueue;
 use App\Workflow\Sends\CaseSends;
 use App\Workflow\ShortProcess;
 use Carbon\CarbonImmutable;
@@ -245,3 +246,55 @@ it('shows the CMO the guided page without the later units\' tabs and buttons', f
         ->and($full['timeline'])->not->toBeNull()
         ->and($full['can']['forward_for_review'])->toBeTrue();
 });
+
+// Kyle, 2026-12-11: Applications in Queue.
+it('lists what waits to be sent with its time, and counts it in the sidebar', function () {
+    spAnswer($this->case);
+    $queue = fn () => pageProps($this->actingAs($this->a['cmo'])->get(route('queue.index'))->assertOk());
+    $row = fn (array $props) => collect($props['sends']['data'])->firstWhere('id', $this->case->id);
+    $before = $queue()['queuedSendsCount'];
+    expect($row($queue()))->toBeNull();
+
+    spLetter('in_24_hours');
+    $props = $queue();
+
+    expect($props['nav']['queue'])->toBeTrue()
+        ->and($props['nav']['section'])->toBe('queue')
+        ->and($props['queuedSendsCount'])->toBe($before + 1)
+        ->and($props['sends']['total'])->toBe($before + 1)
+        ->and($props['now'])->toBe('2026-12-10T15:00:00Z')
+        ->and($row($props)['reference_no'])->toBe($this->case->reference_no)
+        ->and($row($props)['send'])->toMatchArray([
+            'id' => (string) spSend()->id,
+            'kind' => 'LETTER',
+            'due_at' => '2026-12-11T15:00:00Z',
+            'due_label' => '11 Dec 2026, 11:00 am',
+            'by' => $this->a['cmo']->name,
+        ]);
+
+    // Sent: it leaves the queue.
+    $this->travel(24)->hours();
+    app(CaseSends::class)->deliver(spSend()->id);
+    expect($row($queue()))->toBeNull();
+});
+
+it('puts a cancelled application back in the To Do', function () {
+    spAnswer($this->case);
+    $toDo = fn () => collect(WorkQueue::for($this->a['cmo'])['items'])->contains('case_id', $this->case->id);
+    $this->actingAs($this->a['cmo']);
+    expect($toDo())->toBeTrue();
+
+    spLetter('in_24_hours');
+    expect($toDo())->toBeFalse();
+
+    $this->from(route('queue.index'))->post(route('cases.send.cancel', [$this->case, spSend()->id]))
+        ->assertRedirect(route('queue.index'))->assertSessionHasNoErrors();
+
+    expect($toDo())->toBeTrue()
+        ->and(collect(pageProps($this->get(route('queue.index')))['sends']['data'])->contains('id', $this->case->id))->toBeFalse();
+});
+
+it('keeps Applications in Queue to whoever answers the vendor', function (string $who) {
+    expect($this->actingAs($this->a[$who])->get(route('queue.index'))->status())->toBeIn([403, 404])
+        ->and(pageProps($this->get(route('profile.edit'))->assertOk())['nav']['queue'])->toBeFalse();
+})->with(['vendor', 'other_vendor', 'tech', 'legal', 'ps', 'registry']);

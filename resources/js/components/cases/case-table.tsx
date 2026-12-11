@@ -5,7 +5,7 @@ import { StatusPill } from '@/components/ui/status-pill';
 import { TypeBadge } from '@/components/ui/type-badge';
 import { rowLink } from '@/lib/row-link';
 import { cn } from '@/lib/utils';
-import { type CaseFilters, type CaseListPage } from '@/types/cases';
+import { type CaseFilters, type CaseListPage, type StaffCaseListRow } from '@/types/cases';
 import { Link } from '@inertiajs/react';
 import { ChevronDown, ChevronsUpDown, ChevronUp, CircleAlert, FilterX, SearchX } from 'lucide-react';
 
@@ -40,6 +40,28 @@ const typeLabel = (name: string | null) => (name ? (TYPE_SHORT[name] ?? name) : 
 
 const formatDate = (iso: string | null) =>
     iso ? new Date(iso).toLocaleDateString('en-GB', { timeZone: 'America/Port_of_Spain', day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+
+/** The Item cell's content, shared with Applications in Queue. */
+export function CaseItem({ row }: { row: StaffCaseListRow }) {
+    return (
+        <>
+            <span className="text-base-content block truncate text-sm font-bold">{row.item_description ?? '—'}</span>
+            <ExpiryFlag flag={row.expiry_flag} className="mt-1" />
+            {/* Kyle, 2026-12-08: the CMO's priority, once set. */}
+            <PriorityBadge priority={row.priority} className="badge-sm mt-1 flex w-fit" />
+        </>
+    );
+}
+
+/** Kyle, 2026-12-09: each type its own colour; an emergency keeps its icon. */
+export function CaseType({ row }: { row: StaffCaseListRow }) {
+    return (
+        <TypeBadge tone={row.type_tone}>
+            {row.emergency && <CircleAlert className="size-3 shrink-0" aria-hidden="true" />}
+            {typeLabel(row.procurement_type)}
+        </TypeBadge>
+    );
+}
 
 export function CaseTable({ page, sort, dir, onSort, showOrganisation, loading, filtersActive, onClearFilters }: Props) {
     const columns: Column[] = [
@@ -141,20 +163,11 @@ export function CaseTable({ page, sort, dir, onSort, showOrganisation, loading, 
                                                   </Link>
                                               </td>
                                               <td className="max-w-0" title={row.item_description ?? undefined}>
-                                                  <span className="text-base-content block truncate text-sm font-bold">
-                                                      {row.item_description ?? '—'}
-                                                  </span>
-                                                  <ExpiryFlag flag={row.expiry_flag} className="mt-1" />
-                                                  {/* Kyle, 2026-12-08: the CMO's priority, once set. */}
-                                                  <PriorityBadge priority={row.priority} className="badge-sm mt-1 flex w-fit" />
+                                                  <CaseItem row={row} />
                                               </td>
                                               {showOrganisation && <td className="whitespace-nowrap max-lg:hidden">{row.organisation ?? '—'}</td>}
                                               <td className="whitespace-nowrap">
-                                                  {/* Kyle, 2026-12-09: each type its own colour; an emergency keeps its icon. */}
-                                                  <TypeBadge tone={row.type_tone}>
-                                                      {row.emergency && <CircleAlert className="size-3 shrink-0" aria-hidden="true" />}
-                                                      {typeLabel(row.procurement_type)}
-                                                  </TypeBadge>
+                                                  <CaseType row={row} />
                                               </td>
                                               <td className="whitespace-nowrap">
                                                   <StatusPill

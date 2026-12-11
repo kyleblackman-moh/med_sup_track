@@ -216,7 +216,7 @@ function ReviewDialog({ item, onClose }: { item: QueueRow | null; onClose: () =>
     return (
         <dialog ref={ref} className="modal" aria-labelledby="review-title" onClose={onClose}>
             {item && (
-                <div className="modal-box w-11/12 max-w-lg">
+                <div className="modal-box w-11/12 max-w-lg shadow-none">
                     <header className="border-base-300 flex items-start justify-between gap-3 border-b pb-3">
                         <div className="min-w-0">
                             <p className={cn(dataTableRefClass, 'text-base-content/70')}>{item.reference_no ?? '—'}</p>

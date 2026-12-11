@@ -8,6 +8,7 @@ import {
     ChartColumn,
     FileText,
     FolderOpen,
+    Hourglass,
     KeyRound,
     LayoutDashboard,
     MessageSquareText,
@@ -69,7 +70,7 @@ function longestPrefixItem(items: NavItem[], pageUrl: string): NavItem | undefin
  * sidebar: the item for the server's nav.section (the longest matching path in Administration).
  */
 export function AppSidebar() {
-    const { can, nav, brand, openQueriesCount } = usePage<SharedData>().props;
+    const { can, nav, brand, openQueriesCount, queuedSendsCount } = usePage<SharedData>().props;
     const page = usePage();
     const { id, open } = useAppDrawer();
     // Shown only when the server shares nav.analytics; route() is called only then.
@@ -80,6 +81,10 @@ export function AppSidebar() {
     const queriesItems: NavItem[] = nav?.queries
         ? [{ title: 'Queries', url: route('queries.index'), icon: MessageSquareText, section: 'queries', count: openQueriesCount ?? 0 }]
         : [];
+    // Kyle, 2026-12-11: shown when the server shares nav.queue; what the CMO chose to send and has not gone yet.
+    const queueItems: NavItem[] = nav?.queue
+        ? [{ title: 'Applications in Queue', url: route('queue.index'), icon: Hourglass, section: 'queue', count: queuedSendsCount ?? 0 }]
+        : [];
     // Backlog, 2026-11-25: Dashboard, Cases, File Tracking, Queries, Analytics; each item only when the
     // server shares its flag (permissions, never roles). Vendors: Requests (their home) and Queries.
     const navItems = [
@@ -87,6 +92,7 @@ export function AppSidebar() {
         ...(nav?.dashboard === false ? [] : mainNavItems),
         ...(can?.requests ? [requestsNavItem] : []),
         ...(nav?.cases ? [casesNavItem] : []),
+        ...queueItems,
         ...queriesItems,
         ...analyticsItems,
     ];

@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Enums\Permission;
 use App\Enums\Role;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\SendQueueController;
 use App\Models\ProcurementCase;
 use App\Models\User;
 use App\Notifications\Bell;
@@ -113,6 +114,8 @@ class HandleInertiaRequests extends Middleware
                     && $user->can(Permission::CasesList->value),
                 // QUERIES-1: the Queries item, for users who submit requests or see staff cases.
                 'queries' => self::queriesNav($user),
+                // Kyle, 2026-12-11: Applications in Queue, for whoever answers the vendor under the short process.
+                'queue' => SendQueueController::nav($user),
                 'section' => self::navSection($request),
             ],
             /*
@@ -128,6 +131,8 @@ class HandleInertiaRequests extends Middleware
             'unreadNotificationsCount' => fn () => $user === null ? 0 : Bell::unreadCount($user),
             // QUERIES-1: the sidebar Queries badge (queries waiting on this user).
             'openQueriesCount' => fn () => self::queriesNav($user) ? QueryInbox::count($user) : 0,
+            // Kyle, 2026-12-11: the Applications in Queue badge (what still waits to be sent).
+            'queuedSendsCount' => fn () => SendQueueController::nav($user) ? SendQueueController::count() : 0,
             'flash' => [
                 'success' => $request->session()->get('success'),
                 'error' => $request->session()->get('error'),
@@ -166,7 +171,7 @@ class HandleInertiaRequests extends Middleware
     }
 
     /** The sidebar sections, by the first segment of the URL path. */
-    private const NAV_SECTIONS = ['dashboard', 'analytics', 'requests', 'cases', 'queries', 'admin', 'audit'];
+    private const NAV_SECTIONS = ['dashboard', 'analytics', 'requests', 'cases', 'queue', 'queries', 'admin', 'audit'];
 
     /** QUERIES-1: show the Queries item (display only; the route authorises itself). */
     public static function queriesNav(?User $user): bool

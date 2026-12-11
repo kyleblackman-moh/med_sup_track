@@ -154,7 +154,7 @@ export function HardcopyUpload({
                     ) : scan ? (
                         <FileState name={scan.name} state={scan.state} />
                     ) : (
-                        `Optional. PDF only, up to ${Math.round(flow.limits.max_size_kb / 1024)} MB.`
+                        `Optional PDF, up to ${Math.round(flow.limits.max_size_kb / 1024)} MB.`
                     )}
                 </div>
             </div>

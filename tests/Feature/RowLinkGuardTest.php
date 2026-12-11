@@ -6,6 +6,7 @@
 const ROW_LINK_TABLES = [
     'js/pages/requests/index.tsx',
     'js/components/cases/case-table.tsx',
+    'js/components/cases/queue-table.tsx', // Kyle, 2026-12-11
     'js/components/dashboard/work-queue.tsx',
     'js/components/admin/users/user-table.tsx', // ADMIN-1, IT-ADMIN
 ];

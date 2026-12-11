@@ -445,7 +445,7 @@ export default function CaseShow({
                                 aria-label="Priority and hardcopy"
                                 className="card card-border border-base-300 bg-base-100 @container mt-4 print:hidden"
                             >
-                                <div className="card-body grid gap-x-6 gap-y-4 p-4 @4xl:grid-cols-3">
+                                <div className="card-body grid gap-x-8 gap-y-6 p-6 @4xl:grid-cols-3">
                                     {can.set_priority ? (
                                         <PriorityPicker caseId={detail.id} current={detail.priority ?? null} options={priority_options} />
                                     ) : (

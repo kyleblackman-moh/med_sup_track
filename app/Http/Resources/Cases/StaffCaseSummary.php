@@ -19,6 +19,23 @@ final class StaffCaseSummary
 {
     public const TIMEZONE = 'America/Port_of_Spain';
 
+    /**
+     * What a list eager loads, so a row never costs a query of its own.
+     *
+     * @return array<int|string, mixed>
+     */
+    public static function relations(): array
+    {
+        return [
+            'organisation:id,name,short_name', 'procurementType:id,name,code',
+            'requisition:id,case_id,item_description,'.implode(',', ExpiryRisk::REQUISITION_COLUMNS),
+            'stockExpiries:'.implode(',', ExpiryRisk::BATCH_COLUMNS),
+            // The current holders (CaseHolders).
+            'assignments' => fn ($q) => $q->whereNull('completed_at')->whereNull('cancelled_at'),
+            'assignments.user:id,name',
+        ];
+    }
+
     public static function fields(ProcurementCase $case, ?CarbonImmutable $today = null): array
     {
         $today ??= CarbonImmutable::now(self::TIMEZONE)->startOfDay();

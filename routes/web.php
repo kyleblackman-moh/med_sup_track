@@ -18,6 +18,7 @@ use App\Http\Controllers\QueryInboxController;
 use App\Http\Controllers\RequestController;
 use App\Http\Controllers\RequestLetterController;
 use App\Http\Controllers\Security\MfaController;
+use App\Http\Controllers\SendQueueController;
 use App\Http\Controllers\StaffCaseActionController;
 use App\Http\Controllers\StaffCaseController;
 use App\Http\Controllers\SubmitRequestController;
@@ -58,6 +59,13 @@ Route::middleware(['auth', 'case.area']) // IT-ADMIN: 404 without case work
     ->get('queries', QueryInboxController::class)
     ->middleware('throttle:60,1')
     ->name('queries.index');
+
+// Kyle, 2026-12-11: Applications in Queue, what the CMO chose to send and has not gone yet.
+// 403 without the permission; Cancel is cases.send.cancel, which authorises itself.
+Route::middleware(['auth', 'case.area', 'can:viewStaffCases,'.ProcurementCase::class, 'can:'.Permission::LetterIssue->value])
+    ->get('queue', SendQueueController::class)
+    ->middleware('throttle:60,1')
+    ->name('queue.index');
 
 // ANALYTICS: charts and tracking for the CMO's office and the PS office only
 // (case.view_all). Everyone else, vendors included, gets 403.

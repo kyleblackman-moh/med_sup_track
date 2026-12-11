@@ -45,6 +45,8 @@ export interface SharedData {
         queries?: boolean;
         /** 2026-11-24: the Cases and File Tracking items (same checks as their routes). */
         cases?: boolean;
+        /** Kyle, 2026-12-11: Applications in Queue (the same check as its route). */
+        queue?: boolean;
         /** IT-ADMIN: the IT health page (/admin). */
         it_health?: boolean;
         audit?: boolean;
@@ -59,6 +61,8 @@ export interface SharedData {
     unreadNotificationsCount: number;
     /** QUERIES-1: queries waiting on this user (the sidebar Queries badge). */
     openQueriesCount?: number;
+    /** Kyle, 2026-12-11: what still waits to be sent (the Applications in Queue badge). */
+    queuedSendsCount?: number;
     [key: string]: unknown;
 }
 
