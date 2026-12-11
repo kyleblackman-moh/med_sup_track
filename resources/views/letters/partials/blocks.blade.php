@@ -35,7 +35,7 @@
             </table>
             @break
         @case('subsection')
-            <h3>{{ $block['number'] }} {{ $block['title'] }}</h3>
+            <h3>{{ trim($block['number'].' '.$block['title']) }}</h3>
             @include('letters.partials.blocks', ['blocks' => $block['blocks']])
             @break
     @endswitch

@@ -1,3 +1,4 @@
+import { CostImpactSummary } from './cost-impact-summary';
 import { FieldGrid, GridRow, TextAreaField } from './fields';
 import { text, type FormApi } from './form-api';
 import { fieldId } from './form-state';
@@ -12,6 +13,7 @@ import { VariationTable } from './variation-section';
  */
 export function VariationRequestedSection({ api }: { api: FormApi }) {
     const max = api.config.max_lengths.variation_reason;
+    const isPrice = text(api.state.requisition.variation_kind) === 'PRICE';
 
     return (
         <FieldGrid>
@@ -24,9 +26,14 @@ export function VariationRequestedSection({ api }: { api: FormApi }) {
                     rowWord="Requested Variation Row"
                     fromAward
                     // Kyle, 2026-11-30: Change of Price offers the price types; Change of Manufacturer the others.
-                    priceTypes={text(api.state.requisition.variation_kind) === 'PRICE'}
+                    priceTypes={isPrice}
                 />
             </GridRow>
+            {isPrice && (
+                <GridRow>
+                    <CostImpactSummary state={api.state} />
+                </GridRow>
+            )}
             <TextAreaField
                 width="full"
                 id={fieldId.requisition('variation_reason')}

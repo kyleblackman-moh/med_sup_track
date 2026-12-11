@@ -642,6 +642,7 @@ The vendor's request letter is generated as a PDF from the saved application (`A
 | Issues paragraph | Issues affecting the tender quantity | All, when entered |
 | Clinical note | Clinical note | All |
 | Variation table | Details of Variation Requested: type, existing detail, proposed detail, effective date / application P.O. | Tender Variation (always shown and required on the form, whatever the previous-request answer) |
+| Cost Impact Summary [Decided 2026-12-10, Kyle] | Change of Price only, after the change sought: a table and the paragraph of Kyle's template, one per price change. Worked out, never stored (`App\Support\CostImpact`; the form shows the same live, the review and case pages the table). Original cost = Qty Awarded × Existing Detail; purchased to date = the supplier's Qty Ordered on the original tender orders (not tender excesses) × Existing Detail; remaining = the rest × Proposed Variation Detail. The prices and Qty Ordered stay free text and are read only when they hold exactly one number; otherwise the form and the review say what is missing, the vendor can still submit, and the letter leaves the part out | Tender Variation (Change of Price) |
 | Stock paragraph | Quantity on hand (or "no stock on hand"), stock location, average monthly consumption | Ad Hoc, Tender Excess |
 | Expiry table | Stock batches: expiry date (and quantity, where an old batch has one) | Ad Hoc, Tender Excess |
 | RFQ paragraph | RFQ sent to; number of quotations with a supplier | Ad Hoc, Tender Excess |

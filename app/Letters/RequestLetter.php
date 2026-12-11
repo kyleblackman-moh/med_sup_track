@@ -22,6 +22,7 @@ use App\Submissions\ExpiryRisk;
 use App\Submissions\ProcurementTypeProfile as Types;
 use App\Submissions\RequestSections;
 use App\Support\Audit;
+use App\Support\CostImpact;
 use App\Support\Decimal;
 use App\Support\Display;
 use App\Support\NumberWords;
@@ -536,6 +537,67 @@ final class RequestLetter
                 .', approval for the following '.($rows->count() === 1 ? 'change' : 'changes').' is hereby sought:'),
             // Kyle, 2026-11-30: "Change of Manufacturer – from Allergan Inc. to AbbVie Ltd." (Existing and Proposed).
             $this->bullets($rows->map(fn (CaseVariationRow $r) => implode(' – ', array_filter([$this->text($r->typeLabel()), $r->changeText()])))->all()),
+            ...$this->costImpact(),
+        ];
+    }
+
+    /**
+     * Kyle, 2026-12-10: "Cost Impact Summary" of a Change of Price, in his template's
+     * words under its table. Left out for a price change whose figures could not be read.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function costImpact(): array
+    {
+        $impacts = CostImpact::forCase($this->case);
+        $blocks = [];
+        foreach ($impacts as $impact) {
+            if ($impact['figures'] === null) {
+                continue;
+            }
+            $blocks[] = $this->subsection('Cost Impact Summary'.(count($impacts) > 1 ? ' – '.$impact['supplier'] : ''), [
+                $this->table(['Description', 'Quantity', 'Unit Price', 'Cost'], CostImpact::rows($impact['figures']), 'cost'),
+                ...array_map(fn (string $p) => $this->paragraph($p), $this->costImpactText($impact['figures'])),
+            ]);
+        }
+
+        return $blocks;
+    }
+
+    /**
+     * @param  array<string, string>  $f  CostImpact figures
+     * @return list<string>
+     */
+    private function costImpactText(array $f): array
+    {
+        $is = fn (string $a, string $b) => Decimal::compare($a, $b) === 0;
+        $units = fn (string $n) => $is($n, '1') ? 'unit' : 'units';
+        $all = Display::quantity($f['quantity']).' '.$units($f['quantity']);
+        $from = Display::price($f['existing_price']);
+        $to = Display::price($f['new_price']);
+        $cost = fn (string $key) => Display::money($f[$key]);
+
+        $first = "The initial cost of purchasing {$all} of {$this->item()} at {$from} per unit was estimated at {$cost('original_cost')}. "
+            .($is($f['purchased'], '0')
+                ? 'To date, no units have been purchased.'
+                : 'To date, '.NumberWords::withFigures($f['purchased']).' '.$units($f['purchased']).($is($f['purchased'], '1') ? ' has' : ' have')
+                    ." been purchased at the original unit price of {$from}, resulting in an expenditure of {$cost('purchased_cost')}.");
+
+        if ($is($f['remaining'], '0')) {
+            return [$first, "As the full quantity has been purchased, the price {$f['direction']} from {$from} to {$to} per unit does not change the total cost."];
+        }
+
+        $increase = $f['direction'] === 'increase';
+        [$more, $less] = $increase ? [$cost('revised_cost'), $cost('original_cost')] : [$cost('original_cost'), $cost('revised_cost')];
+
+        return [
+            $first,
+            "Following the price {$f['direction']} from {$from} to {$to} per unit, the remaining ".NumberWords::withFigures($f['remaining']).' '
+                .$units($f['remaining'])." will cost {$cost('remaining_cost')}. The revised total cost of purchasing all {$all} is therefore {$cost('revised_cost')}"
+                .($is($f['purchased'], '0') ? '.' : " ({$cost('purchased_cost')} + {$cost('remaining_cost')})."),
+            'This represents '.($increase ? 'an additional expenditure' : 'a saving')." of {$cost('difference')} ({$more} – {$less}) to the Ministry, equivalent to a"
+                .(preg_match('/^(?:8|11(?:\.|$)|18(?:\.|$))/', $f['percent']) === 1 ? 'n' : '')
+                ." {$f['percent']}% {$f['direction']} ".($increase ? 'over' : 'from').' the original estimated total cost.',
         ];
     }
 
@@ -544,9 +606,9 @@ final class RequestLetter
     {
         $change = mb_strtolower(VariationChange::from((string) $row->variation_type)->label());
         $sentence = "{$by} has informed NIPDEC by correspondence that there has been a {$change} for {$this->item()}.";
-        $amount = fn (?string $s) => is_numeric($n = preg_replace('/[$,\s]/', '', (string) $s)) ? $n : null;
-        $from = $amount($row->existing_detail);
-        $to = $amount($row->proposed_detail);
+        // Kyle, 2026-12-10: the one number in each free text, as the Cost Impact Summary reads it.
+        $from = CostImpact::number($row->existing_detail);
+        $to = CostImpact::number($row->proposed_detail);
         if ($from === null || $to === null || bccomp($from, '0', 4) === 0) {
             return $sentence;
         }

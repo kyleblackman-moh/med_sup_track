@@ -434,6 +434,30 @@ it('writes the Change of Manufacturer letter in the format of the Bimatoprost PD
         ->not->toContain('previously approved by the Ministry of Health');
 });
 
+// Kyle, 2026-12-10: the Cost Impact Summary follows the change sought, on a Change of Price only.
+it('prints the Cost Impact Summary in the Change of Price letter', function () {
+    [$case] = rlCase('TENDER_VARIATION', [
+        'previous_request_in_cycle' => false,
+        'requested_variations' => [[
+            'supplier_name' => 'Bryden Pi Ltd', 'correspondence_date' => '2026-10-15', 'variation_type' => 'PRICE_INCREASE',
+            'existing_detail' => '$2.00', 'proposed_detail' => '$3.00 per unit', 'effective_date' => '2027-01-01', 'applicable_po' => 'PO 079209',
+        ]],
+        'requisition' => ['variation_kind' => 'PRICE', 'item_description' => 'Panadol', 'strength' => '500mg', 'unit_of_measure' => 'Each'],
+        'tender_awards' => [['supplier_name' => 'Bryden Pi Ltd', 'manufacturer' => 'GSK', 'country_of_origin' => 'Ireland', 'brand' => 'Panadol', 'quantity_awarded' => '10', 'unit_cost' => '2.00', 'percentage_awarded' => '100']],
+    ], fn (array $ids) => ['purchase_orders' => [
+        ['award_id' => $ids[0], 'po_number' => '079209', 'quantity_ordered' => '4 units', 'ordered_on' => '2026-06-18', 'quantity_delivered' => '0', 'delivery_state' => 'NOT_DELIVERED'],
+    ]], submit: false);
+
+    $html = rlHtml($case);
+    expect($html)->toContain('<h3>Cost Impact Summary</h3>')
+        ->toContain('<td>Additional Expenditure (30% Increase)</td><td></td><td></td><td>$6.00</td>')
+        ->toContain('an additional expenditure of $6.00 ($26.00 – $20.00) to the Ministry')
+        ->and(strpos($html, 'Cost Impact Summary'))->toBeGreaterThan(strpos($html, 'is hereby sought:'));
+
+    [$manufacturer] = rlBimatoprostManufacturer();
+    expect(rlHtml($manufacturer))->not->toContain('Cost Impact Summary');
+});
+
 it('adds the variation already approved to the Change of Manufacturer letter on a Yes', function () {
     [$case] = rlBimatoprostManufacturer(previousRequest: true);
 

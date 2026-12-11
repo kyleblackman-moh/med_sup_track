@@ -14,6 +14,11 @@ table.grid tr { page-break-inside: avoid; }
 table.narrow { width: 60%; page-break-inside: avoid; }
 table.details th, table.details td { text-align: left; }
 table.details td:first-child { width: 35%; }
+{{-- Cost Impact Summary: one page, figures to the right, the two totals bold. --}}
+table.cost { page-break-inside: avoid; }
+table.cost th, table.cost td { text-align: right; }
+table.cost th:first-child, table.cost td:first-child { text-align: left; width: 50%; }
+table.cost tr:nth-child(4) td, table.cost tr:nth-child(5) td { font-weight: bold; }
 table.small th, table.small td { font-size: 8.5pt; line-height: 1.2; padding: 2pt 2pt; }
 table.grid tr.recommended td { background: #fff2a8; }
 table.annex-header { border-collapse: collapse; margin: 0 0 10pt 0; }

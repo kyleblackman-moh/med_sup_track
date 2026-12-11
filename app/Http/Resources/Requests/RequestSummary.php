@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Submissions\ExpiryRisk;
 use App\Submissions\ProcurementTypeProfile;
 use App\Submissions\RequestSections;
+use App\Support\CostImpact;
 use App\Support\Decimal;
 use App\Support\Display;
 use BackedEnum;
@@ -102,6 +103,7 @@ final class RequestSummary
                     // Kyle, 2026-11-30: the Tender Variation template's sections.
                     'variation_requested' => [
                         self::variationTable('Details of Variation Requested', 'Requested Variation Row', $case->requestedVariations),
+                        ...self::costImpact($case),
                         self::fields(['Reason Provided by Supplier' => Display::text($case->requisition?->variation_reason)]),
                     ],
                     'variation_assessment' => [self::fields([
@@ -183,6 +185,32 @@ final class RequestSummary
     private static function variation(ProcurementCase $case): array
     {
         return [self::variationTable('Subsequently Approved by MoH', 'Variation Row', $case->variationRows)];
+    }
+
+    /**
+     * Kyle, 2026-12-10: the Cost Impact Summary of a Change of Price, one table per
+     * price change; what could not be read instead when there are no figures.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function costImpact(ProcurementCase $case): array
+    {
+        $impacts = CostImpact::forCase($case);
+
+        return array_map(function (array $impact) use ($impacts) {
+            $title = 'Cost Impact Summary'.(count($impacts) > 1 ? ', '.$impact['supplier'] : '');
+
+            return $impact['figures'] === null
+                ? self::fields([$title => "Not worked out.\n".implode("\n", $impact['problems'])])
+                : self::table($title, 'Cost Row', [
+                    'description' => 'Description', 'quantity' => 'Qty', 'unit_price' => 'Unit Price', 'cost' => 'Cost',
+                ], array_map(fn (array $row) => [
+                    'description' => $row[0],
+                    'quantity' => Display::text($row[1]),
+                    'unit_price' => Display::text($row[2]),
+                    'cost' => $row[3],
+                ], CostImpact::rows($impact['figures'])));
+        }, $impacts);
     }
 
     /**
