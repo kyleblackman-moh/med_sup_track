@@ -42,7 +42,7 @@ function isTitleCase(string $label): bool
 it('knows Title Case when it sees it', function (string $label, bool $expected) {
     expect(isTitleCase($label))->toBe($expected);
 })->with([
-    ['Item and Tender Details', true],
+    ['Item Details', true],
     ['Ad Hoc - Tender Unable to Supply', true],
     ['Submitted On', true],
     ['Item and tender details', false],

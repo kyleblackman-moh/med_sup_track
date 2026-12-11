@@ -62,7 +62,8 @@ function Block({ block }: { block: SummaryBlock }) {
 
     if (block.type === 'warning') {
         return (
-            <div className="alert alert-warning alert-soft items-start text-sm">
+            // Only Stock sends these (RequestSummary::stock). Kyle, 2026-12-10: red.
+            <div className="alert alert-error alert-soft items-start text-sm">
                 <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                 <div className="space-y-1">
                     <p className="font-semibold">{block.title}</p>

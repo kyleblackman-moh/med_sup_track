@@ -52,7 +52,7 @@ it('addresses the letter to the CMO by post, not by name, in the new order', fun
 it('fills each quotation Qty from the Qty Requested', function () use ($root) {
     $quote = $root('resources/js/components/requests/ad-hoc/quotation-section.tsx');
 
-    expect($quote)->toContain('readOnly')->toContain('quotationPrice(requested,')
+    expect($quote)->toContain('readOnly')->toContain(': requested,')
         ->and($root('app/Submissions/SaveRequisition.php'))->toContain('QuotationQuantity::sync($locked);')
         ->and($root('app/Submissions/SubmitCase.php'))->toContain('QuotationQuantity::sync($case);')
         ->and($root('resources/js/components/requests/ad-hoc/item-tender-section.tsx'))->toContain('(e.g. 20 boxes of xx)');

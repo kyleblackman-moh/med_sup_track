@@ -164,7 +164,7 @@ it('renders section 1 with the type cards, then the cycle dates and the question
         ->not->toContain('defaultChecked')
         ->toContain('Changing the answer to No hides the Subsequently Approved by MoH section. What you entered there is kept until you submit.');
 
-    // The cycle fields left Item and Tender Details; their names and the end-not-before-start rule are unchanged.
+    // The cycle fields left Item Details; their names and the end-not-before-start rule are unchanged.
     $item = file_get_contents(resource_path('js/components/requests/ad-hoc/item-tender-section.tsx'));
     expect($item)->not->toContain("field('tender_cycle_start')")->not->toContain("field('tender_cycle_end')")
         ->and(RequestSections::CYCLE_END_BEFORE_START)->toBe('The tender cycle end cannot be before its start.');

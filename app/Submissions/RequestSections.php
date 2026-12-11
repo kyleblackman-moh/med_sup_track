@@ -61,7 +61,8 @@ final class RequestSections
      */
     private const TEMPLATE_ORDER = [
         // Kyle, 2026-12-01: the approved changes sit just before the change requested now.
-        'request_type', 'item_tender', 'awarded_supplier', 'existing_arrangement', 'stock',
+        // Kyle, 2026-12-10: Quotation Comparison shows on every request type, the Tender Variation too (optional there).
+        'request_type', 'item_tender', 'awarded_supplier', 'existing_arrangement', 'stock', 'quotation_comparison',
         'variation_details', 'variation_requested', 'variation_assessment', 'variation_recommendation', 'approval_sought',
         'additional_notes', 'documents',
     ];
@@ -98,9 +99,8 @@ final class RequestSections
         // Origin and the orders table are shown again; the letter prints them.
         // Kyle, 2026-12-09: the stock items table (and No Stock on Hand) is shown again.
         'quantity_requested', 'purpose_of_request', 'purpose_summary', 'quantity_on_order',
-        // The orders section's notes and the section the template leaves out (Quotation Comparison).
+        // The orders section's notes.
         'tender_issue_explanation', 'outstanding_order_note',
-        'rfq_audience', 'quoted_price_acceptable', 'price_note', 'basis_of_recommendation', 'rfq_number',
     ];
 
     /** Kyle, 2026-11-30: the hidden sections whose saved data SubmitCase can discard. */
@@ -111,7 +111,7 @@ final class RequestSections
 
     public const LABELS = [
         'request_type' => 'Request Type',
-        'item_tender' => 'Item and Tender Details',
+        'item_tender' => 'Item Details', // Kyle, 2026-12-10 (was Item and Tender Details)
         // Kyle, 2026-11-29: "Subsequently Approved by MoH" throughout. Kyle, 2026-11-30: shown only
         // when the previous-request answer is Yes.
         'variation_details' => 'Subsequently Approved by MoH',
@@ -183,10 +183,10 @@ final class RequestSections
     /** Section => the request fields and child sections shown in it. */
     public const SECTION_FIELDS = [
         // V2-5: the type, the tender cycle and the previous-request question.
-        'request_type' => ['request_type', 'variation_kind', 'tender_cycle_start', 'tender_cycle_end', 'previous_request_in_cycle', 'drug_registered'],
+        'request_type' => ['request_type', 'variation_kind', 'tender_cycle_start', 'tender_cycle_end', 'previous_request_in_cycle', 'tender_reference'],
         'item_tender' => [
             'item_description', 'strength', 'dosage_form', 'din', 'quantity_requested', 'unit_of_measure',
-            'clinical_note', 'tender_reference', 'tender_issue_explanation',
+            'clinical_note', 'drug_registered', 'tender_issue_explanation',
             'purpose_of_request', 'purpose_summary', // Kyle, 2026-11-27
             'tender_outcome', // unused since V2-1; the old screen still shows it until V2-2
         ],
@@ -501,7 +501,7 @@ final class RequestSections
                 'tender_cycle_start' => true,
                 'tender_cycle_end' => true,
                 'previous_request_in_cycle' => true,
-                'drug_registered' => false, // Kyle, 2026-12-08: Yes/No beside the previous-request question; optional
+                'tender_reference' => $byType('contract_reference'), // Kyle, 2026-12-10: swapped with Is the drug registered?
             ],
             'item_tender' => [
                 'item_description' => true,
@@ -510,7 +510,7 @@ final class RequestSections
                 'din' => false, // V2-5: optional for every type
                 'quantity_requested' => true,
                 'unit_of_measure' => true,
-                'tender_reference' => $byType('contract_reference'),
+                'drug_registered' => false, // Kyle, 2026-12-08: Yes/No; optional
                 'clinical_note' => false,
                 'purpose_of_request' => false, // Kyle, 2026-11-27
                 'purpose_summary' => false,
@@ -707,10 +707,10 @@ final class RequestSections
 
         return match ($section) {
             'request_type' => isset(self::REQUIRES[(string) $case->procurementType?->code])
-                || $case->previous_request_in_cycle !== null || $filled(['tender_cycle_start', 'tender_cycle_end']),
+                || $case->previous_request_in_cycle !== null || $filled(['tender_cycle_start', 'tender_cycle_end', 'tender_reference']),
             'item_tender' => $filled([
                 'item_description', 'strength', 'dosage_form', 'din', 'quantity_requested', 'unit_of_measure',
-                'clinical_note', 'tender_reference', 'purpose_of_request', 'purpose_summary',
+                'clinical_note', 'drug_registered', 'purpose_of_request', 'purpose_summary',
             ]),
             'variation_details' => $case->variationRows->isNotEmpty(),
             'variation_requested' => $case->requestedVariations->isNotEmpty() || $filled(['variation_reason']),
@@ -779,8 +779,11 @@ final class RequestSections
         if (! in_array('variation_kind', self::hiddenFields($code), true) && $r->variation_kind === null) {
             $add('requisition.variation_kind', self::VARIATION_KIND_NEEDED);
         }
+        if ($requires['contract_reference'] && self::blank($r->tender_reference)) {
+            $add('requisition.tender_reference', 'Enter the contract reference.');
+        }
         $hidden = self::hiddenFields($code);
-        $this->itemAndTender($r, $requires['contract_reference'], ! in_array('quantity_requested', $hidden, true), $add);
+        $this->itemAndTender($r, ! in_array('quantity_requested', $hidden, true), $add);
 
         // Tender Variation (Kyle, 2026-11-27: whatever the answer): at least one row, and every
         // saved row complete; hidden and ignored for the other types (and discarded at submit).
@@ -851,9 +854,8 @@ final class RequestSections
         }
 
         $this->stock($r, in_array('stock_expiries', $hidden, true) ? collect() : $rows['stock_expiries'], $requires['stock'], self::requiredFields($code)['stock']['quantity_on_hand'] ?? false, $add);
-        // Kyle, 2026-11-30: Change of Manufacturer quotes nothing (rows discarded at submit).
         if (self::isVisible($code, 'quotation_comparison', $previousRequest)) {
-            $this->quotations($r, $rows['quotations'], $requires['quotations'], $add);
+            $this->quotations($r, $rows['quotations'], $requires['quotations'], ! in_array('quantity_requested', $hidden, true), $add);
         }
 
         return $errors;
@@ -886,8 +888,8 @@ final class RequestSections
         }
     }
 
-    /** Required for every type, plus the contract reference where the type needs it. */
-    private function itemAndTender(CaseRequisition $r, bool $contractReference, bool $quantityShown, callable $add): void
+    /** Required for every type. */
+    private function itemAndTender(CaseRequisition $r, bool $quantityShown, callable $add): void
     {
         if (self::blank($r->item_description)) {
             $add('requisition.item_description', 'Describe the item.');
@@ -901,10 +903,6 @@ final class RequestSections
 
         if (self::blank($r->unit_of_measure)) {
             $add('requisition.unit_of_measure', 'Enter the unit of measure.');
-        }
-
-        if ($contractReference && self::blank($r->tender_reference)) {
-            $add('requisition.tender_reference', 'Enter the contract reference.');
         }
     }
 
@@ -994,7 +992,7 @@ final class RequestSections
      * considered). When optional, the rows that are entered must still be
      * complete, and at most one recommended.
      */
-    private function quotations(CaseRequisition $r, Collection $quotations, bool $required, callable $add): void
+    private function quotations(CaseRequisition $r, Collection $quotations, bool $required, bool $quantityShown, callable $add): void
     {
         if ($required && $quotations->isEmpty()) {
             $add('quotations', self::QUOTATION_NEEDED);
@@ -1011,8 +1009,9 @@ final class RequestSections
         // Kyle, 2026-12-03: each quotation row's Qty must be the Qty Requested (it replaces
         // the 2026-11-23 "not above" rule). QuotationQuantity copies it on every save and at
         // submit, so this only catches a row saved before that. Award rows keep their
-        // "not above" limit (awardQuantities).
-        $requested = $r->quantity_requested;
+        // "not above" limit (awardQuantities). Kyle, 2026-12-10: a form without a Qty Requested
+        // (the Tender Variation template) has the Qty typed on each quotation instead.
+        $requested = $quantityShown ? $r->quantity_requested : null;
         if ($requested !== null && Decimal::compare($requested, '0') > 0) {
             $n = Display::quantity($requested);
             foreach ($quotations as $i => $q) {

@@ -1,6 +1,6 @@
 <?php
 
-// V2-5 step 2: the request form's helper text under Item and Tender Details
+// V2-5 step 2: the request form's helper text under Item Details
 // (static guard, like ThemeGuardTest). Helpers are 13px muted text (fields.tsx).
 
 function itemTenderSource(): string

@@ -51,7 +51,7 @@ function rcCase($t, S $status = S::IN_REVIEW, ?string $din = '02', string $drug 
 
 function rcBody(ProcurementCase $case, array $over = []): array
 {
-    return ['case' => $case->id, ...$over];
+    return ['case' => $case->id, 'reason' => RC_REASON, ...$over];
 }
 
 it('retracts the chosen application from IN_REVIEW', function () {
@@ -89,7 +89,7 @@ it('gives the same message for another organisation, a decided case and an unkno
 
     $messages = [];
     foreach ([$other->id, $decided->id, 'not-a-real-id'] as $id) {
-        $this->actingAs($this->vendor)->post(route('requests.retract'), ['case' => $id])->assertSessionHasErrors('case');
+        $this->actingAs($this->vendor)->post(route('requests.retract'), ['case' => $id, 'reason' => RC_REASON])->assertSessionHasErrors('case');
         $messages[] = session('errors')->first('case');
     }
 
@@ -131,6 +131,18 @@ it('answers a second retract with the neutral message', function () {
 
     expect(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id)->retraction_count)->toBe(1);
 });
+
+it('needs a reason (Kyle, 2026-12-10)', function (?string $reason) {
+    $case = rcCase($this);
+
+    $this->actingAs($this->vendor)->post(route('requests.retract'), rcBody($case, ['reason' => $reason]))
+        ->assertSessionHasErrors(['reason' => 'Enter the reason for retracting.']);
+
+    expect(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id)->status)->toBe(S::IN_REVIEW)
+        ->and(file_get_contents(resource_path('js/components/requests/retract-request-dialog.tsx')))
+        ->toContain("const ready = match !== null && data.reason.trim() !== '';")
+        ->toContain('disabled={!ready}');
+})->with(['none' => null, 'blank' => '   ']);
 
 it('forbids staff', function () {
     $case = rcCase($this);

@@ -16,9 +16,9 @@ export const HEAD_ROW = 'bg-accent/45 text-base-content border-accent text-xs fo
 export const CARD =
     'card bg-base-100 border-accent/80 border-l-secondary min-w-0 overflow-hidden border border-l-4 shadow-md print:break-inside-avoid-page';
 
-/** Item and Tender: the reference shown as a chip beside the heading. */
+/** Request Type (Kyle, 2026-12-10; was Item and Tender): the reference shown as a chip beside the heading. */
 const CONTRACT_REFERENCE = 'Contract Reference';
-/** Item and Tender: the notes behind the Clinical & Purpose Notes button. */
+/** Item Details: the notes behind the Clinical & Purpose Notes button. */
 const NOTE_FIELDS = ['Clinical Importance (Purpose of Drugs)', 'Purpose of Request', 'Purpose Summary'];
 /** Awarded Supplier: the two totals shown beside the heading. */
 const AWARD_COUNT = 'No. of Suppliers Awarded';
@@ -28,6 +28,8 @@ const ORDER_NOTES = ['Issues Affecting the Tender Qty', 'Outstanding Order Note'
 
 const isFields = (b: SummaryBlock): b is SummaryFieldsBlock => b.type === 'fields';
 const isTable = (b: SummaryBlock): b is SummaryTableBlock => b.type === 'table';
+/** Quotation Comparison: the server's block of item facts (it starts with the DIN). */
+const isItemFacts = (b: SummaryBlock) => isFields(b) && b.items.some((item) => item.label === 'DIN');
 const present = (value: string | undefined): value is string => value !== undefined && value !== '' && value !== EMPTY;
 
 /** Takes the named fields out of the section's field blocks, dropping a block left empty. */
@@ -76,12 +78,14 @@ function Section({ id, section }: { id: string; section: SummarySection }) {
     const [notesOpen, setNotesOpen] = useState(false);
 
     const reference = takeFields(section.blocks, [CONTRACT_REFERENCE]);
-    const notes = takeFields(reference.rest, NOTE_FIELDS);
+    const isQuotations = section.key === 'quotation_comparison';
+    // Quotation Comparison shows the clinical importance with its item facts, not behind the button.
+    const notes = takeFields(reference.rest, isQuotations ? [] : NOTE_FIELDS);
     const awards = takeFields(notes.rest, [AWARD_COUNT, AWARD_TOTAL]);
     const orderNotes = takeFields(awards.rest, ORDER_NOTES);
-    // Kyle, 2026-12-08 (his Calm picture): Quotation Comparison is the quotations table only;
-    // the RFQ and price fields stay on the review page and the print form.
-    const blocks = section.key === 'quotation_comparison' ? orderNotes.rest.filter(isTable) : orderNotes.rest;
+    // Kyle, 2026-12-08 (his Calm picture): Quotation Comparison is the quotations table, under the
+    // item facts (Kyle, 2026-12-10); the RFQ and price fields stay on the review page and the print form.
+    const blocks = isQuotations ? orderNotes.rest.filter((block) => isTable(block) || isItemFacts(block)) : orderNotes.rest;
 
     const chip = reference.taken[CONTRACT_REFERENCE];
     const noteValues = NOTE_FIELDS.filter((label) => label in notes.taken);
@@ -167,7 +171,7 @@ function Block({ block, captioned }: { block: SummaryBlock; captioned: boolean }
 
     if (block.type === 'warning') {
         return (
-            <div role="status" className="alert alert-warning alert-soft border-accent/60 items-start rounded-none border-0 border-t px-6 text-sm">
+            <div role="status" className="alert alert-error alert-soft border-accent/60 items-start rounded-none border-0 border-t px-6 text-sm">
                 <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                 <div className="space-y-1">
                     <p className="font-semibold">{block.title}</p>

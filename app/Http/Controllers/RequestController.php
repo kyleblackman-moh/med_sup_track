@@ -297,12 +297,13 @@ class RequestController extends Controller
     {
         $validated = $request->validate([
             'case' => ['required', 'string', 'max:40'],
-            'reason' => ['nullable', 'string', 'max:'.EndCase::REASON_MAX],
-        ], ['reason.max' => 'Reason needs to be '.EndCase::REASON_MAX.' characters or fewer.']);
+            // Kyle, 2026-12-10: a reason is needed (it was optional).
+            'reason' => ['required', 'string', 'max:'.EndCase::REASON_MAX],
+        ], ['reason.required' => 'Enter the reason for retracting.', 'reason.max' => 'Reason needs to be '.EndCase::REASON_MAX.' characters or fewer.']);
 
         $vendor = $request->user();
         $case = $retract->findForVendor($vendor, $validated['case']);
-        $result = $case === null ? null : $retract->handle($case, $vendor, $validated['reason'] ?? null);
+        $result = $case === null ? null : $retract->handle($case, $vendor, $validated['reason']);
 
         if ($result === null || ! $result->matched) {
             throw ValidationException::withMessages(['case' => RetractCase::NO_MATCH]);

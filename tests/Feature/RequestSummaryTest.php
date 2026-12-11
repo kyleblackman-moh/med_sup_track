@@ -237,11 +237,10 @@ it('includes every V2-1 field', function () {
         'Tender Cycle Start' => '1 Jan 2026',
         'Tender Cycle End' => '31 Oct 2026',
         RequestSummary::PREVIOUS_REQUEST_LABEL => 'No',
+        'Contract Reference' => 'TENDER-2026-14 (2026-2027)', // Kyle, 2026-12-10: swapped with the drug question
     ])
-        ->and($item)->toMatchArray([
-            'DIN' => '02345678',
-            'Contract Reference' => 'TENDER-2026-14 (2026-2027)',
-        ])
+        ->and($item)->toMatchArray(['DIN' => '02345678'])
+        ->and($item)->toHaveKey('Is the Drug Registered?')->not->toHaveKey('Contract Reference')
         ->and($item)->not->toHaveKey('Tender Cycle Start')
         ->and(summaryFields($summary, 'stock')['Qty on Order'])->toBe('1,800 Each')
         ->and($awards['rows'][0]['cells']['country_of_origin'])->toBe('Country A')
@@ -272,9 +271,10 @@ it('computes and formats every figure on the server', function () {
         ->and(array_column(summaryTable($summary, 'existing_arrangement', 'Purchase Orders Under the Original Tender')['rows'], 'label'))->toBe(['Order Row 1']) // 2026-11-25: every type
         // 2026-11-24: the consumption and the quantity on hand are quantities only (no unit of measure).
         ->and(summaryFields($summary, 'stock'))->toMatchArray([
-            'Average Monthly Consumption' => '500', 'Qty on Hand' => '200.5', 'Days on Hand' => '12.03', 'No Stock on Hand' => 'No', // (200.5 / 500) x 30, 2 dp (2026-11-26)
+            'Average Monthly Consumption' => '500', 'Qty on Hand' => '200.5', 'Days on Hand' => '12.03', // (200.5 / 500) x 30, 2 dp (2026-11-26)
         ])
         ->and(array_column(summaryTable($summary, 'stock', 'Stock Items')['columns'], 'label'))->toBe(['Drug Name', 'Expiry Date'])
+        ->and(summaryFields($summary, 'quotation_comparison'))->toHaveKeys(['DIN', 'Dosage Form', 'Strength', 'Unit of Measure', 'Clinical Importance (Purpose of Drugs)'])
         ->and(summaryFields($summary, 'quotation_comparison'))->toMatchArray([
             'RFQ Sent To' => 'All Registered Suppliers',
             'No. of Quotations' => '2',
@@ -322,20 +322,14 @@ it('words the expiry warning from the submission date once submitted', function 
         ->and($warning['lines'])->toBe(['Item expiring '.$expiry->format('j M Y').': about 100 days of stock on hand, and it expires in 10 days (the earliest to expire)']);
 });
 
-it('states "No stock on hand" plainly when the batch total is 0, for the vendor and staff', function () {
+it('has no "No Stock on Hand" line or alert, even at 0 (Kyle, 2026-12-10)', function () {
     [$case, $vendor] = summaryDraft();
     // Test setup: the flag the server sets from a zero batch total.
     DB::table('case_requisitions')->where('case_id', $case->id)->update(['no_stock_on_hand' => true]);
 
-    $block = collect(summarySection(summaryOf($case, $vendor), 'stock')['blocks'])->firstWhere('title', RequestSummary::NO_STOCK_TITLE);
-    expect($block)->toBe(['type' => 'warning', 'title' => 'No stock on hand', 'lines' => [RequestSummary::NO_STOCK_LINE]])
-        ->and(summaryFields(summaryOf($case, $vendor), 'stock')['No Stock on Hand'])->toBe('Yes');
-});
-
-it('shows no "No stock on hand" block while there is stock', function () {
-    [$case, $vendor] = summaryDraft();
-
-    expect(collect(summarySection(summaryOf($case, $vendor), 'stock')['blocks'])->firstWhere('title', RequestSummary::NO_STOCK_TITLE))->toBeNull();
+    $summary = summaryOf($case, $vendor);
+    expect(collect(summarySection($summary, 'stock')['blocks'])->firstWhere('title', 'No stock on hand'))->toBeNull()
+        ->and(summaryFields($summary, 'stock'))->not->toHaveKey('No Stock on Hand');
 });
 
 // 5. Documents and isolation -------------------------------------------------------------------

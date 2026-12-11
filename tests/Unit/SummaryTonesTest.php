@@ -16,13 +16,13 @@ it('gives each delivery status its badge tone', function (?DeliveryState $state,
     'old free text stays plain' => [null, null],
 ]);
 
-it('marks expired stock red and stock expiring within 90 days amber', function (?int $days, ?string $tone) {
+it('marks expired stock and stock expiring within 90 days red (Kyle, 2026-12-10)', function (?int $days, ?string $tone) {
     expect(RequestSummary::expiryTone($days))->toBe($tone);
 })->with([
     'expired' => [-3, 'danger'],
     'expires today' => [0, 'danger'],
-    'tomorrow' => [1, 'warning'],
-    '90 days' => [90, 'warning'],
+    'tomorrow' => [1, 'danger'],
+    '90 days' => [90, 'danger'],
     '91 days' => [91, null],
     'no date' => [null, null],
 ]);

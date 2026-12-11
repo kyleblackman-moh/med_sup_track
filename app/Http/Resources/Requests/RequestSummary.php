@@ -59,11 +59,6 @@ final class RequestSummary
 
     private const TIMEZONE = 'America/Port_of_Spain';
 
-    /** v0.4: the stock block when the batch total is 0 (no_stock_on_hand, set by the server). */
-    public const NO_STOCK_TITLE = 'No stock on hand';
-
-    public const NO_STOCK_LINE = 'The stock batches total 0, so there is no stock of this item on hand.';
-
     /** @return array{type_label: string, sections: list<array{key: string, number: int, label: string, blocks: list<array<string, mixed>>}>}|null */
     public static function for(ProcurementCase $case, User $viewer, bool $forStaff = false, bool $withDocuments = true, bool $forPrint = false): ?array
     {
@@ -139,8 +134,8 @@ final class RequestSummary
             'Tender Cycle Start' => self::date($r?->tender_cycle_start),
             'Tender Cycle End' => self::date($r?->tender_cycle_end),
             self::PREVIOUS_REQUEST_LABEL => Display::yesNo($case->previous_request_in_cycle),
-            // Kyle, 2026-12-08: beside the previous-request question.
-            'Is the Drug Registered?' => Display::yesNo($r?->drug_registered),
+            // Kyle, 2026-12-10: swapped with Is the Drug Registered? (now in Item Details).
+            'Contract Reference' => Display::text($r?->tender_reference),
         ])];
     }
 
@@ -169,7 +164,7 @@ final class RequestSummary
             'dosage_form' => ['Dosage Form', Display::text($r?->dosage_form)],
             'quantity_requested' => ['Qty Requested', self::withUnit(Display::quantity($r?->quantity_requested), $unit)],
             'unit_of_measure' => ['Unit of Measure', Display::text($r?->unit_of_measure)],
-            'tender_reference' => ['Contract Reference', Display::text($r?->tender_reference)],
+            'drug_registered' => ['Is the Drug Registered?', Display::yesNo($r?->drug_registered)],
             'clinical_note' => ['Clinical Importance (Purpose of Drugs)', Display::text($r?->clinical_note)],
             // Kyle, 2026-11-27: printed by the request letter.
             'purpose_of_request' => ['Purpose of Request', Display::text($r?->purpose_of_request)],
@@ -405,15 +400,9 @@ final class RequestSummary
             // Kyle, 2026-11-24: the consumption and the quantity on hand are quantities only (no unit of measure).
             'Average Monthly Consumption' => Display::quantity($r?->average_monthly_consumption),
             'Qty on Order' => self::withUnit(Display::quantity($r?->quantity_on_order), $unit),
-            'No Stock on Hand' => Display::yesNo($noStock),
             'Qty on Hand' => Display::quantity($case->quantityOnHand()),
             'Days on Hand' => $risk['days_on_hand'] ?? Display::EMPTY, // 2 dp (Kyle, 2026-11-26)
         ])];
-
-        // v0.4: stated plainly on the review page and staff pages, not only as a Yes/No field.
-        if ($noStock) {
-            $blocks[] = ['type' => 'warning', 'title' => self::NO_STOCK_TITLE, 'lines' => [self::NO_STOCK_LINE]];
-        }
 
         if (! $noStock) {
             $today = ExpiryRisk::referenceDate($case);
@@ -460,11 +449,23 @@ final class RequestSummary
         $unit = self::unit($case);
         $recommended = $case->recommendedQuotation();
 
+        // Kyle, 2026-12-10: optional on the Tender Variation template, so an RFQ is stated only once there is a quotation.
+        $noRfq = $case->quotations->isEmpty()
+            && in_array(RequestSections::caseFormCode($case), ProcurementTypeProfile::TEMPLATE_VARIATIONS, true);
+
         $blocks = [
+            // Kyle, 2026-12-10: what is being quoted, from Item Details, on every request type.
+            self::fields([
+                'DIN' => Display::text($r?->din),
+                'Dosage Form' => Display::text($r?->dosage_form),
+                'Strength' => Display::text($r?->strength),
+                'Unit of Measure' => Display::text($r?->unit_of_measure),
+                'Clinical Importance (Purpose of Drugs)' => Display::text($r?->clinical_note),
+            ]),
             self::fields([
                 'RFQ Number' => Display::text($r?->rfq_number), // Kyle, 2026-11-27
                 // Kyle, 2026-12-02: the request form's RFQ always goes to every registered supplier.
-                'RFQ Sent To' => self::enumLabel($r?->rfq_audience ?? RfqAudience::ALL_REGISTERED),
+                'RFQ Sent To' => $noRfq ? Display::EMPTY : self::enumLabel($r?->rfq_audience ?? RfqAudience::ALL_REGISTERED),
                 'No. of Quotations' => (string) $case->quotationsReceived(),
                 'Quotations Considered' => (string) $case->quotationsConsidered(),
                 'Recommended Quotation' => Display::text($recommended?->supplier_name),
@@ -580,7 +581,7 @@ final class RequestSummary
         return ['type' => 'fields', 'items' => $items];
     }
 
-    /** Kyle, 2026-12-08: an expiry within this many days shows as a warning badge. */
+    /** Kyle, 2026-12-08: an expiry within this many days shows as a badge (2026-12-10: red, as every stock alert). */
     public const EXPIRY_WARNING_DAYS = 90;
 
     /** The vendor's delivery status as a badge tone; Other and an old free-text status stay plain. */
@@ -599,8 +600,7 @@ final class RequestSummary
     {
         return match (true) {
             $days === null => null,
-            $days <= 0 => 'danger',
-            $days <= self::EXPIRY_WARNING_DAYS => 'warning',
+            $days <= self::EXPIRY_WARNING_DAYS => 'danger',
             default => null,
         };
     }

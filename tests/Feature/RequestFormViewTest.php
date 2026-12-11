@@ -75,17 +75,18 @@ it('sends the previous-request answer as Yes, No or null in the case detail', fu
         ->and($detail['previous_request_in_cycle'])->toBe($answer);
 })->with(['unanswered' => null, 'no' => false, 'yes' => true]);
 
-it('puts the tender cycle and the question in section 1, not in Item and Tender Details', function () {
+it('puts the tender cycle and the question in section 1, not in Item Details', function () {
     [$case, $vendor] = newDraft();
     $sections = formSections(formProp($this, $case, $vendor));
 
     expect($sections['request_type']['required'])->toBe([
         'tender_cycle_start' => true, 'tender_cycle_end' => true, 'previous_request_in_cycle' => true,
+        'tender_reference' => true, // Kyle, 2026-12-10
     ])
         ->and($sections['item_tender']['required'])->not->toHaveKey('tender_cycle_start')
         ->and($sections['item_tender']['required'])->not->toHaveKey('tender_cycle_end')
         ->and(RequestSections::SECTION_FIELDS['request_type'])
-        ->toBe(['request_type', 'tender_cycle_start', 'tender_cycle_end', 'previous_request_in_cycle']);
+        ->toBe(['request_type', 'variation_kind', 'tender_cycle_start', 'tender_cycle_end', 'previous_request_in_cycle', 'tender_reference']);
 });
 
 it('gives an empty draft incomplete required sections and optional ones per type', function () {
@@ -135,7 +136,7 @@ it('blocks the type-dependent sections of a draft with no type chosen', function
     expect($sections['item_tender']['state'])->toBe('incomplete')
         ->and($sections['item_tender']['note'])->toBeNull()
         // Nothing type-dependent is optional until the type is chosen.
-        ->and($sections['item_tender']['required']['tender_reference'])->toBeTrue()
+        ->and($sections['request_type']['required']['tender_reference'])->toBeTrue()
         ->and($sections['stock']['required']['average_monthly_consumption'])->toBeTrue()
         ->and($sections['quotation_comparison']['required'])->not->toHaveKey('quantity_to_purchase');
 });
@@ -150,10 +151,11 @@ it('sends the field-level required flags of each type from the section rules', f
     $item = $sections['item_tender']['required'];
     expect($item)->toBe([
         'item_description' => true, 'strength' => false, 'dosage_form' => false, 'din' => false,
-        'quantity_requested' => true, 'unit_of_measure' => true, 'tender_reference' => $r['contract'],
+        'quantity_requested' => true, 'unit_of_measure' => true, 'drug_registered' => false,
         'clinical_note' => false,
         'purpose_of_request' => false, 'purpose_summary' => false, // Kyle, 2026-11-27: optional
     ])
+        ->and($sections['request_type']['required']['tender_reference'])->toBe($r['contract']) // Kyle, 2026-12-10
         // V2-5: required whenever it is shown (Kyle, 2026-11-30: on a Yes).
         ->and($sections['existing_arrangement']['required'])->toMatchArray([
             'previous_orders.award_id' => true, 'previous_orders.delivery_state' => true, 'outstanding_order_note' => false,

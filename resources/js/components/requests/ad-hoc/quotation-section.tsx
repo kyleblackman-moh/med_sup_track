@@ -5,7 +5,7 @@ import { quotationPrice } from '@/lib/quotation-price';
 import { cn } from '@/lib/utils';
 import { type ReactNode } from 'react';
 import { collectRowErrors, EntryInlineCheck } from './entry-fields';
-import { FieldGrid, FieldHint, GridRow, inputClass, TableError, TextAreaField } from './fields';
+import { FieldGrid, FieldHint, Figure, GridRow, inputClass, TableError, TextAreaField } from './fields';
 import { text, type FormApi } from './form-api';
 import { fieldId } from './form-state';
 import { MoneyInput } from './money-input';
@@ -51,6 +51,15 @@ const SHEET_LINES: { key: string; label: string; span: number }[][] = [
     [{ key: 'remarks', label: 'Remarks', span: 1 }],
 ];
 
+/** Kyle, 2026-12-10: what is being quoted, read from Item Details as it is typed there. */
+const ITEM_FACTS = [
+    { name: 'din', label: 'DIN', width: 'sm' },
+    { name: 'dosage_form', label: 'Dosage Form', width: 'sm' },
+    { name: 'strength', label: 'Strength', width: 'sm' },
+    { name: 'unit_of_measure', label: 'Unit of Measure', width: 'sm' },
+    { name: 'clinical_note', label: 'Clinical Importance (Purpose of Drugs)', width: 'full' },
+] as const;
+
 /** Every message of an entry in one list under it, in the order the block shows the fields. */
 const ERROR_ORDER = [
     'id',
@@ -84,9 +93,24 @@ export function QuotationSection({ api }: { api: FormApi }) {
     const tableError = [api.tableError('quotations'), api.tableError('quotations.recommended')].filter(Boolean).join(' ');
     const requested = text(state.requisition.quantity_requested).trim();
     const qtyHintId = 'quotations-qty-hint';
+    // Kyle, 2026-12-10: the Tender Variation template has no Qty Requested, so its quotations' Qty is typed.
+    const qtyTyped = api.optional('item_tender', 'quantity_requested') === undefined;
 
     return (
         <FieldGrid>
+            <GridRow>
+                <FieldGrid as="dl">
+                    {ITEM_FACTS.map(({ name, label, width }) => (
+                        <Figure
+                            key={name}
+                            width={width}
+                            label={label}
+                            value={<span className="break-words whitespace-pre-line">{text(state.requisition[name]).trim() || '—'}</span>}
+                        />
+                    ))}
+                </FieldGrid>
+            </GridRow>
+
             {/* Kyle, 2026-12-02: one audience only, so a fixed line (the server records it). */}
             <GridRow>
                 <dl className="flex flex-wrap gap-x-2 text-sm">
@@ -98,7 +122,9 @@ export function QuotationSection({ api }: { api: FormApi }) {
             <GridRow>
                 <div id={fieldId.table('quotations')} tabIndex={-1} className="grid gap-2 outline-none">
                     <FieldHint>One block per supplier. Choose the recommended quotation and give the reason for recommending it.</FieldHint>
-                    <FieldHint hintId={qtyHintId}>Each quotation&apos;s Qty is the Qty Requested in Item and Tender Details.</FieldHint>
+                    <FieldHint hintId={qtyHintId}>
+                        {qtyTyped ? 'Enter the Qty each supplier quoted for.' : "Each quotation's Qty is the Qty Requested in Item Details."}
+                    </FieldHint>
                     <TableError message={tableError || undefined} />
                     <div role="group" aria-label="Quotations Received" className="divide-accent grid divide-y">
                         {rows.length === 0 && (
@@ -137,9 +163,15 @@ export function QuotationSection({ api }: { api: FormApi }) {
                             // Live as the vendor types: the server's rule (quotation-price.ts), at the VAT % typed.
                             const vatPercent = text(row.values.vat_rate).trim();
                             // Kyle, 2026-12-02: the Qty is the Qty Requested (the server copies it on save), not typed.
-                            const price = quotationPrice(requested, text(row.values.unit_price), vatPercent);
+                            const price = quotationPrice(
+                                qtyTyped ? text(row.values.quantity_offered).trim() : requested,
+                                text(row.values.unit_price),
+                                vatPercent,
+                            );
                             const cells: Record<string, ReactNode> = {
-                                quantity_offered: (
+                                quantity_offered: qtyTyped ? (
+                                    input('quantity_offered', 'decimal')
+                                ) : (
                                     <input
                                         id={id('quantity_offered')}
                                         type="text"

@@ -11,18 +11,25 @@ use App\Models\ProcurementCase;
  * Requested on the form, the quantity the RFQ asked for). The vendor does not
  * type it: the server copies it onto each quotation row. Run by SaveRequisition
  * after every save and by SubmitCase under its lock, so the rows always match.
- * Request form types that show Qty Requested only; the CALLER has authorised access.
+ * Request form types that show Qty Requested only (Kyle, 2026-12-10: the Tender Variation
+ * template does not, so its quotations keep the Qty typed); the CALLER has authorised access.
  */
 final class QuotationQuantity
 {
     public static function sync(ProcurementCase $case): void
     {
-        $code = (string) $case->procurementType()->value('code');
-        if (! ProcurementTypeProfile::for($code)->isAdHocForm() || in_array('quantity_requested', RequestSections::hiddenFields($code), true)) {
+        $type = (string) $case->procurementType()->value('code');
+        if (! ProcurementTypeProfile::for($type)->isAdHocForm()) {
             return;
         }
 
-        $requested = CaseRequisition::withoutGlobalScopes()->where('case_id', $case->getKey())->value('quantity_requested');
+        $requisition = CaseRequisition::withoutGlobalScopes()->where('case_id', $case->getKey())->first();
+        $code = RequestSections::formCode($type, $requisition?->variation_kind);
+        if (in_array('quantity_requested', RequestSections::hiddenFields($code), true)) {
+            return;
+        }
+
+        $requested = $requisition?->quantity_requested;
 
         CaseQuotation::withoutGlobalScopes()->where('case_id', $case->getKey())->get()
             ->each(function (CaseQuotation $q) use ($requested) {

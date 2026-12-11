@@ -7,6 +7,7 @@ import { useId, type CSSProperties, type ReactNode } from 'react';
  * dropdown on the native popover API, anchored to the button: it opens on
  * click or Enter, and closes on Escape or a click outside. Give it an id and
  * name that id in the field's aria-describedby, so the note is read with the field.
+ * Kyle, 2026-12-10: the button and its note are the theme's bright blue (info), to stand out.
  */
 export function InfoPopover({ id, label, children }: { id?: string; label: string; children: ReactNode }) {
     const raw = useId().replace(/[^a-zA-Z0-9_-]/g, '');
@@ -17,7 +18,7 @@ export function InfoPopover({ id, label, children }: { id?: string; label: strin
         <>
             <button
                 type="button"
-                className="btn btn-circle btn-ghost btn-xs text-base-content/70"
+                className="btn btn-circle btn-info btn-xs"
                 popoverTarget={popoverId}
                 style={{ anchorName: anchor } as CSSProperties}
                 aria-label={`About ${label}`}
@@ -32,7 +33,7 @@ export function InfoPopover({ id, label, children }: { id?: string; label: strin
                 role="dialog"
                 aria-label={`About ${label}`}
                 style={{ positionAnchor: anchor } as CSSProperties}
-                className="dropdown dropdown-end card card-sm bg-base-100 border-base-300 rounded-box z-1 w-72 border shadow-sm"
+                className="dropdown dropdown-end card card-sm bg-info text-info-content border-info rounded-box z-1 w-72 border shadow-sm"
             >
                 <div className="card-body gap-2 text-sm">{children}</div>
             </div>

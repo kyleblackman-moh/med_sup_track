@@ -35,7 +35,7 @@ function optionLabel(c: RetractableCase): string {
 /**
  * Kyle, 2026-12-04: the vendor takes an application back from the Ministry by
  * choosing it from a list of their own retractable applications (the page prop
- * `retractable`). Step one is the choice and an optional reason; step two shows
+ * `retractable`). Step one is the choice and the reason (Kyle, 2026-12-10: needed before Continue); step two shows
  * the chosen application and, on confirm, posts requests.retract with Inertia,
  * which opens the application for editing. The server decides everything: it
  * answers one neutral message on `case` for every failure.
@@ -64,6 +64,7 @@ export function RetractRequestDialog({
     const [focusStep, setFocusStep] = useState<Step | null>(null);
 
     const match = retractable.find((c) => c.id === data.caseId) ?? null;
+    const ready = match !== null && data.reason.trim() !== '';
 
     useEffect(() => {
         if (focusStep === 'confirm') confirmCancelRef.current?.focus();
@@ -89,7 +90,7 @@ export function RetractRequestDialog({
 
     const next = (e: FormEvent) => {
         e.preventDefault();
-        if (match === null) return;
+        if (!ready) return;
         setErrors({});
         setStep('confirm');
         setFocusStep('confirm');
@@ -99,7 +100,7 @@ export function RetractRequestDialog({
         if (busy || match === null) return;
         router.post(
             route('requests.retract'),
-            { case: match.id, reason: data.reason.trim() || null },
+            { case: match.id, reason: data.reason.trim() },
             {
                 // The 422 redirects back to this page: keep the dialog mounted so its error survives.
                 preserveState: 'errors',
@@ -178,10 +179,11 @@ export function RetractRequestDialog({
 
                                     <div className="grid min-w-0 gap-1.5">
                                         <label className="text-base-content text-sm font-medium capitalize" htmlFor="retract-reason">
-                                            Reason
+                                            Reason *
                                         </label>
                                         <textarea
                                             id="retract-reason"
+                                            required
                                             rows={3}
                                             maxLength={REASON_MAX}
                                             className="textarea w-full max-w-full min-w-0"
@@ -192,7 +194,7 @@ export function RetractRequestDialog({
                                             aria-describedby={errors.reason ? 'retract-reason-error retract-reason-hint' : 'retract-reason-hint'}
                                         />
                                         <p id="retract-reason-hint" className="text-helper text-sm">
-                                            Optional. The Ministry sees it on the application's history.
+                                            Needed to continue. The Ministry sees it on the application's history.
                                         </p>
                                         <InputError id="retract-reason-error" message={errors.reason} className="mt-1" />
                                     </div>
@@ -204,7 +206,7 @@ export function RetractRequestDialog({
                                     Cancel
                                 </button>
                                 {retractable.length > 0 && (
-                                    <button type="submit" className="btn btn-primary btn-sm capitalize max-md:h-11" disabled={data.caseId === ''}>
+                                    <button type="submit" className="btn btn-primary btn-sm capitalize max-md:h-11" disabled={!ready}>
                                         Continue
                                     </button>
                                 )}

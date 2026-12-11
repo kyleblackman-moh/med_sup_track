@@ -8,17 +8,13 @@ import { rowDisplay, text, type FormApi } from './form-api';
 import { fieldId } from './form-state';
 import { AddRowButton, RemoveRowButton, RowsNote } from './row-controls';
 
-/** A typed quantity that is zero ("0", "0.00"); empty is not zero. */
-const isZero = (value: string) => /^\s*0*(\.0*)?\s*$/.test(value) && /\d/.test(value);
-
 /**
  * V2-2 section "Stock". Kyle, 2026-11-24:
  * - The average monthly consumption is a plain number (no unit after it).
  * - The quantity on hand is typed (requisition.quantity_on_hand; the server
  *   takes it as typed since 3a7acc3), a plain number like the consumption.
- * - Backlog v0.4 (2026-11-25): no tick box. "No Stock on Hand" is a read-only
- *   status, shown when the quantity on hand is 0 (the server records it then,
- *   StockOnHand).
+ * - Kyle, 2026-12-10: no "No Stock on Hand" line; a Qty on Hand of 0 says it
+ *   (the server still records it, StockOnHand). Every alert here is red.
  * Kyle, 2026-11-26:
  * - Days on Hand = (Qty on Hand / Average Monthly Consumption) x 30, to 2
  *   decimal places (the server's, after a save), beside the Qty on Hand.
@@ -35,7 +31,6 @@ export function StockSection({ api }: { api: FormApi }) {
     const { state, config, form } = api;
     const rows = state.rows.stock_expiries;
     const onHand = text(state.requisition.quantity_on_hand);
-    const noStock = isZero(onHand);
     const optional = (name: string) => api.optional('stock', name);
     const cap = config.row_caps.stock_expiries;
     const tableError = api.tableError('stock_expiries');
@@ -149,7 +144,7 @@ export function StockSection({ api }: { api: FormApi }) {
                                                 note === null ? (
                                                     <span className="text-base-content/70 font-normal">—</span>
                                                 ) : (
-                                                    <span className="badge badge-soft badge-warning badge-sm h-auto py-0.5 capitalize">{note}</span>
+                                                    <span className="badge badge-soft badge-error badge-sm h-auto py-0.5 capitalize">{note}</span>
                                                 )
                                             }
                                         />
@@ -158,7 +153,7 @@ export function StockSection({ api }: { api: FormApi }) {
                             })}
                         </EntryTable>
                         {mismatch && (
-                            <div role="status" className="alert alert-warning alert-soft py-2 text-sm">
+                            <div role="status" className="alert alert-error alert-soft py-2 text-sm">
                                 <span>
                                     The quantities listed add up to {plain(listed)}, but the Qty on Hand is {plain(onHandTotal)}. They should be
                                     equal.
@@ -169,25 +164,12 @@ export function StockSection({ api }: { api: FormApi }) {
                 </GridRow>
             )}
 
-            {showItems && (
-                <GridRow>
-                    <FieldGrid as="dl">
-                        <Figure width="xs" label="No Stock on Hand" value={onHand.trim() === '' ? '—' : noStock ? 'Yes' : 'No'} />
-                    </FieldGrid>
-                    {noStock && (
-                        <p role="status" className="mt-3 flex items-center gap-2 text-sm">
-                            <span className="badge badge-soft badge-warning badge-sm capitalize">No stock on hand</span>
-                        </p>
-                    )}
-                </GridRow>
-            )}
-
             {showItems && <ExpiryBanner expiry={form.expiry} />}
         </FieldGrid>
     );
 }
 
-/** The expiry warning (warning tone, not blocking), the whole grid row. Every word of it comes from the server's items. */
+/** The expiry warning (red, Kyle 2026-12-10; not blocking), the whole grid row. Every word of it comes from the server's items. */
 function ExpiryBanner({ expiry }: { expiry: FormExpiry }) {
     if (expiry.at_risk.length === 0 && expiry.expired.length === 0) {
         return null;
@@ -195,7 +177,7 @@ function ExpiryBanner({ expiry }: { expiry: FormExpiry }) {
 
     return (
         <GridRow>
-            <div role="status" className="alert alert-warning alert-soft items-start text-sm">
+            <div role="status" className="alert alert-error alert-soft items-start text-sm">
                 <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                 <div className="space-y-1">
                     <p className="font-semibold">Some stock may expire before it is used</p>

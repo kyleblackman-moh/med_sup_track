@@ -206,6 +206,9 @@ final class SubmitCase
         // where the form shows the quotations (no audit: it is not the vendor's answer).
         if ($requisition !== null && ! in_array('rfq_audience', $hidden, true)
             && RequestSections::isVisible($code, 'quotation_comparison', SubmissionReadiness::previousRequest($case))
+            // Kyle, 2026-12-10: optional on the Tender Variation template: no quotations, no RFQ to record.
+            && (! in_array($code, ProcurementTypeProfile::TEMPLATE_VARIATIONS, true)
+                || CaseQuotation::withoutGlobalScopes()->where('case_id', $case->getKey())->exists())
             && $requisition->rfq_audience !== RfqAudience::ALL_REGISTERED) {
             $requisition->forceFill(['rfq_audience' => RfqAudience::ALL_REGISTERED])->save();
         }

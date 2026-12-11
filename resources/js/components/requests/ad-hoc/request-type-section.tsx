@@ -10,9 +10,6 @@ import { TypeCards } from './type-cards';
 /** The question, in sentence case (V2-5 decision 3). */
 export const PREVIOUS_REQUEST_QUESTION = 'Was a request previously made in this current tender cycle?';
 
-/** Kyle, 2026-12-08: asked beside the previous-request question. */
-export const DRUG_REGISTERED_QUESTION = 'Is the drug registered?';
-
 /** Id of the question's fieldset (the jump-link target of its readiness issue). */
 export const PREVIOUS_REQUEST_ID = 'f-previous_request_in_cycle';
 
@@ -39,7 +36,7 @@ interface RequestTypeSectionProps {
 /**
  * V2-5 section 1 "Request Type": the type cards (Kyle, 2026-12-07: four main cards, the
  * Ad Hoc reasons and Variation Requested opening underneath), then the
- * tender cycle start and end and the Yes/No question, in one row once the
+ * tender cycle start and end, the Yes/No question and the contract reference, in one row once the
  * card is 56rem wide (FORM-COMPACT-1, FieldGrid), stacked below. Every value is saved by the form's autosave; the server decides
  * what the answer shows (Subsequently Approved by MoH only when Yes).
  */
@@ -56,10 +53,6 @@ export function RequestTypeSection({ api, typeChoice, showVariationHiddenNote }:
     const variationKind = api.optional('request_type', 'variation_kind');
     const kindError = api.fieldError('variation_kind');
     const kindErrorId = `${fieldId.requisition('variation_kind')}-error`;
-    const registeredValue = api.state.requisition.drug_registered;
-    const registered = typeof registeredValue === 'boolean' ? registeredValue : null;
-    const registeredError = api.fieldError('drug_registered');
-    const registeredErrorId = `${fieldId.requisition('drug_registered')}-error`;
 
     // Kyle, 2026-12-07: Variation Requested opens under the Variation of Tender card.
     const variationQuestion =
@@ -99,21 +92,8 @@ export function RequestTypeSection({ api, typeChoice, showVariationHiddenNote }:
                     required={api.optional('request_type', 'previous_request_in_cycle') === false}
                     showHiddenNote={showVariationHiddenNote}
                 />
-                {/* Kyle, 2026-12-08: beside the previous-request question, in the same Yes/No style. Optional. */}
-                <RadioGroup
-                    id={fieldId.requisition('drug_registered')}
-                    name="drug_registered"
-                    legend={DRUG_REGISTERED_QUESTION}
-                    legendCase="sentence"
-                    options={ANSWERS}
-                    value={registered === null ? null : registered ? 'yes' : 'no'}
-                    onChange={(next) => api.setField('drug_registered', next === 'yes')}
-                    describedBy={registeredError ? registeredErrorId : undefined}
-                    inline
-                    className={FIELD_WIDTH.sm}
-                >
-                    <FieldError id={registeredErrorId} message={registeredError} />
-                </RadioGroup>
+                {/* Kyle, 2026-12-10: swapped with Is the drug registered? (now in Item Details). */}
+                <TextField {...field('tender_reference')} width="sm" label="Contract Reference" maxLength={120} hint="For example TENDER-2026-14." />
             </FieldGrid>
         </div>
     );

@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\CaseQuotation;
 use App\Models\CaseRequisition;
 use App\Models\CaseTenderAward;
 use App\Models\CaseVariationRow;
@@ -52,7 +53,7 @@ it('limits Additional Notes to 2000 characters', function () {
 
 it('lays out Change of Manufacturer in the template order', function () {
     $code = RequestSections::formCode(ProcurementTypeProfile::TENDER_VARIATION, 'MANUFACTURER_ORIGIN');
-    $head = ['request_type', 'item_tender', 'awarded_supplier', 'existing_arrangement', 'stock'];
+    $head = ['request_type', 'item_tender', 'awarded_supplier', 'existing_arrangement', 'stock', 'quotation_comparison']; // Kyle, 2026-12-10
     $tail = ['variation_requested', 'variation_assessment', 'variation_recommendation', 'approval_sought', 'additional_notes', 'documents'];
 
     // Kyle, 2026-12-01: Subsequently Approved by MoH sits just before Details of Variation Requested.
@@ -93,7 +94,7 @@ it('hides the fields the template leaves out', function () {
         ->and($required['existing_arrangement'])->not->toHaveKey('tender_issue_explanation')
         ->and(RequestSections::hiddenFields($code))->not->toContain('variation_kind')
         ->and($required['item_tender'])->not->toHaveKey('quantity_requested')
-        ->and($required['item_tender']['tender_reference'])->toBeTrue()
+        ->and($required['request_type']['tender_reference'])->toBeTrue()
         ->and($required['stock']['quantity_on_hand'])->toBeTrue()
         ->and($required['stock']['average_monthly_consumption'])->toBeTrue()
         ->and($required['stock']['stock_location'])->toBeFalse()
@@ -114,8 +115,51 @@ it('discards the Change of Manufacturer sections when the kind changes to Price'
     expect(RequestSections::discardedAtSubmit(ProcurementTypeProfile::TENDER_VARIATION, null))
         ->toContain('variation_requested', 'variation_assessment', 'variation_recommendation')
         ->and(RequestSections::discardedAtSubmit(ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER, null))
-        ->toContain('quotation_comparison')
-        ->not->toContain('variation_requested', 'existing_arrangement');
+        // Kyle, 2026-12-10: its quotations are kept.
+        ->not->toContain('quotation_comparison')
+        ->not->toContain('variation_requested')
+        ->not->toContain('existing_arrangement');
+});
+
+// Kyle, 2026-12-10.
+it('shows an optional Quotation Comparison on both Tender Variation templates, with a typed Qty', function (string $code) {
+    $section = collect(RequestSections::visible($code))->firstWhere('key', 'quotation_comparison');
+    $quote = new CaseQuotation(['supplier_name' => 'Supplier A', 'unit_price' => '2', 'quantity_offered' => '40']);
+    $rows = array_fill_keys(['tender_awards', 'purchase_orders', 'previous_orders', 'stock_expiries', 'variation_rows', 'requested_variations'], collect());
+    $errors = fn (string $form) => array_column((new RequestSections)->errors($form, new CaseRequisition(['quantity_requested' => '100']), [...$rows, 'quotations' => collect([$quote])], false), 'key');
+
+    expect($section['optional'])->toBeTrue()
+        ->and(RequestSections::hiddenFields($code))->not->toContain('rfq_audience')->not->toContain('price_note')
+        ->and(RequestSections::requiredFields($code)['quotation_comparison'])->toHaveKeys(['quotations.supplier_name', 'quotations.quantity_offered', 'price_note'])
+        // A Qty Requested left over from another kind is not compared with the typed Qty.
+        ->and($errors($code))->not->toContain('quotations.0.quantity_offered')
+        ->and($errors(ProcurementTypeProfile::TENDER_EXCESS))->toContain('quotations.0.quantity_offered')
+        ->and(sectionErrors($code))->not->toHaveKey('quotations');
+})->with(ProcurementTypeProfile::TEMPLATE_VARIATIONS);
+
+it('swaps Contract Reference and Is the drug registered?, and names the section Item Details', function () {
+    $js = __DIR__.'/../../resources/js/components/requests/ad-hoc/';
+    $type = file_get_contents($js.'request-type-section.tsx');
+    $item = file_get_contents($js.'item-tender-section.tsx');
+
+    expect(RequestSections::LABELS['item_tender'])->toBe('Item Details')
+        ->and(RequestSections::sectionOf('requisition.tender_reference'))->toBe('request_type')
+        ->and(RequestSections::sectionOf('requisition.drug_registered'))->toBe('item_tender')
+        ->and($type)->toContain("field('tender_reference')")->not->toContain('drug_registered')
+        ->and($item)->toContain("setField('drug_registered'")->not->toContain("field('tender_reference')")
+        ->and(sectionErrors(ProcurementTypeProfile::TENDER_EXCESS))->toHaveKey('requisition.tender_reference');
+});
+
+it('shows the stock alerts in red with no No Stock on Hand, and the information notes in blue', function () {
+    $js = __DIR__.'/../../resources/js/components/';
+    $stock = file_get_contents($js.'requests/ad-hoc/stock-section.tsx');
+
+    expect($stock)->not->toContain('label="No Stock on Hand"')->not->toContain('alert-warning')->not->toContain('badge-warning')
+        ->and(substr_count($stock, 'alert-error'))->toBe(2)
+        ->and(file_get_contents($js.'requests/request-summary.tsx'))->not->toContain('alert-warning')
+        ->and(file_get_contents($js.'requests/request-details.tsx'))->not->toContain('alert-warning')
+        ->and(file_get_contents(__DIR__.'/../../app/Http/Resources/Requests/RequestSummary.php'))->not->toContain("'No Stock on Hand'")
+        ->and(file_get_contents($js.'ui/info-popover.tsx'))->toContain('btn-info')->toContain('bg-info text-info-content');
 });
 
 /** Errors of an empty draft of $code, keyed by key (no DB: empty row lists). */

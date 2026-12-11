@@ -46,10 +46,10 @@ it('shows every table column in the row, with no Details drop-down', function ()
         ->not->toContain('even:bg-');
 });
 
-it('shows the quotations table only, and no case facts card on the case page', function () {
+it('shows the item facts and the quotations table, and no case facts card on the case page', function () {
     $case = file_get_contents(__DIR__.'/../../resources/js/pages/cases/show.tsx');
 
-    expect(requestDetailsSource())->toContain("section.key === 'quotation_comparison' ? orderNotes.rest.filter(isTable)")
+    expect(requestDetailsSource())->toContain('isQuotations ? orderNotes.rest.filter((block) => isTable(block) || isItemFacts(block))')
         ->and($case)->not->toContain('aria-label="Case summary"');
 });
 

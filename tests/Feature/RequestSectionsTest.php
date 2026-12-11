@@ -167,7 +167,8 @@ it('puts every readiness key in a section', function (string $key, string $secti
     ['requisition.tender_cycle_start', 'request_type'],
     ['requisition.tender_cycle_end', 'request_type'],
     ['requisition.din', 'item_tender'],
-    ['requisition.tender_reference', 'item_tender'],
+    ['requisition.tender_reference', 'request_type'], // Kyle, 2026-12-10
+    ['requisition.drug_registered', 'item_tender'],
     ['variation_rows', 'variation_details'],
     ['variation_rows.0.effective_detail', 'variation_details'],
     ['tender_awards', 'awarded_supplier'],
@@ -206,7 +207,7 @@ dataset('requirements', [
     'tender cycle start' => [null, fn ($p) => withRequisition($p, ['tender_cycle_start' => null]), true, true, ['requisition.tender_cycle_start'], 'request_type'],
     'tender cycle end' => [null, fn ($p) => withRequisition($p, ['tender_cycle_end' => null]), true, true, ['requisition.tender_cycle_end'], 'request_type'],
     'previous-request answer' => [null, fn ($p) => [...$p, 'previous_request_in_cycle' => null], true, true, ['previous_request_in_cycle'], 'request_type'],
-    'contract reference' => ['contract', fn ($p) => withRequisition($p, ['tender_reference' => null]), true, true, ['requisition.tender_reference'], 'item_tender'],
+    'contract reference' => ['contract', fn ($p) => withRequisition($p, ['tender_reference' => null]), true, true, ['requisition.tender_reference'], 'request_type'],
     'awarded supplier' => ['awards', fn ($p) => [...$p, 'tender_awards' => []], true, true, ['tender_awards'], 'awarded_supplier'],
     'average monthly consumption' => ['stock', fn ($p) => withRequisition($p, ['average_monthly_consumption' => null]), true, true, ['requisition.average_monthly_consumption'], 'stock'],
     // 2026-11-23: no "a batch or no stock" item: a batch total of 0 is no stock on hand (FormRulesTest).
