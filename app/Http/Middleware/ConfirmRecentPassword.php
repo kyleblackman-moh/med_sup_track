@@ -38,6 +38,11 @@ class ConfirmRecentPassword
 
     public static function isRecent(Request $request): bool
     {
+        // Kyle, 2026-12-13: the check is switched off for now (config admin.confirm_password).
+        if (! config('admin.confirm_password', false)) {
+            return true;
+        }
+
         $confirmedAt = (int) $request->session()->get(self::SESSION_KEY, 0);
 
         return $confirmedAt > 0 && now()->getTimestamp() - $confirmedAt <= (int) config('admin.confirm_password_seconds', 900);

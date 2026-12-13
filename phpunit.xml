@@ -25,6 +25,7 @@
         <env name="CACHE_STORE" value="array"/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="MFA_ENFORCE" value="true" force="true"/>
+        <env name="ADMIN_CONFIRM_PASSWORD" value="true" force="true"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>

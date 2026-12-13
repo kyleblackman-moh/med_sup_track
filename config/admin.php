@@ -20,6 +20,9 @@ return [
     ],
 
     // Every admin action needs a password confirmed within this many seconds.
+    // Kyle, 2026-12-13: off for now (ADMIN_CONFIRM_PASSWORD=true turns it back
+    // on; turn it on before go-live). The tests run with it on (phpunit.xml).
+    'confirm_password' => (bool) env('ADMIN_CONFIRM_PASSWORD', false),
     'confirm_password_seconds' => (int) env('ADMIN_CONFIRM_PASSWORD_SECONDS', 900),
 
     'audit' => [
