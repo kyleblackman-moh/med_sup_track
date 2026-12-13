@@ -43,6 +43,8 @@ export interface SharedData {
         users: boolean;
         analytics?: boolean;
         queries?: boolean;
+        /** Kyle, 2026-12-11: Non Objection Granted Letter (the vendor's letters; the same check as its route). */
+        letters?: boolean;
         /** 2026-11-24: the Cases and File Tracking items (same checks as their routes). */
         cases?: boolean;
         /** Kyle, 2026-12-11: Applications in Queue (the same check as its route). */

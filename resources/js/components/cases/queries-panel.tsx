@@ -175,6 +175,7 @@ export function RaiseQueryDialog({
                             className="capitalize active:scale-[0.97]"
                             disabled={form.processing || form.data.route === '' || form.data.body.trim() === ''}
                         >
+                            {form.processing && <span className="loading loading-spinner loading-xs" aria-hidden="true" />}
                             {form.processing ? 'Sending…' : 'Send Query'}
                         </Button>
                     </DialogFooter>
@@ -221,6 +222,7 @@ function ForwardMessage({ caseId, queryId, message }: { caseId: string; queryId:
                             Cancel
                         </Button>
                         <Button type="button" onClick={submit} disabled={form.processing}>
+                            {form.processing && <span className="loading loading-spinner loading-xs" aria-hidden="true" />}
                             {form.processing ? 'Forwarding…' : message.forward.label}
                         </Button>
                     </DialogFooter>
@@ -362,6 +364,7 @@ function QueryRow({ caseId, query }: { caseId: string; query: StaffQuery }) {
                                                 className="active:scale-[0.97]"
                                                 disabled={reply.processing || reply.data.body.trim() === ''}
                                             >
+                                                {reply.processing && <span className="loading loading-spinner loading-xs" aria-hidden="true" />}
                                                 {reply.processing ? 'Sending…' : query.reply_label}
                                             </Button>
                                         </>

@@ -59,7 +59,7 @@ export function RadioOption({ id, name, value, checked, onChange, label, descrip
             />
             {icon}
             <span className="grid min-w-0 gap-0.5">
-                <span className="font-medium break-words">{label}</span>
+                <span className="font-medium [overflow-wrap:anywhere]">{label}</span>
                 {description && <span className="text-base-content/70 break-words">{description}</span>}
             </span>
         </label>

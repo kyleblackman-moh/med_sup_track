@@ -1,3 +1,4 @@
+import { IN_PLACE } from '@/components/cases/hardcopy-question';
 import InputError from '@/components/input-error';
 import { SegmentedToggle } from '@/components/ui/segmented-toggle';
 import { cn } from '@/lib/utils';
@@ -47,7 +48,7 @@ export function PriorityPicker({ caseId, current, options }: { caseId: string; c
             return;
         }
         setSaving(value);
-        router.post(route('cases.priority', caseId), { priority: value }, { preserveScroll: true, onFinish: () => setSaving(null) });
+        router.post(route('cases.priority', caseId), { priority: value }, { ...IN_PLACE, onFinish: () => setSaving(null) });
     };
 
     return (

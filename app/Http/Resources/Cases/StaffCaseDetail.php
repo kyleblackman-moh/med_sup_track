@@ -38,6 +38,7 @@ use App\Workflow\Actions\SetCasePriority;
 use App\Workflow\FileTracking;
 use App\Workflow\FundingTicks;
 use App\Workflow\NextStep;
+use App\Workflow\Sends\CaseSends;
 use App\Workflow\ShortProcess;
 use App\Workflow\StageWording;
 use App\Workflow\TrackCalculator;
@@ -439,6 +440,8 @@ final class StaffCaseDetail
             'hardcopy_sent_on' => $case->letter_hardcopy_sent_on?->toDateString(),
             'recorded_by' => User::query()->whereKey($case->letter_recorded_by)->value('name'),
             'recorded_at' => $case->letter_recorded_at?->copy()->utc()->toIso8601ZuluString(),
+            // Kyle, 2026-12-11: View Letter, the PDF that was sent (null for one recorded by hand).
+            'document_id' => CaseSends::issuedLetter($case)?->id,
         ];
     }
 

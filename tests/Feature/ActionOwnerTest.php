@@ -66,7 +66,7 @@ it('names the vendor while a query to it is open', function () {
     $case = aoCase(CaseStatus::IN_REVIEW, ['technical_track' => TrackStatus::QUERY_OPEN, 'funding_track' => TrackStatus::CONFIRMED]);
     aoQuery($case);
 
-    expect(ActionOwner::staff($case))->toBe(['label' => 'NIPDEC to Action', 'tone' => 'orange'])
+    expect(ActionOwner::staff($case))->toBe(['label' => 'Pending Response', 'tone' => 'orange'])
         ->and(ActionOwner::vendor($case))->toBe(['label' => 'Vendor to view', 'tone' => 'orange']);
 });
 
@@ -88,7 +88,7 @@ it('reads the flag a list loads, without a query per row', function () {
         ->whereIn('id', [$open->id, $quiet->id])->get()->keyBy('id');
 
     DB::enableQueryLog();
-    expect(ActionOwner::staff($rows[$open->id])['label'])->toBe('NIPDEC to Action')
+    expect(ActionOwner::staff($rows[$open->id])['label'])->toBe('Pending Response')
         ->and(ActionOwner::staff($rows[$quiet->id])['label'])->toBe('PS to Action / Non-Objection')
         ->and(DB::getQueryLog())->toBeEmpty();
 });

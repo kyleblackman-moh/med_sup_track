@@ -161,6 +161,7 @@ export function SendOnwardPanel({
                                     Back
                                 </Button>
                                 <Button type="button" size="sm" className="active:scale-[0.97]" onClick={send} disabled={form.processing}>
+                                    {form.processing && <span className="loading loading-spinner loading-xs" aria-hidden="true" />}
                                     {form.processing ? 'Sending…' : chosen.button}
                                 </Button>
                             </div>

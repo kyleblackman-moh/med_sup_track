@@ -336,8 +336,9 @@ final class WorkQueue
     private static function stepApplies(string $key, ProcurementCase $case): bool
     {
         return match ($key) {
-            // Nothing to do while the letter or query waits to go.
-            'forward' => ! $case->waiting_sends,
+            // Nothing to do while the letter or query waits to go, or (Kyle, 2026-12-11) in the
+            // short process while the vendor has not replied; the reply brings the case back.
+            'forward' => ! $case->waiting_sends && ! (ShortProcess::on() && ActionOwner::hasOpenVendorQuery($case)),
             'gate' => $case->status === CaseStatus::READY_FOR_FILE || TransitionRules::gateMissing($case) === [],
             default => true,
         };

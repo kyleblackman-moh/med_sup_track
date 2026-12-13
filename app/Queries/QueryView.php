@@ -60,9 +60,10 @@ final class QueryView
                 'sent_on' => self::day($m->created_at),
                 'held' => $m->isHeld(),
             ])->values()->all(),
-            'answer' => $step === QueryInbox::ANSWER ? [
+            // Kyle, 2026-12-11: also a further message on a query they take part in that waits on someone else.
+            'answer' => $held === null && QueryAccess::canReply($user, $case, $query) ? [
                 'url' => route('cases.queries.reply', [$case->getKey(), $query->getKey()]),
-                'label' => 'Answer Query',
+                'label' => $step === QueryInbox::ANSWER ? 'Answer Query' : 'Send Message',
             ] : null,
             'forward' => $held === null ? null : [
                 'url' => route('cases.queries.forward', [$case->getKey(), $query->getKey(), $held->getKey()]),

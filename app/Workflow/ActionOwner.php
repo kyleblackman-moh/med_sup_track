@@ -18,7 +18,7 @@ use Illuminate\Database\Eloquent\Builder;
  * filters and notification text.
  *
  * Staff, by status (who performs the next transition in TransitionRules):
- * - an OPEN query to the vendor: "{vendor short name} to Action"
+ * - an OPEN query to the vendor: "Pending Response" (Kyle, 2026-12-11)
  * - SUBMITTED, CMO_INTAKE, READY_FOR_FILE, FILE_PREPARED, RETURNED_TO_CMO,
  *   NON_OBJECTION_GRANTED: "CMO to Action"
  * - IN_REVIEW: the desks still to record ("Technocrats", "CAB", or both);
@@ -43,7 +43,8 @@ final class ActionOwner
 
     public const PS = 'PS to Action / Non-Objection';
 
-    public const VENDOR_SUFFIX = ' to Action';
+    /** Kyle, 2026-12-11: what staff see while the vendor has not replied (was "{vendor} to Action"). */
+    public const PENDING_RESPONSE = 'Pending Response';
 
     /** What the vendor sees while a query to it is open. */
     public const VENDOR_VIEW = 'Vendor to view';
@@ -63,10 +64,7 @@ final class ActionOwner
         }
 
         if (self::hasOpenVendorQuery($case)) {
-            $org = $case->organisation;
-            $name = trim((string) ($org?->short_name ?: $org?->name));
-
-            return ['label' => ($name !== '' ? $name : 'Vendor').self::VENDOR_SUFFIX, 'tone' => self::VENDOR_TONE];
+            return ['label' => self::PENDING_RESPONSE, 'tone' => self::VENDOR_TONE];
         }
 
         return match ($status) {

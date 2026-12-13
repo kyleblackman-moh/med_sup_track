@@ -12,6 +12,7 @@ use App\Http\Controllers\CaseQueryController;
 use App\Http\Controllers\CaseSendController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
+use App\Http\Controllers\GrantedLetterController;
 use App\Http\Controllers\HardcopyLookupController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\QueryInboxController;
@@ -74,6 +75,12 @@ Route::middleware(['auth', 'case.area', 'can:viewStaffCases,'.ProcurementCase::c
     ->name('analytics');
 
 // Kyle, 2026-11-29: the File Tracking page is gone (each case keeps Where Is The File).
+
+// Kyle, 2026-12-11: Non Objection Granted Letter, the vendor's own applications that have their letter (read only).
+Route::middleware(['auth', 'case.area', 'can:'.Permission::CaseSubmit->value])
+    ->get('letters', GrantedLetterController::class)
+    ->middleware('throttle:60,1')
+    ->name('letters.index');
 
 // Vendor requests. Hidden or missing cases are 404 (ProcurementCase's global
 // scope applies to route model binding).
@@ -188,7 +195,6 @@ Route::middleware(['auth', 'case.area', 'can:viewStaffCases,'.ProcurementCase::c
             Route::middleware('throttle:uploads')->group(function () {
                 Route::post('{procurementCase}/hardcopy/scan', 'hardcopyScan')->name('hardcopy.scan');
                 Route::post('{procurementCase}/send/letter', 'letter')->name('send.letter');
-                Route::post('{procurementCase}/send/letter/replace', 'replaceLetter')->name('send.letter.replace');
             });
         });
 

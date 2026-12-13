@@ -2,6 +2,7 @@
 
 use App\Documents\Scanning\ScanResult;
 use App\Enums\CaseStatus;
+use App\Models\CaseQuery;
 use App\Models\CaseSend;
 use App\Models\Document;
 use App\Models\ProcurementCase;
@@ -9,6 +10,7 @@ use App\Notifications\Vendor\VendorLetterIssued;
 use App\Queries\QueryAccess;
 use App\Submissions\RetractCase;
 use App\Support\WorkQueue;
+use App\Workflow\ActionOwner;
 use App\Workflow\Sends\CaseSends;
 use App\Workflow\ShortProcess;
 use Carbon\CarbonImmutable;
@@ -17,6 +19,7 @@ use Database\Seeders\QueryRouteSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -199,23 +202,70 @@ it('records the hardcopy answer: No, then Yes with a scan that can be replaced',
         ->and((clone $scans)->current()->sole()->visibility->value)->toBe('INTERNAL');
 });
 
-it('replaces an issued letter: the vendor keeps the earlier one if the new one is refused', function () {
+// Kyle, 2026-12-11: once the letter is sent it can only be viewed.
+it('never takes back or replaces a letter that was sent, and lets staff view it', function () {
     spAnswer($this->case);
     spLetter();
-    $first = CaseSends::issuedLetter(spCase())->id;
-    $replace = fn () => $this->actingAs($this->a['cmo'])->post(route('cases.send.letter.replace', $this->case), [
-        'file' => upload('corrected.pdf', pdfBytes()), 'letter_date' => '2026-12-10',
-    ])->assertSessionHasNoErrors();
+    $letter = CaseSends::issuedLetter(spCase());
 
-    useScanner(new FakeScanner(ScanResult::infected('Eicar')));
-    $replace();
-    expect(CaseSends::issuedLetter(spCase())->id)->toBe($first);
-
-    useScanner(new FakeScanner(ScanResult::clean()));
-    $replace();
-    expect(CaseSends::issuedLetter(spCase())->original_name)->toBe('corrected.pdf')
+    spLetter(); // a second one is refused
+    $this->actingAs($this->a['cmo'])->post(route('cases.send.cancel', [$this->case, spSend()->id]));
+    expect(app(RetractCase::class)->handle(spCase(), $this->a['vendor'], 'We need to change the price.')->matched)->toBeFalse()
+        ->and(Route::has('cases.send.letter.replace'))->toBeFalse()
         ->and(spCase()->status)->toBe(CaseStatus::LETTER_ISSUED)
-        ->and(Document::withoutGlobalScopes()->find($first)->visibility->value)->toBe('INTERNAL');
+        ->and(spSend()->cancelled_at)->toBeNull()
+        ->and(CaseSends::issuedLetter(spCase())->id)->toBe($letter->id);
+
+    $props = pageProps($this->actingAs($this->a['cmo'])->get(route('cases.show', $this->case))->assertOk());
+    expect($props['letter']['document_id'])->toBe($letter->id)
+        ->and($props['flow'])->toBeNull();
+});
+
+// Kyle, 2026-12-11: a query to the vendor waits for the reply, in Pending Response and on the Queries page.
+it('leaves the To Do while the vendor has not replied, and comes back with the reply', function () {
+    spAnswer($this->case);
+    $steps = fn () => collect(WorkQueue::for($this->a['cmo'])['items'])->where('case_id', $this->case->id)->pluck('step')->all();
+    $this->actingAs($this->a['cmo']);
+    expect($steps())->toBe(['forward']);
+
+    $this->post(route('cases.send.query', $this->case), ['subject' => 'Pack size', 'body' => 'Please confirm the pack size.', 'when' => 'now'])
+        ->assertSessionHasNoErrors();
+    $query = CaseQuery::withoutGlobalScopes()->where('case_id', $this->case->id)->sole();
+    $row = fn (string $who) => collect(pageProps($this->actingAs($this->a[$who])->get(route('queries.index'))->assertOk())['queries'])->firstWhere('id', (string) $query->id);
+
+    expect($steps())->toBe([])
+        ->and(ActionOwner::staff(spCase())['label'])->toBe('Pending Response')
+        ->and($row('cmo')['state']['label'])->toBe('Awaiting Response')
+        ->and($row('vendor')['state']['label'])->toBe('Reply Needed');
+
+    $this->actingAs($this->a['vendor'])->post(route('requests.queries.reply', [$this->case, $query->id]), ['body' => 'Thirty tablets a pack.'])
+        ->assertSessionHasNoErrors();
+
+    $this->actingAs($this->a['cmo']);
+    expect($steps())->toContain('forward')
+        ->and(ActionOwner::staff(spCase())['label'])->toBe('CMO to Action')
+        ->and($row('cmo')['state']['label'])->toBe('Response Received')
+        ->and($row('vendor')['state']['label'])->toBe('Replied');
+});
+
+// Kyle, 2026-12-11: the vendor's Non Objection Granted Letter page.
+it('lists the vendor\'s granted applications with their letter, to that vendor only', function () {
+    $row = fn (string $who) => collect(pageProps($this->actingAs($this->a[$who])->get(route('letters.index'))->assertOk())['letters']['data'])
+        ->firstWhere('id', $this->case->id);
+    expect($row('vendor'))->toBeNull();
+
+    spAnswer($this->case);
+    spLetter();
+
+    expect($row('vendor')['letter'])->toBe(['date_label' => '9 Dec 2026', 'reference' => null, 'document_id' => CaseSends::issuedLetter(spCase())->id])
+        ->and($row('other_vendor'))->toBeNull();
+
+    $nav = pageProps($this->actingAs($this->a['vendor'])->get(route('letters.index')))['nav'];
+    expect($nav['letters'])->toBeTrue()->and($nav['section'])->toBe('letters');
+
+    foreach (['cmo', 'tech', 'ps'] as $staff) {
+        $this->actingAs($this->a[$staff])->get(route('letters.index'))->assertForbidden();
+    }
 });
 
 it('refuses everyone but the CMO', function (string $who) {

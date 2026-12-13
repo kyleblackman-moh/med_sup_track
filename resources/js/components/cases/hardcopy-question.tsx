@@ -6,8 +6,20 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { SegmentedToggle } from '@/components/ui/segmented-toggle';
 import { type CaseFlow, type HardcopyRecord } from '@/types/cases';
 import { router, useForm } from '@inertiajs/react';
-import { FileCheck2, FileX2, LoaderCircle, Paperclip } from 'lucide-react';
+import { FileCheck2, FileX2, Paperclip } from 'lucide-react';
 import { type FormEvent, useRef, useState } from 'react';
+
+/**
+ * Kyle, 2026-12-11: answering the controls at the top of a case changes the page in place. Only
+ * the props those answers change come back, so there is no progress bar, jump or banner; the
+ * controls show the result themselves.
+ */
+export const IN_PLACE = {
+    preserveScroll: true,
+    preserveState: true,
+    showProgress: false,
+    only: ['case', 'can', 'flow', 'hardcopy', 'documents', 'gate', 'next_step', 'timeline', 'tracking'],
+};
 
 const REASON_MIN = 10;
 const REASON_MAX = 500;
@@ -47,7 +59,7 @@ export function HardcopyQuestion({
             value === 'yes' ? route('cases.hardcopy.store', caseId) : route('cases.hardcopy.no', caseId),
             value === 'yes' ? { received_on: flow.today } : {},
             {
-                preserveScroll: true,
+                ...IN_PLACE,
                 onError: (errors) => setError(errors.received_on ?? errors.hardcopy),
                 onFinish: () => setSaving(null),
             },
@@ -108,7 +120,7 @@ export function HardcopyUpload({
         }
         form.transform(() => ({ file }));
         form.post(route('cases.hardcopy.scan', caseId), {
-            preserveScroll: true,
+            ...IN_PLACE,
             forceFormData: true,
             onStart: () => onBusy?.(true),
             onFinish: () => onBusy?.(false),
@@ -148,7 +160,10 @@ export function HardcopyUpload({
                 </button>
                 <div id={`${id}-hint`} role="status" className="text-base-content/70 flex min-w-0 items-center gap-1.5 text-xs">
                     {form.processing ? (
-                        'Uploading…'
+                        <>
+                            <span className="loading loading-spinner loading-xs" aria-hidden="true" />
+                            Uploading…
+                        </>
                     ) : !received ? (
                         'Available once Hardcopy Received is Yes.'
                     ) : scan ? (
@@ -165,15 +180,13 @@ export function HardcopyUpload({
 
 /** An uploaded file and its virus check, in words and an icon. */
 function FileState({ name, state }: { name: string; state: 'checking' | 'ready' | 'refused' }) {
-    const [Icon, text] = {
-        checking: [LoaderCircle, 'Checking for viruses'],
-        ready: [FileCheck2, 'Uploaded'],
-        refused: [FileX2, 'Failed virus check'],
-    }[state] as [typeof LoaderCircle, string];
+    const text = { checking: 'Checking for viruses', ready: 'Uploaded', refused: 'Failed virus check' }[state];
 
     return (
         <>
-            <Icon className={state === 'refused' ? 'text-error size-4 shrink-0' : 'size-4 shrink-0'} aria-hidden="true" />
+            {state === 'checking' && <span className="loading loading-spinner loading-xs shrink-0" aria-hidden="true" />}
+            {state === 'ready' && <FileCheck2 className="text-success size-4 shrink-0" aria-hidden="true" />}
+            {state === 'refused' && <FileX2 className="text-error size-4 shrink-0" aria-hidden="true" />}
             {/* One line, so the row keeps its height; the full name shows on hover. */}
             <span className="min-w-0 truncate" title={name}>
                 {name}
@@ -189,7 +202,7 @@ function CorrectHardcopy({ caseId, onClose }: { caseId: string; onClose: () => v
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
-        form.post(route('cases.hardcopy.reverse', caseId), { preserveScroll: true, onSuccess: onClose });
+        form.post(route('cases.hardcopy.reverse', caseId), { ...IN_PLACE, onSuccess: onClose });
     };
 
     return (

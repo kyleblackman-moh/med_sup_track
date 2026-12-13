@@ -158,6 +158,8 @@ final class SubmitCase
                 // Kyle, 2026-11-30: the sections the Tender Variation template leaves out, and its own
                 // sections on any other form (its text boxes are hidden fields, cleared below).
                 'existing_arrangement' => CasePurchaseOrder::withoutGlobalScopes()->where('case_id', $case->getKey())->delete(),
+                // Kyle, 2026-12-11: Not Awarded has none (the orders above go first; they point at these).
+                'awarded_supplier' => CaseTenderAward::withoutGlobalScopes()->where('case_id', $case->getKey())->delete(),
                 'quotation_comparison' => CaseQuotation::withoutGlobalScopes()->where('case_id', $case->getKey())->delete(),
                 'variation_requested' => CaseVariationRow::withoutGlobalScopes()->where('case_id', $case->getKey())
                     ->where('kind', VariationRowKind::REQUESTED->value)->delete(),

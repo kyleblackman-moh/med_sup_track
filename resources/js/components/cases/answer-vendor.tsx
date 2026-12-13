@@ -17,19 +17,21 @@ import {
     CircleCheck,
     Clock,
     FileUp,
-    LoaderCircle,
     type LucideIcon,
     MessageSquarePlus,
     Send,
     X,
 } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 
 const LABEL = 'label text-base-content text-sm font-medium capitalize';
 
 const QUESTIONS = { priority: 'Priority', hardcopy: 'Hardcopy Received?' } as const;
 
 type When = 'now' | 'in_24_hours';
+
+/** How long the "sent" picture stays before the pop-up closes by itself. */
+const SENT_FOR_MS = 1600;
 
 /**
  * Kyle, 2026-12-10: the end of each screen. Next leads to the next one; the
@@ -109,6 +111,8 @@ export function AnswerVendorDialog({
 }) {
     const [kind, setKind] = useState<'letter' | 'query' | null>(null);
     const [choosing, setChoosing] = useState(false);
+    // Kyle, 2026-12-11: once chosen, the pop-up shows the letter or query going (or its clock starting).
+    const [sending, setSending] = useState<{ when: When; done: boolean } | null>(null);
     // A second request would cut off a scan still uploading, so the choices wait for it.
     const [uploading, setUploading] = useState(false);
     const letter = useForm<{ file: File | null; letter_date: string }>({ file: null, letter_date: flow.today });
@@ -123,7 +127,16 @@ export function AnswerVendorDialog({
             : query.data.body.trim().length >= flow.limits.body_min;
 
     const send = (when: When) => {
-        const options = { onSuccess: onClose, onError: () => setChoosing(false) };
+        setSending({ when, done: false });
+        const options = {
+            onSuccess: () => setSending({ when, done: true }),
+            onError: () => {
+                setSending(null);
+                setChoosing(false);
+            },
+            // A lost connection calls neither of the two: back to the choice.
+            onFinish: () => setSending((now) => (now?.done ? now : null)),
+        };
         if (kind === 'letter') {
             letter.transform((data) => ({ ...data, when }));
             letter.post(route('cases.send.letter', caseId), { ...options, forceFormData: true });
@@ -143,11 +156,15 @@ export function AnswerVendorDialog({
     const title =
         kind === null
             ? 'Complete the Review'
-            : choosing
-              ? 'When Should It Be Sent?'
-              : kind === 'letter'
-                ? 'Upload Non-Objection Letter'
-                : 'Query Vendor';
+            : sending
+              ? kind === 'letter'
+                  ? 'Non-Objection Letter'
+                  : 'Query Vendor'
+              : choosing
+                ? 'When Should It Be Sent?'
+                : kind === 'letter'
+                  ? 'Upload Non-Objection Letter'
+                  : 'Query Vendor';
 
     return (
         <Dialog open onOpenChange={(open) => !open && !processing && !uploading && onClose()}>
@@ -249,7 +266,11 @@ export function AnswerVendorDialog({
                     </form>
                 )}
 
-                {kind !== null && choosing && (
+                {kind !== null && sending && (
+                    <SendingPicture what={kind === 'letter' ? 'letter' : 'query'} when={sending.when} done={sending.done} onEnd={onClose} />
+                )}
+
+                {kind !== null && choosing && !sending && (
                     <div className="grid gap-3">
                         <button
                             type="button"
@@ -265,7 +286,7 @@ export function AnswerVendorDialog({
                             Send Immediately
                         </button>
                         <p role="status" className="text-base-content/70 text-sm">
-                            {processing ? 'Sending…' : 'You can cancel during the 24 hours. Once sent, it cannot be taken back.'}
+                            You can cancel during the 24 hours. Once sent, it cannot be taken back.
                         </p>
                         <DialogFooter>
                             <Button type="button" variant="ghost" disabled={processing} onClick={() => setChoosing(false)}>
@@ -276,6 +297,66 @@ export function AnswerVendorDialog({
                 )}
             </DialogContent>
         </Dialog>
+    );
+}
+
+/**
+ * Kyle, 2026-12-11: what happens after Send Immediately or Send in 24 Hours.
+ * While the server works, the paper plane (or the clock) waits inside a
+ * turning ring; then the plane flies off, or the clock's hand goes round, and
+ * a tick says it is done. The words say the same, so nothing depends on the
+ * movement, and with reduced motion the pictures simply change.
+ */
+function SendingPicture({ what, when, done, onEnd }: { what: 'letter' | 'query'; when: When; done: boolean; onEnd: () => void }) {
+    useEffect(() => {
+        if (!done) {
+            return;
+        }
+        const timer = window.setTimeout(onEnd, SENT_FOR_MS);
+        return () => window.clearTimeout(timer);
+        // Only once, when it is done.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [done]);
+
+    const now = when === 'now';
+    const Icon = now ? Send : Clock;
+    const text = done
+        ? now
+            ? ['On Its Way', `The ${what} is going to the vendor.`]
+            : ['Scheduled', `The ${what} goes to the vendor in 24 hours. You can cancel it until then.`]
+        : now
+          ? ['Sending…', `Sending the ${what} to the vendor.`]
+          : ['Scheduling…', `Setting the ${what} to go in 24 hours.`];
+
+    return (
+        <div className="grid justify-items-center gap-4 overflow-hidden py-8 text-center motion-safe:transition motion-safe:duration-300 motion-safe:starting:scale-95 motion-safe:starting:opacity-0">
+            <div className="relative grid size-28 place-items-center" aria-hidden="true">
+                {!done && <span className="loading loading-ring text-primary absolute inset-0 size-28" />}
+                <span
+                    className={cn(
+                        'grid size-16 place-items-center rounded-full motion-safe:transition-colors motion-safe:duration-500',
+                        done ? 'bg-success text-success-content' : 'bg-primary text-primary-content',
+                    )}
+                >
+                    <Icon
+                        className={cn(
+                            'col-start-1 row-start-1 size-7 ease-in motion-safe:transition motion-safe:duration-700',
+                            done && (now ? 'translate-x-40 -translate-y-24 opacity-0' : 'rotate-[360deg] opacity-0'),
+                        )}
+                    />
+                    <CircleCheck
+                        className={cn(
+                            'col-start-1 row-start-1 size-8 motion-safe:transition motion-safe:delay-500 motion-safe:duration-300',
+                            done ? 'scale-100 opacity-100' : 'scale-50 opacity-0',
+                        )}
+                    />
+                </span>
+            </div>
+            <div role="status" className="grid gap-1">
+                <p className="text-lg font-semibold capitalize">{text[0]}</p>
+                <p className="text-base-content/70 text-sm">{text[1]}</p>
+            </div>
+        </div>
     );
 }
 
@@ -367,56 +448,12 @@ function LetterFields({
     );
 }
 
-/** A new file for an issued letter; the vendor keeps the earlier one until this one is checked. */
-export function ReplaceLetterDialog({ caseId, flow, onClose }: { caseId: string; flow: CaseFlow; onClose: () => void }) {
-    const form = useForm<{ file: File | null; letter_date: string }>({ file: null, letter_date: flow.today });
-    const errors = form.errors as Record<string, string>;
-    const tooLarge = form.data.file !== null && form.data.file.size > flow.limits.max_size_kb * 1024;
-
-    const submit = (e: FormEvent) => {
-        e.preventDefault();
-        form.post(route('cases.send.letter.replace', caseId), { forceFormData: true, onSuccess: onClose });
-    };
-
-    return (
-        <Dialog open onOpenChange={(open) => !open && !form.processing && onClose()}>
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>Replace the Letter</DialogTitle>
-                    <DialogDescription>
-                        The vendor gets the new letter as soon as it passes the virus check. The earlier one stays in the records.
-                    </DialogDescription>
-                </DialogHeader>
-                <form onSubmit={submit} noValidate className="grid min-w-0 gap-3">
-                    <LetterFields
-                        data={form.data}
-                        onFile={(file) => form.setData('file', file)}
-                        onDate={(day) => form.setData('letter_date', day)}
-                        flow={flow}
-                        fileError={tooLarge ? 'This file is too large.' : errors.file}
-                        dateError={errors.letter_date}
-                    />
-                    <InputError message={errors.send} />
-                    <DialogFooter>
-                        <Button type="button" variant="ghost" disabled={form.processing} onClick={onClose}>
-                            Cancel
-                        </Button>
-                        <Button type="submit" disabled={form.processing || form.data.file === null || tooLarge || form.data.letter_date === ''}>
-                            {form.processing ? 'Uploading…' : 'Replace Letter'}
-                        </Button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
-    );
-}
-
 /** What is waiting to go to the vendor (with Cancel Sending), or why the last one did not go. */
 export function SendNotice({ caseId, flow }: { caseId: string; flow: CaseFlow }) {
     const [cancelling, setCancelling] = useState(false);
     const [error, setError] = useState<string | undefined>();
     const { waiting, failure } = flow;
-    const busy = (waiting !== null && !waiting.scheduled) || waiting?.checking || flow.hardcopy_scan?.state === 'checking';
+    const sending = (waiting !== null && !waiting.scheduled) || waiting?.checking === true;
 
     const cancel = () => {
         if (waiting === null) {
@@ -432,7 +469,9 @@ export function SendNotice({ caseId, flow }: { caseId: string; flow: CaseFlow })
 
     return (
         <>
-            {busy && <PageRefresh />}
+            {sending && <PageRefresh />}
+            {/* Kyle, 2026-12-11: only the hardcopy is being checked, so only its line changes. */}
+            {!sending && flow.hardcopy_scan?.state === 'checking' && <PageRefresh only={['flow', 'documents']} />}
 
             {waiting === null && failure && (
                 <div role="alert" className="alert alert-soft alert-error">
@@ -443,7 +482,11 @@ export function SendNotice({ caseId, flow }: { caseId: string; flow: CaseFlow })
 
             {waiting !== null && (
                 <div role="status" className="alert alert-soft alert-info alert-vertical sm:alert-horizontal items-start">
-                    {waiting.scheduled ? <Clock className="size-5" aria-hidden="true" /> : <LoaderCircle className="size-5" aria-hidden="true" />}
+                    {waiting.scheduled ? (
+                        <Clock className="size-5" aria-hidden="true" />
+                    ) : (
+                        <span className="loading loading-spinner loading-sm" aria-hidden="true" />
+                    )}
                     <div className="min-w-0 text-sm">
                         <h2 className="font-semibold capitalize">
                             {waiting.kind === 'QUERY' ? 'Query' : 'Non-Objection Letter'}{' '}

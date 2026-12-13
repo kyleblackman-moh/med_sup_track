@@ -59,6 +59,7 @@ export function SendToUnit({ caseId, routeName, errorKey, confirm, onCancel, onS
                         Cancel
                     </Button>
                     <Button type="submit" size="sm" className="capitalize active:scale-[0.97]" disabled={form.processing}>
+                        {form.processing && <span className="loading loading-spinner loading-xs" aria-hidden="true" />}
                         {form.processing ? 'Sending…' : confirm.button}
                     </Button>
                 </>

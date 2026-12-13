@@ -14,14 +14,15 @@ use Inertia\Response;
 
 /**
  * QUERIES-1: the sidebar's Queries page. The queries waiting on the signed-in
- * user (to forward or to answer), oldest first, each linking to the place it is
+ * user (to forward or to answer), oldest first, then (Kyle, 2026-12-11) the ones
+ * awaiting a response or responded to, newest first, each linking to the place it is
  * answered: the case's Queries tab for staff, the request page for vendors.
  * Only rows QueryInbox finds for this user; nothing else of any case.
- * Filter (?filter=): all, answer or forward.
+ * Filter (?filter=): all, answer, forward, awaiting or responded.
  */
 class QueryInboxController extends Controller
 {
-    public const FILTERS = ['all', 'answer', 'forward'];
+    public const FILTERS = ['all', 'answer', 'forward', 'awaiting', 'responded'];
 
     public function __invoke(Request $request): Response|RedirectResponse
     {
@@ -39,19 +40,22 @@ class QueryInboxController extends Controller
         $filter = $validator->validated()['filter'] ?? 'all';
 
         $rows = QueryInbox::rows($user);
-        $answer = array_values(array_filter($rows, fn (array $r) => $r['step'] === QueryInbox::ANSWER));
-        $forward = array_values(array_filter($rows, fn (array $r) => $r['step'] === QueryInbox::FORWARD));
+        $of = fn (string $step) => array_values(array_filter($rows, fn (array $r) => $r['step'] === $step));
+        $groups = [
+            'all' => $rows,
+            'answer' => $of(QueryInbox::ANSWER),
+            'forward' => $of(QueryInbox::FORWARD),
+            'awaiting' => $of(QueryInbox::AWAITING),
+            'responded' => $of(QueryInbox::RESPONDED),
+        ];
 
         return Inertia::render('queries/index', [
-            'queries' => match ($filter) {
-                'answer' => $answer,
-                'forward' => $forward,
-                default => $rows,
-            },
+            'queries' => $groups[$filter],
             'filter' => $filter,
-            'counts' => ['all' => count($rows), 'answer' => count($answer), 'forward' => count($forward)],
-            // Show/hide only: the To Forward filter is for the CMO's desk.
+            'counts' => array_map(count(...), $groups),
+            // Show/hide only: the To Forward filter is for the CMO's desk, Awaiting Response for staff.
             'forward_desk' => QueryAccess::isCmoDesk($user),
+            'sends' => ! $user->isVendor(),
         ]);
     }
 }

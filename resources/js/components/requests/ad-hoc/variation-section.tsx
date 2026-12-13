@@ -6,7 +6,7 @@ import type { ChildSection } from '@/types/ad-hoc';
 import { X } from 'lucide-react';
 import { useEffect } from 'react';
 import { collectRowErrors, EntryInput, EntryTextArea } from './entry-fields';
-import { inputClass, selectClass, TableError } from './fields';
+import { FieldHint, inputClass, selectClass, TableError } from './fields';
 import { text, type FormApi } from './form-api';
 import { fieldId, type LocalRow } from './form-state';
 import { AddRowButton, RemoveRowButton, RowsNote } from './row-controls';
@@ -91,6 +91,8 @@ export function approvedDetail(type: string, supplier: string, approved: LocalRo
     return column === 'unit_cost' ? (priceText(value) ?? value) : value;
 }
 
+const sameSupplier = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
 /** A stable empty list (an effect dependency). */
 const NO_ROWS: LocalRow[] = [];
 
@@ -147,6 +149,11 @@ export function VariationTable({ api, rowsKey, sectionKey, caption, rowWord, fro
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [fromAward, rows, awards, approved]);
 
+    // Kyle, 2026-12-11: the awarded suppliers entered above, once each, for the Supplier Name list.
+    const suppliers = awards
+        .map((award) => text(award.values.supplier_name).trim())
+        .filter((name, i, all) => name !== '' && all.findIndex((other) => sameSupplier(other, name)) === i);
+
     const optional = (name: string) => api.optional(sectionKey, `${rowsKey}.${name}`);
     const cap = api.config.row_caps[rowsKey];
     const tableError = api.tableError(rowsKey);
@@ -175,11 +182,18 @@ export function VariationTable({ api, rowsKey, sectionKey, caption, rowWord, fro
             >
                 {rows.map((row, index) => {
                     const rowLabel = `${rowWord} ${index + 1}`;
+                    const supplier = text(row.values.supplier_name);
                     // FORM-ERR-1 (A): every message of the row in one list under it, in column order.
                     const errorsId = fieldId.rowErrors(rowsKey, row.key);
                     const errorOf = (name: string) => api.cellError(rowsKey, row, index, name);
                     const errors = collectRowErrors(['id', ...columns.map((c) => c.key), 'variation_type_other'], errorOf);
-                    const set = (name: string, value: string) => api.setCell(rowsKey, row.key, name, value);
+                    const set = (name: string, value: string) => {
+                        api.setCell(rowsKey, row.key, name, value);
+                        // Kyle, 2026-12-11: only one supplier was awarded, so the row is about them.
+                        if (fromAward && name !== 'supplier_name' && value !== '' && suppliers.length === 1 && supplier.trim() === '') {
+                            api.setCell(rowsKey, row.key, 'supplier_name', suppliers[0]);
+                        }
+                    };
                     const cell = (name: keyof typeof MAX) => ({
                         id: fieldId.cell(rowsKey, row.key, name),
                         label: label(name),
@@ -231,7 +245,11 @@ export function VariationTable({ api, rowsKey, sectionKey, caption, rowWord, fro
                             errorsId={errorsId}
                             remove={<RemoveRowButton label={`Remove ${rowLabel}`} onClick={() => api.removeRow(rowsKey, row.key)} />}
                         >
-                            <EntryInput {...cell('supplier_name')} />
+                            {fromAward ? (
+                                <SupplierSelect {...cell('supplier_name')} suppliers={suppliers} />
+                            ) : (
+                                <EntryInput {...cell('supplier_name')} />
+                            )}
                             {/* The supplier's letter is dated today or earlier (server: the same rule). */}
                             {date('correspondence_date', today)}
                             <EntryCell label={label('variation_type')} htmlFor={isOther ? otherId : typeId} width={widthOf('variation_type')}>
@@ -326,6 +344,63 @@ export function VariationTable({ api, rowsKey, sectionKey, caption, rowWord, fro
                 })}
             </EntryTable>
         </div>
+    );
+}
+
+/**
+ * Kyle, 2026-12-11: Supplier Name on Details of Variation Requested is a list
+ * of the awarded suppliers entered above; the choice fills Existing Detail. A
+ * saved name that is no longer among them stays in the list until changed.
+ */
+function SupplierSelect({
+    id,
+    label,
+    rowLabel,
+    value,
+    onChange,
+    error,
+    errorListId,
+    required,
+    width,
+    suppliers,
+}: {
+    id: string;
+    label: string;
+    rowLabel: string;
+    value: string;
+    onChange: (value: string) => void;
+    error?: string;
+    errorListId: string;
+    required: boolean;
+    width: EntryWidth;
+    suppliers: string[];
+}) {
+    const match = suppliers.find((name) => sameSupplier(name, value));
+    const options = match === undefined && value.trim() !== '' ? [...suppliers, value] : suppliers;
+    const none = options.length === 0;
+
+    return (
+        <EntryCell label={label} htmlFor={id} width={width}>
+            <select
+                id={id}
+                className={selectClass(Boolean(error))}
+                value={match ?? value}
+                disabled={none}
+                aria-label={`${label}, ${rowLabel}`}
+                aria-required={required ? true : undefined}
+                aria-invalid={error ? true : undefined}
+                aria-describedby={[none ? `${id}-hint` : null, error ? errorListId : null].filter(Boolean).join(' ') || undefined}
+                onChange={(e) => onChange(e.target.value)}
+            >
+                <option value="">Choose…</option>
+                {options.map((name) => (
+                    <option key={name} value={name}>
+                        {name}
+                    </option>
+                ))}
+            </select>
+            {none && <FieldHint hintId={`${id}-hint`}>Add an awarded supplier first.</FieldHint>}
+        </EntryCell>
     );
 }
 

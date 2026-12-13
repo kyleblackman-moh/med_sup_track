@@ -171,7 +171,7 @@ final class CostImpact
      */
     public static function rows(array $f): array
     {
-        $last = $f['direction'] === 'increase' ? "Additional Expenditure ({$f['percent']}% Increase)" : "Saving ({$f['percent']}% Decrease)";
+        $last = $f['direction'] === 'increase' ? "Additional Expenditure Variance ({$f['percent']}% Increase)" : "Saving ({$f['percent']}% Decrease)";
 
         return [
             ['Original Estimated Cost', Display::quantity($f['quantity']), Display::price($f['existing_price']), Display::money($f['original_cost'])],

@@ -112,6 +112,8 @@ export const ROW_COLUMNS: Record<ChildSection, Record<string, Value>> = {
         delivery_status: '',
         delivery_date: '',
         delivery_note: '',
+        // Kyle, 2026-12-11: asked for with a tick on the row.
+        remarks: '',
     },
     // Kyle, 2026-11-26: a stock item is its drug name and expiry date. Kyle, 2026-12-02: with its
     // batch number and the quantity expiring on that date.

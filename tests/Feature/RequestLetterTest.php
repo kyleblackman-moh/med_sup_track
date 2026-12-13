@@ -450,8 +450,8 @@ it('prints the Cost Impact Summary in the Change of Price letter', function () {
 
     $html = rlHtml($case);
     expect($html)->toContain('<h3>Cost Impact Summary</h3>')
-        ->toContain('<td>Additional Expenditure (30% Increase)</td><td></td><td></td><td>$6.00</td>')
-        ->toContain('an additional expenditure of $6.00 ($26.00 – $20.00) to the Ministry')
+        ->toContain('<td>Additional Expenditure Variance (30% Increase)</td><td></td><td></td><td>$6.00</td>')
+        ->toContain('an additional expenditure variance of $6.00 ($26.00 – $20.00) to the Ministry')
         ->and(strpos($html, 'Cost Impact Summary'))->toBeGreaterThan(strpos($html, 'is hereby sought:'));
 
     [$manufacturer] = rlBimatoprostManufacturer();

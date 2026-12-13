@@ -268,7 +268,7 @@ Priority: **M** = must (Phase 1-2), **S** = should (Phase 3), **C** = could (Pha
 
 | Case | Staff pill | Vendor pill |
 |---|---|---|
-| A query to the vendor is open (`queries.status = OPEN`, raised to a vendor role) | "{vendor short name} to Action" | "Vendor to view" |
+| A query to the vendor is open (`queries.status = OPEN`, raised to a vendor role) | "Pending Response" (Kyle, 2026-12-11) | "Vendor to view" |
 | `SUBMITTED`, `CMO_INTAKE`, `READY_FOR_FILE`, `FILE_PREPARED`, `RETURNED_TO_CMO`, `NON_OBJECTION_GRANTED` | "CMO to Action" | "Under review" |
 | `IN_REVIEW`, a desk without an outcome | "Technocrats to Action", "CAB to Action", or "Technocrats and CAB to Action" | "Under review" |
 | `IN_REVIEW`, both desks recorded (the gate, or a negative outcome) | "CMO to Action" | "Under review" |
@@ -353,7 +353,7 @@ Inside `IN_REVIEW`, the CMO forwards to Technocrats and CAB at the same time. Th
 | T19 | `RETRACTED` | `SUBMITTED` | Vendor Applicant, own organisation (`case.retract_own`) | Same readiness guard as T1; the automatic intake (T2) follows | No |
 | T20 | `CMO_INTAKE` | `LETTER_ISSUED` | CMO (`letter.issue`) | Short process only (`workflow.cmo_only`): priority set, "Hardcopy Received?" answered, signed letter uploaded and virus-checked | No |
 
-> **Short process (T20; Kyle, 2026-12-10, "until further notice").** Vendor, CMO, Vendor. While `workflow.cmo_only` is on (the default), T3 is off and the CMO answers the vendor from the case page: the signed non-objection letter, or a query, sent immediately or in 24 hours (and cancellable until it goes). **Applications in Queue** (Kyle, 2026-12-11; `/queue`, `letter.issue`) lists everything still waiting to be sent, the next one first, with a live countdown on the server's clock and Cancel, which puts the case back in the CMO's To Do. No Technocrat, CAB, Legal or PS step is recorded; the signed letter is the proof. Cases already past the CMO finish under the full process, and `WORKFLOW_CMO_ONLY=false` brings it back. Design: `docs/superpowers/specs/2026-12-10-cmo-only-flow-design.md`.
+> **Short process (T20; Kyle, 2026-12-10, "until further notice").** Vendor, CMO, Vendor. While `workflow.cmo_only` is on (the default), T3 is off and the CMO answers the vendor from the case page: the signed non-objection letter, or a query, sent immediately or in 24 hours (and cancellable until it goes). **Applications in Queue** (Kyle, 2026-12-11; `/queue`, `letter.issue`) lists everything still waiting to be sent, the next one first, with a live countdown on the server's clock and Cancel, which puts the case back in the CMO's To Do. No Technocrat, CAB, Legal or PS step is recorded; the signed letter is the proof. Cases already past the CMO finish under the full process, and `WORKFLOW_CMO_ONLY=false` brings it back. **Once sent** (Kyle, 2026-12-11) the letter is view only: it cannot be cancelled, replaced or retracted. A letter still waiting out its 24 hours can be cancelled. **Pending Response** (Kyle, 2026-12-11): when the CMO queries the vendor, the case reads "Pending Response" and leaves the CMO's To Do; it comes back when the vendor replies. Design: `docs/superpowers/specs/2026-12-10-cmo-only-flow-design.md`.
 
 > **TERMINAL-1 (T15, T15V, T16).** The reason is internal (`case_transitions.reason`). An optional *message to the vendor* is stored on the same row (`external_message`); it is the only text the vendor sees, and "No further details provided." when empty. T16 also stores `on_ps_instruction`. `WITHDRAWN` and `REJECTED_FINAL` are terminal: `CaseTransitionService` refuses any transition out of a terminal status, whatever the rules list. On entry, in the same transaction, every query that has not ended becomes `CANCELLED` (`cancel_reason` "Case withdrawn" / "Case rejected") and every active assignment is cancelled, each audit-logged. **[Assumption pending Q3]** No resubmission after a withdrawal or a final rejection: such a case is never reopened (a vendor who wants to change an application the PS has not yet decided uses retraction, T18). The audit row carries flags and lengths only.
 
@@ -440,6 +440,10 @@ The message goes straight to the recipient. The CMO is notified and has read acc
 ### 7.6 Visibility
 
 Every query message and attachment has `visibility = internal | external`. Vendor users only ever receive `external` items. Messages from Legal, PS and the CMO are `internal` by default; only messages the CMO or Technocrat explicitly address to the vendor are `external`. This is the most common leak in systems like this, so it has dedicated tests (section 16).
+
+### 7.7 Queries page **[Decided 2026-12-11, Kyle]**
+
+`/queries` (staff and vendor) lists every query the user takes part in, not only those waiting on them. The staff filters are All, To Answer, To Forward, Awaiting Response and Response Received. Sent and answered queries stay on the page; only those waiting on the user count in the sidebar badge. Staff reply in the row itself. A vendor's Reply opens the application with "Queries From the Ministry" moved to the top, tinted and open for typing, and Progress below it.
 
 ---
 
@@ -629,6 +633,8 @@ The vendor's request letter is generated as a PDF from the saved application (`A
 - **Section order [Decided 2026-12-03, replaces 2026-12-02].** 1. Purpose of Request · 2. Request for Quotations and Evaluation (a Tender Variation: Variation Requested) · 3. Procurement Background (3.1, 3.2, 3.3) · 4. Current Stock Position · 5. Clinical Importance · 6. Recommendation and Approval Requested. A section with nothing to show is left out and the numbers close up.
 - **Nothing typed into the letter.** A value that was not entered leaves its sentence or table out; there are no placeholders. Sections and fields the type hides (§ RequestSections) are left out as the form leaves them out.
 - **Letter kinds.** Tender Excess, Tender Variation, and Ad Hoc (`AD_HOC_EMERGENCY`, `AD_HOC_TENDER_UNABLE`, `AD_HOC_NOT_AWARDED`, and the old single `AD_HOC`).
+- **Ad Hoc, Not Awarded [Decided 2026-12-11, Kyle].** The form, review and letter have no Awarded Supplier or Orders section; Quotation Comparison stays. Anything entered there before the type was changed is discarded on submission.
+- **Special Purchase [Decided 2026-12-11, Kyle]** is the new name of "Special Request".
 
 **Fixed parts.** Recipient block and salutation: `config/procurement.php` `letter.recipient` and `letter.salutation`. Letterhead: the organisation's `short_name` (large) and `name`; the logo slot (`organisations.logo_path`) is empty for now. Left band colour: `letter.band_colour`. Paper size: `letter.paper` (default Letter).
 
@@ -642,10 +648,11 @@ The vendor's request letter is generated as a PDF from the saved application (`A
 | Award sentence | Tender cycle start and end years; number of distinct awarded suppliers | All, when there are award rows |
 | Award table | Awarded Supplier rows: supplier, manufacturer (country of origin in brackets), brand, quantity awarded + pack size (the unit of measure when the row has none), % awarded (whole number), unit cost, total (quantity × unit cost) | All, when there are award rows |
 | Orders sentence and table | Orders Placed with Awarded Suppliers rows: supplier (from the award row), PO number, quantity ordered (+ pack size), date ordered, quantity delivered, outstanding (ordered − delivered), Delivery Date cell = the delivery note when entered, else "Delivered" + delivery date when fully delivered, else the status label | All, when there are orders |
+| Order remarks [Decided 2026-12-11, Kyle] | The optional remarks line of an order row (`case_purchase_orders.remarks`, up to 255 characters) | All, when entered |
 | Issues paragraph | Issues affecting the tender quantity | All, when entered |
 | Clinical note | Clinical note | All |
 | Variation table | Details of Variation Requested: type, existing detail, proposed detail, effective date / application P.O. | Tender Variation (always shown and required on the form, whatever the previous-request answer) |
-| Cost Impact Summary [Decided 2026-12-10, Kyle] | Change of Price only, after the change sought: a table and the paragraph of Kyle's template, one per price change. Worked out, never stored (`App\Support\CostImpact`; the form shows the same live, the review and case pages the table). Original cost = Qty Awarded × Existing Detail; purchased to date = the supplier's Qty Ordered on the original tender orders (not tender excesses) × Existing Detail; remaining = the rest × Proposed Variation Detail. The prices and Qty Ordered stay free text and are read only when they hold exactly one number; otherwise the form and the review say what is missing, the vendor can still submit, and the letter leaves the part out | Tender Variation (Change of Price) |
+| Cost Impact Summary [Decided 2026-12-10, Kyle] | Change of Price only, after the change sought: a table and the paragraph of Kyle's template, one per price change. Worked out, never stored (`App\Support\CostImpact`; the form shows the same live, the review and case pages the table). Original cost = Qty Awarded × Existing Detail; purchased to date = the supplier's Qty Ordered on the original tender orders (not tender excesses) × Existing Detail; remaining = the rest × Proposed Variation Detail. The prices and Qty Ordered stay free text and are read only when they hold exactly one number; otherwise the form and the review say what is missing, the vendor can still submit, and the letter leaves the part out. The difference reads "Additional Expenditure Variance" and the section can be collapsed on the form (Kyle, 2026-12-11) | Tender Variation (Change of Price) |
 | Stock paragraph | Quantity on hand (or "no stock on hand"), stock location, average monthly consumption | Ad Hoc, Tender Excess |
 | Expiry table | Stock batches: expiry date (and quantity, where an old batch has one) | Ad Hoc, Tender Excess |
 | RFQ paragraph | RFQ sent to; number of quotations with a supplier | Ad Hoc, Tender Excess |
@@ -740,6 +747,10 @@ The CMO is the router and gatekeeper, so the dashboard is an **action-first inbo
 | G | Outbound letters | Awaiting generation, issued, hardcopy dispatched | 3 |
 | H | Metrics tab | Average days per stage, throughput, query rate, return rate, Pharm vs non-Pharm | 3 |
 
+**To Do [Decided 2026-12-11, Kyle].** The To Do list has a Priority column ("Not Set" until the CMO sets one) and two orders: Most Recent First (default) and Longest Waiting First. Answering "Hardcopy Received?", uploading the hardcopy and setting the priority save in place, without reloading the page.
+
+**Non Objection Granted Letter [Decided 2026-12-11, Kyle].** Vendor sidebar page (`/letters`, `letters.index`, `case.submit`): the organisation's own applications with a granted non-objection, latest letter first, with View and Download Letter. They also stay in Requests.
+
 All metrics derive from `case_transitions` and `queries` timestamps; no extra capture is needed.
 
 ### 12.3 Design notes
@@ -750,7 +761,7 @@ All metrics derive from `case_transitions` and `queries` timestamps; no extra ca
 - The dashboard is a **configurable widget layout per role**; the same widgets with different filters serve Technocrat, CAB, Legal and PS home screens.
 - Delegation applies: an acting officer inherits the queue.
 
-**Time With Each Unit [Decided 2026-12-03, Kyle, Group G: PS Analytics].** A section of the Analytics page (route `analytics`: CMO and PS Office, `analytics.view`), computed on the server only by `App\Analytics\UnitDwell`. It shows a bar chart of the average days per case with each unit (CMO's Office, Technocrats, CAB, Legal Unit, PS Office, vendor-held queries), longest first, with the median beside it; KPI tiles for the slowest unit, the average days from submission to decision and the cases counted; and the 10 longest single stays (reference, item description, unit, days). Filters are query-string values, validated on the server and applied with an Inertia partial reload: submitted from and to (Port of Spain dates) and request type (procurement type). Days are calendar days in Port of Spain. Where the days come from: the CMO's Office, Legal and the PS Office use status stays from `case_transitions` (`FileTracking::stays`). Technocrats and CAB use their `case_assignments` rows (purpose technical or funding, whatever the user_id, so whole-unit rows count), and overlapping rows are joined. Vendor-held time runs from when a query raised to a vendor reaches the vendor (raised, or forwarded by the CMO) until the vendor's first reply, the close or the cancellation. A decision is the first move to Non-Objection Granted or Rejected (Final). No SLA colours.
+**Time With Each Unit [Decided 2026-12-03, Kyle, Group G: PS Analytics].** A section of the Analytics page (route `analytics`: CMO and PS Office, `analytics.view`), computed on the server only by `App\Analytics\UnitDwell`. It shows a bar chart of the average days per case with each unit (CMO's Office, Technocrats, CAB, Legal Unit, PS Office, vendor-held queries), longest first, with the median beside it; KPI tiles for the slowest unit, the average days from submission to decision and the cases counted; and the 10 longest single stays (reference, item description, unit, days). Filters are query-string values, validated on the server and applied with an Inertia partial reload: submitted from and to (Port of Spain dates) and request type (procurement type). Days are calendar days in Port of Spain. Where the days come from: the CMO's Office, Legal and the PS Office use status stays from `case_transitions` (`FileTracking::stays`). Technocrats and CAB use their `case_assignments` rows (purpose technical or funding, whatever the user_id, so whole-unit rows count), and overlapping rows are joined. Vendor-held time runs from when a query raised to a vendor reaches the vendor (raised, or forwarded by the CMO) until the vendor's first reply, the close or the cancellation. A decision is the first move to Non-Objection Granted or Rejected (Final). No SLA colours. The Analytics page's charts are drawn with Chart.js (Kyle, 2026-12-11).
 
 ---
 

@@ -463,7 +463,10 @@ it('keeps hidden prices in the draft and clears them at submit, auditing names o
 
         return;
     }
-    expect(json_decode($audit->metadata, true))->toBe(['reason' => 'field_hidden', 'fields' => ['tender_price', 'previous_price']])
+    // Kyle, 2026-12-11: Not Awarded has no orders section, so its notes are cleared too.
+    $fields = ['tender_price', 'previous_price', ...($code === 'AD_HOC_NOT_AWARDED' ? ['tender_issue_explanation'] : [])];
+    expect(json_decode($audit->metadata, true)['reason'])->toBe('field_hidden')
+        ->and(json_decode($audit->metadata, true)['fields'])->toEqualCanonicalizing($fields)
         ->and((string) $audit->metadata)->not->toContain('1.25')->not->toContain('delivered part');
 })->with([
     'AD_HOC_EMERGENCY' => ['AD_HOC_EMERGENCY', false],

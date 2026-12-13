@@ -1,10 +1,18 @@
-import { ApexChart, baseOptions, ChartSlot, DataTableSummary, token } from '@/components/analytics/trend-charts';
+import {
+    axes,
+    baseOptions,
+    ChartCanvas,
+    DataTableSummary,
+    SeriesKey,
+    useHiddenSeries,
+    type Ink,
+    type Series,
+} from '@/components/analytics/chart-canvas';
 import { KpiBand, type DashboardStat } from '@/components/dashboard/kpi-band';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Link, router } from '@inertiajs/react';
-import type { ApexOptions } from 'apexcharts';
 import { CalendarRange, ChartBar, Hourglass, ListOrdered, RotateCcw } from 'lucide-react';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useState, type FormEvent } from 'react';
 
 /** UnitDwell::summarise: one unit's per-case days (calendar days, Port of Spain). */
 export interface DwellUnit {
@@ -100,7 +108,7 @@ export function UnitDwellSection({
                     <Hourglass className="text-base-content/50 size-5" aria-hidden="true" />
                     Time With Each Unit
                 </h2>
-                <p className="text-base-content/60 text-sm">
+                <p className="text-base-content/70 text-sm">
                     Calendar days a file spends with each unit, counted in Port of Spain. Open stays run to today.
                 </p>
             </div>
@@ -204,39 +212,61 @@ export function UnitDwellSection({
     );
 }
 
+const DAYS: Series[] = [
+    { key: 'average', label: 'Average', swatch: 'bg-primary', ink: 'primary' },
+    { key: 'median', label: 'Median', swatch: 'bg-secondary', ink: 'secondary' },
+];
+
 /** "Average Days Per Unit": horizontal bars, longest first, the average beside the median. */
 function UnitDaysChart({ units }: { units: DwellUnit[] }) {
     const empty = units.every((u) => u.average === null);
 
-    const options = useMemo<ApexOptions>(() => {
-        if (empty) return {};
-        const base = baseOptions();
-        return {
-            ...base,
-            colors: [token('primary'), token('secondary')],
-            plotOptions: { bar: { horizontal: true, borderRadius: 3, barHeight: '70%' } },
-            dataLabels: { enabled: true, formatter: (v: number) => (v > 0 ? String(v) : ''), style: { fontSize: '11px' } },
-            xaxis: {
-                categories: units.map((u) => u.label),
-                axisBorder: { show: false },
-                axisTicks: { show: false },
-                labels: { formatter: (v: string) => String(Math.round(Number(v))) },
-                title: { text: 'Days' },
-            },
-            yaxis: { labels: { maxWidth: 180 } },
-            tooltip: {
-                shared: true,
-                intersect: false,
-                y: {
-                    formatter: (v: number, opts?: { dataPointIndex?: number }) => {
-                        const unit = units[opts?.dataPointIndex ?? -1];
-                        if (!unit || unit.average === null) return 'No stays';
-                        return days(v);
+    const [hidden, toggle] = useHiddenSeries();
+    const build = useCallback(
+        (ink: Ink) => {
+            const base = baseOptions(ink);
+            const scales = axes(ink, 'x');
+            return {
+                type: 'bar' as const,
+                data: {
+                    labels: units.map((u) => u.label),
+                    datasets: DAYS.map((s) => ({
+                        label: s.label,
+                        data: units.map((u) => u[s.key as 'average' | 'median'] ?? 0),
+                        hidden: hidden.includes(s.key),
+                        backgroundColor: ink(s.ink),
+                        borderColor: ink('base-100'),
+                        borderWidth: { top: 1, bottom: 1 },
+                        borderRadius: { topRight: 4, bottomRight: 4 },
+                        maxBarThickness: 18,
+                    })),
+                },
+                options: {
+                    ...base,
+                    indexAxis: 'y' as const,
+                    scales: { ...scales, x: { ...scales?.x, title: { display: true, text: 'Days', color: ink('base-content', 0.75) } } },
+                    plugins: {
+                        ...base.plugins,
+                        tooltip: {
+                            ...base.plugins?.tooltip,
+                            callbacks: {
+                                label: (item: { dataIndex: number; datasetIndex: number }) => {
+                                    const value = units[item.dataIndex]?.[DAYS[item.datasetIndex].key as 'average' | 'median'];
+                                    return ` ${DAYS[item.datasetIndex].label}: ${value === null || value === undefined ? 'No stays' : days(value)}`;
+                                },
+                                footer: (items: { dataIndex: number }[]) => {
+                                    const n = units[items[0]?.dataIndex ?? -1]?.cases ?? 0;
+                                    return `${n} ${n === 1 ? 'case' : 'cases'}`;
+                                },
+                            },
+                            footerColor: ink('base-content', 0.75),
+                        },
                     },
                 },
-            },
-        };
-    }, [empty, units]);
+            };
+        },
+        [units, hidden],
+    );
 
     return (
         <section aria-labelledby="unit-days-heading" className="card bg-base-100 border-base-300 min-w-0 border shadow-xs">
@@ -245,31 +275,20 @@ function UnitDaysChart({ units }: { units: DwellUnit[] }) {
                     <ChartBar className="text-base-content/50 size-5" aria-hidden="true" />
                     Average Days Per Unit
                 </h3>
-                <p className="text-base-content/60 text-sm">Average and median days per case, longest average first.</p>
+                <p className="text-base-content/70 text-sm">Average and median days per case, longest average first.</p>
 
                 {empty ? (
                     <EmptyState message="No case in this period has spent time with a unit yet." />
                 ) : (
                     <>
-                        <ChartSlot
-                            height="tall"
+                        <SeriesKey series={DAYS} hidden={hidden} onToggle={toggle} />
+                        <ChartCanvas
                             label={`Bar chart: average days per unit, longest first. ${units
                                 .filter((u) => u.average !== null)
                                 .map((u) => `${u.label} ${days(u.average ?? 0)}`)
                                 .join(', ')}.`}
-                        >
-                            {() => (
-                                <ApexChart
-                                    type="bar"
-                                    height={288}
-                                    options={options}
-                                    series={[
-                                        { name: 'Average', data: units.map((u) => u.average ?? 0) },
-                                        { name: 'Median', data: units.map((u) => u.median ?? 0) },
-                                    ]}
-                                />
-                            )}
-                        </ChartSlot>
+                            build={build}
+                        />
                         <DataTableSummary
                             caption="Average and median days per unit"
                             headers={['Unit', 'Average days', 'Median days', 'Cases']}
@@ -291,7 +310,7 @@ function LongestStaysTable({ stays }: { stays: DwellStay[] }) {
                     <ListOrdered className="text-base-content/50 size-5" aria-hidden="true" />
                     Longest Single Stays
                 </h3>
-                <p className="text-base-content/60 text-sm">The ten longest unbroken stays with one unit.</p>
+                <p className="text-base-content/70 text-sm">The ten longest unbroken stays with one unit.</p>
 
                 {stays.length === 0 ? (
                     <EmptyState message="No stays to show for this period." />

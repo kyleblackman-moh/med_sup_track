@@ -82,6 +82,7 @@ const SLICE_6B_COLUMNS = [
         'delivery_state' => 'nvarchar(32)', 'delivery_date' => 'date', // 2026-11-23
         'pack_size' => 'nvarchar(100)', 'delivery_note' => 'nvarchar(100)', // 2026-11-25
         'order_kind' => 'nvarchar(20)', // 2026-11-27
+        'remarks' => 'nvarchar(255)', // 2026-12-11
         'created_at' => 'datetime', 'updated_at' => 'datetime',
         'award_id' => 'bigint', // F1
     ],

@@ -10,7 +10,6 @@ import { cn } from '@/lib/utils';
 import { type CasePriority, type ExpiryFlag as ExpiryFlagData, type StatusTone } from '@/types/cases';
 import { Link } from '@inertiajs/react';
 import {
-    ArrowDownUp,
     ArrowRight,
     Clock3,
     FlaskConical,
@@ -108,7 +107,7 @@ export const DESK_ICONS: Record<string, LucideIcon> = {
     ps: Landmark,
 };
 
-const HEADERS = ['Reference', 'Medication / Supply Item', 'Tender Type', 'Waiting', 'Action'] as const;
+const HEADERS = ['Reference', 'Medication / Supply Item', 'Tender Type', 'Priority', 'Waiting', 'Action'] as const;
 
 /** Display only: the readiness tags (server tags other than Emergency, which marks the tender type) and their look. */
 const READINESS: Record<string, { icon: LucideIcon; className: string }> = {
@@ -122,6 +121,7 @@ const REVIEW_BTN =
 
 type SortOrder = 'recent' | 'longest';
 
+/** Kyle, 2026-12-11: both orders, side by side, so the one in use is always the one marked. */
 const SORT_LABELS: Record<SortOrder, string> = { recent: 'Most Recent First', longest: 'Longest Waiting First' };
 
 /** The request type as a badge in its own colour (Kyle, 2026-12-09); an Emergency request keeps its icon. */
@@ -133,6 +133,15 @@ function TenderBadge({ item }: { item: QueueRow }) {
             {urgent && <Siren className="size-3 shrink-0" aria-hidden="true" />}
             {item.type_label ?? '—'}
         </TypeBadge>
+    );
+}
+
+/** Kyle, 2026-12-11: the CMO's priority (Critical, Vital or Essential) in its own column; "Not Set" until it is chosen. */
+function Priority({ item }: { item: QueueRow }) {
+    return item.priority ? (
+        <PriorityBadge priority={item.priority} className="badge-sm" />
+    ) : (
+        <span className="text-base-content/70 text-xs">Not Set</span>
     );
 }
 
@@ -275,6 +284,19 @@ function ReviewDialog({ item, onClose }: { item: QueueRow | null; onClose: () =>
     );
 }
 
+/** By when each task arrived, newest or oldest first; a task with no time goes last in both. */
+function sortRows(items: QueueRow[], order: SortOrder): QueueRow[] {
+    const time = (item: QueueRow) => (item.waiting_since ? Date.parse(item.waiting_since) : null);
+
+    return [...items].sort((a, b) => {
+        const [x, y] = [time(a), time(b)];
+        if (x === null || y === null) {
+            return Number(x === null) - Number(y === null);
+        }
+        return order === 'recent' ? y - x : x - y;
+    });
+}
+
 interface WorkQueueProps {
     queue: DashboardQueue;
     /** The empty state's next action (the Application Requests list), when the user has one. */
@@ -284,9 +306,9 @@ interface WorkQueueProps {
 /**
  * Kyle, 2026-12-08 (his Stitch mock-up): the "Approval Queue": one table of the
  * tasks waiting on the user (Reference, Medication / Supply Item, Tender Type,
- * Waiting, Action; readiness shows in the Review pop-up), a search (server-side, a partial reload of
- * "queue") and a sort toggle (Most Recent First, the server's order, or
- * Longest Waiting First, by the time each task arrived). Review opens a
+ * Priority, Waiting, Action; readiness shows in the Review pop-up), a search (server-side, a partial reload of
+ * "queue") and the order (Most Recent First or Longest Waiting First, by the
+ * time each task arrived). Review opens a
  * pop-up with the task's facts. Rows, tags and the waiting text come from the
  * server (WorkQueue, DashboardView::queue). No SLA wording, targets or
  * colouring of time.
@@ -303,14 +325,7 @@ export function WorkQueue({ queue, casesHref = null }: WorkQueueProps) {
     const [sort, setSort] = useState<SortOrder>('recent');
     const [reviewing, setReviewing] = useState<QueueRow | null>(null);
 
-    // The server sends most recent first; "longest" reorders by when each task arrived (oldest first).
-    const rows = useMemo(() => {
-        if (sort === 'recent') {
-            return queue.items;
-        }
-
-        return [...queue.items].sort((a, b) => (a.waiting_since ?? '￿').localeCompare(b.waiting_since ?? '￿'));
-    }, [queue.items, sort]);
+    const rows = useMemo(() => sortRows(queue.items, sort), [queue.items, sort]);
 
     // OVERNIGHT-3 (B2): the shared DataTable; queue rows are 64px (two lines).
     const cell = 'h-16 px-4';
@@ -339,14 +354,19 @@ export function WorkQueue({ queue, casesHref = null }: WorkQueueProps) {
                                 aria-label="Search your tasks"
                             />
                         </label>
-                        <button
-                            type="button"
-                            className="btn btn-sm btn-outline gap-1.5 capitalize"
-                            onClick={() => setSort((current) => (current === 'recent' ? 'longest' : 'recent'))}
-                        >
-                            <ArrowDownUp className="size-4" aria-hidden="true" />
-                            {SORT_LABELS[sort]}
-                        </button>
+                        <div role="group" aria-label="Sort your tasks" className="join">
+                            {(Object.keys(SORT_LABELS) as SortOrder[]).map((order) => (
+                                <button
+                                    key={order}
+                                    type="button"
+                                    className={cn('btn btn-sm join-item grow capitalize', sort === order && 'btn-active')}
+                                    aria-pressed={sort === order}
+                                    onClick={() => setSort(order)}
+                                >
+                                    {SORT_LABELS[order]}
+                                </button>
+                            ))}
+                        </div>
                     </div>
                 )}
             </div>
@@ -413,10 +433,10 @@ export function WorkQueue({ queue, casesHref = null }: WorkQueueProps) {
                                             <ItemCell item={item} />
                                         </DataTableCell>
                                         <DataTableCell className={cn(cell, 'border-base-300 whitespace-nowrap')}>
-                                            <span className="flex flex-wrap items-center gap-1">
-                                                <TenderBadge item={item} />
-                                                <PriorityBadge priority={item.priority} className="badge-sm" />
-                                            </span>
+                                            <TenderBadge item={item} />
+                                        </DataTableCell>
+                                        <DataTableCell className={cn(cell, 'border-base-300 whitespace-nowrap')}>
+                                            <Priority item={item} />
                                         </DataTableCell>
                                         <DataTableCell className={cn(cell, 'border-base-300 whitespace-nowrap')}>
                                             <Waiting item={item} />
@@ -447,6 +467,7 @@ export function WorkQueue({ queue, casesHref = null }: WorkQueueProps) {
                                         <ItemCell item={item} />
                                         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
                                             <TenderBadge item={item} />
+                                            <Priority item={item} />
                                             <Waiting item={item} />
                                         </div>
                                     </div>

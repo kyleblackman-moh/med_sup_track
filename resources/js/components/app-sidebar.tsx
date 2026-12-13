@@ -6,6 +6,7 @@ import { Link, usePage } from '@inertiajs/react';
 import {
     Activity,
     ChartColumn,
+    FileBadge,
     FileText,
     FolderOpen,
     Hourglass,
@@ -86,7 +87,11 @@ export function AppSidebar() {
         ? [{ title: 'Applications in Queue', url: route('queue.index'), icon: Hourglass, section: 'queue', count: queuedSendsCount ?? 0 }]
         : [];
     // Backlog, 2026-11-25: Dashboard, Cases, File Tracking, Queries, Analytics; each item only when the
-    // server shares its flag (permissions, never roles). Vendors: Requests (their home) and Queries.
+    // server shares its flag (permissions, never roles). Vendors: Requests (their home), Queries and Non Objection Granted Letter.
+    // Kyle, 2026-12-11: the vendor's applications that have their non-objection letter.
+    const letterItems: NavItem[] = nav?.letters
+        ? [{ title: 'Non Objection Granted Letter', url: route('letters.index'), icon: FileBadge, section: 'letters' }]
+        : [];
     const navItems = [
         // Kyle, 2026-11-24: vendors' home is Requests, so the server hides Dashboard for them.
         ...(nav?.dashboard === false ? [] : mainNavItems),
@@ -94,6 +99,7 @@ export function AppSidebar() {
         ...(nav?.cases ? [casesNavItem] : []),
         ...queueItems,
         ...queriesItems,
+        ...letterItems,
         ...analyticsItems,
     ];
     // Administration: Audit, then Users, Roles & Permissions and Health (ICT), each shown only when the server shares its flag.

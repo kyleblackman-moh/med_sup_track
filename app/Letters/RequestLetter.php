@@ -141,6 +141,15 @@ final class RequestLetter
         ]);
         $kind = self::KINDS[$case->procurementType?->code] ?? null;
 
+        // Kyle, 2026-12-11: a draft's rows in sections its form has left out (Not Awarded has no awards or
+        // orders) are not printed; submitting discards them. A copy, so the caller's case keeps its rows.
+        if ($case->status->isVendorEditable() && ! RequestSections::isVisible(RequestSections::caseFormCode($case), 'awarded_supplier')) {
+            $case = clone $case;
+            foreach (['tenderAwards', 'purchaseOrders', 'previousOrders'] as $rows) {
+                $case->setRelation($rows, $case->getRelation($rows)->take(0));
+            }
+        }
+
         return $kind === null ? null : new self($case, $kind, $now ?? CarbonImmutable::now('UTC'));
     }
 
@@ -425,6 +434,7 @@ final class RequestLetter
                     ];
                 })->all(),
             ),
+            ...$this->orderRemarks($orders),
         ];
     }
 
@@ -595,7 +605,7 @@ final class RequestLetter
             "Following the price {$f['direction']} from {$from} to {$to} per unit, the remaining ".NumberWords::withFigures($f['remaining']).' '
                 .$units($f['remaining'])." will cost {$cost('remaining_cost')}. The revised total cost of purchasing all {$all} is therefore {$cost('revised_cost')}"
                 .($is($f['purchased'], '0') ? '.' : " ({$cost('purchased_cost')} + {$cost('remaining_cost')})."),
-            'This represents '.($increase ? 'an additional expenditure' : 'a saving')." of {$cost('difference')} ({$more} – {$less}) to the Ministry, equivalent to a"
+            'This represents '.($increase ? 'an additional expenditure variance' : 'a saving')." of {$cost('difference')} ({$more} – {$less}) to the Ministry, equivalent to a"
                 .(preg_match('/^(?:8|11(?:\.|$)|18(?:\.|$))/', $f['percent']) === 1 ? 'n' : '')
                 ." {$f['percent']}% {$f['direction']} ".($increase ? 'over' : 'from').' the original estimated total cost.',
         ];
@@ -851,7 +861,24 @@ final class RequestLetter
                     ];
                 })->all(),
             ),
+            ...$this->orderRemarks($orders),
         ]);
+    }
+
+    /**
+     * Kyle, 2026-12-11: the orders' remarks under their table, one line each
+     * ("PO 4500: Delayed at port"); nothing when no order has one.
+     *
+     * @param  Collection<int, CasePurchaseOrder>  $orders
+     * @return list<array<string, mixed>>
+     */
+    private function orderRemarks(Collection $orders): array
+    {
+        $lines = $orders->filter(fn (CasePurchaseOrder $o) => $this->text($o->remarks) !== null)
+            ->map(fn (CasePurchaseOrder $o) => (($po = $this->text($o->po_number)) === null ? '' : "PO {$po}: ").$this->text($o->remarks))
+            ->values()->all();
+
+        return $lines === [] ? [] : [$this->paragraph('Remarks on the orders:'), ['type' => 'list', 'items' => $lines]];
     }
 
     /** Every order delivered in full (nothing outstanding). */

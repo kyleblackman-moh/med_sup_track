@@ -3,7 +3,8 @@ import { EntryCell, EntryRow, EntryTable, type EntryColumn, type EntryWidth } fr
 import { ENTRY_INPUT_PAD } from '@/components/ui/field-width';
 import { cn } from '@/lib/utils';
 import { X } from 'lucide-react';
-import { collectRowErrors, EntryInput, EntryValue } from './entry-fields';
+import { useRef, useState } from 'react';
+import { collectRowErrors, EntryInlineCheck, EntryInput, EntryValue } from './entry-fields';
 import { FieldGrid, FieldHint, GridRow, inputClass, selectClass, TableError, TextAreaField } from './fields';
 import { rowDisplay, text, type FormApi } from './form-api';
 import { fieldId } from './form-state';
@@ -149,6 +150,7 @@ export function ExistingArrangementSection({ api }: { api: FormApi }) {
                                     'delivery_status',
                                     'delivery_date',
                                     'delivery_note',
+                                    'remarks',
                                 ],
                                 errorOf,
                             );
@@ -195,6 +197,16 @@ export function ExistingArrangementSection({ api }: { api: FormApi }) {
                                     short={String(index + 1)}
                                     errors={errors}
                                     errorsId={errorsId}
+                                    below={
+                                        <OrderRemarks
+                                            id={fieldId.cell('purchase_orders', row.key, 'remarks')}
+                                            rowLabel={rowLabel}
+                                            value={text(row.values.remarks)}
+                                            onChange={(value) => api.setCell('purchase_orders', row.key, 'remarks', value)}
+                                            error={errorOf('remarks')}
+                                            errorListId={errorsId}
+                                        />
+                                    }
                                     remove={
                                         <RemoveRowButton
                                             label={`Remove order row ${index + 1}`}
@@ -341,5 +353,63 @@ export function ExistingArrangementSection({ api }: { api: FormApi }) {
                 />
             )}
         </FieldGrid>
+    );
+}
+
+/**
+ * Kyle, 2026-12-11: a tick under the order opens a Remarks line of its own, as
+ * on the quotations. Unticking takes the remark off the order; ticking again
+ * brings back what was typed.
+ */
+function OrderRemarks({
+    id,
+    rowLabel,
+    value,
+    onChange,
+    error,
+    errorListId,
+}: {
+    id: string;
+    rowLabel: string;
+    value: string;
+    onChange: (value: string) => void;
+    error?: string;
+    errorListId: string;
+}) {
+    const [ticked, setTicked] = useState(value !== '');
+    const typed = useRef(value);
+    const open = ticked || value !== '';
+
+    const toggle = (checked: boolean) => {
+        setTicked(checked);
+        if (checked) {
+            onChange(typed.current);
+            requestAnimationFrame(() => document.getElementById(id)?.focus());
+        } else {
+            typed.current = value;
+            onChange('');
+        }
+    };
+
+    return (
+        <div className="grid gap-1">
+            <EntryInlineCheck id={`${id}-tick`} label="Add Remarks" rowLabel={rowLabel} type="checkbox" checked={open} onChange={toggle} />
+            {open && (
+                <label htmlFor={id} className="grid gap-2 motion-safe:transition-opacity motion-safe:duration-200 motion-safe:starting:opacity-0">
+                    <span className="text-sm font-medium">Remarks</span>
+                    <input
+                        id={id}
+                        type="text"
+                        maxLength={255}
+                        value={value}
+                        className={inputClass(Boolean(error))}
+                        aria-label={`Remarks, ${rowLabel}`}
+                        aria-invalid={error ? true : undefined}
+                        aria-describedby={error ? errorListId : undefined}
+                        onChange={(e) => onChange(e.target.value)}
+                    />
+                </label>
+            )}
+        </div>
     );
 }

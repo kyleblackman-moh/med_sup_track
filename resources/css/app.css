@@ -79,7 +79,7 @@
     --type-not-awarded: hsl(224.3, 76.3%, 48%); /* #1d4ed8 Ad Hoc - Not Awarded, 6.7:1 */
     --type-variation: hsl(176.1, 69.4%, 21.8%); /* #115e59 Variation of Tender, 7.6:1 */
     --type-excess: hsl(272.1, 71.7%, 47.1%); /* #7e22ce Excess Tender, 7.1:1 */
-    --type-special: hsl(142.1, 72.2%, 29.2%); /* #15803d Special Request, 5.0:1 */
+    --type-special: hsl(142.1, 72.2%, 29.2%); /* #15803d Special Purchase, 5.0:1 */
     --type-ad-hoc: hsl(215.3, 25%, 26.7%); /* #334155 Ad Hoc Purchase (old), 10.4:1 */
     --type-pharm: hsl(336.2, 74.4%, 35.3%); /* #9d174d Ad Hoc Purchase (Pharm) (old), 7.6:1 */
     --type-non-pharm: hsl(22.7, 82.5%, 31.4%); /* #92400e Ad Hoc Purchase (Non-Pharm) (old), 7.1:1 */

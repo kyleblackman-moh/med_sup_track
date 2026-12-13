@@ -104,15 +104,18 @@ it('shows Subsequently Approved by MoH for a Yes only, and Approved Tender Exces
     // variation details are Tender Variation only (whatever the answer); for the other types a
     // Yes shows the Approved Tender Excesses table, which a Tender Excess always shows.
     // Kyle, 2026-11-30: Subsequently Approved by MoH shows on a Yes only, on every type.
+    // Kyle, 2026-12-11: Not Awarded has no Awarded Supplier and no orders, whatever the answer.
     $variation = $answer === true;
-    $previousOrders = $answer === true || $code === 'TENDER_EXCESS';
+    $awarded = $code !== 'AD_HOC_NOT_AWARDED';
+    $previousOrders = $awarded && ($answer === true || $code === 'TENDER_EXCESS');
     $expected = array_values(array_filter([
-        'request_type', 'item_tender', $variation ? 'variation_details' : null, 'awarded_supplier',
-        'existing_arrangement', 'stock', 'quotation_comparison', 'additional_notes', 'documents',
+        'request_type', 'item_tender', $variation ? 'variation_details' : null, $awarded ? 'awarded_supplier' : null,
+        $awarded ? 'existing_arrangement' : null, 'stock', 'quotation_comparison', 'additional_notes', 'documents',
     ]));
     // Kyle, 2026-11-30: the Tender Variation template's sections are hidden (and discarded) on these forms.
     $discarded = [
         ...($variation ? [] : ['variation_details']),
+        ...($awarded ? [] : ['existing_arrangement', 'awarded_supplier']),
         'variation_requested', 'variation_assessment', 'variation_recommendation',
         ...($previousOrders ? [] : ['previous_orders']),
     ];
@@ -129,8 +132,9 @@ it('marks a section optional exactly when the type requires nothing in it', func
 
     expect($optional['request_type'])->toBeFalse()
         ->and($optional['item_tender'])->toBeFalse()
-        ->and($optional['awarded_supplier'])->toBe(! $r['awards'])
-        ->and($optional['existing_arrangement'])->toBeTrue() // 2026-11-25: every type, always optional
+        // Kyle, 2026-12-11: neither section is on Not Awarded.
+        ->and($optional['awarded_supplier'] ?? null)->toBe($code === 'AD_HOC_NOT_AWARDED' ? null : ! $r['awards'])
+        ->and($optional['existing_arrangement'] ?? null)->toBe($code === 'AD_HOC_NOT_AWARDED' ? null : true) // always optional
         ->and($optional['stock'])->toBe(! $r['stock'])
         ->and($optional['quotation_comparison'])->toBe(! $r['quotes'])
         // Kyle, 2026-11-30: unanswered, it is hidden on every type; a Yes shows it, required.
@@ -151,9 +155,9 @@ it('sends the visible sections, in order, with anchors and issues to the form', 
         ->and(collect($byKey['request_type']['issues'])->pluck('key')->all())
         ->toContain('requisition.tender_cycle_start', 'requisition.tender_cycle_end', 'previous_request_in_cycle')
         ->and($byKey['item_tender']['complete'])->toBeFalse()
-        // 2026-11-25: every type. Optional and empty: optional, never complete.
-        ->and($byKey['existing_arrangement']['complete'])->toBeFalse()
-        ->and($byKey['existing_arrangement']['state'])->toBe('optional');
+        // Optional and empty: optional, never complete. Kyle, 2026-12-11: not on Not Awarded.
+        ->and($byKey['existing_arrangement']['complete'] ?? null)->toBe($code === 'AD_HOC_NOT_AWARDED' ? null : false)
+        ->and($byKey['existing_arrangement']['state'] ?? null)->toBe($code === 'AD_HOC_NOT_AWARDED' ? null : 'optional');
 
     // Kyle, 2026-11-30: unanswered, Subsequently Approved by MoH is hidden on every type.
     expect($byKey->has('variation_details'))->toBeFalse();
@@ -237,7 +241,11 @@ it('needs every saved row complete, whatever the type', function (string $code, 
         saveDraft($case, $vendor, $orders($case));
     }
 
-    // 2026-11-25: orders are checked on every type again.
+    // Kyle, 2026-12-11: Not Awarded has no awards or orders, so their rows are not checked.
+    if ($code === 'AD_HOC_NOT_AWARDED') {
+        $keys = array_values(array_filter($keys, fn (string $key) => ! str_starts_with($key, 'tender_awards') && ! str_starts_with($key, 'purchase_orders')));
+    }
+
     expect(v2Keys(v2Report($case)))->toBe($keys);
 })->with(ProcurementTypeProfile::REQUEST_TYPES)->with([
     'a partly filled award row' => [fn ($p) => [...$p, 'tender_awards' => [...$p['tender_awards'], ['brand' => 'Generic Brand']]],
@@ -438,8 +446,8 @@ const SECTION_STATES_WHEN_EMPTY = [
         'existing_arrangement' => 'optional', 'stock' => 'incomplete', 'quotation_comparison' => 'incomplete', 'additional_notes' => 'optional', 'documents' => 'incomplete',
     ],
     'AD_HOC_NOT_AWARDED' => [
-        'request_type' => 'incomplete', 'item_tender' => 'incomplete', 'awarded_supplier' => 'optional',
-        'existing_arrangement' => 'optional', 'stock' => 'incomplete', 'quotation_comparison' => 'incomplete', 'additional_notes' => 'optional', 'documents' => 'incomplete',
+        'request_type' => 'incomplete', 'item_tender' => 'incomplete', // Kyle, 2026-12-11: no awards, no orders
+        'stock' => 'incomplete', 'quotation_comparison' => 'incomplete', 'additional_notes' => 'optional', 'documents' => 'incomplete',
     ],
     'TENDER_EXCESS' => [
         'request_type' => 'incomplete', 'item_tender' => 'incomplete', 'awarded_supplier' => 'incomplete',

@@ -8,7 +8,7 @@ import { type ReactNode, useState } from 'react';
 // radio rows (RadioOption) with an icon square; native radios in fieldsets
 // (arrow keys move between them).
 // Kyle, 2026-12-07: two steps. The main choice is four cards (Ad Hoc,
-// Variation of Tender, Excess Tender, Special Request); a group of types
+// Variation of Tender, Excess Tender, Special Purchase); a group of types
 // ("Ad Hoc") is one card, and choosing it opens its types underneath
 // (Emergency, Tender Unable to Supply, Not Awarded). The caller's follow-up
 // (Variation Requested) opens underneath the same way. The options, their

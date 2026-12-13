@@ -156,6 +156,33 @@ it('discards the hidden Approved Tender Excesses and variation rows at submit', 
         ->and(CaseVariationRow::withoutGlobalScopes()->where('case_id', $case->id)->exists())->toBeFalse();
 });
 
+// Kyle, 2026-12-11: nothing was awarded, so the awards and orders typed under another type go at submit.
+it('discards the awards and every order of a Not Awarded request at submit', function () {
+    [$case, $vendor] = readyDraft('AD_HOC_NOT_AWARDED');
+    expect(llOrders($case, OrderKind::ORIGINAL_TENDER))->toBe(['PO-1001']);
+
+    app(SubmitCase::class)->handle(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id), $vendor);
+
+    expect(llOrders($case, OrderKind::ORIGINAL_TENDER))->toBe([])
+        ->and(CaseTenderAward::withoutGlobalScopes()->where('case_id', $case->id)->exists())->toBeFalse();
+});
+
+// Kyle, 2026-12-11: an order's optional Remarks.
+it('saves the remarks of an order, up to 255 characters', function () {
+    [$case, $vendor] = newDraft('AD_HOC_TENDER_UNABLE');
+    saveCompleteAdHoc($case, $vendor);
+    $save = fn (?string $remarks) => saveDraft($case, $vendor, ['purchase_orders' => [llOrder(llAward($case), 'PO-9', ['remarks' => $remarks])]]);
+    $saved = fn () => CasePurchaseOrder::withoutGlobalScopes()->where('case_id', $case->id)->where('po_number', 'PO-9')->value('remarks');
+
+    $save('Second delivery expected in January.');
+    expect($saved())->toBe('Second delivery expected in January.')
+        ->and(llErrorKeys($case))->not->toContain('purchase_orders.0.remarks');
+
+    $save(null);
+    expect($saved())->toBeNull()
+        ->and(fn () => $save(str_repeat('a', 256)))->toThrow(ValidationException::class);
+});
+
 it('keeps them for a Tender Excess answering Yes, with its Subsequently Approved by MoH rows', function () {
     [$case, $vendor] = readyDraft('TENDER_EXCESS');
     saveDraft($case, $vendor, ['previous_request_in_cycle' => true, 'previous_orders' => [llOrder(llAward($case), '078830')]]);

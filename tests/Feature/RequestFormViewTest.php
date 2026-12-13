@@ -51,18 +51,25 @@ it('lists every section in form order, numbering only the visible ones', functio
     $variation = $answer === true;
     $visible = [
         'request_type' => true, 'item_tender' => true, 'variation_details' => $variation, 'awarded_supplier' => true, 'existing_arrangement' => true,
-        'stock' => true, 'quotation_comparison' => true, 'additional_notes' => true, 'documents' => true,
+        'stock' => true, 'quotation_comparison' => true,
+        // The Tender Variation template's sections, hidden until a variation kind is chosen.
+        'variation_requested' => false, 'variation_assessment' => false, 'variation_recommendation' => false, 'approval_sought' => false,
+        'additional_notes' => true, 'documents' => true,
     ];
+    $labels = RequestSections::LABELS;
+    if ($code === 'AD_HOC_NOT_AWARDED') { // Kyle, 2026-12-11: no Awarded Supplier and no orders
+        unset($visible['awarded_supplier'], $visible['existing_arrangement'], $labels['awarded_supplier'], $labels['existing_arrangement']);
+    }
     $n = 0;
     $numbers = [];
     foreach ($visible as $key => $shown) {
         $numbers[$key] = $shown ? ++$n : null;
     }
 
-    expect(array_column($form['sections'], 'key'))->toBe(RequestSections::ORDER)
+    expect(array_column($form['sections'], 'key'))->toBe(array_keys($visible))
         ->and(array_column($form['sections'], 'number', 'key'))->toBe($numbers)
         ->and(array_column($form['sections'], 'visible', 'key'))->toBe($visible)
-        ->and(array_column($form['sections'], 'label', 'key'))->toBe(RequestSections::LABELS)
+        ->and(array_column($form['sections'], 'label', 'key'))->toBe($labels)
         ->and($form['sections'][0]['label'])->toBe('Request Type');
 })->with(ProcurementTypeProfile::REQUEST_TYPES)->with(['unanswered' => null, 'no' => false, 'yes' => true]);
 
@@ -182,7 +189,7 @@ it('sends the field-level required flags of each type from the section rules', f
         ->and($sections['existing_arrangement']['required']['tender_issue_explanation'])->toBeFalse()
         ->and($sections['quotation_comparison']['required']['quotations.unit_price'])->toBeTrue()
         ->and($sections['quotation_comparison']['required']['quotations.remarks'])->toBeFalse();
-})->with(ProcurementTypeProfile::REQUEST_TYPES);
+})->with(array_values(array_diff(ProcurementTypeProfile::REQUEST_TYPES, ['AD_HOC_NOT_AWARDED']))); // Kyle, 2026-12-11: no awards or orders there
 
 // 3. Display strings ---------------------------------------------------------------------
 
@@ -310,7 +317,8 @@ it('renders the request form with the form prop for every type', function (strin
 
     $this->actingAs($vendor)->get(route('requests.edit', $case->id))->assertOk()
         ->assertInertia(fn ($page) => $page->component('requests/ad-hoc/edit')
-            ->has('form.sections', count(RequestSections::ORDER))
+            // Kyle, 2026-12-11: Not Awarded has no Awarded Supplier and no orders.
+            ->has('form.sections', count(RequestSections::ORDER) - ($code === 'AD_HOC_NOT_AWARDED' ? 2 : 0))
             ->has('form.display.rows')
             ->has('form.expiry.at_risk')
             ->where('case.request_type', $code)

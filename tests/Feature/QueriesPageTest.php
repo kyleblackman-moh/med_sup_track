@@ -19,7 +19,8 @@ use Spatie\Permission\PermissionRegistrar;
 
 // QUERIES-1: the sidebar Queries page (queries.index) and its badge
 // (openQueriesCount, nav.queries). Rows come from QueryInbox: the queries
-// waiting on the signed-in user only. DatabaseTransactions only; the dev
+// waiting on the signed-in user, then (Kyle, 2026-12-11) the ones awaiting a
+// response or responded to (qpFollowing). DatabaseTransactions only; the dev
 // database holds other rows, so assertions look at this test's case.
 
 beforeEach(function () {
@@ -73,8 +74,21 @@ function qpForward(User $cmo, ProcurementCase $case, CaseQuery $query): void
     test()->actingAs($cmo)->post(route('cases.queries.forward', [$case, $query->id, $held->id]))->assertSessionHasNoErrors();
 }
 
-/** This test case's rows on $user's Queries page. */
+/** This test case's rows on $user's Queries page that wait on them. */
 function qpRows(User $user, ProcurementCase $case, array $query = []): array
+{
+    return array_values(array_filter(qpAll($user, $case, $query), fn (array $r) => in_array($r['step'], ['query_forward', 'query_answer'], true)));
+}
+
+/** The rest of them: the state labels of the queries that wait on someone else or have a response. */
+function qpFollowing(User $user, ProcurementCase $case, array $query = []): array
+{
+    $rows = array_filter(qpAll($user, $case, $query), fn (array $r) => in_array($r['step'], ['query_awaiting', 'query_responded'], true));
+
+    return array_values(array_map(fn (array $r) => $r['state']['label'], $rows));
+}
+
+function qpAll(User $user, ProcurementCase $case, array $query = []): array
 {
     $rows = pageProps(test()->actingAs($user)->get(route('queries.index', $query))->assertOk())['queries'];
 
@@ -166,10 +180,30 @@ it('gives the vendor the vendor wording only: no office names, organisation or m
     expect($html)->not->toContain('Please send the batch certificate.');
 });
 
+it('keeps the sent and the answered queries on the page for both sides', function () {
+    $query = qpRaise($this->tech, $this->case, 'technocrat', 'vendor_applicant', 'Please send the batch certificate.');
+    // Held for the CMO's Office: the Technocrat waits, the vendor knows nothing yet.
+    expect(qpFollowing($this->tech, $this->case))->toBe(['Awaiting Response'])
+        ->and(qpFollowing($this->vendor, $this->case))->toBe([]);
+
+    qpForward($this->cmo, $this->case, $query);
+    expect(qpFollowing($this->cmo, $this->case))->toBe(['Awaiting Response'])
+        ->and(qpFollowing($this->cmo, $this->case, ['filter' => 'awaiting']))->toBe(['Awaiting Response'])
+        ->and(qpFollowing($this->otherTech, $this->case))->toBe([]);
+
+    $this->actingAs($this->vendor)->post(route('requests.queries.reply', [$this->case, $query->id]), ['body' => 'Attached in Documents today.'])
+        ->assertSessionHasNoErrors();
+    expect(qpFollowing($this->vendor, $this->case))->toBe(['Replied'])
+        ->and(qpFollowing($this->otherVendor, $this->case))->toBe([]);
+
+    $html = $this->actingAs($this->vendor)->get(route('queries.index'))->getContent();
+    expect($html)->not->toContain('Attached in Documents today.')->not->toContain($this->tech->name);
+});
+
 it('never shows the vendor an internal query', function () {
     qpRaise($this->tech, $this->case, 'technocrat', 'cmo', 'Internal technocrat text');
 
-    expect(qpRows($this->vendor, $this->case))->toBe([]);
+    expect(qpAll($this->vendor, $this->case))->toBe([]);
 });
 
 it('filters to answer and forward rows and reports a bad filter', function () {

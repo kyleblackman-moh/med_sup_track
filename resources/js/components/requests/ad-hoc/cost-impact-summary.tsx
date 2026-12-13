@@ -57,28 +57,37 @@ export function CostImpactSummary({ state }: { state: FormState }) {
     const impacts = costImpacts(state);
 
     return (
-        <section aria-labelledby="cost-impact-heading" className="grid min-w-0 gap-2">
-            <h3 id="cost-impact-heading" className="text-sm font-semibold">
-                Cost Impact Summary
-            </h3>
-            {impacts.length === 0 && <p className="text-base-content/70 text-sm">Enter the new price above to see what it costs the Ministry.</p>}
-            {impacts.map((impact) => (
-                <div key={impact.key} className="grid min-w-0 gap-2">
-                    {impacts.length > 1 && <p className="text-sm font-medium">{impact.supplier}</p>}
-                    {impact.figures === null ? (
-                        <div className="text-sm">
-                            <p>To work out the cost:</p>
-                            <ul className="space-y-0.5">
-                                {impact.problems.map((problem) => (
-                                    <li key={problem}>{problem}</li>
-                                ))}
-                            </ul>
-                        </div>
-                    ) : (
-                        <CostTable figures={impact.figures} caption={`Cost Impact Summary, ${impact.supplier}`} />
+        <section aria-labelledby="cost-impact-heading" className="min-w-0">
+            {/* Kyle, 2026-12-11: collapsible; open to start with. */}
+            <details open className="collapse-arrow border-base-300 rounded-box collapse min-w-0 border">
+                <summary className="collapse-title hover:bg-base-200 min-h-0 py-3 ps-4 pe-10 motion-safe:transition-colors">
+                    <h3 id="cost-impact-heading" className="text-sm font-semibold">
+                        Cost Impact Summary
+                    </h3>
+                </summary>
+                <div className="collapse-content grid min-w-0 gap-3 px-4">
+                    {impacts.length === 0 && (
+                        <p className="text-base-content/70 text-sm">Enter the new price above to see what it costs the Ministry.</p>
                     )}
+                    {impacts.map((impact) => (
+                        <div key={impact.key} className="grid min-w-0 gap-2">
+                            {impacts.length > 1 && <p className="text-sm font-medium">{impact.supplier}</p>}
+                            {impact.figures === null ? (
+                                <div className="text-sm">
+                                    <p>To work out the cost:</p>
+                                    <ul className="space-y-0.5">
+                                        {impact.problems.map((problem) => (
+                                            <li key={problem}>{problem}</li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            ) : (
+                                <CostTable figures={impact.figures} caption={`Cost Impact Summary, ${impact.supplier}`} />
+                            )}
+                        </div>
+                    ))}
                 </div>
-            ))}
+            </details>
         </section>
     );
 }
@@ -90,7 +99,7 @@ function CostTable({ figures: f, caption }: { figures: NonNullable<CostImpact['f
         ['Remaining At New Price', quantity(f.remaining), unitPrice(f.new_price), money(f.remaining_cost)],
         ['Revised Total Cost', quantity(f.quantity), '', money(f.revised_cost)],
         [
-            f.direction === 'increase' ? `Additional Expenditure (${f.percent}% Increase)` : `Saving (${f.percent}% Decrease)`,
+            f.direction === 'increase' ? `Additional Expenditure Variance (${f.percent}% Increase)` : `Saving (${f.percent}% Decrease)`,
             '',
             '',
             money(f.difference),

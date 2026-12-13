@@ -1,4 +1,4 @@
-import { AnswerVendorDialog, FlowFooter, ReplaceLetterDialog, SendNotice } from '@/components/cases/answer-vendor';
+import { AnswerVendorDialog, FlowFooter, SendNotice } from '@/components/cases/answer-vendor';
 import { CaseActions, formatDay } from '@/components/cases/case-actions';
 import { CaseDocuments } from '@/components/cases/case-documents';
 import { CaseTimeline } from '@/components/cases/case-timeline';
@@ -52,8 +52,8 @@ import {
     ArrowRight,
     ArrowUp,
     CircleCheck,
+    Eye,
     FileText,
-    FileUp,
     History,
     Info,
     Mail,
@@ -282,8 +282,8 @@ export default function CaseShow({
     const screens = tabs.filter((t) => t.id !== 'queries' && t.id !== 'tracking' && t.id !== 'history');
     const screen = screens.findIndex((t) => t.id === active);
     const [opened, setOpened] = useState<TabId[]>([active]);
-    const [answering, setAnswering] = useState(false);
-    const [replacing, setReplacing] = useState(false);
+    // The flow as it was when Complete opened: once the letter is sent the page has none, and the pop-up still says so.
+    const [answering, setAnswering] = useState<CaseFlow | null>(null);
 
     const show = (next: TabId) => {
         setActive(next);
@@ -548,16 +548,18 @@ export default function CaseShow({
                                                 .join(', ')}
                                         </p>
                                     </div>
-                                    {flow?.can_replace_letter && flow.waiting === null && (
-                                        <button
-                                            type="button"
+                                    {/* Kyle, 2026-12-11: a letter that was sent can only be viewed. */}
+                                    {letter.document_id !== null && documents.some((doc) => doc.id === letter.document_id) && (
+                                        <a
+                                            href={route('cases.documents.view', [detail.id, letter.document_id])}
+                                            target="_blank"
+                                            rel="noopener"
                                             className="btn btn-sm capitalize print:hidden"
-                                            aria-haspopup="dialog"
-                                            onClick={() => setReplacing(true)}
                                         >
-                                            <FileUp className="size-4" aria-hidden="true" />
-                                            Replace Letter
-                                        </button>
+                                            <Eye className="size-4" aria-hidden="true" />
+                                            View Letter
+                                            <span className="sr-only"> (opens in a new tab)</span>
+                                        </a>
                                     )}
                                 </div>
                             )}
@@ -662,7 +664,7 @@ export default function CaseShow({
                                     }
                                     back={screen > 0 ? () => show(screens[screen - 1].id) : null}
                                     unread={screens.filter((t) => !opened.includes(t.id)).map((t) => t.label)}
-                                    onComplete={() => setAnswering(true)}
+                                    onComplete={() => setAnswering(flow)}
                                 />
                             )}
                         </div>
@@ -682,16 +684,15 @@ export default function CaseShow({
                     </button>
                 </div>
 
-                {guided && flow && answering && (
+                {answering && (
                     <AnswerVendorDialog
                         caseId={detail.id}
                         reference={detail.reference_no}
-                        flow={flow}
+                        flow={flow ?? answering}
                         canRecordHardcopy={can.record_hardcopy}
-                        onClose={() => setAnswering(false)}
+                        onClose={() => setAnswering(null)}
                     />
                 )}
-                {flow?.can_replace_letter && replacing && <ReplaceLetterDialog caseId={detail.id} flow={flow} onClose={() => setReplacing(false)} />}
 
                 {!queryOnly && (
                     <dialog

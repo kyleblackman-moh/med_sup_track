@@ -82,8 +82,8 @@ it('lists the type\'s visible sections in form order, numbered among the visible
     expect(array_column($summary['sections'], 'key'))->toBe(array_column($visible, 'key'))
         ->and(array_column($summary['sections'], 'label'))->toBe(array_column($visible, 'label'))
         ->and(array_column($summary['sections'], 'number'))->toBe(range(1, count($visible)))
-        // 2026-11-25: Orders Placed with Awarded Suppliers shows for every type; variation details on a Tender Variation.
-        ->and(count($visible))->toBe($code === 'TENDER_VARIATION' ? 9 : 8) // Kyle, 2026-11-30: + Additional Notes
+        // Variation details on a Tender Variation; Kyle, 2026-12-11: no awards and no orders on Not Awarded.
+        ->and(count($visible))->toBe(['TENDER_VARIATION' => 9, 'AD_HOC_NOT_AWARDED' => 6][$code] ?? 8)
         ->and($summary['sections'][0]['key'])->toBe('request_type')
         ->and($summary['type_label'])->toBe(procurementTypeByCode($code)->name);
 })->with(ProcurementTypeProfile::REQUEST_TYPES);

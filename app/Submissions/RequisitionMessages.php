@@ -102,6 +102,7 @@ final class RequisitionMessages
             'delivery_state' => 'Delivery Status',
             'delivery_date' => 'Delivery Date',
             'delivery_note' => 'Delivery Note No.', // 2026-11-25
+            'remarks' => 'Remarks', // Kyle, 2026-12-11
             'delivery_status' => 'Other Delivery Status', // 2026-11-25: the description of Other
             'quantity_ordered' => 'Qty Ordered',
             'quantity_delivered' => 'Qty Delivered',

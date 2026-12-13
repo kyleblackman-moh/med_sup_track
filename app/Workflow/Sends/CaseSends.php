@@ -39,6 +39,8 @@ use Illuminate\Validation\ValidationException;
  * - It goes as the person who chose it; their permission is checked again then.
  * - A letter is INTERNAL until it is sent, and goes only once its virus check
  *   has passed ("immediately" means as soon as that is done).
+ * - Once sent, a letter is view only: nobody can take it back or replace it
+ *   (Kyle, 2026-12-11; a REPLACEMENT row is from before then).
  * - A waiting send is cancelled when the case moves for any other reason
  *   (cancelFor, called by CaseTransitionService), so a retracted and
  *   re-submitted request never receives an earlier letter.
@@ -65,25 +67,6 @@ final class CaseSends
 
         return $this->create($case, $actor, $now, [
             'kind' => CaseSend::LETTER,
-            'document_id' => $document->getKey(),
-            'letter_date' => $letterDate,
-        ]);
-    }
-
-    /** A new file for an issued letter: the vendor keeps the earlier one until this one passes its virus check. */
-    public function replaceLetter(ProcurementCase $case, User $actor, UploadedFile $file, string $letterDate): CaseSend
-    {
-        $this->authorise($case, $actor);
-        if (! self::canReplace($case, $actor)) {
-            throw ValidationException::withMessages(['file' => 'Only an issued letter can be replaced.']);
-        }
-        $this->refuseSecond($case);
-        $letterDate = $this->letterDate($letterDate);
-
-        $document = $this->uploads->storeFromMinistry($case, $actor, DocumentPurpose::non_objection_letter, $file);
-
-        return $this->create($case, $actor, true, [
-            'kind' => CaseSend::REPLACEMENT,
             'document_id' => $document->getKey(),
             'letter_date' => $letterDate,
         ]);
@@ -261,14 +244,6 @@ final class CaseSends
             && Gate::forUser($user)->allows('act', [$case, Permission::LetterIssue->value]);
     }
 
-    /** An issued letter that was sent from here (one recorded by hand has no file to replace). */
-    public static function canReplace(ProcurementCase $case, User $user): bool
-    {
-        return $case->status === CaseStatus::LETTER_ISSUED
-            && Gate::forUser($user)->allows('act', [$case, Permission::LetterIssue->value])
-            && self::issuedLetter($case) !== null;
-    }
-
     /** The letter the vendor sees: the latest one sent. A replacement counts once its virus check has passed. */
     public static function issuedLetter(ProcurementCase $case): ?Document
     {
@@ -339,7 +314,7 @@ final class CaseSends
     {
         $send = DB::transaction(function () use ($case, $actor, $now, $fields) {
             $locked = $this->lockCase((string) $case->getKey());
-            $fields['kind'] === CaseSend::REPLACEMENT ? $this->refuseSecond($locked) : $this->requireOpen($locked);
+            $this->requireOpen($locked);
 
             $at = CarbonImmutable::now('UTC');
             $send = (new CaseSend)->forceFill([

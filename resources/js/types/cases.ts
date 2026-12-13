@@ -199,7 +199,6 @@ export interface CaseFlow {
     hardcopy_scan: { name: string; state: 'checking' | 'ready' | 'refused' } | null;
     unanswered: ('priority' | 'hardcopy')[];
     can_query: boolean;
-    can_replace_letter: boolean;
     waiting: {
         id: string;
         kind: 'LETTER' | 'QUERY' | 'REPLACEMENT';
@@ -360,6 +359,8 @@ export interface LetterRecord {
     hardcopy_sent_on: string | null;
     recorded_by: string | null;
     recorded_at: string | null;
+    /** Kyle, 2026-12-11: the PDF that was sent, for View Letter; null for a letter recorded by hand. */
+    document_id: string | null;
 }
 
 /** NEXT-STEP-1: the server's confirmation text for one action (title, what happens, the confirm button). */

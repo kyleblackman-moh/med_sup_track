@@ -14,9 +14,9 @@ import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { type DocumentGroup, type ProgressMilestone, type Readiness, type RequestDetail, type VendorQuery } from '@/types/requests';
 import { type RequestSummaryView } from '@/types/summary';
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import { BadgeCheck, Ban, FileDown, FilePen, Mailbox, PackageCheck, Printer, ReceiptText } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 interface Props {
     case: RequestDetail;
@@ -57,6 +57,73 @@ export default function Show({ case: detail, documents, readiness, can, ended, s
         { id: 'request', label: 'Your Request' },
         { id: 'documents', label: documentCount > 0 ? `Supporting Documents (${documentCount})` : 'Supporting Documents' },
     ];
+
+    // Kyle, 2026-12-11: replying to a query (the Queries page's Reply link, or Reply here) brings the
+    // queries to the top and moves the progress down. Both blocks are keyed, so the reply being typed is kept.
+    const linked = usePage().url.split('#vendor-query-')[1] ?? null;
+    const [replyingTo, setReplyingTo] = useState<string | null>(linked);
+    // Opened directly (a reload, a pasted address): the page's url has no # yet, the address bar has.
+    useEffect(() => {
+        const id = window.location.hash.split('#vendor-query-')[1];
+        if (id) setReplyingTo(id);
+    }, []);
+    const replying = queries.some((q) => q.id === replyingTo);
+
+    const queriesBox = <VendorQueries key="queries" caseId={detail.id} queries={queries} replyingTo={replyingTo} onReply={setReplyingTo} />;
+    const notices = (
+        <div key="notices" className="space-y-4">
+            {detail.reference_no && (
+                // The physical file the vendor delivers to the CMO's Office: received or not, in words and icon.
+                <div className="alert bg-base-100 border-base-300 text-sm">
+                    {detail.hardcopy_received_on ? (
+                        <PackageCheck className="text-primary size-5" aria-hidden="true" />
+                    ) : (
+                        <Mailbox className="text-base-content/60 size-5" aria-hidden="true" />
+                    )}
+                    <span>
+                        {detail.hardcopy_received_on ? `Hardcopy received on ${formatDay(detail.hardcopy_received_on)}` : 'Hardcopy not yet received'}
+                    </span>
+                </div>
+            )}
+
+            {detail.letter && (
+                // Slice 10f: the outcome, with the letter date and reference only.
+                <div role="status" className="alert alert-success alert-soft text-sm">
+                    <BadgeCheck className="size-5" aria-hidden="true" />
+                    <p>
+                        <span className="font-medium">Non-objection granted.</span> Letter dated {formatDay(detail.letter.date)}
+                        {detail.letter.reference && (
+                            <>
+                                , reference <span className="font-mono">{detail.letter.reference}</span>
+                            </>
+                        )}
+                        .
+                    </p>
+                    {detail.letter.document_id && (
+                        <a href={route('documents.download', detail.letter.document_id)} className="btn btn-sm btn-primary capitalize">
+                            <FileDown className="size-4" aria-hidden="true" />
+                            Download Letter
+                        </a>
+                    )}
+                </div>
+            )}
+
+            {ended && (
+                // TERMINAL-1: the outcome and the Ministry's message only.
+                <div role="status" className="alert alert-soft items-start text-sm">
+                    <Ban className="size-5" aria-hidden="true" />
+                    <div className="grid gap-1">
+                        <p className="font-medium">{ended.label}.</p>
+                        <p className="whitespace-pre-line">
+                            <span className="font-medium">Message from the Ministry of Health:</span> {ended.message}
+                        </p>
+                    </div>
+                </div>
+            )}
+
+            <ProgressTimeline milestones={progress} />
+        </div>
+    );
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -103,60 +170,7 @@ export default function Show({ case: detail, documents, readiness, can, ended, s
 
                 <FlashMessages />
 
-                {detail.reference_no && (
-                    // The physical file the vendor delivers to the CMO's Office: received or not, in words and icon.
-                    <div className="alert bg-base-100 border-base-300 text-sm">
-                        {detail.hardcopy_received_on ? (
-                            <PackageCheck className="text-primary size-5" aria-hidden="true" />
-                        ) : (
-                            <Mailbox className="text-base-content/60 size-5" aria-hidden="true" />
-                        )}
-                        <span>
-                            {detail.hardcopy_received_on
-                                ? `Hardcopy received on ${formatDay(detail.hardcopy_received_on)}`
-                                : 'Hardcopy not yet received'}
-                        </span>
-                    </div>
-                )}
-
-                {detail.letter && (
-                    // Slice 10f: the outcome, with the letter date and reference only.
-                    <div role="status" className="alert alert-success alert-soft text-sm">
-                        <BadgeCheck className="size-5" aria-hidden="true" />
-                        <p>
-                            <span className="font-medium">Non-objection granted.</span> Letter dated {formatDay(detail.letter.date)}
-                            {detail.letter.reference && (
-                                <>
-                                    , reference <span className="font-mono">{detail.letter.reference}</span>
-                                </>
-                            )}
-                            .
-                        </p>
-                        {detail.letter.document_id && (
-                            <a href={route('documents.download', detail.letter.document_id)} className="btn btn-sm btn-primary capitalize">
-                                <FileDown className="size-4" aria-hidden="true" />
-                                Download Letter
-                            </a>
-                        )}
-                    </div>
-                )}
-
-                {ended && (
-                    // TERMINAL-1: the outcome and the Ministry's message only.
-                    <div role="status" className="alert alert-soft items-start text-sm">
-                        <Ban className="size-5" aria-hidden="true" />
-                        <div className="grid gap-1">
-                            <p className="font-medium">{ended.label}.</p>
-                            <p className="whitespace-pre-line">
-                                <span className="font-medium">Message from the Ministry of Health:</span> {ended.message}
-                            </p>
-                        </div>
-                    </div>
-                )}
-
-                <ProgressTimeline milestones={progress} />
-
-                <VendorQueries caseId={detail.id} queries={queries} />
+                {replying ? [queriesBox, notices] : [notices, queriesBox]}
 
                 {readiness && (
                     <SubmitPanel

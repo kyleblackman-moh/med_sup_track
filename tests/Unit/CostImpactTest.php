@@ -153,11 +153,11 @@ it('prints the template paragraph under its table in the letter', function () {
             ['Purchased To Date', '4', '$2.00', '$8.00'],
             ['Remaining At New Price', '6', '$3.00', '$18.00'],
             ['Revised Total Cost', '10', '', '$26.00'],
-            ['Additional Expenditure (30% Increase)', '', '', '$6.00'],
+            ['Additional Expenditure Variance (30% Increase)', '', '', '$6.00'],
         ])
         ->and($first['text'])->toBe('The initial cost of purchasing 10 units of Panadol 500mg at $2.00 per unit was estimated at $20.00. To date, four (4) units have been purchased at the original unit price of $2.00, resulting in an expenditure of $8.00.')
         ->and($second['text'])->toBe('Following the price increase from $2.00 to $3.00 per unit, the remaining six (6) units will cost $18.00. The revised total cost of purchasing all 10 units is therefore $26.00 ($8.00 + $18.00).')
-        ->and($third['text'])->toBe('This represents an additional expenditure of $6.00 ($26.00 – $20.00) to the Ministry, equivalent to a 30% increase over the original estimated total cost.');
+        ->and($third['text'])->toBe('This represents an additional expenditure variance of $6.00 ($26.00 – $20.00) to the Ministry, equivalent to a 30% increase over the original estimated total cost.');
 });
 
 it('leaves the letter part out, and says why on the review, when a number cannot be read', function () {
@@ -175,5 +175,5 @@ it('shows the table on the review and the case page', function () {
     [$table] = (new ReflectionMethod(RequestSummary::class, 'costImpact'))->invoke(null, costImpactCase());
 
     expect($table['caption'])->toBe('Cost Impact Summary')
-        ->and($table['rows'][4]['cells'])->toBe(['description' => 'Additional Expenditure (30% Increase)', 'quantity' => '—', 'unit_price' => '—', 'cost' => '$6.00']);
+        ->and($table['rows'][4]['cells'])->toBe(['description' => 'Additional Expenditure Variance (30% Increase)', 'quantity' => '—', 'unit_price' => '—', 'cost' => '$6.00']);
 });

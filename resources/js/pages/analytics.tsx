@@ -28,7 +28,8 @@ interface Props {
 /**
  * Analytics (the CMO's office and the PS office; the route authorises): the
  * stat row, the weekly received/granted trend beside the monthly outcomes,
- * then Cases By Stage beside the Gate Tracker. Charts are client-only.
+ * then Cases By Stage, then Time With Each Unit. Every chart is Chart.js
+ * (Kyle, 2026-12-11), drawn in the browser only.
  *
  * Kyle, 2026-11-29: interactive. Cases By Stage is a donut: each slice and
  * its key line opens the case list at that stage. The weekly chart shows the
@@ -63,7 +64,7 @@ export default function Analytics({ stats, pipeline, charts, unitDwell, dwellFil
 
                 {/* Kyle, 2026-11-26: the gate tracker is no longer shown. */}
                 {pipeline && (
-                    <div className={RISE[5]}>
+                    <div className={RISE[2]}>
                         <DonutCard
                             id="cases-by-stage"
                             title="Cases By Stage"
@@ -82,7 +83,7 @@ export default function Analytics({ stats, pipeline, charts, unitDwell, dwellFil
                     </div>
                 )}
 
-                <div className={RISE[5]}>
+                <div className={RISE[2]}>
                     <UnitDwellSection dwell={unitDwell} filters={dwellFilters} requestTypes={requestTypes} errors={errors ?? {}} />
                 </div>
             </div>

@@ -32,6 +32,7 @@ it('matches the section by URL prefix', function (string $path, ?string $section
     ['/requests', 'requests'],
     ['/requests/01jabcdefghjkmnpqrstvwxyz0/edit', 'requests'],
     ['/requests/01jabcdefghjkmnpqrstvwxyz0/receipt', 'requests'],
+    ['/letters', 'letters'], // Kyle, 2026-12-11
     ['/cases', 'cases'],
     ['/cases/01jabcdefghjkmnpqrstvwxyz0', 'cases'],
     ['/tracking', null], // Kyle, 2026-11-29: the File Tracking page left

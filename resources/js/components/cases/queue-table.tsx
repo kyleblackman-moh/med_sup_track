@@ -5,7 +5,7 @@ import { rowLink } from '@/lib/row-link';
 import { cn } from '@/lib/utils';
 import { type QueuePage, type QueueRow } from '@/types/cases';
 import { Link } from '@inertiajs/react';
-import { FileUp, Hourglass, LoaderCircle, MessageSquareText, X } from 'lucide-react';
+import { FileUp, Hourglass, MessageSquareText, X } from 'lucide-react';
 
 interface Props {
     page: QueuePage;
@@ -155,7 +155,7 @@ function SendTime({ send, now }: { send: QueueRow['send']; now: number }) {
     if (left <= 0) {
         return (
             <span className="flex items-center gap-1.5 text-sm font-medium">
-                <LoaderCircle className="size-4 shrink-0" aria-hidden="true" />
+                <span className="loading loading-spinner loading-sm" aria-hidden="true" />
                 {send.checking ? 'Checking For Viruses' : 'Sending Now'}
             </span>
         );

@@ -52,16 +52,6 @@ class CaseSendController extends Controller
         return $this->done($send, 'Letter sent to the vendor.');
     }
 
-    public function replaceLetter(Request $request, ProcurementCase $procurementCase, CaseSends $sends): RedirectResponse
-    {
-        $validated = $this->check($request, [
-            'file' => ['required', 'file'],
-            'letter_date' => ['required', 'string', 'date_format:Y-m-d'],
-        ]);
-
-        return $this->done($sends->replaceLetter($procurementCase, $request->user(), $request->file('file'), $validated['letter_date']), 'Letter replaced.');
-    }
-
     public function query(Request $request, ProcurementCase $procurementCase, CaseSends $sends): RedirectResponse
     {
         $validated = $this->check($request, [

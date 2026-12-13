@@ -450,6 +450,7 @@ final class RequisitionRules
                 // Kyle, 2026-11-25: optional free text.
                 'pack_size' => self::str(100),
                 'delivery_note' => self::str(100),
+                'remarks' => self::str(255), // Kyle, 2026-12-11: optional
             ],
             'stock_expiries' => [
                 'id' => $id,

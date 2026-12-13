@@ -71,6 +71,17 @@ final class RequestSections
         ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER => self::TEMPLATE_ORDER,
         // Kyle, 2026-11-30: Change of Price follows the same template.
         ProcurementTypeProfile::TENDER_VARIATION_PRICE => self::TEMPLATE_ORDER,
+        ProcurementTypeProfile::AD_HOC_NOT_AWARDED => self::NOT_AWARDED_ORDER,
+    ];
+
+    /**
+     * Kyle, 2026-12-11: nothing was awarded, so Ad Hoc - Not Awarded has no
+     * Awarded Supplier and no orders. It is ORDER without those two.
+     */
+    private const NOT_AWARDED_ORDER = [
+        'request_type', 'item_tender', 'variation_details', 'stock', 'quotation_comparison',
+        'variation_requested', 'variation_assessment', 'variation_recommendation', 'approval_sought',
+        'additional_notes', 'documents',
     ];
 
     /**
@@ -92,6 +103,8 @@ final class RequestSections
     private const HIDDEN_FOR = [
         ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER => self::TEMPLATE_HIDDEN,
         ProcurementTypeProfile::TENDER_VARIATION_PRICE => self::TEMPLATE_HIDDEN,
+        // Kyle, 2026-12-11: the hidden orders section's two notes.
+        ProcurementTypeProfile::AD_HOC_NOT_AWARDED => ['tender_issue_explanation', 'outstanding_order_note'],
     ];
 
     private const TEMPLATE_HIDDEN = [
@@ -103,9 +116,9 @@ final class RequestSections
         'tender_issue_explanation', 'outstanding_order_note',
     ];
 
-    /** Kyle, 2026-11-30: the hidden sections whose saved data SubmitCase can discard. */
+    /** Kyle, 2026-11-30: the hidden sections whose saved data SubmitCase can discard (the orders before the awards they point at). */
     private const DISCARDABLE = [
-        'variation_details', 'existing_arrangement', 'quotation_comparison',
+        'variation_details', 'existing_arrangement', 'awarded_supplier', 'quotation_comparison',
         'variation_requested', 'variation_assessment', 'variation_recommendation',
     ];
 
@@ -521,9 +534,9 @@ final class RequestSections
             'existing_arrangement' => [
                 // The delivery date is required unless the status is Not delivered (false here: conditional).
                 // The Other status's description is required for Other only (false here: conditional).
-                ...$rows('purchase_orders', ['award_id', 'po_number', 'quantity_ordered', 'ordered_on', 'quantity_delivered', 'delivery_state', 'delivery_status', 'delivery_date', 'delivery_note']),
+                ...$rows('purchase_orders', ['award_id', 'po_number', 'quantity_ordered', 'ordered_on', 'quantity_delivered', 'delivery_state', 'delivery_status', 'delivery_date', 'delivery_note', 'remarks']),
                 // Kyle, 2026-11-27: Approved Tender Excesses, the same rule (shown per showsPreviousOrders).
-                ...$rows('previous_orders', ['award_id', 'po_number', 'quantity_ordered', 'ordered_on', 'quantity_delivered', 'delivery_state', 'delivery_status', 'delivery_date', 'delivery_note']),
+                ...$rows('previous_orders', ['award_id', 'po_number', 'quantity_ordered', 'ordered_on', 'quantity_delivered', 'delivery_state', 'delivery_status', 'delivery_date', 'delivery_note', 'remarks']),
                 'tender_issue_explanation' => false,
                 'outstanding_order_note' => false,
             ],
@@ -596,15 +609,31 @@ final class RequestSections
     }
 
     /**
+     * Every section a case's record could show, in order: the form's own, plus
+     * any its form has since left out. shownOnRecord() then decides each.
+     *
+     * @return list<array{key: string, label: string}>
+     */
+    public static function recordSections(string $code): array
+    {
+        $order = self::orderFor($code);
+        $order = array_diff(self::ORDER, $order) === [] ? $order : self::ORDER;
+
+        return array_map(fn (string $key) => ['key' => $key, 'label' => self::label($code, $key)], $order);
+    }
+
+    /**
      * Whether a case's review, print and letter show a section. A draft follows
      * the form (isVisible). A submitted case also keeps its Subsequently
      * Approved by MoH rows on record whatever the answer: until 2026-11-30 they
      * showed on every Tender Variation, so cases answered No (or never) may have them.
+     * Kyle, 2026-12-11: the same for the awards and orders of a Not Awarded case
+     * submitted before those two sections left its form.
      */
     public static function shownOnRecord(string $code, string $section, ?bool $previousRequest, bool $draft, bool $hasRows): bool
     {
-        if ($section === 'variation_details' && ! $draft && $hasRows) {
-            return in_array($section, self::orderFor($code), true);
+        if (! $draft && $hasRows && in_array($section, ['variation_details', 'awarded_supplier', 'existing_arrangement'], true)) {
+            return true;
         }
 
         return self::isVisible($code, $section, $previousRequest);
@@ -618,7 +647,9 @@ final class RequestSections
      */
     public static function showsPreviousOrders(string $code, ?bool $previousRequest): bool
     {
-        return $previousRequest === true || in_array($code, self::PREVIOUS_ORDERS_FOR_TYPES, true);
+        // Kyle, 2026-12-11: never where the form has no orders section (Not Awarded).
+        return in_array('existing_arrangement', self::orderFor($code), true)
+            && ($previousRequest === true || in_array($code, self::PREVIOUS_ORDERS_FOR_TYPES, true));
     }
 
     /**
@@ -829,12 +860,15 @@ final class RequestSections
         }
 
         // Awarded supplier: at least one complete row when required; every saved row complete.
-        if ($requires['awarded_supplier'] && $rows['tender_awards']->isEmpty()) {
-            $add('tender_awards', self::AWARD_ROW_NEEDED);
-        }
-        self::checkRows('tender_awards', $rows['tender_awards'], $add);
-        if (! in_array('quantity_requested', $hidden, true)) {
-            $this->awardQuantities($r, $rows['tender_awards'], $add);
+        // Kyle, 2026-12-11: hidden on Not Awarded, so not checked there.
+        if (self::isVisible($code, 'awarded_supplier', $previousRequest)) {
+            if ($requires['awarded_supplier'] && $rows['tender_awards']->isEmpty()) {
+                $add('tender_awards', self::AWARD_ROW_NEEDED);
+            }
+            self::checkRows('tender_awards', $rows['tender_awards'], $add);
+            if (! in_array('quantity_requested', $hidden, true)) {
+                $this->awardQuantities($r, $rows['tender_awards'], $add);
+            }
         }
 
         // Orders Placed with Awarded Suppliers (Tender Variation only, 2026-11-24): orders are optional; an order

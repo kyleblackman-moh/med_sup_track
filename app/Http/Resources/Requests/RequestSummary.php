@@ -78,8 +78,8 @@ final class RequestSummary
         // A RETRACTED review summary behaves like a draft's (isVendorEditable).
         $draft = $case->status->isVendorEditable();
         $shown = array_values(array_filter(
-            RequestSections::visible($form, true, true),
-            fn (array $s) => RequestSections::shownOnRecord($form, $s['key'], $case->previous_request_in_cycle, $draft, $case->variationRows->isNotEmpty()),
+            RequestSections::recordSections($form),
+            fn (array $s) => RequestSections::shownOnRecord($form, $s['key'], $case->previous_request_in_cycle, $draft, self::hasRows($case, $s['key'])),
         ));
         foreach ($shown as $i => $section) {
             // The number is the section's place among ALL visible sections, so leaving
@@ -121,6 +121,17 @@ final class RequestSummary
         }
 
         return ['type_label' => (string) $case->procurementType?->name, 'sections' => $sections];
+    }
+
+    /** Whether a section that can leave a form still holds saved rows (RequestSections::shownOnRecord). */
+    private static function hasRows(ProcurementCase $case, string $section): bool
+    {
+        return match ($section) {
+            'variation_details' => $case->variationRows->isNotEmpty(),
+            'awarded_supplier' => $case->tenderAwards->isNotEmpty(),
+            'existing_arrangement' => $case->purchaseOrders->isNotEmpty() || $case->previousOrders->isNotEmpty(),
+            default => false,
+        };
     }
 
     /** V2-5: the type, the tender cycle and the previous-request answer (Yes, No, or a dash). */
@@ -359,7 +370,8 @@ final class RequestSummary
 
         return [
             self::orderTable($case, $case->purchaseOrders, 'Purchase Orders Under the Original Tender', 'Order Row'),
-            ...(RequestSections::showsPreviousOrders($code, $case->previous_request_in_cycle)
+            // Kyle, 2026-12-11: a submitted Not Awarded case may still hold excess orders from before its section left.
+            ...(RequestSections::showsPreviousOrders($code, $case->previous_request_in_cycle) || $case->previousOrders->isNotEmpty() && ! $case->status->isVendorEditable()
                 ? [self::orderTable($case, $case->previousOrders, 'Approved Tender Excesses', 'Tender Excess Order Row')]
                 : []),
             self::fields([
@@ -373,6 +385,7 @@ final class RequestSummary
     private static function orderTable(ProcurementCase $case, Collection $orders, string $title, string $rowLabel): array
     {
         $suppliers = $case->tenderAwards->pluck('supplier_name', 'id');
+        $remarks = $orders->contains(fn (CasePurchaseOrder $po) => filled($po->remarks));
 
         return self::table($title, $rowLabel, [
             'supplier' => 'Supplier',
@@ -384,6 +397,8 @@ final class RequestSummary
             'delivery_date' => 'Delivery Date',
             'delivery_note' => 'Delivery Note No.', // 2026-11-25
             'quantity_outstanding' => 'Qty Outstanding',
+            // Kyle, 2026-12-11: the column shows once an order has a remark.
+            ...($remarks ? ['remarks' => 'Remarks'] : []),
         ], $orders->map(fn (CasePurchaseOrder $po) => [
             'supplier' => Display::text($suppliers[$po->award_id] ?? null),
             'po_number' => Display::text($po->po_number),
@@ -400,6 +415,7 @@ final class RequestSummary
                 : ($po->delivery_state?->label() ?? Display::text($po->delivery_status)),
             'delivery_date' => self::date($po->delivery_date ?? $po->delivery_eta),
             'quantity_outstanding' => Display::quantity($po->quantityOutstanding()),
+            ...($remarks ? ['remarks' => Display::text($po->remarks)] : []),
         ])->values()->all(), $orders->map(fn (CasePurchaseOrder $po) => array_filter([
             'delivery_status' => self::deliveryTone($po->delivery_state),
         ]))->values()->all());

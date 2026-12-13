@@ -17,7 +17,7 @@ use Carbon\CarbonImmutable;
 /**
  * Kyle, 2026-12-10: the staff page's `flow` prop, the CMO's guided read of a
  * case under the short process. Null for anyone who cannot answer the vendor
- * or replace its letter now. Display only; CaseSends checks everything again.
+ * now. Display only; CaseSends checks everything again.
  */
 final class CaseFlow
 {
@@ -25,8 +25,7 @@ final class CaseFlow
     public static function for(ProcurementCase $case, User $user): ?array
     {
         $guided = CaseSends::canAnswer($case, $user);
-        $canReplace = CaseSends::canReplace($case, $user);
-        if (! $guided && ! $canReplace) {
+        if (! $guided) {
             return null;
         }
 
@@ -45,8 +44,7 @@ final class CaseFlow
             'hardcopy_scan' => self::file($case, DocumentPurpose::hardcopy_request),
             // 'priority' and 'hardcopy': what Complete still waits for.
             'unanswered' => ShortProcess::unanswered($case),
-            'can_query' => $guided && CaseSends::vendorRoute($user, $case) !== null,
-            'can_replace_letter' => $canReplace,
+            'can_query' => CaseSends::vendorRoute($user, $case) !== null,
             'waiting' => $waiting === null ? null : self::send($waiting),
             // Why the latest one did not go; gone once another is sent.
             'failure' => $latest?->failed_at !== null ? (CaseSend::FAILURES[$latest->failure] ?? CaseSend::FAILURES['error']) : null,

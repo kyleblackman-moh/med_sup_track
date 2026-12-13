@@ -37,6 +37,7 @@ class CasePurchaseOrder extends Model
         'delivery_date',
         'pack_size',     // Kyle, 2026-11-25: optional free text, e.g. "Boxes of 28 Tablets"
         'delivery_note', // Kyle, 2026-11-25: optional free text, e.g. "Variation of tender in progress"
+        'remarks',       // Kyle, 2026-12-11: optional free text, asked for with a tick on the row
     ];
 
     protected function casts(): array
