@@ -35,6 +35,8 @@ export interface SharedData {
     quote: { message: string; author: string };
     auth: Auth;
     can: { requests: boolean; cases: boolean };
+    /** Kyle, 2026-12-13: the ICT Super Admin is acting as this user (who switched in), else null. Display only. */
+    switched: { by: string } | null;
     /** Sidebar sections (show/hide only). Separate from `can`, which a page prop can replace. */
     nav: {
         /** Kyle, 2026-11-24: false for vendors (their home is Requests). */

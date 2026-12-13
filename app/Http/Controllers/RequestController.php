@@ -18,6 +18,7 @@ use App\Http\Resources\Requests\RequestReceipt;
 use App\Http\Resources\Requests\RequestReview;
 use App\Http\Resources\Requests\RequestSummary;
 use App\Http\Resources\Requests\RequestSummaryResource;
+use App\Http\Support\InertiaTab;
 use App\Models\Organisation;
 use App\Models\ProcurementCase;
 use App\Notifications\Bell;
@@ -236,6 +237,11 @@ class RequestController extends Controller
     {
         Gate::authorize('view', $procurementCase);
 
+        // Kyle, 2026-12-13: choosing a tab asks the server for the tab alone (InertiaTab).
+        if (InertiaTab::isTabVisit($request, 'requests/show')) {
+            return InertiaTab::render($request, 'requests/show');
+        }
+
         // NOTIF-2: opening the request marks the user's unread notifications for it read.
         Bell::markCaseRead($request->user(), (string) $procurementCase->getKey());
 
@@ -245,6 +251,7 @@ class RequestController extends Controller
         $report = $editable ? $readiness->evaluate($procurementCase) : null;
 
         return Inertia::render('requests/show', [
+            InertiaTab::PROP => InertiaTab::requested($request),
             'case' => $this->detail($request, $procurementCase),
             'documents' => RequestDocuments::for($procurementCase, $request->user()),
             // Drafts only: the reasons a submit would be refused right now.
@@ -377,7 +384,13 @@ class RequestController extends Controller
             return $this->adHocEdit($request, $procurementCase, $readiness);
         }
 
+        // Kyle, 2026-12-13: choosing a tab asks the server for the tab alone (InertiaTab).
+        if (InertiaTab::isTabVisit($request, 'requests/edit')) {
+            return InertiaTab::render($request, 'requests/edit');
+        }
+
         return Inertia::render('requests/edit', [
+            InertiaTab::PROP => InertiaTab::requested($request),
             'case' => $this->detail($request, $procurementCase),
             'readiness' => (new ReadinessResource($readiness->evaluate($procurementCase)))->resolve($request),
             'config' => [...FormConfig::for($procurementCase->procurementType), 'uploads' => RequestDocuments::uploadRules()],

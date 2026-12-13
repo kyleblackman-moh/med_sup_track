@@ -184,6 +184,7 @@ class UserController extends Controller
                 'enable' => $user->status === User::STATUS_DISABLED && $actor->can('enable', $user),
                 'resend_activation' => $user->isPendingActivation() && $actor->can('resendActivation', $user),
                 'mfa_reset' => $user->hasMfa() && MfaReset::allows($actor, $user),
+                'switch_to' => $actor->can('switchTo', $user), // Kyle, 2026-12-13
             ],
             'reason_max' => self::REASON_MAX,
         ]);
@@ -219,23 +220,29 @@ class UserController extends Controller
         ];
     }
 
-    /** Change the role (same kind of account; system_admin needs users.grant_admin). A reason is required. */
+    /**
+     * Change the roles (Kyle, 2026-12-13: checkboxes, one or more). Same kind of
+     * account; system_admin needs users.grant_admin. A reason is required.
+     */
     public function updateRole(Request $request, User $user, UserAdministration $admin): RedirectResponse
     {
         Gate::authorize('changeRole', $user);
 
         $data = $request->validate([
-            'role' => ['required', 'string', Rule::in(array_column(self::roleOptionsFor($request->user(), $user), 'value'))],
+            'roles' => ['required', 'array', 'min:1'],
+            'roles.*' => ['required', 'string', 'distinct', Rule::in(array_column(self::roleOptionsFor($request->user(), $user), 'value'))],
             ...self::reasonRule(),
         ], [
-            'role.required' => 'Choose a role.',
-            'role.in' => 'Choose a role from the list.',
+            'roles.required' => 'Tick at least one role.',
+            'roles.min' => 'Tick at least one role.',
+            'roles.*.in' => 'Choose roles from the list.',
+            'roles.*.distinct' => 'Choose roles from the list.',
             ...self::reasonMessages(),
         ]);
 
-        $admin->changeRole($request->user(), $user, Role::from($data['role']), $data['reason']);
+        $admin->changeRoles($request->user(), $user, array_map(fn (string $r) => Role::from($r), $data['roles']), $data['reason']);
 
-        return to_route('admin.users.show', $user)->with('success', 'Role saved. The user has been signed out and has the new role from their next sign-in.');
+        return to_route('admin.users.show', $user)->with('success', 'Roles saved. The user has been signed out and has the new roles from their next sign-in.');
     }
 
     /** Block sign-in and end the user's sessions now. A reason is required. */

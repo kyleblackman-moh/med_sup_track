@@ -43,7 +43,9 @@ final class AccountSecurityNotice extends Notification implements ShouldQueue
 
     public function toMail(object $notifiable): MailMessage
     {
-        $label = Role::tryFrom((string) $this->role)?->label() ?? 'a new role';
+        // Kyle, 2026-12-13: several roles arrive comma-separated.
+        $labels = array_values(array_filter(array_map(fn (string $r) => Role::tryFrom($r)?->label(), explode(',', (string) $this->role))));
+        $label = $labels === [] ? 'a new role' : implode(', ', $labels);
 
         return (new MailMessage)
             ->subject('Your Role Was Changed')

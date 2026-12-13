@@ -201,6 +201,8 @@ final class QueryView
                     'messages' => $messages->map(fn (QueryMessage $m) => [
                         'id' => (string) $m->getKey(),
                         'from_label' => QueryAccess::isVendorRole($m->author_role) ? 'You' : QueryWording::MINISTRY,
+                        // Kyle, 2026-12-13: the vendor's own messages are drawn apart from the Ministry's.
+                        'mine' => QueryAccess::isVendorRole($m->author_role),
                         'body' => $m->body,
                         'sent_on' => self::day($m->created_at),
                     ])->all(),

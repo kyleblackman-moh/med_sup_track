@@ -43,7 +43,7 @@ function adminUserActions(): array
         'create' => [fn (User $t) => test()->post(route('admin.users.store'), [
             'name' => 'Policy Created', 'email' => 'policy-'.Str::lower(Str::ulid()).'@example.test', 'role' => 'cmo',
         ]), 'createStaff', false],
-        'edit role' => [fn (User $t) => test()->put(route('admin.users.role', $t), ['role' => 'cab_officer', 'reason' => 'Policy.']), 'changeRole', true],
+        'edit role' => [fn (User $t) => test()->put(route('admin.users.role', $t), ['roles' => ['cab_officer'], 'reason' => 'Policy.']), 'changeRole', true],
         'disable' => [fn (User $t) => test()->post(route('admin.users.disable', $t), ['reason' => 'Policy.']), 'disable', true],
         'enable' => [fn (User $t) => test()->post(route('admin.users.enable', tap($t, fn ($u) => $u->forceFill(['status' => User::STATUS_DISABLED])->save())), ['reason' => 'Policy.']), 'enable', true],
         'resend link' => [fn (User $t) => test()->post(route('admin.users.activation', tap($t, fn ($u) => $u->forceFill(['status' => User::STATUS_INVITED])->save()))), 'resendActivation', true],
@@ -112,7 +112,7 @@ it('changes nothing when a denied role tries', function (Role $role) {
     $target = caseUser(Role::Technocrat);
     test()->actingAs(policyActor($role));
 
-    $this->put(route('admin.users.role', $target), ['role' => 'cab_officer', 'reason' => 'x'])->assertNotFound();
+    $this->put(route('admin.users.role', $target), ['roles' => ['cab_officer'], 'reason' => 'x'])->assertNotFound();
     $this->post(route('admin.users.disable', $target), ['reason' => 'x'])->assertNotFound();
 
     $target->refresh();

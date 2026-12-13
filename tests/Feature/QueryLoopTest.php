@@ -318,7 +318,9 @@ it('returns 404 for a query on another case, and for staff who cannot see the ca
 
     $this->actingAs($this->a['cmo'])->post(route('cases.queries.close', [$other, $query->id]))->assertNotFound();
     $this->actingAs($this->a['other_technocrat'])->post(route('cases.queries.reply', [$this->case, $query->id]), ['body' => 'Hi there'])->assertNotFound();
-    $this->actingAs($this->a['system_admin'])->post(route('cases.queries.store', $this->case), ['route' => 1, 'body' => 'Hi there'])->assertNotFound();
+    $this->actingAs($this->a['auditor'])->post(route('cases.queries.store', $this->case), ['route' => 1, 'body' => 'Hi there'])->assertNotFound();
+    // Kyle, 2026-12-13: the Super Admin sees the case but raises no query: 403, not 404.
+    $this->actingAs($this->a['system_admin'])->post(route('cases.queries.store', $this->case), ['route' => 1, 'body' => 'Hi there'])->assertForbidden();
 });
 
 // D3: the vendor -------------------------------------------------------------------
@@ -634,7 +636,9 @@ it('gives system_admin and the auditor no query content', function (string $acto
 
     expect(QueryAccess::visibleQueries($this->a[$actor], $this->case))->toBeEmpty()
         ->and(QueryAccess::raisableRoutes($this->a[$actor], $this->case))->toBeEmpty();
-    $this->actingAs($this->a[$actor])->get(route('cases.show', $this->case))->assertNotFound();
+    // Kyle, 2026-12-13: the Super Admin reads the case page (case.view_all), still without the queries.
+    $response = $this->actingAs($this->a[$actor])->get(route('cases.show', $this->case));
+    $actor === 'system_admin' ? $response->assertOk() : $response->assertNotFound();
 })->with(['system_admin', 'auditor']);
 
 it("cannot raise a query on a closed case, and staff never reach a draft's", function () {

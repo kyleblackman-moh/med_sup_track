@@ -39,7 +39,7 @@ it('allows viewAny only for users who could ever see a case', function (Role $ro
     [Role::CabOfficer, true],
     [Role::LegalOfficer, true],
     [Role::PsOffice, true],
-    [Role::SystemAdmin, false],
+    [Role::SystemAdmin, true], // Kyle, 2026-12-13: reads every case
     [Role::Auditor, false],
 ]);
 

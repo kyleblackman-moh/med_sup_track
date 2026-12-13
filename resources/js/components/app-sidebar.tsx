@@ -52,15 +52,19 @@ const usersNavItem: NavItem = { title: 'Users', url: '/admin/users', icon: Users
 // Kyle, 2026-12-03: Roles & Permissions, same access (and flag) as Users.
 const rolesNavItem: NavItem = { title: 'Roles & Permissions', url: '/admin/roles', icon: KeyRound, section: 'admin' };
 
-/** The admin item whose path is the longest prefix of the page's path (so /admin/users/5 is Users, /admin/jobs is Health). */
+/**
+ * The admin item whose path is the longest prefix of the page's path (so /admin/users/5 is Users, /admin/jobs is Health).
+ * Compared by path: Health's link is a full URL, which made it look longer than /admin/users (Kyle, 2026-12-13).
+ */
 function longestPrefixItem(items: NavItem[], pageUrl: string): NavItem | undefined {
-    const path = new URL(pageUrl, window.location.origin).pathname;
+    const pathOf = (url: string) => new URL(url, window.location.origin).pathname.replace(/\/+$/, '') || '/';
+    const path = pathOf(pageUrl);
     return items
         .filter((item) => {
-            const itemPath = new URL(item.url, window.location.origin).pathname;
-            return path === itemPath || path.startsWith(itemPath.endsWith('/') ? itemPath : `${itemPath}/`);
+            const itemPath = pathOf(item.url);
+            return path === itemPath || path.startsWith(itemPath === '/' ? '/' : `${itemPath}/`);
         })
-        .sort((a, b) => b.url.length - a.url.length)[0];
+        .sort((a, b) => pathOf(b.url).length - pathOf(a.url).length)[0];
 }
 
 /**

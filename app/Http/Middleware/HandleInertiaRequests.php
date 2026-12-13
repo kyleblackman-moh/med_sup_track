@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Accounts\UserSwitch;
 use App\Enums\Permission;
 use App\Enums\Role;
 use App\Http\Controllers\DashboardController;
@@ -75,6 +76,9 @@ class HandleInertiaRequests extends Middleware
                     ? $user->getAllPermissions()->pluck('name')->sort()->values()->all()
                     : [],
             ],
+            // Kyle, 2026-12-13: the ICT Super Admin is acting as this user (the banner
+            // and Return To Super Admin), else null. Display only; DELETE /switch authorises.
+            'switched' => fn () => ($by = UserSwitch::by($request)) === null ? null : ['by' => $by->name],
             // Feature flags for navigation (show/hide only; routes authorise).
             'can' => [
                 'requests' => $user?->can(Permission::CaseSubmit->value) ?? false,

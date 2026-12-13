@@ -4,6 +4,7 @@ namespace App\Http\Resources\Admin;
 
 use App\Enums\AuditAction;
 use App\Models\AuditLog;
+use App\Models\User;
 use App\Support\AuditCatalogue;
 use App\Support\AuditRedactor;
 
@@ -65,12 +66,31 @@ final class AuditLogView
 
     private static function actor(AuditLog $row): string
     {
-        return match ($row->actor_type) {
+        $actor = match ($row->actor_type) {
             'system' => 'System',
             'anonymous' => 'Anonymous',
             default => $row->actor_name !== null
                 ? $row->actor_name.' ('.$row->actor_email.')'
                 : 'User #'.$row->actor_user_id,
         };
+
+        // Kyle, 2026-12-13: done by the ICT Super Admin while acting as this user.
+        $by = self::switchedBy($row);
+
+        return $by === null ? $actor : "{$by}, acting as {$actor}";
+    }
+
+    /** @var array<int, string> names of users who switched in, by id (one lookup per page) */
+    private static array $switchers = [];
+
+    private static function switchedBy(AuditLog $row): ?string
+    {
+        $metadata = $row->metadata === null ? null : json_decode($row->metadata, true);
+        $id = is_array($metadata) && is_int($metadata['switched_by_user_id'] ?? null) ? $metadata['switched_by_user_id'] : null;
+        if ($id === null) {
+            return null;
+        }
+
+        return self::$switchers[$id] ??= User::query()->whereKey($id)->value('name') ?? "User #{$id}";
     }
 }

@@ -86,16 +86,19 @@ enum Role: string
                 P::NonObjectionGrant, P::CaseHistoryView,
                 P::CasesList, P::TrackingView, P::AnalyticsView, // 2026-11-24: sidebar pages
             ],
-            // No case work at all (no case.*, document.* or query.*, and since
-            // 2026-11-23 no assignment.reassign or delegation.manage either):
-            // users, configuration and the IT health of the system only. ICT
-            // Super Admin (Kyle, 2026-12-03): the only role that resets MFA and
-            // that may give this role to others in Admin > Users
-            // (users.grant_admin). The first one comes from app:user-grant-admin.
+            // Users, configuration and the IT health of the system. ICT Super
+            // Admin (Kyle, 2026-12-03): the only role that resets MFA and that
+            // may give this role to others in Admin > Users (users.grant_admin).
+            // The first one comes from app:user-grant-admin.
+            // Kyle, 2026-12-13: "do everything all the roles can do". Case work
+            // is done by acting as a user who holds the role (users.switch), so
+            // every case check stays as it is; from its own account the role
+            // only reads: every case, the Cases page and Analytics.
             self::SystemAdmin => [
                 P::AdminAccess, P::UsersView, P::UsersCreate, P::UsersInviteVendor, P::UsersUpdateRole,
-                P::UsersDisable, P::UsersMfaReset, P::UsersGrantAdmin, P::AuditView, P::SystemHealthView,
+                P::UsersDisable, P::UsersMfaReset, P::UsersGrantAdmin, P::UsersSwitch, P::AuditView, P::SystemHealthView,
                 P::JobsRetry, P::ConfigManage,
+                P::CaseViewAll, P::CasesList, P::AnalyticsView,
             ],
             // IT-ADMIN: no audit.view (Kyle, 2026-11-22). Read-only case access (spec 4.1) is not built.
             self::Auditor => [],
@@ -113,7 +116,7 @@ enum Role: string
             self::CabOfficer => 'Cost and Budgeting. Records the funding confirmation.',
             self::LegalOfficer => 'The Legal Unit. Records the legal review.',
             self::PsOffice => 'The Permanent Secretary\'s Office. Grants or refuses non-objection.',
-            self::SystemAdmin => 'ICT. Creates users, grants roles, resets MFA and watches IT health. No case work.',
+            self::SystemAdmin => 'ICT. Creates users, grants roles, resets MFA and watches IT health. Sees every case and Analytics, and acts as any other user to do their work.',
             self::Auditor => 'Reserved. Holds no permissions yet.',
         };
     }

@@ -97,8 +97,8 @@ function qpAll(User $user, ProcurementCase $case, array $query = []): array
 
 it('needs a signed-in user, and refuses users who neither submit requests nor see staff cases', function () {
     $this->get(route('queries.index'))->assertRedirect(route('login'));
-    // IT-ADMIN: the System Admin has no case work, so the case area (queries included) is 404.
-    $this->actingAs(caseUser(Role::SystemAdmin))->get(route('queries.index'))->assertNotFound();
+    // IT-ADMIN: the Auditor has no case work, so the case area (queries included) is 404.
+    $this->actingAs(caseUser(Role::Auditor))->get(route('queries.index'))->assertNotFound();
 });
 
 it('gives the CMO a held query to forward, and the recipients nothing until it is forwarded', function () {
@@ -234,7 +234,7 @@ it('shares the sidebar flag and the count with every page', function () {
             ->where('nav.queries', true)
             ->where('openQueriesCount', $before + 1));
 
-    $this->actingAs(caseUser(Role::SystemAdmin))->get(route('dashboard'))
+    $this->actingAs(caseUser(Role::Auditor))->get(route('dashboard'))
         ->assertInertia(fn (Assert $page) => $page
             ->where('nav.queries', false)
             ->where('openQueriesCount', 0));

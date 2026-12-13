@@ -75,6 +75,8 @@ final class UserView
             'label' => $r->label(),
             // The role belongs to a vendor organisation (the form then asks for one). Display only; the server validates.
             'vendor' => $r->userType() === UserType::Vendor,
+            // Kyle, 2026-12-13: shown beside each role checkbox. Display only.
+            'description' => $r->description(),
         ], $roles));
     }
 
@@ -111,7 +113,8 @@ final class UserView
     {
         return [
             ...self::row($user),
-            'role_value' => $user->getRoleNames()->first(),
+            // Kyle, 2026-12-13: a staff user may hold several roles (Admin > Users checkboxes).
+            'role_values' => $user->getRoleNames()->sort()->values()->all(),
             'job_title' => $user->job_title,
             'division' => $user->division,
             'is_active' => $user->isActive(),
@@ -124,7 +127,7 @@ final class UserView
         ];
     }
 
-    /** The display names of the user's roles (one, in practice), or a dash. */
+    /** The display names of the user's roles, or a dash. */
     public static function roleLabel(User $user): string
     {
         $labels = $user->roles->map(fn ($role) => Role::tryFrom($role->name)?->label() ?? $role->name)->sort()->values();

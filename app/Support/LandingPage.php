@@ -26,13 +26,14 @@ final class LandingPage
             return route('dashboard', absolute: false);
         }
 
-        if ($user !== null && Gate::forUser($user)->allows('viewStaffCases', ProcurementCase::class)) {
-            return route('cases.index', absolute: false);
-        }
-
-        // IT-ADMIN: an account with the IT Admin console and no case work (the System Admin) starts on IT health.
+        // IT-ADMIN: an account with the IT Admin console (the ICT Super Admin) starts on IT health,
+        // also now that it may read every case (Kyle, 2026-12-13).
         if ($user !== null && $user->can(Permission::AdminAccess->value) && $user->can(Permission::SystemHealthView->value)) {
             return route('admin.dashboard', absolute: false);
+        }
+
+        if ($user !== null && Gate::forUser($user)->allows('viewStaffCases', ProcurementCase::class)) {
+            return route('cases.index', absolute: false);
         }
 
         return route('dashboard', absolute: false);

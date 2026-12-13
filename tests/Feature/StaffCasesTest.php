@@ -74,21 +74,29 @@ it('lets the six case roles use the staff pages and shares can.cases', function 
     expect(pageProps($this->actingAs($user)->get('/dashboard'))['can']['cases'])->toBeTrue();
 })->with(STAFF_ROLES_WITH_ACCESS);
 
-it('refuses vendors, system_admin, auditor and users without a case permission', function (string $who) {
+it('refuses vendors, auditor and users without a case permission', function (string $who) {
     $user = match ($who) {
         'vendor' => vendorUser(vendorOrg()),
         'no_role' => caseUser(),
         default => caseUser($who),
     };
 
-    // IT-ADMIN: accounts with no case work at all (System Admin, Auditor, no role) get 404 on the case area; a vendor 403.
+    // IT-ADMIN: accounts with no case work at all (Auditor, no role) get 404 on the case area; a vendor 403.
     $response = $this->actingAs($user)->get(route('cases.index'));
     $who === 'vendor' ? $response->assertForbidden() : $response->assertNotFound();
     // A vendor lands on its Requests list, whose page `can` replaces the shared one: read the nav flag there.
     $who === 'vendor'
         ? expect(pageProps($this->actingAs($user)->get(homeUrl($user)))['nav']['cases'])->toBeFalse()
         : expect(pageProps($this->actingAs($user)->get('/dashboard'))['can']['cases'])->toBeFalse();
-})->with(['vendor', 'system_admin', 'auditor', 'no_role']);
+})->with(['vendor', 'auditor', 'no_role']);
+
+// Kyle, 2026-12-13: the Super Admin reads every case (case.view_all), with the sidebar item.
+it('lets the system_admin open the case list', function () {
+    $admin = caseUser(Role::SystemAdmin);
+
+    $this->actingAs($admin)->get(route('cases.index'))->assertOk();
+    expect(pageProps($this->actingAs($admin)->get(route('cases.index')))['nav']['cases'])->toBeTrue();
+});
 
 it('refuses a vendor on the staff view of its own submitted case (403)', function () {
     $org = vendorOrg();

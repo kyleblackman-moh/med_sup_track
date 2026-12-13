@@ -41,7 +41,7 @@ function onlyAdmins(User ...$keep): void
 it('does not let an admin change their own role (403)', function () {
     $admin = caseUser(Role::SystemAdmin);
 
-    $this->actingAs($admin)->put(route('admin.users.role', $admin), ['role' => 'cmo', 'reason' => 'Me.'])->assertForbidden();
+    $this->actingAs($admin)->put(route('admin.users.role', $admin), ['roles' => ['cmo'], 'reason' => 'Me.'])->assertForbidden();
 
     expect($admin->fresh()->getRoleNames()->all())->toBe(['system_admin']);
 });
@@ -108,7 +108,7 @@ it('allows disabling or demoting an admin when another active admin remains', fu
     onlyAdmins($actor, $first, $second);
 
     $this->actingAs($actor)->post(route('admin.users.disable', $first), ['reason' => 'Left.'])->assertSessionDoesntHaveErrors();
-    $this->actingAs($actor)->put(route('admin.users.role', $second), ['role' => 'cmo', 'reason' => 'Moved.'])->assertSessionDoesntHaveErrors();
+    $this->actingAs($actor)->put(route('admin.users.role', $second), ['roles' => ['cmo'], 'reason' => 'Moved.'])->assertSessionDoesntHaveErrors();
 
     expect($first->fresh()->status)->toBe(User::STATUS_DISABLED)
         ->and($second->fresh()->getRoleNames()->all())->toBe(['cmo']);

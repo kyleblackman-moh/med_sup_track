@@ -18,6 +18,7 @@ import { SupportingDocuments } from '@/components/requests/supporting-documents'
 import { StatusPill } from '@/components/ui/status-pill';
 import { TypeBadge } from '@/components/ui/type-badge';
 import { useCanonicalUrl } from '@/hooks/use-canonical-url';
+import { useServerTab } from '@/hooks/use-server-tab';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { type DocumentGroup, type FormConfig, type Readiness, type RequestDetail, type UploadRules } from '@/types/requests';
@@ -57,15 +58,6 @@ function tabFields(tab: TabId, config: FormConfig): FieldDef[] {
     return [...fields, ...(tab === COMMENTS_TAB ? [COMMENTS_FIELD] : [])].filter(visible(config));
 }
 
-function tabFromUrl(ids: TabId[]): TabId {
-    if (typeof window === 'undefined') {
-        return ids[0];
-    }
-    const wanted = new URLSearchParams(window.location.search).get('tab');
-
-    return ids.find((id) => id === wanted) ?? ids[0];
-}
-
 /**
  * The draft form, one tab per part. Requisition fields are saved per tab
  * (Next and tab changes save first); row sections save as rows are changed.
@@ -74,7 +66,8 @@ export default function Edit({ case: detail, readiness, config, documents, can }
     const [deleting, setDeleting] = useState(false);
     const tabs = useMemo(() => buildTabs(config), [config]);
     const ids = tabs.map((t) => t.id);
-    const [active, setActive] = useState<TabId>(() => tabFromUrl(ids));
+    // Kyle, 2026-12-13: the open tab is the server's (?tab=, an Inertia partial visit per change).
+    const [active, selectTab] = useServerTab<TabId>(ids, ids[0]);
     const { data, setData, put, processing, transform, isDirty, setDefaults, ...form } = useForm<FormData>(initialData(detail, config));
     const errors = form.errors as Record<string, string>;
 
@@ -92,10 +85,7 @@ export default function Edit({ case: detail, readiness, config, documents, can }
     ];
 
     const show = (next: TabId) => {
-        setActive(next);
-        const url = new URL(window.location.href);
-        url.searchParams.set('tab', next);
-        window.history.replaceState(window.history.state, '', url);
+        selectTab(next);
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 

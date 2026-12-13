@@ -11,6 +11,7 @@ use App\Enums\TrackStatus;
 use App\Http\Resources\Cases\StaffCaseDetail;
 use App\Http\Resources\Cases\StaffCaseSummary;
 use App\Http\Resources\Requests\PrintForm;
+use App\Http\Support\InertiaTab;
 use App\Models\CaseRetractionSnapshot;
 use App\Models\Document;
 use App\Models\Organisation;
@@ -212,11 +213,19 @@ class StaffCaseController extends Controller
         // Kyle, 2026-12-09: the page opens at its drug-name address ("/cases/panadol-<id>") or at a bare
         // id (older links); the page then shows the current address (url_key) in the address bar.
 
+        // Kyle, 2026-12-13: choosing a tab asks the server for the tab alone (InertiaTab).
+        if (InertiaTab::isTabVisit($request, 'cases/show')) {
+            return InertiaTab::render($request, 'cases/show');
+        }
+
         Bell::markCaseRead($user, (string) $case->getKey());
 
-        return Inertia::render('cases/show', Gate::forUser($user)->allows('view', $case)
-            ? StaffCaseDetail::for($case, $user)
-            : StaffCaseDetail::queryOnly($case, $user));
+        return Inertia::render('cases/show', [
+            ...(Gate::forUser($user)->allows('view', $case)
+                ? StaffCaseDetail::for($case, $user)
+                : StaffCaseDetail::queryOnly($case, $user)),
+            InertiaTab::PROP => InertiaTab::requested($request),
+        ]);
     }
 
     /**

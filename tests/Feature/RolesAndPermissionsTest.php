@@ -33,6 +33,8 @@ const EXPECTED_ROLE_PERMISSIONS = [
         'admin.access', 'users.view', 'users.create', 'users.invite_vendor', 'users.update_role',
         'users.disable', 'users.mfa.reset', 'users.grant_admin', 'audit.view', 'system.health.view', 'jobs.retry',
         'config.manage',
+        // Kyle, 2026-12-13: acts as any other user, and reads every case and Analytics.
+        'users.switch', 'case.view_all', 'cases.list', 'analytics.view',
     ],
     'auditor' => [],
 ];
@@ -60,21 +62,31 @@ it('gives each role exactly its listed permissions', function (string $role, arr
     expect(rolePermissionNames($role))->toBe(collect($expected)->sort()->values()->all());
 })->with(fn () => collect(EXPECTED_ROLE_PERMISSIONS)->map(fn ($perms, $role) => [$role, $perms])->all());
 
-it('grants case.view_all to cmo and ps_office only', function () {
+it('grants case.view_all to cmo, ps_office and system_admin only', function () {
     $holders = Role::whereHas('permissions', fn ($q) => $q->where('name', 'case.view_all'))
         ->pluck('name')->sort()->values()->all();
 
-    expect($holders)->toBe(['cmo', 'ps_office']);
+    expect($holders)->toBe(['cmo', 'ps_office', 'system_admin']);
 });
 
-it('gives system_admin and auditor no case-content permissions', function (string $role) {
+// Kyle, 2026-12-13: the Super Admin reads every case but does case work only by acting as another user.
+it('gives system_admin case.view_all as its only case permission', function () {
+    $case = collect(rolePermissionNames('system_admin'))
+        ->filter(fn (string $p) => preg_match('/^(case|document|query|nonobjection|hardcopy|technical|funding|file|legal|letter)\./', $p))
+        ->values()
+        ->all();
+
+    expect($case)->toBe(['case.view_all']);
+});
+
+it('gives the auditor no case-content permissions', function (string $role) {
     $forbidden = collect(rolePermissionNames($role))
         ->filter(fn (string $p) => preg_match('/^(case|document|query|nonobjection)\./', $p))
         ->values()
         ->all();
 
     expect($forbidden)->toBe([]);
-})->with(['system_admin', 'auditor']);
+})->with(['auditor']);
 
 it('grants assignment.reassign and delegation.manage to the cmo only (not system_admin)', function () {
     $holders = Role::whereHas('permissions', fn ($q) => $q->where('name', 'assignment.reassign'))
@@ -156,7 +168,7 @@ it('grants users.invite_vendor to cmo and system_admin, and the other console pe
         ->pluck('name')->sort()->values()->all();
 
     expect($holders('users.invite_vendor'))->toBe(['cmo', 'system_admin']);
-    foreach (['admin.access', 'users.view', 'users.create', 'users.update_role', 'users.disable', 'system.health.view', 'jobs.retry'] as $perm) {
+    foreach (['admin.access', 'users.view', 'users.create', 'users.update_role', 'users.disable', 'users.switch', 'system.health.view', 'jobs.retry'] as $perm) {
         expect($holders($perm))->toBe(['system_admin']);
     }
 });

@@ -60,7 +60,7 @@ it('audits user.role_changed with the old and new role ids and the reason id', f
     $user = caseUser(Role::Technocrat, ['name' => 'Role Person '.Str::random(6)]);
     $reason = 'Transferred to Cost and Budgeting '.Str::random(6);
 
-    $this->actingAs($admin)->put(route('admin.users.role', $user), ['role' => 'cab_officer', 'reason' => $reason]);
+    $this->actingAs($admin)->put(route('admin.users.role', $user), ['roles' => ['cab_officer'], 'reason' => $reason]);
 
     $row = userAuditRow('user.role_changed', $user);
     $meta = json_decode($row->metadata, true);
@@ -69,8 +69,8 @@ it('audits user.role_changed with the old and new role ids and the reason id', f
         'user_id' => $user->id,
         'old_role_ids' => [(int) SpatieRole::findByName('technocrat', 'web')->id],
         'old_roles' => ['technocrat'],
-        'new_role_id' => (int) SpatieRole::findByName('cab_officer', 'web')->id,
-        'new_role' => 'cab_officer',
+        'new_role_ids' => [(int) SpatieRole::findByName('cab_officer', 'web')->id],
+        'new_roles' => ['cab_officer'],
         'sessions_ended' => 0,
         'reason_id' => $meta['reason_id'],
         'reason_length' => mb_strlen($reason),
@@ -82,9 +82,9 @@ it('writes no role_changed row when the role is unchanged or refused', function 
     $admin = caseUser(Role::SystemAdmin);
     $user = caseUser(Role::Cmo);
 
-    $this->actingAs($admin)->put(route('admin.users.role', $user), ['role' => 'cmo', 'reason' => 'Same.']);
-    $this->actingAs($admin)->put(route('admin.users.role', $user), ['role' => 'vendor_applicant', 'reason' => 'Wrong kind.']);
-    $this->actingAs($admin)->put(route('admin.users.role', $user), ['role' => 'system_admin', 'reason' => 'Not here.']);
+    $this->actingAs($admin)->put(route('admin.users.role', $user), ['roles' => ['cmo'], 'reason' => 'Same.']);
+    $this->actingAs($admin)->put(route('admin.users.role', $user), ['roles' => ['vendor_applicant'], 'reason' => 'Wrong kind.']);
+    $this->actingAs($admin)->put(route('admin.users.role', $user), ['roles' => ['system_admin'], 'reason' => 'Not here.']);
 
     expect(DB::table('audit_logs')->where('action', 'user.role_changed')->where('subject_id', (string) $user->id)->count())->toBe(0);
 });

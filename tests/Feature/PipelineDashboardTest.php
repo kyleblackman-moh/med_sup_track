@@ -97,7 +97,7 @@ it('gives no pipeline or gate tracker to users without the case list', function 
 
     expect(DashboardView::pipeline($user))->toBeNull()
         ->and(DashboardView::gateTracker($user))->toBeNull();
-})->with([Role::SystemAdmin, Role::Auditor]);
+})->with([Role::Auditor]);
 
 it('gives a vendor neither panel, and no Analytics page', function () {
     $vendor = vendorUser(vendorOrg());

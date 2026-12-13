@@ -1,6 +1,6 @@
 import InputError from '@/components/input-error';
 import { router, useForm, usePage } from '@inertiajs/react';
-import { Ban, IdCard, Mail, RotateCcw, ShieldOff, UserCog } from 'lucide-react';
+import { Ban, IdCard, LoaderCircle, LogIn, Mail, RotateCcw, ShieldOff, UserCog, UserRoundCog } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { ReasonDialog } from './reason-dialog';
 import { type AdminUserDetail, type RoleOption, type UserAbilities } from './types';
@@ -97,73 +97,128 @@ export function DetailsForm({ user }: { user: AdminUserDetail }) {
     );
 }
 
-/** IT-ADMIN: change the role (same kind of account only; the options are the server's). Saving asks for the reason. */
+/**
+ * IT-ADMIN: the user's roles (Kyle, 2026-12-13: checkboxes, one or more; the
+ * options are the server's, of the account's own kind). Saving asks for the reason.
+ */
 export function RoleForm({ user, options, reasonMax }: { user: AdminUserDetail; options: RoleOption[]; reasonMax: number }) {
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
-    const [role, setRole] = useState(user.role_value ?? '');
+    const initial = [...user.role_values].sort();
+    const [roles, setRoles] = useState<string[]>(initial);
     const [confirming, setConfirming] = useState(false);
-    const chosen = options.find((r) => r.value === role);
-    const changed = role !== '' && role !== (user.role_value ?? '');
+    const sorted = [...roles].sort();
+    const changed = sorted.length > 0 && sorted.join('|') !== initial.join('|');
+    const error = errors.roles ?? Object.entries(errors).find(([key]) => key.startsWith('roles.'))?.[1];
+    const labelsOf = (values: string[]) => values.map((v) => options.find((r) => r.value === v)?.label ?? v).join(', ') || 'No role';
+    const toggle = (value: string, on: boolean) => setRoles((now) => (on ? [...now, value] : now.filter((v) => v !== value)));
 
     return (
         <Panel
             id="user-role-heading"
-            title="Role"
+            title="Roles"
             icon={<UserCog className="size-5" aria-hidden="true" />}
-            description="A new role takes effect from the user's next sign-in. They are signed out now and get a security email."
+            description="Tick every role this user needs; they get all of those permissions together. New roles take effect from their next sign-in. They are signed out now and get a security email."
             footer={
                 <>
-                    <button type="button" className="btn btn-sm capitalize" disabled={!changed} onClick={() => setRole(user.role_value ?? '')}>
+                    <button type="button" className="btn btn-sm capitalize" disabled={!changed} onClick={() => setRoles(initial)}>
                         Reset
                     </button>
                     <button type="button" className="btn btn-primary btn-sm capitalize" disabled={!changed} onClick={() => setConfirming(true)}>
-                        Save Role
+                        Save Roles
                     </button>
                 </>
             }
         >
-            <fieldset className="fieldset max-w-md py-0">
-                <label htmlFor="role" className="label text-base-content text-sm font-medium capitalize">
-                    Role
-                </label>
-                <select
-                    id="role"
-                    className="select select-sm w-full"
-                    value={role}
-                    onChange={(e) => setRole(e.target.value)}
-                    aria-required
-                    aria-invalid={errors.role ? true : undefined}
-                    aria-describedby={errors.role ? 'role-error' : undefined}
-                >
-                    <option value="" disabled>
-                        Choose a role
-                    </option>
-                    {options.map((r) => (
-                        <option key={r.value} value={r.value}>
-                            {r.label}
-                        </option>
-                    ))}
-                </select>
-                <InputError id="role-error" message={errors.role} />
+            <fieldset className="fieldset py-0" aria-describedby={error ? 'roles-error' : undefined}>
+                <legend className="fieldset-legend sr-only">Roles</legend>
+                <ul className="grid gap-2 sm:grid-cols-2">
+                    {options.map((r) => {
+                        const id = `role-${r.value}`;
+                        const on = roles.includes(r.value);
+                        return (
+                            <li key={r.value}>
+                                <label
+                                    htmlFor={id}
+                                    data-on={on || undefined}
+                                    className="border-base-300 hover:bg-base-200 data-on:border-primary data-on:bg-primary/5 rounded-box flex h-full cursor-pointer items-start gap-3 border p-3 motion-safe:transition-colors"
+                                >
+                                    <input
+                                        id={id}
+                                        type="checkbox"
+                                        className="checkbox checkbox-primary checkbox-sm mt-0.5"
+                                        checked={on}
+                                        onChange={(e) => toggle(r.value, e.target.checked)}
+                                    />
+                                    <span className="grid min-w-0 gap-0.5">
+                                        <span className="text-sm font-medium capitalize">{r.label}</span>
+                                        <span className="text-base-content/70 text-helper">{r.description}</span>
+                                    </span>
+                                </label>
+                            </li>
+                        );
+                    })}
+                </ul>
+                {roles.length === 0 && <p className="text-error text-helper mt-1">Tick at least one role.</p>}
+                <InputError id="roles-error" message={error} />
             </fieldset>
 
             <ReasonDialog
                 open={confirming}
                 onClose={() => setConfirming(false)}
-                title={`Change ${user.name}'s role?`}
+                title={`Change ${user.name}'s roles?`}
                 description={
                     <>
-                        From <span className="font-medium">{user.role}</span> to <span className="font-medium">{chosen?.label ?? role}</span>.
+                        From <span className="font-medium">{labelsOf(initial)}</span> to <span className="font-medium">{labelsOf(sorted)}</span>.
                     </>
                 }
-                warning="They are signed out of every session now and have the new role from their next sign-in."
-                action={{ route: 'admin.users.role', userId: user.id, method: 'put', extra: { role } }}
-                confirmLabel="Change Role"
+                warning="They are signed out of every session now and have the new roles from their next sign-in."
+                action={{ route: 'admin.users.role', userId: user.id, method: 'put', extra: { roles: sorted } }}
+                confirmLabel="Change Roles"
                 busyLabel="Saving…"
                 reasonMax={reasonMax}
                 reasonRequired
             />
         </Panel>
+    );
+}
+
+/**
+ * Kyle, 2026-12-13: the ICT Super Admin acts as this user to see and do what
+ * they can (a vendor's form, the CMO's To Do, a review). Shown only when the
+ * server allows it; POST admin/users/{user}/switch authorises itself.
+ */
+export function SwitchPanel({ user }: { user: AdminUserDetail }) {
+    const [busy, setBusy] = useState(false);
+
+    return (
+        <Panel
+            id="user-switch-heading"
+            title="Act As This User"
+            icon={<UserRoundCog className="size-5" aria-hidden="true" />}
+            description={
+                <>
+                    See the application exactly as {user.name} does and do their work: forms, reviews and replies. Everything is recorded in the audit
+                    log as done by you on their behalf. Use Return To Super Admin at the top of any page to come back.
+                </>
+            }
+            footer={
+                <button
+                    type="button"
+                    className="btn btn-primary btn-sm capitalize active:scale-[0.97]"
+                    disabled={busy}
+                    onClick={() =>
+                        router.post(route('admin.users.switch', user.id), {}, { onStart: () => setBusy(true), onFinish: () => setBusy(false) })
+                    }
+                >
+                    {busy ? (
+                        <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+                    ) : (
+                        <LogIn className="size-4" aria-hidden="true" />
+                    )}
+                    {busy ? 'Switching…' : 'Act As This User'}
+                </button>
+            }
+        />
     );
 }
 

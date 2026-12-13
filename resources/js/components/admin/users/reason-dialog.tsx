@@ -10,7 +10,7 @@ export interface ReasonDialogProps {
     title: string;
     description: ReactNode;
     /** The route name and method the reason is sent to; `extra` is merged into the payload (for example the new role). */
-    action: { route: string; userId: number; method: 'post' | 'put'; extra?: Record<string, string> };
+    action: { route: string; userId: number; method: 'post' | 'put'; extra?: Record<string, string | string[]> };
     confirmLabel: string;
     busyLabel: string;
     /** The server's limit (UserController::REASON_MAX). */

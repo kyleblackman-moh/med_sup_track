@@ -18,7 +18,8 @@ export interface AdminUserRow {
 
 /** The detail page (UserView::detail). */
 export interface AdminUserDetail extends AdminUserRow {
-    role_value: string | null;
+    /** Kyle, 2026-12-13: every role the user holds (a staff user may hold several). */
+    role_values: string[];
     /** The request letter's sign-off lines under the name. */
     job_title: string | null;
     division: string | null;
@@ -55,7 +56,7 @@ export interface AdminUserFilters {
 export const NO_USER_FILTERS: AdminUserFilters = { q: '', type: '', org: '', role: '', status: '', mfa: '' };
 
 /** A role option; `vendor` = the role belongs to a vendor organisation (the server validates the pairing). */
-export type RoleOption = { value: string; label: string; vendor: boolean };
+export type RoleOption = { value: string; label: string; vendor: boolean; description: string };
 
 export interface AdminUserOptions {
     types: OptionList;
@@ -73,4 +74,6 @@ export interface UserAbilities {
     enable: boolean;
     resend_activation: boolean;
     mfa_reset: boolean;
+    /** Kyle, 2026-12-13: Act As This User. */
+    switch_to: boolean;
 }

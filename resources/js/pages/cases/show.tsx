@@ -18,6 +18,7 @@ import { RequisitionView } from '@/components/requests/requisition-view';
 import { StatusPill } from '@/components/ui/status-pill';
 import { type TabItem, Tabs } from '@/components/ui/tabs';
 import { useCanonicalUrl } from '@/hooks/use-canonical-url';
+import { useServerTab } from '@/hooks/use-server-tab';
 import AppLayout from '@/layouts/app-layout';
 import { caseTitle } from '@/lib/case-title';
 import { cn } from '@/lib/utils';
@@ -204,13 +205,6 @@ function wantsNextStep(): boolean {
     return params.get('tab') === 'actions' || params.has('next') || hash === '#next-step' || hash === '#case-actions';
 }
 
-function tabFromUrl(ids: TabId[]): TabId {
-    // ?tab=actions (older links) opens the first tab, with the Next Step panel open; ?tab=overview (gone) too.
-    const wanted = new URLSearchParams(window.location.search).get('tab');
-
-    return ids.find((id) => id === wanted) ?? ids[0] ?? 'details';
-}
-
 /**
  * Staff view of one case (slice 9a): a compact facts header, then the record
  * in tabs across the full width. The open tab is kept in ?tab=, so an
@@ -267,7 +261,10 @@ export default function CaseShow({
         // Kyle, 2026-12-08: the Queries tab shows only once the case has a query; Raise Query is a pop-up.
         queries: queryOnly || queries.queries.length > 0,
     });
-    const [active, setActive] = useState<TabId>(() => tabFromUrl(tabs.map((t) => t.id)));
+    // Kyle, 2026-12-13: the open tab is the server's (?tab=, an Inertia partial visit per change).
+    // ?tab=actions (older links) opens the first tab, with the Next Step panel open; ?tab=overview (gone) too.
+    const tabIds = tabs.map((t) => t.id);
+    const [active, selectTab] = useServerTab<TabId>(tabIds, tabIds[0] ?? 'details');
     const isPharm = detail.category === 'PHARM';
     const [routeOpen, setRouteOpen] = useState(false);
     const [routeTo, setRouteTo] = useState<RouteDestination['value'] | null>(null);
@@ -286,11 +283,8 @@ export default function CaseShow({
     const [answering, setAnswering] = useState<CaseFlow | null>(null);
 
     const show = (next: TabId) => {
-        setActive(next);
+        selectTab(next);
         setOpened((seen) => (seen.includes(next) ? seen : [...seen, next]));
-        const url = new URL(window.location.href);
-        url.searchParams.set('tab', next);
-        window.history.replaceState(window.history.state, '', url);
         window.scrollTo({ top: 0 });
     };
 

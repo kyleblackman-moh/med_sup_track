@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Accounts\UserSwitch;
 use App\Http\Controllers\Security\MfaController;
 use App\Support\MfaEnforcement;
 use Closure;
@@ -30,7 +31,8 @@ class EnsureMfaEnrolled
         $user = $request->user();
 
         // Kyle, 2026-12-09: vendors sign in with their password alone (MfaEnforcement::required).
-        if ($user === null || ! MfaEnforcement::required($user) || $user->password_change_required) {
+        // Kyle, 2026-12-13: acting as another user; the person who switched in passed their own MFA.
+        if ($user === null || ! MfaEnforcement::required($user) || $user->password_change_required || UserSwitch::active($request)) {
             return $next($request);
         }
 

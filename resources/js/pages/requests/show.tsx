@@ -10,6 +10,7 @@ import { VendorQueries } from '@/components/requests/vendor-queries';
 import { WithdrawRequest } from '@/components/requests/withdraw-request';
 import { type TabItem, Tabs } from '@/components/ui/tabs';
 import { useCanonicalUrl } from '@/hooks/use-canonical-url';
+import { useServerTab } from '@/hooks/use-server-tab';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { type DocumentGroup, type ProgressMilestone, type Readiness, type RequestDetail, type VendorQuery } from '@/types/requests';
@@ -34,6 +35,7 @@ interface Props {
 }
 
 type RequestTab = 'request' | 'documents';
+const REQUEST_TABS: readonly RequestTab[] = ['request', 'documents'];
 
 /** A calendar date (Y-m-d), shown as-is: no time zone shift. */
 function formatDay(day: string): string {
@@ -51,7 +53,8 @@ export default function Show({ case: detail, documents, readiness, can, ended, s
     ];
 
     // The long parts of the page, one at a time: the request itself, then its documents.
-    const [tab, setTab] = useState<RequestTab>('request');
+    // Kyle, 2026-12-13: the open tab is the server's (?tab=, an Inertia partial visit per change).
+    const [tab, setTab] = useServerTab<RequestTab>(REQUEST_TABS, 'request');
     const documentCount = documents.reduce((n, group) => n + group.documents.length, 0);
     const tabs: TabItem<RequestTab>[] = [
         { id: 'request', label: 'Your Request' },

@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Accounts\UserSwitch;
 use App\Enums\AuditAction;
 use App\Http\Middleware\AssignRequestId;
 use App\Models\User;
@@ -51,6 +52,13 @@ final class Audit
         [$actorType, $actorUser] = self::resolveActor($actor);
         $request = self::currentRequest();
         $metadata = self::redact($metadata);
+        // Kyle, 2026-12-13: done while the ICT Super Admin acts as this user. The
+        // actor stays the user acted as (their organisation, their case work);
+        // the person who really did it is kept beside it.
+        $switchedBy = $actorUser !== null && $request?->hasSession() ? $request->session()->get(UserSwitch::SESSION) : null;
+        if ($switchedBy !== null && Auth::id() === $actorUser->getKey()) {
+            $metadata['switched_by_user_id'] = (int) $switchedBy;
+        }
 
         DB::table('audit_logs')->insert([
             'occurred_at' => CarbonImmutable::now('UTC')->format('Y-m-d H:i:s.v'),

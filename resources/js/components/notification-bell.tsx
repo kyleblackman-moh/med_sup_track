@@ -97,7 +97,7 @@ export function NotificationBell({ boxed = false }: { boxed?: boolean } = {}) {
         } catch (error) {
             setState(isAuthStop(error) ? 'idle' : 'error');
             if (isAuthStop(error)) {
-                window.location.reload();
+                router.visit(window.location.href);
             }
         }
     };
@@ -145,7 +145,7 @@ export function NotificationBell({ boxed = false }: { boxed?: boolean } = {}) {
             setRows((current) => current.map((row) => ({ ...row, read: true })));
         } catch (error) {
             if (isAuthStop(error)) {
-                window.location.reload();
+                router.visit(window.location.href);
             }
         }
     };

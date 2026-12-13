@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Accounts\UserSwitch;
 use App\Enums\Permission;
 use App\Enums\Role;
 use App\Enums\UserType;
@@ -78,6 +79,12 @@ class UserPolicy
     }
 
     /** Never yourself. */
+    /** Kyle, 2026-12-13: act as this user (UserSwitch has the rules). */
+    public function switchTo(User $actor, User $user): bool
+    {
+        return $this->viewAny($actor) && UserSwitch::allows($actor, $user);
+    }
+
     public function disable(User $actor, User $user): bool
     {
         return $this->viewAny($actor) && $actor->can(Permission::UsersDisable->value) && ! $actor->is($user);

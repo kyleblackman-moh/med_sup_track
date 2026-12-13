@@ -179,15 +179,25 @@ it('does not offer "Query the Vendor" on a closed case', function () {
     expect(nsKeys(NextStep::for(nsCase(S::CLOSED, $actors), $actors['cmo'])))->toBe([]);
 });
 
-it('gives system_admin and the auditor no case page and no actions', function (string $who) {
+it('gives the auditor no case page and no actions', function () {
     $actors = nsActors();
     $case = nsCase(S::IN_REVIEW, $actors);
 
     // IT-ADMIN: no case work at all, so the whole case area is 404 (EnsureCaseAreaAccess), the list included.
-    $this->actingAs($actors[$who])->get(route('cases.index'))->assertNotFound();
-    $this->actingAs($actors[$who])->get(route('cases.show', $case))->assertNotFound();
-    expect(NextStep::for($case, $actors[$who])['actions'])->toBe([]);
-})->with(['system_admin', 'auditor']);
+    $this->actingAs($actors['auditor'])->get(route('cases.index'))->assertNotFound();
+    $this->actingAs($actors['auditor'])->get(route('cases.show', $case))->assertNotFound();
+    expect(NextStep::for($case, $actors['auditor'])['actions'])->toBe([]);
+});
+
+// Kyle, 2026-12-13: the Super Admin reads the case but acts on it only by acting as another user.
+it('shows system_admin the case page with no actions', function () {
+    $actors = nsActors();
+    $case = nsCase(S::IN_REVIEW, $actors);
+
+    $this->actingAs($actors['system_admin'])->get(route('cases.index'))->assertOk();
+    $this->actingAs($actors['system_admin'])->get(route('cases.show', $case))->assertOk();
+    expect(NextStep::for($case, $actors['system_admin'])['actions'])->toBe([]);
+});
 
 // 2. Destinations, labels and confirmations --------------------------------------
 

@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\MfaResetController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SystemHealthController;
 use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\Admin\UserSwitchController;
 use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\CaseQueryController;
 use App\Http\Controllers\CaseSendController;
@@ -236,6 +237,8 @@ Route::middleware(['auth', 'admin.console'])
                 Route::post('{user}/disable', 'disable')->name('disable');
                 Route::post('{user}/enable', 'enable')->name('enable');
                 Route::post('{user}/activation', 'resendActivation')->middleware('throttle:activation')->name('activation'); // SEC-1
+                // Kyle, 2026-12-13: act as this user (ICT Super Admin, users.switch).
+                Route::post('{user}/switch', [UserSwitchController::class, 'store'])->name('switch');
             });
         });
 
@@ -256,6 +259,10 @@ Route::middleware(['auth', 'admin.console'])
             Route::get('{auditLog}', 'show')->whereNumber('auditLog')->name('show');
         });
     });
+
+// Kyle, 2026-12-13: back from acting as another user. Outside the console:
+// the user being acted as usually has no console access. 404 when no switch is active.
+Route::middleware(['auth', 'throttle:20,1'])->delete('switch', [UserSwitchController::class, 'destroy'])->name('switch.leave');
 
 // IT-ADMIN Part 2: the audit log outside the admin console (audit.view, ICT only since Kyle, 2026-12-07; 404 otherwise).
 Route::middleware(['auth', 'throttle:60,1'])

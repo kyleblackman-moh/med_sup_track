@@ -3,6 +3,7 @@ import { AppSidebar } from '@/components/app-sidebar';
 import { AppSidebarHeader } from '@/components/app-sidebar-header';
 import { Breadcrumbs } from '@/components/breadcrumbs';
 import { NotificationBell } from '@/components/notification-bell';
+import { SwitchBanner } from '@/components/switch-banner';
 import { useIsDesktop } from '@/hooks/use-is-desktop';
 import { PageBellContext } from '@/hooks/use-page-bell';
 import { type BreadcrumbItem } from '@/types';
@@ -48,6 +49,7 @@ function Drawer({ children, breadcrumbs = [] }: LayoutProps) {
                     />
                     <div className="drawer-content flex min-w-0 flex-col">
                         <main id="main-content" tabIndex={-1} className="flex min-w-0 flex-1 flex-col outline-none">
+                            <SwitchBanner />
                             {/* Kyle, 2026-12-08: no top bar from lg; the breadcrumbs and the bell share the page's first row. */}
                             {(crumbs || bell) && (
                                 <div className="flex items-center justify-between gap-3 px-4 pt-4 text-xs capitalize lg:px-6 print:hidden">

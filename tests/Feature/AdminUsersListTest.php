@@ -160,7 +160,7 @@ it('shows one user on the detail page', function () {
 
     expect($user['name'])->toBe('Detail Person')
         ->and($user['role'])->toBe('CMO')
-        ->and($user['role_value'])->toBe('cmo')
+        ->and($user['role_values'])->toBe(['cmo'])
         ->and($user['organisation'])->toBe(mohOrg()->name)
         ->and($user['is_active'])->toBeTrue()
         ->and($user['disabled_on'])->toBeNull();

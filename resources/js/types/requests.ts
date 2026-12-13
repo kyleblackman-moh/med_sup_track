@@ -165,5 +165,6 @@ export interface VendorQuery {
     status_label: string;
     raised_on: string | null;
     can_reply: boolean;
-    messages: { id: string; from_label: string; body: string; sent_on: string | null }[];
+    /** `mine`: written by the vendor's organisation (Kyle, 2026-12-13: drawn apart from the Ministry's). */
+    messages: { id: string; from_label: string; body: string; sent_on: string | null; mine: boolean }[];
 }

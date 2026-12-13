@@ -111,55 +111,79 @@ final class UserAdministration
         });
     }
 
+    /** One role (the console command and older callers): changeRoles() with that role alone. */
+    public function changeRole(User $actor, User $user, Role $role, string $reason): void
+    {
+        $this->changeRoles($actor, $user, [$role], $reason);
+    }
+
     /**
-     * Give the user another role of the same kind (vendor or staff); the
-     * organisation is not changed. Their sessions end at once, so the new
-     * permissions apply from their next sign-in, and they get a security email.
-     * Nothing happens when the role is the one they have.
+     * Give the user these roles (Kyle, 2026-12-13: one or more, ticked in
+     * Admin > Users), all of the account's kind: a vendor account holds the
+     * vendor role alone, a staff account any staff roles. The organisation is
+     * not changed. Their sessions end at once, so the new permissions apply
+     * from their next sign-in, and they get a security email. Nothing happens
+     * when the roles are the ones they have.
+     *
+     * @param  list<Role>  $roles
      *
      * @throws ValidationException
      */
-    public function changeRole(User $actor, User $user, Role $role, string $reason): void
+    public function changeRoles(User $actor, User $user, array $roles, string $reason): void
     {
-        self::refuseSystemAdmin($actor, $role);
-        // Taking the role away from an ICT Super Admin (a holder of users.grant_admin) needs it too.
+        $roles = array_values(array_unique($roles, SORT_REGULAR));
+        if ($roles === []) {
+            throw ValidationException::withMessages(['roles' => 'Tick at least one role.']);
+        }
+
+        $current = $user->getRoleNames()->sort()->values()->all();
+        $wanted = array_map(fn (Role $r) => $r->value, $roles);
+        sort($wanted);
+
+        // Giving or taking away the ICT Super Admin role needs users.grant_admin.
+        if (in_array(Role::SystemAdmin->value, $wanted, true) !== in_array(Role::SystemAdmin->value, $current, true)) {
+            self::refuseSystemAdmin($actor, Role::SystemAdmin);
+        }
+        // Changing anything for an ICT Super Admin (a holder of users.grant_admin) needs it too.
         if ($user->can(Permission::UsersGrantAdmin->value)) {
             self::refuseSystemAdmin($actor, Role::SystemAdmin);
         }
 
-        if ($role->userType()->value !== $user->user_type) {
-            throw ValidationException::withMessages(['role' => $user->isVendor()
-                ? 'A vendor account can only have a vendor role.'
-                : 'A staff account can only have a staff role.']);
+        foreach ($roles as $role) {
+            if ($role->userType()->value !== $user->user_type) {
+                throw ValidationException::withMessages(['roles' => $user->isVendor()
+                    ? 'A vendor account can only have the vendor role.'
+                    : 'A staff account can only have staff roles.']);
+            }
         }
 
-        if ($user->getRoleNames()->all() === [$role->value]) {
+        if ($current === $wanted) {
             return;
         }
 
-        DB::transaction(function () use ($actor, $user, $role, $reason) {
-            if (! in_array(Permission::AdminAccess, $role->permissions(), true)) {
-                $this->guardLastAdmin($user, 'role', 'This is the last active account with access to the admin console. Give another account that access first.');
+        DB::transaction(function () use ($actor, $user, $roles, $wanted, $reason) {
+            $keepsAdmin = array_filter($roles, fn (Role $r) => in_array(Permission::AdminAccess, $r->permissions(), true)) !== [];
+            if (! $keepsAdmin) {
+                $this->guardLastAdmin($user, 'roles', 'This is the last active account with access to the admin console. Give another account that access first.');
             }
 
             $old = $user->roles()->get(['roles.id', 'roles.name']);
-            $new = SpatieRole::findByName($role->value, self::GUARD);
+            $new = SpatieRole::query()->where('guard_name', self::GUARD)->whereIn('name', $wanted)->get(['id', 'name']);
 
-            $user->syncRoles([$role->value]);
+            $user->syncRoles($wanted);
             $ended = SessionRevoker::revoke($user);
 
             Audit::record(AuditAction::UserRoleChanged, ['type' => 'user', 'id' => $user->id], null, [
                 'user_id' => $user->id,
-                // A user holds one role in practice; a list in case older data holds more.
-                'old_role_ids' => $old->pluck('id')->map(fn ($id) => (int) $id)->values()->all(),
-                'old_roles' => $old->pluck('name')->values()->all(),
-                'new_role_id' => (int) $new->id,
-                'new_role' => $role->value,
+                'old_role_ids' => $old->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all(),
+                'old_roles' => $old->pluck('name')->sort()->values()->all(),
+                'new_role_ids' => $new->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all(),
+                'new_roles' => $wanted,
                 'sessions_ended' => $ended,
                 ...AdminActionReason::store(AuditAction::UserRoleChanged->value, $actor, $user, $reason),
             ], $actor);
 
-            $user->notify(new AccountSecurityNotice($user->id, AccountSecurityNotice::ROLE_CHANGED, $role->value));
+            $user->notify(new AccountSecurityNotice($user->id, AccountSecurityNotice::ROLE_CHANGED, implode(',', $wanted)));
         });
     }
 

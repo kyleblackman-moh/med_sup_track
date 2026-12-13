@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\AssignRequestId;
+use App\Http\Middleware\BlockAccountChangesWhileSwitched;
 use App\Http\Middleware\ConfirmRecentPassword;
 use App\Http\Middleware\EnsureAccountActive;
 use App\Http\Middleware\EnsureAdminConsole;
@@ -46,6 +47,7 @@ return Application::configure(basePath: dirname(__DIR__))
             EnsureAccountActive::class, // ADMIN-1: a disabled account is signed out
             EnsurePasswordChanged::class,
             EnsureMfaEnrolled::class, // MFA-1: after the password change, before anything else
+            BlockAccountChangesWhileSwitched::class, // Kyle, 2026-12-13: a switched-in Super Admin leaves sign-in settings alone
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

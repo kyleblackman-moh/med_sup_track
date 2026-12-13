@@ -108,7 +108,7 @@ function expected10d(string $role, CaseStatus $status): string
 {
     return match (true) {
         $role === 'vendor' => 'forbidden',                                                   // route middleware
-        in_array($role, ['system_admin', 'auditor', 'legal_unassigned'], true) => 'notfound',  // cannot see it
+        in_array($role, ['auditor', 'legal_unassigned'], true) => 'notfound',  // cannot see it
         $status === CaseStatus::DRAFT => 'notfound',                                          // staff never see drafts
         $role !== 'ps_office' => 'forbidden',                                                 // no nonobjection.grant
         $status->isTerminal() => 'forbidden',                                                 // act() refuses terminal cases

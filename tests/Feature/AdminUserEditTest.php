@@ -54,7 +54,7 @@ it('changes a staff user to another staff role, with a reason', function () {
     $user = caseUser(Role::Technocrat);
 
     $this->actingAs(caseUser(Role::SystemAdmin))
-        ->put(route('admin.users.role', $user), ['role' => 'cab_officer', 'reason' => 'Moved to Cost and Budgeting (ticket 42).'])
+        ->put(route('admin.users.role', $user), ['roles' => ['cab_officer'], 'reason' => 'Moved to Cost and Budgeting (ticket 42).'])
         ->assertRedirect(route('admin.users.show', $user))
         ->assertSessionHas('success', fn ($m) => str_starts_with($m, 'Role saved.'));
 
@@ -66,8 +66,8 @@ it('requires a reason to change a role, disable or enable', function () {
     $user = caseUser(Role::Technocrat);
     $disabled = caseUser(Role::Cmo, ['status' => User::STATUS_DISABLED]);
 
-    $this->actingAs($admin)->put(route('admin.users.role', $user), ['role' => 'cab_officer'])->assertSessionHasErrors(['reason' => 'Enter the reason.']);
-    $this->put(route('admin.users.role', $user), ['role' => 'cab_officer', 'reason' => '   '])->assertSessionHasErrors('reason');
+    $this->actingAs($admin)->put(route('admin.users.role', $user), ['roles' => ['cab_officer']])->assertSessionHasErrors(['reason' => 'Enter the reason.']);
+    $this->put(route('admin.users.role', $user), ['roles' => ['cab_officer'], 'reason' => '   '])->assertSessionHasErrors('reason');
     $this->post(route('admin.users.disable', $user))->assertSessionHasErrors('reason');
     $this->post(route('admin.users.enable', $disabled))->assertSessionHasErrors('reason');
     $this->post(route('admin.users.disable', $user), ['reason' => str_repeat('x', 1001)])->assertSessionHasErrors('reason');
@@ -83,7 +83,7 @@ it('ends the user\'s sessions and emails them when their role changes', function
     $session = sessionRowFor($user);
 
     $this->actingAs(caseUser(Role::SystemAdmin))
-        ->put(route('admin.users.role', $user), ['role' => 'cab_officer', 'reason' => 'Reassigned.']);
+        ->put(route('admin.users.role', $user), ['roles' => ['cab_officer'], 'reason' => 'Reassigned.']);
 
     expect(DB::table('sessions')->where('id', $session)->exists())->toBeFalse()
         ->and($user->fresh()->remember_token)->not->toBe($oldToken);
@@ -97,7 +97,7 @@ it('takes the old permissions away at once', function () {
     expect($user->can('case.view_all'))->toBeTrue();
 
     $this->actingAs(caseUser(Role::SystemAdmin))
-        ->put(route('admin.users.role', $user), ['role' => 'cab_officer', 'reason' => 'No longer in the CMO\'s office.']);
+        ->put(route('admin.users.role', $user), ['roles' => ['cab_officer'], 'reason' => 'No longer in the CMO\'s office.']);
 
     // The next request loads the user afresh, as a real one does.
     Auth::forgetGuards();
@@ -114,12 +114,12 @@ it('lets the ICT Super Admin give and remove the ICT Super Admin role', function
     expect(collect($options)->pluck('value'))->toContain('system_admin');
 
     $this->actingAs($admin)
-        ->put(route('admin.users.role', $user), ['role' => 'system_admin', 'reason' => 'Joined ICT.'])
+        ->put(route('admin.users.role', $user), ['roles' => ['system_admin'], 'reason' => 'Joined ICT.'])
         ->assertSessionDoesntHaveErrors();
     expect($user->fresh()->getRoleNames()->all())->toBe(['system_admin']);
 
     $this->actingAs($admin)
-        ->put(route('admin.users.role', $user->fresh()), ['role' => 'technocrat', 'reason' => 'Back to Technocrats.'])
+        ->put(route('admin.users.role', $user->fresh()), ['roles' => ['technocrat'], 'reason' => 'Back to Technocrats.'])
         ->assertSessionDoesntHaveErrors();
     expect($user->fresh()->getRoleNames()->all())->toBe(['technocrat']);
 });
@@ -129,8 +129,8 @@ it('keeps the role and organisation pairing when changing a role', function (Clo
     $before = $user->getRoleNames()->all();
 
     $this->actingAs(caseUser(Role::SystemAdmin))
-        ->put(route('admin.users.role', $user), ['role' => $role, 'reason' => 'Pairing.'])
-        ->assertSessionHasErrors('role');
+        ->put(route('admin.users.role', $user), ['roles' => [$role], 'reason' => 'Pairing.'])
+        ->assertSessionHasErrors('roles.0');
 
     expect($user->fresh()->getRoleNames()->all())->toBe($before);
 })->with([
@@ -267,9 +267,9 @@ it('sends the detail page the actions the admin may take', function () {
     $disabled = pageProps($this->actingAs($admin)->get(route('admin.users.show', caseUser(Role::Cmo, ['status' => User::STATUS_DISABLED]))))['abilities'];
     $pending = pageProps($this->actingAs($admin)->get(route('admin.users.show', pendingUser())))['abilities'];
 
-    expect($active)->toBe(['change_role' => true, 'update_details' => true, 'disable' => true, 'enable' => false, 'resend_activation' => false, 'mfa_reset' => true])
-        ->and($disabled)->toBe(['change_role' => true, 'update_details' => true, 'disable' => false, 'enable' => true, 'resend_activation' => false, 'mfa_reset' => true])
-        ->and($pending)->toBe(['change_role' => true, 'update_details' => true, 'disable' => true, 'enable' => false, 'resend_activation' => true, 'mfa_reset' => true]);
+    expect($active)->toBe(['change_role' => true, 'update_details' => true, 'disable' => true, 'enable' => false, 'resend_activation' => false, 'mfa_reset' => true, 'switch_to' => true])
+        ->and($disabled)->toBe(['change_role' => true, 'update_details' => true, 'disable' => false, 'enable' => true, 'resend_activation' => false, 'mfa_reset' => true, 'switch_to' => false])
+        ->and($pending)->toBe(['change_role' => true, 'update_details' => true, 'disable' => true, 'enable' => false, 'resend_activation' => true, 'mfa_reset' => true, 'switch_to' => false]);
 });
 
 it('answers 404 for an action on a user that does not exist', function () {
@@ -289,7 +289,7 @@ it('asks for the password again before any admin action, and changes nothing', f
         ->and($target->hasMfa())->toBeTrue();
 })->with([
     'detail page' => [fn (User $t) => test()->get(route('admin.users.show', $t))],
-    'change role' => [fn (User $t) => test()->put(route('admin.users.role', $t), ['role' => 'cab_officer', 'reason' => 'x'])],
+    'change role' => [fn (User $t) => test()->put(route('admin.users.role', $t), ['roles' => ['cab_officer'], 'reason' => 'x'])],
     'disable' => [fn (User $t) => test()->post(route('admin.users.disable', $t), ['reason' => 'x'])],
     'enable' => [fn (User $t) => test()->post(route('admin.users.enable', $t), ['reason' => 'x'])],
     'resend activation' => [fn (User $t) => test()->post(route('admin.users.activation', $t))],

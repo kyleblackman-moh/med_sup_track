@@ -15,7 +15,7 @@ export interface AdminUserRow {
 
 /** The detail page (UserView::detail). */
 export interface AdminUserDetail extends AdminUserRow {
-    role_value: string | null;
+    role_values: string[];
     is_active: boolean;
     created_on: string;
     disabled_on: string | null;

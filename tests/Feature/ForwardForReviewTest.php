@@ -136,7 +136,7 @@ function expectedForward(string $role, CaseStatus $status): string
 {
     return match (true) {
         $role === 'vendor' => 'forbidden',                                  // route middleware
-        in_array($role, ['system_admin', 'auditor'], true) => 'notfound', // never see a case
+        $role === 'auditor' => 'notfound',                                   // never sees a case (the Super Admin reads them: forbidden below)
         $status === CaseStatus::DRAFT => 'notfound',                         // staff never see drafts
         $role !== 'cmo' => 'forbidden',                                      // no case.route_to_review
         $status->isTerminal() => 'forbidden',                                // act() refuses terminal cases

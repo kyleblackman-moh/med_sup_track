@@ -54,7 +54,7 @@ function actorFor9b(string $role, ProcurementCase $case): User
     }
 
     $user = caseUser($role);
-    // system_admin and auditor never hold assignments, so they see no case at all.
+    // The auditor never holds assignments, so it sees no case; system_admin reads every case but does no case work.
     if (in_array($role, ['technocrat', 'cab_officer', 'legal_officer'], true)) {
         assign($case, $role, $user);
     }
@@ -114,7 +114,7 @@ function expectedHardcopy(string $role, CaseStatus $status): string
 {
     return match (true) {
         $role === 'vendor' => 'forbidden',
-        in_array($role, ['system_admin', 'auditor'], true) => 'notfound',
+        $role === 'auditor' => 'notfound', // Kyle, 2026-12-13: the Super Admin sees the case (view_all), so it falls through to forbidden
         $status === CaseStatus::DRAFT => 'notfound',
         ! in_array($role, ['cmo', 'cmo_registry'], true) => 'forbidden', // no hardcopy.confirm
         $status->isTerminal() => 'forbidden',

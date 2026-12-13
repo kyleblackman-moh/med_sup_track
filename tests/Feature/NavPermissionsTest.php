@@ -25,8 +25,9 @@ it('grants the sidebar permissions to the roles that could open each page', func
 
     expect($holders)->toEqualCanonicalizing($roles);
 })->with([
-    'cases.list' => [Permission::CasesList, NAV_STAFF_CASE_ROLES],
-    'analytics.view' => [Permission::AnalyticsView, ['cmo', 'ps_office']],
+    // Kyle, 2026-12-13: the Super Admin reads every case and Analytics.
+    'cases.list' => [Permission::CasesList, [...NAV_STAFF_CASE_ROLES, 'system_admin']],
+    'analytics.view' => [Permission::AnalyticsView, ['cmo', 'ps_office', 'system_admin']],
     'audit.view' => [Permission::AuditView, ['system_admin']], // Kyle, 2026-12-07: ICT only
     'users.view' => [Permission::UsersView, ['system_admin']],
     'system.health.view' => [Permission::SystemHealthView, ['system_admin']],

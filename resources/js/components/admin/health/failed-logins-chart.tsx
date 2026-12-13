@@ -1,58 +1,44 @@
 import { type FailedLoginDay } from '@/components/admin/health/types';
-import { prefersReducedMotion, useMounted } from '@/components/dashboard/motion';
+import { axes, baseOptions, ChartCanvas, DataTableSummary, type Config, type Ink } from '@/components/analytics/chart-canvas';
 import { EmptyState } from '@/components/ui/empty-state';
-import type { ApexOptions } from 'apexcharts';
 import { ChartColumn } from 'lucide-react';
-import { lazy, Suspense, useMemo } from 'react';
-
-/** ApexCharts touches `window` on import: client only, after mount (as on Analytics). */
-const ApexChart = lazy(() => import('react-apexcharts'));
-
-/** A daisyUI theme colour as the browser resolved it (SVG attributes cannot take var()). */
-function token(name: string): string {
-    try {
-        const value = getComputedStyle(document.documentElement).getPropertyValue(`--color-${name}`).trim();
-        return value || `var(--color-${name})`;
-    } catch {
-        return `var(--color-${name})`;
-    }
-}
+import { useCallback } from 'react';
 
 /**
  * IT-ADMIN Part 3: failed sign-ins per Port of Spain day over the last 14
- * days (the server sends every day, zero included). One series, the
- * base-content token; the numbers are also in a visually hidden list.
+ * days (the server sends every day, zero included). One series. Kyle,
+ * 2026-12-13: drawn with Chart.js like the Analytics page (was ApexCharts);
+ * the numbers are also in a visually hidden table.
  */
 export function FailedLoginsChart({ days }: { days: FailedLoginDay[] }) {
-    const mounted = useMounted();
     const total = days.reduce((sum, d) => sum + d.count, 0);
     const peak = days.reduce<FailedLoginDay | null>((top, d) => (top === null || d.count > top.count ? d : top), null);
     const first = days[0]?.label;
     const last = days[days.length - 1]?.label;
 
-    const options = useMemo<ApexOptions>(() => {
-        if (!mounted || total === 0) return {};
-        return {
-            chart: {
-                toolbar: { show: false },
-                zoom: { enabled: false },
-                fontFamily: 'inherit',
-                foreColor: token('base-content'),
-                parentHeightOffset: 0,
-                animations: { enabled: !prefersReducedMotion(), speed: 400 },
-            },
-            colors: [token('base-content')],
-            plotOptions: { bar: { borderRadius: 3, columnWidth: '55%' } },
-            dataLabels: { enabled: false },
-            grid: { borderColor: token('base-300'), strokeDashArray: 4 },
-            xaxis: { categories: days.map((d) => d.label), axisBorder: { show: false }, axisTicks: { show: false } },
-            yaxis: { min: 0, forceNiceScale: true, labels: { formatter: (v: number) => String(Math.round(v)) } },
-            tooltip: { y: { formatter: (v: number) => `${v} failed sign-in${v === 1 ? '' : 's'}` } },
-            legend: { show: false },
-        };
-    }, [mounted, total, days]);
-
-    const skeleton = <div className="skeleton h-60 w-full" />;
+    const build = useCallback(
+        (ink: Ink): Config => {
+            const options = baseOptions(ink);
+            return {
+                type: 'bar',
+                data: {
+                    labels: days.map((d) => d.label),
+                    datasets: [
+                        {
+                            label: 'Failed sign-ins',
+                            data: days.map((d) => d.count),
+                            backgroundColor: ink('primary'),
+                            hoverBackgroundColor: ink('primary', 0.8),
+                            borderRadius: 4,
+                            maxBarThickness: 28,
+                        },
+                    ],
+                },
+                options: { ...options, interaction: { mode: 'index', intersect: false }, scales: axes(ink) },
+            };
+        },
+        [days],
+    );
 
     return (
         <section aria-labelledby="failed-logins-heading" className="card bg-base-100 border-base-300 min-w-0 border shadow-xs">
@@ -87,27 +73,12 @@ export function FailedLoginsChart({ days }: { days: FailedLoginDay[] }) {
                     <EmptyState message="No failed sign-ins in the last 14 days." />
                 ) : (
                     <>
-                        <div role="img" aria-label={`Bar chart: ${total} failed sign-ins from ${first} to ${last}.`} className="min-h-60 min-w-0">
-                            {mounted ? (
-                                <Suspense fallback={skeleton}>
-                                    <ApexChart
-                                        type="bar"
-                                        height={240}
-                                        options={options}
-                                        series={[{ name: 'Failed sign-ins', data: days.map((d) => d.count) }]}
-                                    />
-                                </Suspense>
-                            ) : (
-                                skeleton
-                            )}
-                        </div>
-                        <ul className="sr-only" aria-label="Failed sign-ins per day">
-                            {days.map((d) => (
-                                <li key={d.date}>
-                                    {d.label}: {d.count}
-                                </li>
-                            ))}
-                        </ul>
+                        <ChartCanvas label={`Bar chart: ${total} failed sign-ins from ${first} to ${last}.`} className="h-60" build={build} />
+                        <DataTableSummary
+                            caption="Failed sign-ins per day"
+                            headers={['Day', 'Failed sign-ins']}
+                            rows={days.map((d) => [d.label, d.count])}
+                        />
                     </>
                 )}
             </div>
