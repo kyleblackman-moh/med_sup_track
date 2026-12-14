@@ -58,6 +58,20 @@ export const NO_USER_FILTERS: AdminUserFilters = { q: '', type: '', org: '', rol
 /** A role option; `vendor` = the role belongs to a vendor organisation (the server validates the pairing). */
 export type RoleOption = { value: string; label: string; vendor: boolean; description: string };
 
+/** Kyle, 2026-12-13: the Users list header pills (every account, not the filtered page). */
+export interface AdminUserSummary {
+    accounts: number;
+    mfa_missing: number;
+}
+
+/** Kyle, 2026-12-13: the Users list's Manage drawer (UserController::managed). */
+export interface ManagedUser {
+    user: AdminUserDetail;
+    role_options: RoleOption[];
+    change_role: boolean;
+    reason_max: number;
+}
+
 export interface AdminUserOptions {
     types: OptionList;
     organisations: OptionList;

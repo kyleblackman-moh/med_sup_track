@@ -37,11 +37,25 @@ export interface AuditSeal {
     tone: HealthTone;
 }
 
-/** One Port of Spain day, oldest first, today last. */
+/** One Port of Spain day, oldest first, today last. count is failed sign-ins; success the successful ones. */
 export interface FailedLoginDay {
     date: string;
     label: string;
     count: number;
+    success: number;
+}
+
+/** Kyle, 2026-12-13 (Failures & Users): the summary cards and the User Tracking doughnut. */
+export interface HealthTracking {
+    accounts: number;
+    active_total: number;
+    active_7d: number;
+    quiet: number;
+    mfa_missing: number;
+    failures_24h: number;
+    mfa_href: string;
+    active_href: string;
+    failures_href: string;
 }
 
 /** FailedJobView::row: the job and exception class only; failed_at is already Port of Spain. */

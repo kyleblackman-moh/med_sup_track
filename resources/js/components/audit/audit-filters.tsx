@@ -1,6 +1,6 @@
 import { type AuditFilters, type AuditOptions, EMPTY_FILTERS } from '@/components/audit/types';
 import { DatePicker } from '@/components/ui/date-picker';
-import { CalendarRange, CircleAlert, Filter, Search, X } from 'lucide-react';
+import { CircleAlert, Filter, Search, X } from 'lucide-react';
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
 
 const LABEL = 'label text-base-content text-sm font-medium capitalize';
@@ -157,41 +157,35 @@ export function AuditFiltersForm({ filters, options, errors, onApply }: Props) {
                     </select>
                 </fieldset>
 
-                <fieldset className="fieldset py-0 sm:col-span-2">
-                    <legend className="fieldset-legend text-sm capitalize">
-                        <CalendarRange className="size-4" aria-hidden="true" />
-                        Date Range (Port of Spain)
-                    </legend>
-                    <div className="grid grid-cols-2 gap-3">
-                        <div className="grid gap-1">
-                            <label className={LABEL} htmlFor="audit-from">
-                                From
-                            </label>
-                            <DatePicker
-                                id="audit-from"
-                                size="sm"
-                                placeholder="Any date"
-                                value={draft.from}
-                                max={draft.to || undefined}
-                                onChange={(next) => set('from', next)}
-                                invalid={Boolean(invalid('from'))}
-                            />
-                        </div>
-                        <div className="grid gap-1">
-                            <label className={LABEL} htmlFor="audit-to">
-                                To
-                            </label>
-                            <DatePicker
-                                id="audit-to"
-                                size="sm"
-                                placeholder="Any date"
-                                value={draft.to}
-                                min={draft.from || undefined}
-                                onChange={(next) => set('to', next)}
-                                invalid={Boolean(invalid('to'))}
-                            />
-                        </div>
-                    </div>
+                {/* Kyle, 2026-12-13: the second row shares one baseline: From, To, Outcome, then the buttons. */}
+                <fieldset className="fieldset py-0">
+                    <label className={LABEL} htmlFor="audit-from">
+                        From Date
+                    </label>
+                    <DatePicker
+                        id="audit-from"
+                        size="sm"
+                        placeholder="Any date"
+                        value={draft.from}
+                        max={draft.to || undefined}
+                        onChange={(next) => set('from', next)}
+                        invalid={Boolean(invalid('from'))}
+                    />
+                </fieldset>
+
+                <fieldset className="fieldset py-0">
+                    <label className={LABEL} htmlFor="audit-to">
+                        To Date
+                    </label>
+                    <DatePicker
+                        id="audit-to"
+                        size="sm"
+                        placeholder="Any date"
+                        value={draft.to}
+                        min={draft.from || undefined}
+                        onChange={(next) => set('to', next)}
+                        invalid={Boolean(invalid('to'))}
+                    />
                 </fieldset>
 
                 <fieldset className="fieldset py-0">
@@ -213,19 +207,22 @@ export function AuditFiltersForm({ filters, options, errors, onApply }: Props) {
                         ))}
                     </select>
                 </fieldset>
-            </div>
 
-            <div className="flex flex-wrap justify-end gap-2">
-                {(hasActiveAuditFilters(filters) || hasActiveAuditFilters(draft)) && (
-                    <button type="button" className="btn btn-ghost btn-sm capitalize" onClick={() => onApply(EMPTY_FILTERS)}>
+                <div className="flex items-end gap-2">
+                    <button
+                        type="button"
+                        className="btn btn-ghost btn-sm flex-1 capitalize"
+                        disabled={!hasActiveAuditFilters(filters) && !hasActiveAuditFilters(draft)}
+                        onClick={() => onApply(EMPTY_FILTERS)}
+                    >
                         <X className="size-4" aria-hidden="true" />
-                        Clear Filters
+                        Clear
                     </button>
-                )}
-                <button type="submit" className="btn btn-primary btn-sm capitalize">
-                    <Filter className="size-4" aria-hidden="true" />
-                    Apply Filters
-                </button>
+                    <button type="submit" className="btn btn-primary btn-sm flex-1 capitalize">
+                        <Filter className="size-4" aria-hidden="true" />
+                        Apply Filters
+                    </button>
+                </div>
             </div>
         </form>
     );

@@ -64,6 +64,8 @@ it('shows the IT health page to the System Admin', function () {
         ->assertInertia(fn ($page) => $page->component('admin/health', false)
             ->has('users', 5)->has('security', 4)->has('operations', 6)
             ->has('failed_logins_by_day', 14)
+            ->has('watchlist', 4)
+            ->has('tracking.active_7d')->has('tracking.quiet')->has('tracking.mfa_missing')->has('tracking.failures_24h')
             ->where('audit_seal.label', 'Not configured')
             ->where('clamav.status', 'not_used'));
 });
@@ -324,4 +326,20 @@ it('ignores a failed job that is not an email', function () {
     event(new JobFailed('database', $job, new RuntimeException('x')));
 
     expect(DB::table('audit_logs')->where('id', '>', $this->auditStart)->where('action', 'mail.send_failed')->count())->toBe(0);
+});
+
+// Kyle, 2026-12-13: the Sign-Ins & Failures chart counts successful sign-ins beside the failed ones.
+it('charts successful sign-ins per day beside the failed ones', function () {
+    $before = collect(SystemHealth::compute()['failed_logins_by_day'])->keyBy('date');
+    $today = CarbonImmutable::now('America/Port_of_Spain');
+
+    healthAudit('auth.login.success', $today->startOfDay()->addHour());
+    healthAudit('auth.login.success', $today->startOfDay()->addHours(2));
+    healthAudit('auth.login.failed', $today->startOfDay()->addHours(3));
+
+    $after = collect(SystemHealth::compute()['failed_logins_by_day'])->keyBy('date');
+    $key = $today->format('Y-m-d');
+
+    expect($after[$key]['success'] - $before[$key]['success'])->toBe(2)
+        ->and($after[$key]['count'] - $before[$key]['count'])->toBe(1);
 });

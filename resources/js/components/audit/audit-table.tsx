@@ -12,16 +12,21 @@ interface Props {
 
 const SKELETON_ROWS = 8;
 
-function ActorCell({ actor }: { actor: string }) {
-    const service = actor === 'System' || actor === 'Anonymous';
+/** Kyle, 2026-12-13: bold name, the email in mono under it, and who acted as them. */
+function ActorCell({ row }: { row: AuditRow }) {
+    const service = row.actor_email === null;
     return (
-        <span className="inline-flex min-w-0 items-center gap-1.5">
+        <span className="flex min-w-0 items-start gap-2">
             {service ? (
-                <Server className="size-3.5 shrink-0 opacity-60" aria-hidden="true" />
+                <Server className="mt-0.5 size-3.5 shrink-0 opacity-60" aria-hidden="true" />
             ) : (
-                <UserRound className="size-3.5 shrink-0 opacity-60" aria-hidden="true" />
+                <UserRound className="mt-0.5 size-3.5 shrink-0 opacity-60" aria-hidden="true" />
             )}
-            <span className="break-all">{actor}</span>
+            <span className="min-w-0">
+                <span className="block font-semibold">{row.actor_name}</span>
+                {row.actor_email && <span className="text-base-content/70 block font-mono text-xs break-all">{row.actor_email}</span>}
+                {row.acting_by && <span className="text-base-content/70 text-helper block">Done by {row.acting_by}, acting as them</span>}
+            </span>
         </span>
     );
 }
@@ -103,18 +108,22 @@ export function AuditTable({ rows, loading, filtersActive, onOpen, onClearFilter
                               </tr>
                           ))
                         : rows.map((row) => (
-                              <tr key={row.id} className="hover:bg-base-200 align-top">
+                              <tr key={row.id} className="hover:bg-base-200 cursor-pointer align-top" onClick={() => onOpen(row)}>
                                   <td className="font-mono text-xs whitespace-nowrap tabular-nums">{row.occurred_at}</td>
                                   <td className="min-w-48">
-                                      <ActorCell actor={row.actor} />
+                                      <ActorCell row={row} />
                                   </td>
                                   <td className="min-w-40">
                                       {row.description && <span className="block text-sm font-medium capitalize">{row.description}</span>}
                                       <span className="block font-mono text-xs">{row.action}</span>
                                       <span className="text-base-content/70 text-helper">{row.category}</span>
                                   </td>
-                                  <td className="font-mono text-xs whitespace-nowrap">
-                                      {row.case_reference ?? <span className="text-base-content/50">—</span>}
+                                  <td className="whitespace-nowrap">
+                                      {row.case_reference ? (
+                                          <span className="badge badge-ghost badge-sm font-mono">{row.case_reference}</span>
+                                      ) : (
+                                          <span className="text-base-content/50">—</span>
+                                      )}
                                   </td>
                                   <td>
                                       <OutcomeBadge row={row} />
@@ -123,8 +132,11 @@ export function AuditTable({ rows, loading, filtersActive, onOpen, onClearFilter
                                   <td className="text-end">
                                       <button
                                           type="button"
-                                          className="btn btn-ghost btn-xs capitalize"
-                                          onClick={() => onOpen(row)}
+                                          className="btn btn-ghost btn-sm capitalize"
+                                          onClick={(e) => {
+                                              e.stopPropagation();
+                                              onOpen(row);
+                                          }}
                                           aria-label={`View details of ${row.action} at ${row.occurred_at}`}
                                       >
                                           Details

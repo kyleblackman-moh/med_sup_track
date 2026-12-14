@@ -292,3 +292,13 @@ it('sends the create form the roles with the vendor flag and only active vendor 
         ->and($orgIds)->not->toContain(mohOrg()->id)
         ->and(collect($options['roles'])->where('vendor', true)->pluck('value')->all())->toBe(['vendor_applicant']);
 });
+
+// Kyle, 2026-12-13: the New User rail reads the invite expiry from config and previews each role's access.
+it('sends the invite expiry from config and each role\'s permission labels to New User', function () {
+    config(['admin.activation.expire_hours' => 36]);
+
+    $this->actingAs(caseUser(Role::SystemAdmin))->get(route('admin.users.create'))->assertOk()
+        ->assertInertia(fn ($page) => $page->where('onboarding.link_hours', 36)
+            ->where('can_list', true)
+            ->has('options.roles.0.access'));
+});

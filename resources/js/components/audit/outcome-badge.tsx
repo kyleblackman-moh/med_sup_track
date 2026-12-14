@@ -9,7 +9,7 @@ export function OutcomeBadge({ row }: { row: Pick<AuditRow, 'outcome_label' | 'o
             {row.outcome_label}
         </span>
     ) : (
-        <span className="badge badge-ghost badge-sm whitespace-nowrap">
+        <span className="badge badge-soft badge-success badge-sm whitespace-nowrap">
             <ShieldCheck className="size-3.5" aria-hidden="true" />
             {row.outcome_label}
         </span>

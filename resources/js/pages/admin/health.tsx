@@ -1,5 +1,5 @@
-import { FailedLoginsChart } from '@/components/admin/health/failed-logins-chart';
-import { CheckTile, HealthGroup } from '@/components/admin/health/health-cards';
+import { SignInsChart } from '@/components/admin/health/failed-logins-chart';
+import { CheckTile, ToneBadge } from '@/components/admin/health/health-cards';
 import {
     type AuditSeal,
     type ClamavCheck,
@@ -7,7 +7,9 @@ import {
     type FailedJob,
     type FailedLoginDay,
     type HealthCard,
+    type HealthTracking,
 } from '@/components/admin/health/types';
+import { UserTracking } from '@/components/admin/health/user-tracking';
 import { FailedJobsTable } from '@/components/admin/jobs/failed-jobs-table';
 import { RISE } from '@/components/dashboard/motion';
 import { PageHeader } from '@/components/page-header';
@@ -16,7 +18,7 @@ import { DataTableCard } from '@/components/ui/data-table';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link } from '@inertiajs/react';
-import { ArrowRight, CircleAlert, Cog, HardDrive, ListX, ShieldAlert, ShieldCheck, Stamp, TriangleAlert, Users } from 'lucide-react';
+import { ArrowRight, CircleAlert, HardDrive, ListX, LogIn, ShieldAlert, ShieldCheck, Stamp, TriangleAlert, Users } from 'lucide-react';
 
 interface Props {
     /** Already Port of Spain ("22 Nov 2026, 9:14 am"); the numbers are cached up to 60 seconds. */
@@ -28,6 +30,8 @@ interface Props {
     disk: DiskCheck;
     audit_seal: AuditSeal;
     failed_logins_by_day: FailedLoginDay[];
+    tracking: HealthTracking;
+    watchlist: HealthCard[];
     failed_jobs: FailedJob[];
     abilities: { retry_jobs: boolean };
 }
@@ -55,8 +59,14 @@ export default function AdminHealth(props: Props) {
         audit_seal: seal,
         failed_logins_by_day: days,
         failed_jobs: jobs,
+        tracking,
+        watchlist,
     } = props;
-    const breadcrumbs: BreadcrumbItem[] = [{ title: 'IT Health', href: route('admin.dashboard') }];
+    const breadcrumbs: BreadcrumbItem[] = [
+        { title: 'IT Admin', href: route('admin.dashboard') },
+        { title: 'IT Health', href: route('admin.dashboard') },
+    ];
+    const activePercent = tracking.active_total === 0 ? 0 : Math.round((tracking.active_7d / tracking.active_total) * 100);
 
     const flagged = [...security, ...users, ...operations].filter((c) => c.tone === 'warning' || c.tone === 'error');
     const checks = [
@@ -123,38 +133,102 @@ export default function AdminHealth(props: Props) {
                     )}
                 </div>
 
+                {/* Kyle, 2026-12-13 (Failures & Users): three summary cards in one even row. */}
                 <div className={RISE[2]}>
-                    <div className="space-y-6">
-                        <HealthGroup
-                            id="health-security"
-                            title="Security"
-                            description="The last 24 hours, against the daily average of the 7 days before."
-                            icon={ShieldAlert}
-                            cards={security}
-                        />
+                    <div className="grid min-w-0 gap-4 sm:grid-cols-3">
+                        <div className="stats bg-base-100 border-base-300 min-w-0 border">
+                            <div className="stat min-w-0 px-5 py-4">
+                                <div className="stat-figure text-warning">
+                                    <ShieldAlert className="size-6" aria-hidden="true" />
+                                </div>
+                                <div className="stat-title text-sm capitalize">MFA Gap</div>
+                                <div className="stat-value text-3xl tabular-nums">{tracking.mfa_missing}</div>
+                                <div className="stat-desc flex flex-wrap items-center gap-2 whitespace-normal">
+                                    <span className="capitalize">
+                                        Of {tracking.active_total} Active {tracking.active_total === 1 ? 'Account' : 'Accounts'}
+                                    </span>
+                                    <Link href={tracking.mfa_href} className="link link-primary capitalize">
+                                        Review Users
+                                    </Link>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="stats bg-base-100 border-base-300 min-w-0 border">
+                            <div className="stat min-w-0 px-5 py-4">
+                                <div className="stat-figure text-primary">
+                                    <Users className="size-6" aria-hidden="true" />
+                                </div>
+                                <div className="stat-title text-sm capitalize">Active Users (7d)</div>
+                                <div className="stat-value text-3xl tabular-nums">
+                                    {tracking.active_7d}
+                                    <span className="text-base-content/60 text-lg font-normal"> / {tracking.active_total}</span>
+                                </div>
+                                <div className="stat-desc grid gap-1">
+                                    <progress
+                                        className="progress progress-primary w-full"
+                                        value={activePercent}
+                                        max={100}
+                                        aria-label={`${activePercent}% of active accounts signed in during the last 7 days`}
+                                    />
+                                    <Link href={tracking.active_href} className="link link-hover tabular-nums">
+                                        {activePercent}% signed in this week
+                                    </Link>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="stats bg-base-100 border-base-300 min-w-0 border">
+                            <div className="stat min-w-0 px-5 py-4">
+                                <div className="stat-figure text-error">
+                                    <LogIn className="size-6" aria-hidden="true" />
+                                </div>
+                                <div className="stat-title text-sm capitalize">Failures (Last 24h)</div>
+                                <div className="stat-value text-3xl tabular-nums">{tracking.failures_24h}</div>
+                                <div className="stat-desc">
+                                    <Link href={tracking.failures_href} className="link link-hover">
+                                        Failed sign-ins in the audit log
+                                    </Link>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div className={RISE[2]}>
+                    <div className="grid min-w-0 gap-4 lg:grid-cols-3">
+                        <div className="min-w-0 lg:col-span-2">
+                            <SignInsChart days={days} />
+                        </div>
+                        <UserTracking tracking={tracking} />
+                    </div>
+                </div>
+                <div className={RISE[2]}>
+                    <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2">
+                        <section aria-labelledby="watchlist-heading" className="card bg-base-100 border-base-300 min-w-0 border">
+                            <div className="card-body gap-2 p-4 sm:p-6">
+                                <h2 id="watchlist-heading" className="flex items-center gap-2 text-base font-semibold capitalize">
+                                    <TriangleAlert className="text-base-content/50 size-4" aria-hidden="true" />
+                                    Failure Watchlist
+                                </h2>
+                                <p className="text-base-content/70 text-helper">
+                                    Queue and email over 7 days; uploads over 7 days; access over 24 hours.
+                                </p>
+                                <ul className="divide-base-300 divide-y">
+                                    {watchlist.map((w) => (
+                                        <li key={w.key} className="flex items-center gap-3 py-2.5">
+                                            <span className="grow text-sm font-medium capitalize">{w.label}</span>
+                                            <ToneBadge tone={w.tone} />
+                                            <span className="w-10 text-right font-semibold tabular-nums">{w.value ?? '—'}</span>
+                                            {w.href && (
+                                                <Link href={w.href} className="btn btn-ghost btn-xs" aria-label={`Open ${w.label}`}>
+                                                    <ArrowRight className="size-3.5" aria-hidden="true" />
+                                                </Link>
+                                            )}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        </section>
 
-                        <HealthGroup
-                            id="health-users"
-                            title="Users"
-                            description="Accounts by state. Each number opens the filtered Users list."
-                            icon={Users}
-                            cards={users}
-                        />
-
-                        <HealthGroup
-                            id="health-operations"
-                            title="Operations"
-                            description="Queues, email, uploads and the checks the system depends on."
-                            icon={Cog}
-                            cards={operations}
-                        >
-                            <CheckTile
-                                label="Virus Scanner (ClamAV)"
-                                value={clamav.label}
-                                detail={clamav.host ? `Checked ${clamav.host} with a ping.` : 'Uploads are checked by the development scanner.'}
-                                tone={clamav.tone}
-                                icon={ShieldCheck}
-                            />
+                        <div className="grid min-w-0 gap-4">
                             <CheckTile
                                 label="Documents Disk"
                                 value={diskValue(disk)}
@@ -168,34 +242,24 @@ export default function AdminHealth(props: Props) {
                                 tone={disk.tone}
                                 icon={HardDrive}
                             />
-                        </HealthGroup>
-
-                        <section aria-labelledby="health-audit" className="min-w-0 space-y-3">
-                            <div>
-                                <h2 id="health-audit" className="flex items-center gap-2 text-base font-semibold capitalize">
-                                    <Stamp className="text-base-content/50 size-4" aria-hidden="true" />
-                                    Audit Seal
-                                </h2>
-                                <p className="text-base-content/70 text-helper">Whether the audit log is sealed against later changes.</p>
-                            </div>
-                            <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                                <CheckTile
-                                    label="Audit Log Seal"
-                                    value={seal.label}
-                                    detail={
-                                        seal.configured ? 'The audit log is sealed.' : 'No sealing is set up. The audit log is still insert-only.'
-                                    }
-                                    tone={seal.tone}
-                                    icon={Stamp}
-                                />
-                            </div>
-                        </section>
+                            <CheckTile
+                                label="Virus Scanner (ClamAV)"
+                                value={clamav.label}
+                                detail={clamav.host ? `Checked ${clamav.host} with a ping.` : 'Uploads are checked by the development scanner.'}
+                                tone={clamav.tone}
+                                icon={ShieldCheck}
+                            />
+                            <CheckTile
+                                label="Audit Log Seal"
+                                value={seal.label}
+                                detail={seal.configured ? 'The audit log is sealed.' : 'No sealing is set up. The audit log is still insert-only.'}
+                                tone={seal.tone}
+                                icon={Stamp}
+                            />
+                        </div>
                     </div>
                 </div>
-
                 <div className={RISE[5]}>
-                    <FailedLoginsChart days={days} />
-
                     <section aria-labelledby="health-jobs" className="min-w-0">
                         <DataTableCard>
                             <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4 pb-3 sm:px-6">

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Accounts\MfaReset;
 use App\Accounts\UserAdministration;
 use App\Enums\OrganisationType;
+use App\Enums\Permission;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Admin\UserView;
@@ -12,9 +13,11 @@ use App\Models\Organisation;
 use App\Models\User;
 use App\Policies\UserPolicy;
 use App\Support\AccessDenials;
+use App\Support\MfaEnforcement;
 use App\Support\SqlLike;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -48,6 +51,8 @@ class UserController extends Controller
             'status' => ['nullable', 'string', Rule::in(UserView::statusFilterValues())],
             'mfa' => ['nullable', 'string', Rule::in(['yes', 'no'])],
             'page' => ['nullable', 'integer', 'min:1'],
+            // Kyle, 2026-12-13: the user whose Manage drawer is open on the list.
+            'manage' => ['nullable', 'integer', 'min:1'],
         ], [
             'q.min' => 'Enter at least 2 characters of the name or email.',
         ]);
@@ -81,9 +86,17 @@ class UserController extends Controller
             ->orderBy('users.name')
             ->orderBy('users.id')
             ->paginate(self::PER_PAGE)
-            ->withQueryString();
+            // The page links keep the filters, never an open Manage drawer.
+            ->appends(Arr::except($request->query(), ['page', 'manage']));
 
         return Inertia::render('admin/users/index', [
+            // Kyle, 2026-12-13: header pills, across every account (not the filtered page).
+            'summary' => fn () => [
+                'accounts' => User::query()->count(),
+                'mfa_missing' => User::query()->where('status', '!=', User::STATUS_DISABLED)->whereNull('two_factor_confirmed_at')->count(),
+            ],
+            // Kyle, 2026-12-13: the Manage drawer (Change Role) for ?manage=, else null.
+            'managed' => fn () => $this->managed($request->user(), isset($filters['manage']) ? (int) $filters['manage'] : null),
             'users' => [
                 'data' => $page->getCollection()->map(fn (User $u) => UserView::row($u))->values()->all(),
                 'current_page' => $page->currentPage(),
@@ -116,15 +129,48 @@ class UserController extends Controller
         ]);
     }
 
+    /**
+     * Kyle, 2026-12-13: the Users list's Manage drawer. The same data the user
+     * page's Change Role form gets, for a user this admin may see; null for
+     * anyone else (the drawer then stays shut), as an unknown id.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function managed(User $actor, ?int $id): ?array
+    {
+        $user = $id === null ? null : User::query()->with(['organisation:id,name', 'roles:id,name'])->find($id);
+        if ($user === null || ! $actor->can('view', $user)) {
+            return null;
+        }
+
+        return [
+            'user' => UserView::detail($user),
+            'role_options' => self::roleOptionsFor($actor, $user),
+            'change_role' => $actor->can('changeRole', $user),
+            'reason_max' => self::REASON_MAX,
+        ];
+    }
+
     public function create(Request $request): Response
     {
         $this->authorizeCreateOr404($request->user());
 
         return Inertia::render('admin/users/create', [
             'options' => [
-                'roles' => self::grantableRoles($request->user()),
+                // Kyle, 2026-12-13: each role carries what it opens (labels only), for the Role Access Preview.
+                'roles' => array_map(fn (array $r) => [
+                    ...$r,
+                    'access' => array_map(fn (Permission $p) => $p->label(), Role::from($r['value'])->permissions()),
+                ], self::grantableRoles($request->user())),
                 'organisations' => $request->user()->can('inviteVendor', User::class) ? self::vendorOrganisationOptions() : [],
             ],
+            // Kyle, 2026-12-13: the What Happens Next rail and the header, from config, never hard-coded.
+            'onboarding' => [
+                'link_hours' => (int) config('admin.activation.expire_hours'),
+                'mfa_required' => MfaEnforcement::enforced(),
+            ],
+            // The CMO invites vendors from here without the console: no Back To Users for them.
+            'can_list' => $request->user()->can('viewAny', User::class),
         ]);
     }
 
@@ -241,6 +287,15 @@ class UserController extends Controller
         ]);
 
         $admin->changeRoles($request->user(), $user, array_map(fn (string $r) => Role::from($r), $data['roles']), $data['reason']);
+
+        // Kyle, 2026-12-13: saved from the Users list's Manage drawer: back to the list, drawer open.
+        if ($request->input('return') === 'list') {
+            $list = route('admin.users.index');
+            $back = url()->previous();
+
+            return redirect()->to(str_starts_with($back, $list) ? $back : route('admin.users.index', ['manage' => $user->id]))
+                ->with('success', 'Roles saved. The user has been signed out and has the new roles from their next sign-in.');
+        }
 
         return to_route('admin.users.show', $user)->with('success', 'Roles saved. The user has been signed out and has the new roles from their next sign-in.');
     }

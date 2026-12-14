@@ -27,6 +27,14 @@ final class AuditLogView
             'id' => (int) $row->id,
             'occurred_at' => $row->occurred_at->setTimezone(self::TIMEZONE)->format('j M Y, g:i:s a'),
             'actor' => self::actor($row),
+            // Kyle, 2026-12-13: the same actor in two lines for the table (bold name, email under it).
+            'actor_name' => match ($row->actor_type) {
+                'system' => 'System',
+                'anonymous' => 'Anonymous',
+                default => $row->actor_name ?? 'User #'.$row->actor_user_id,
+            },
+            'actor_email' => in_array($row->actor_type, ['system', 'anonymous'], true) ? null : $row->actor_email,
+            'acting_by' => self::switchedBy($row),
             'action' => $row->action,
             'description' => self::description($row),
             'category' => AuditCatalogue::categoryLabel($row->action),

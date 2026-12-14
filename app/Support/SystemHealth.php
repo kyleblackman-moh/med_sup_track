@@ -80,12 +80,14 @@ final class SystemHealth
     {
         $row = DB::table('users')->selectRaw(
             'SUM(CASE WHEN status = ? AND last_login_at >= ? THEN 1 ELSE 0 END) AS active_7d,
+             SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS active_total,
              SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS pending_activation,
              SUM(CASE WHEN status = ? AND two_factor_confirmed_at IS NULL THEN 1 ELSE 0 END) AS mfa_not_enrolled,
              SUM(CASE WHEN status = ? AND locked_until > ? THEN 1 ELSE 0 END) AS locked,
              SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS disabled',
             [
                 User::STATUS_ACTIVE, self::sql($now->subDays(7)),
+                User::STATUS_ACTIVE,
                 User::STATUS_INVITED,
                 User::STATUS_ACTIVE,
                 User::STATUS_ACTIVE, self::sql($now),
@@ -134,7 +136,7 @@ final class SystemHealth
         return array_map(fn (AuditAction $a) => (int) ($counts[$a->value] ?? 0), self::OPERATIONS);
     }
 
-    /** @return list<array{date: string, label: string, count: int}> oldest first, today last */
+    /** @return list<array{date: string, label: string, count: int, success: int}> oldest first, today last; count is failed sign-ins */
     private static function failedLoginsByDay(CarbonImmutable $now): array
     {
         $local = $now->setTimezone(self::TIMEZONE);
@@ -144,17 +146,26 @@ final class SystemHealth
         $day = 'CAST(DATEADD(second, '.(int) $local->getOffset().', occurred_at) AS date)';
 
         $counts = DB::table('audit_logs')
-            ->selectRaw("{$day} AS day, COUNT(*) AS total")
-            ->where('action', AuditAction::LoginFailed->value)
+            // Kyle, 2026-12-13: successful sign-ins too, for the Sign-Ins & Failures chart.
+            ->selectRaw("{$day} AS day, action, COUNT(*) AS total")
+            ->whereIn('action', [AuditAction::LoginFailed->value, AuditAction::LoginSuccess->value])
             ->where('occurred_at', '>=', self::sql($first->utc()))
-            ->groupByRaw($day)
-            ->pluck('total', 'day')
-            ->mapWithKeys(fn ($total, $day) => [substr((string) $day, 0, 10) => (int) $total]);
+            ->groupByRaw("{$day}, action")
+            ->get()
+            ->groupBy(fn ($row) => $row->action)
+            ->map(fn ($rows) => $rows->mapWithKeys(fn ($row) => [substr((string) $row->day, 0, 10) => (int) $row->total]));
+        $failed = $counts[AuditAction::LoginFailed->value] ?? collect();
+        $success = $counts[AuditAction::LoginSuccess->value] ?? collect();
 
-        return array_map(function (int $i) use ($first, $counts) {
-            $day = $first->addDays($i);
+        return array_map(function (int $i) use ($first, $failed, $success) {
+            $date = $first->addDays($i)->format('Y-m-d');
 
-            return ['date' => $day->format('Y-m-d'), 'label' => $day->format('j M'), 'count' => $counts[$day->format('Y-m-d')] ?? 0];
+            return [
+                'date' => $date,
+                'label' => $first->addDays($i)->format('j M'),
+                'count' => $failed[$date] ?? 0,
+                'success' => $success[$date] ?? 0,
+            ];
         }, range(0, self::CHART_DAYS - 1));
     }
 

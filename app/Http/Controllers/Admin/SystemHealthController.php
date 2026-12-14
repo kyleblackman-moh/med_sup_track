@@ -73,6 +73,25 @@ class SystemHealthController extends Controller
                 'warning' => $o['disk']['warning'],
                 'tone' => $o['disk']['warning'] ? 'warning' : 'success',
             ],
+            // Kyle, 2026-12-13 (Failures & Users): the three summary cards and the User Tracking doughnut.
+            'tracking' => [
+                'accounts' => $u['active_total'] + $u['pending_activation'] + $u['disabled'],
+                'active_total' => $u['active_total'],
+                'active_7d' => $u['active_7d'],
+                'quiet' => max(0, $u['active_total'] - $u['active_7d']),
+                'mfa_missing' => $u['mfa_not_enrolled'],
+                'failures_24h' => $s['failed_logins']['last_24h'],
+                'mfa_href' => $users(['status' => User::STATUS_ACTIVE, 'mfa' => 'no']),
+                'active_href' => $users(['status' => User::STATUS_ACTIVE]),
+                'failures_href' => $audit('auth.login.failed', $day),
+            ],
+            // The Failure Watchlist: one line per area, each opening the list behind it.
+            'watchlist' => [
+                self::card('queue', 'Queue Jobs', $o['failed_jobs'], route('admin.jobs.index'), $o['failed_jobs'] > 0 ? 'error' : 'success'),
+                self::card('email', 'Email Delivery', $o['email_failures'], $audit('mail.send_failed', $week), $o['email_failures'] > 0 ? 'warning' : 'success'),
+                self::card('uploads', 'Upload Checks', $o['uploads_infected'] + $o['scan_errors'], $audit('document.scan_infected', $week), $o['uploads_infected'] > 0 ? 'error' : ($o['scan_errors'] > 0 ? 'warning' : 'success')),
+                self::card('access', 'Lockouts / Access Denied', $s['lockouts']['last_24h'] + $s['access_denied']['last_24h'], $audit('access.denied', $day), $s['lockouts']['last_24h'] > 0 ? 'warning' : 'success'),
+            ],
             'audit_seal' => [...$health['audit_seal'], 'tone' => 'neutral'],
             'failed_logins_by_day' => $health['failed_logins_by_day'],
             // The newest failed jobs (live, not cached), each with its retry action.

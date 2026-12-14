@@ -86,6 +86,9 @@ it('lists newest first with time, actor, action, category, outcome, subject, cas
         ->and($rows[0])->toMatchArray([
             'occurred_at' => '21 Nov 2026, 10:00:00 am', // Port of Spain, UTC-4
             'actor' => 'Audit Actor ('.$actor->email.')',
+            'actor_name' => 'Audit Actor',
+            'actor_email' => $actor->email,
+            'acting_by' => null,
             'action' => 'auth.login.failed',
             'category' => 'Sign-in',
             'outcome_label' => 'Denied',
@@ -293,4 +296,16 @@ it('writes system rows with no request id from the console', function () {
     // Inside a test the app has a request bound, but no request id was assigned to it.
     $row = DB::table('audit_logs')->where('id', '>', $this->auditStart)->where('action', 'organisation.created')->sole();
     expect($row->request_id)->toBeNull();
+});
+
+// Kyle, 2026-12-13: the header shows how many events match the filters, not only this page.
+it('sends the number of events that match the filters', function () {
+    $actor = caseUser(Role::Cmo);
+    auditRow(['actor_user_id' => $actor->id, 'action' => 'case.intake']);
+    auditRow(['actor_user_id' => $actor->id, 'action' => 'auth.login.failed']);
+
+    $props = pageProps($this->actingAs(caseUser(Role::SystemAdmin))->get(route('admin.audit.index', ['actor' => (string) $actor->id]))->assertOk());
+    $denied = pageProps($this->get(route('admin.audit.index', ['actor' => (string) $actor->id, 'outcome' => 'denied']))->assertOk());
+
+    expect($props['total'])->toBe(2)->and($denied['total'])->toBe(1);
 });

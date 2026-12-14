@@ -80,6 +80,8 @@ class AuditLogController extends Controller
         $this->recordView($request, $resolved);
 
         return Inertia::render('audit/index', [
+            // Kyle, 2026-12-13: how many events match the filters (the header count).
+            'total' => $this->query($resolved)->reorder()->count(),
             'rows' => collect($page->items())->map(fn (AuditLog $row) => AuditLogView::row($row))->values()->all(),
             'next_page_url' => $page->nextPageUrl(),
             'prev_page_url' => $page->previousPageUrl(),

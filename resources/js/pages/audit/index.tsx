@@ -10,6 +10,8 @@ import { ChevronLeft, ChevronRight, Lock } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 interface Props {
+    /** Kyle, 2026-12-13: events matching the filters. */
+    total: number;
     rows: AuditRow[];
     next_page_url: string | null;
     prev_page_url: string | null;
@@ -25,7 +27,7 @@ interface Props {
  * from the server and live in the URL, so a filtered result can be shared
  * and opened again. Newest first; a row opens its redacted detail in a sheet.
  */
-export default function AuditIndex({ rows, next_page_url: nextUrl, prev_page_url: prevUrl, filters, options, route_base: routeBase }: Props) {
+export default function AuditIndex({ total, rows, next_page_url: nextUrl, prev_page_url: prevUrl, filters, options, route_base: routeBase }: Props) {
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
     const [loading, setLoading] = useState(false);
     const [open, setOpen] = useState<AuditRow | null>(null);
@@ -71,9 +73,15 @@ export default function AuditIndex({ rows, next_page_url: nextUrl, prev_page_url
                 <PageHeader
                     title="Audit Log"
                     subtitle={
-                        <span className="inline-flex items-center gap-1.5">
-                            <Lock className="size-3.5" aria-hidden="true" />
-                            Read-only record of who did what, and when. Times are Port of Spain.
+                        <span className="mt-1 flex flex-wrap items-center gap-2">
+                            <span className="badge badge-ghost badge-sm capitalize tabular-nums" aria-live="polite">
+                                {total.toLocaleString('en-US')} {total === 1 ? 'Event' : 'Events'}
+                                {filtersActive ? ' Match' : ''}
+                            </span>
+                            <span className="text-base-content/70 text-helper inline-flex items-center gap-1.5">
+                                <Lock className="size-3.5" aria-hidden="true" />
+                                Read-only record of who did what, and when. Times are Port of Spain.
+                            </span>
                         </span>
                     }
                 />

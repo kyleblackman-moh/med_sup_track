@@ -3,7 +3,7 @@ import { StatusPill } from '@/components/ui/status-pill';
 import { rowLink } from '@/lib/row-link';
 import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
-import { ChevronLeft, ChevronRight, FilterX, Users } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FilterX, Settings2, Users } from 'lucide-react';
 import { type AdminUserPage } from './types';
 
 interface Props {
@@ -11,17 +11,32 @@ interface Props {
     loading: boolean;
     filtersActive: boolean;
     onClearFilters: () => void;
+    /** Kyle, 2026-12-13: opens the Manage drawer for this user. */
+    onManage: (id: number) => void;
 }
 
+/** "Dev Cmo Registry" → "DC": the first letters of the first two words, for the avatar. */
+export function initials(name: string): string {
+    return (
+        name
+            .split(/\s+/)
+            .filter(Boolean)
+            .slice(0, 2)
+            .map((word) => word[0]?.toUpperCase())
+            .join('') || '?'
+    );
+}
+
+// Kyle, 2026-12-13 (design.md 6a): one combined User cell, a Manage action at the end.
 const columns = [
-    { key: 'name', label: 'Name' },
-    { key: 'email', label: 'Email' },
+    { key: 'user', label: 'User' },
     { key: 'type', label: 'Type' },
     { key: 'org', label: 'Organisation' },
     { key: 'role', label: 'Role' },
     { key: 'status', label: 'Status' },
     { key: 'mfa', label: 'MFA' },
     { key: 'last', label: 'Last Sign-In' },
+    { key: 'action', label: 'Actions' },
 ];
 
 /**
@@ -29,7 +44,7 @@ const columns = [
  * (UserView::row). The name link is stretched over the row (rowLink); no
  * onClick on rows. Below md the rows become stacked cards.
  */
-export function UserTable({ page, loading, filtersActive, onClearFilters }: Props) {
+export function UserTable({ page, loading, filtersActive, onClearFilters, onManage }: Props) {
     const rows = page.data;
 
     return (
@@ -53,8 +68,12 @@ export function UserTable({ page, loading, filtersActive, onClearFilters }: Prop
                             <thead>
                                 <tr>
                                     {columns.map((col) => (
-                                        <th key={col.key} scope="col" className="whitespace-nowrap capitalize">
-                                            {col.label}
+                                        <th
+                                            key={col.key}
+                                            scope="col"
+                                            className={cn('whitespace-nowrap capitalize', col.key === 'action' && 'text-right')}
+                                        >
+                                            {col.key === 'action' ? <span className="sr-only">{col.label}</span> : col.label}
                                         </th>
                                     ))}
                                 </tr>
@@ -72,15 +91,34 @@ export function UserTable({ page, loading, filtersActive, onClearFilters }: Prop
                                       ))
                                     : rows.map((row) => (
                                           <tr key={row.id} className="hover:bg-base-200 focus-within:bg-base-200 relative">
-                                              <td className="whitespace-nowrap">
-                                                  <Link href={route('admin.users.show', row.id)} className={cn('font-semibold', rowLink)}>
-                                                      {row.name}
-                                                  </Link>
+                                              <td>
+                                                  <div className="flex min-w-0 items-center gap-3">
+                                                      <div className="avatar avatar-placeholder shrink-0">
+                                                          <div className="bg-base-300 text-base-content w-8 rounded-full">
+                                                              <span className="text-xs font-semibold" aria-hidden="true">
+                                                                  {initials(row.name)}
+                                                              </span>
+                                                          </div>
+                                                      </div>
+                                                      <div className="min-w-0">
+                                                          <Link
+                                                              href={route('admin.users.show', row.id)}
+                                                              className={cn('block truncate font-semibold whitespace-nowrap', rowLink)}
+                                                          >
+                                                              {row.name}
+                                                          </Link>
+                                                          <span
+                                                              className="text-base-content/70 block max-w-64 truncate font-mono text-xs"
+                                                              title={row.email}
+                                                          >
+                                                              {row.email}
+                                                          </span>
+                                                      </div>
+                                                  </div>
                                               </td>
-                                              <td className="max-w-64 truncate" title={row.email}>
-                                                  {row.email}
+                                              <td>
+                                                  <span className="badge badge-ghost badge-sm">{row.type}</span>
                                               </td>
-                                              <td className="whitespace-nowrap">{row.type}</td>
                                               <td className="whitespace-nowrap">{row.organisation}</td>
                                               <td className="whitespace-nowrap">{row.role}</td>
                                               <td>
@@ -90,6 +128,18 @@ export function UserTable({ page, loading, filtersActive, onClearFilters }: Prop
                                                   <StatusPill label={row.mfa_label} tone={row.mfa_tone} inColumn />
                                               </td>
                                               <td className="whitespace-nowrap tabular-nums">{row.last_sign_in}</td>
+                                              <td className="text-right">
+                                                  {/* Above the stretched row link. */}
+                                                  <button
+                                                      type="button"
+                                                      className="btn btn-ghost btn-sm relative z-10 capitalize"
+                                                      onClick={() => onManage(row.id)}
+                                                      aria-label={`Manage ${row.name}`}
+                                                  >
+                                                      <Settings2 className="size-4" aria-hidden="true" />
+                                                      Manage
+                                                  </button>
+                                              </td>
                                           </tr>
                                       ))}
                             </tbody>
@@ -114,7 +164,7 @@ export function UserTable({ page, loading, filtersActive, onClearFilters }: Prop
                                               <span className="truncate font-semibold">{row.name}</span>
                                               <StatusPill label={row.status_label} tone={row.status_tone} />
                                           </span>
-                                          <span className="block truncate text-sm">{row.email}</span>
+                                          <span className="block truncate font-mono text-xs">{row.email}</span>
                                           <span className="text-base-content/70 text-helper flex flex-wrap items-center gap-x-2 gap-y-1">
                                               <span>
                                                   {row.type} · {row.role} · {row.organisation}
@@ -122,6 +172,17 @@ export function UserTable({ page, loading, filtersActive, onClearFilters }: Prop
                                               <span>MFA: {row.mfa_label}</span>
                                           </span>
                                       </Link>
+                                      <div className="flex justify-end px-4 pb-3">
+                                          <button
+                                              type="button"
+                                              className="btn btn-ghost btn-sm capitalize"
+                                              onClick={() => onManage(row.id)}
+                                              aria-label={`Manage ${row.name}`}
+                                          >
+                                              <Settings2 className="size-4" aria-hidden="true" />
+                                              Manage
+                                          </button>
+                                      </div>
                                   </li>
                               ))}
                     </ul>

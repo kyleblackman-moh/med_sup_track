@@ -66,11 +66,14 @@ export function UserFilters({ filters, options, errors, onChange }: Props) {
 
     const error = errors.q ?? errors.type ?? errors.org ?? errors.role ?? errors.status ?? errors.mfa ?? errors.page;
 
+    const active = hasActiveUserFilters(filters);
+
+    // Kyle, 2026-12-13 (design.md 6a): two even rows of four, Reset Filters in the last cell.
     return (
         <section aria-label="Filter users" className="card bg-base-100 border-base-300 border">
             <div className="card-body gap-3 p-4">
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-                    <div className="grid gap-1 sm:col-span-2 lg:col-span-3 xl:col-span-1">
+                <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="grid gap-1 sm:col-span-2">
                         <label htmlFor="user-filter-q" className="label text-helper capitalize">
                             Search
                         </label>
@@ -88,29 +91,21 @@ export function UserFilters({ filters, options, errors, onChange }: Props) {
                             />
                         </label>
                     </div>
-                    {select('type', 'Type', options.types, 'All types')}
-                    {select('org', 'Organisation', options.organisations, 'All organisations')}
-                    {select('role', 'Role', options.roles, 'All roles')}
-                    {select('status', 'Status', options.statuses, 'All statuses')}
-                    {select('mfa', 'MFA', options.mfa, 'Enrolled or not')}
+                    {select('type', 'Type', options.types, 'All Types')}
+                    {select('role', 'Role', options.roles, 'All Roles')}
+                    {select('org', 'Organisation', options.organisations, 'All Organisations')}
+                    {select('status', 'Status', options.statuses, 'All Statuses')}
+                    {select('mfa', 'MFA', options.mfa, 'Enrolled Or Not')}
+                    <button type="button" className="btn btn-sm w-full capitalize" disabled={!active} onClick={() => onChange(NO_USER_FILTERS)}>
+                        <FilterX className="size-4" aria-hidden="true" />
+                        Reset Filters
+                    </button>
                 </div>
 
-                {(error || hasActiveUserFilters(filters)) && (
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                        {error ? (
-                            <p id="user-filters-error" role="alert" className="text-error text-sm">
-                                {error}
-                            </p>
-                        ) : (
-                            <span />
-                        )}
-                        {hasActiveUserFilters(filters) && (
-                            <button type="button" className="btn btn-ghost btn-sm capitalize" onClick={() => onChange(NO_USER_FILTERS)}>
-                                <FilterX className="size-4" aria-hidden="true" />
-                                Clear Filters
-                            </button>
-                        )}
-                    </div>
+                {error && (
+                    <p id="user-filters-error" role="alert" className="text-error text-sm">
+                        {error}
+                    </p>
                 )}
             </div>
         </section>
