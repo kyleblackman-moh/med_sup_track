@@ -294,6 +294,15 @@ class UserController extends Controller
 
         $admin->changeRoles($request->user(), $user, array_map(fn (string $r) => Role::from($r), $data['roles']), $data['reason']);
 
+        // Kyle, 2026-12-14: saved from the Roles & Permissions grid: back to the grid, same page and search.
+        if ($request->input('return') === 'roles') {
+            $grid = route('admin.roles.index');
+            $back = url()->previous();
+
+            return redirect()->to(str_starts_with($back, $grid) ? $back : $grid)
+                ->with('success', "Roles saved for {$user->name}. They have been signed out and have the new roles from their next sign-in.");
+        }
+
         // Kyle, 2026-12-13: saved from the Users list's Manage drawer: back to the list, drawer open.
         if ($request->input('return') === 'list') {
             $list = route('admin.users.index');
