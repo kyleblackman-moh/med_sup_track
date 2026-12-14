@@ -1,6 +1,6 @@
 import { StatusPill } from '@/components/ui/status-pill';
 import { Link } from '@inertiajs/react';
-import { ArrowRight, X } from 'lucide-react';
+import { ArrowRight, Trash2, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { type ManagedUser } from './types';
 import { RoleForm } from './user-actions';
@@ -77,6 +77,15 @@ export function ManageDrawer({ managed, onClose }: { managed: ManagedUser | null
                                     Close
                                 </button>
                             </form>
+                            {managed.can_erase && (
+                                <Link
+                                    href={route('admin.users.show', { user: user.id, delete: 1 })}
+                                    className="btn btn-soft btn-error btn-sm capitalize"
+                                >
+                                    <Trash2 className="size-4" aria-hidden="true" />
+                                    Delete Permanently
+                                </Link>
+                            )}
                             <Link href={route('admin.users.show', user.id)} className="btn btn-sm capitalize">
                                 Open User Page
                                 <ArrowRight className="size-4" aria-hidden="true" />

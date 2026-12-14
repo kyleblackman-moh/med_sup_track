@@ -96,6 +96,7 @@ enum AuditAction: string
     case UserSwitchEnded = 'user.switch_ended'; // ... and went back to their own account
     case TestAccountsCreated = 'test_accounts.created'; // Kyle, 2026-12-14: test accounts made (non-live servers only)
     case TestAccountsDeleted = 'test_accounts.deleted'; // ... and deleted with everything they made
+    case UserErased = 'user.erased'; // Kyle, 2026-12-14: Delete Permanently (AccountEraser); counts only
     case UserAdminGranted = 'user.admin_granted'; // IT-ADMIN: system_admin given from the command line (the only way)
 
     // IT-ADMIN: security and operations signals (audit viewer, IT health page). Route names, class names and ids only.

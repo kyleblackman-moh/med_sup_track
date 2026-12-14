@@ -1,3 +1,4 @@
+import { CreateTestAccountDialog, type TestAccountForm } from '@/components/admin/users/create-test-account-dialog';
 import { ManageDrawer } from '@/components/admin/users/manage-drawer';
 import {
     NO_USER_FILTERS,
@@ -26,6 +27,8 @@ interface Props {
     summary: AdminUserSummary;
     /** Kyle, 2026-12-13: the Manage drawer's user (?manage=), else null. */
     managed: ManagedUser | null;
+    /** Kyle, 2026-12-14: Create Test Account; null on the live server. */
+    test_account_form: TestAccountForm | null;
 }
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -34,7 +37,7 @@ const breadcrumbs: BreadcrumbItem[] = [
 ];
 
 /** IT-ADMIN: Admin > Users. Search, filters and paging are server-side and live in the URL. */
-export default function AdminUsersIndex({ users, filters, options, abilities, summary, managed }: Props) {
+export default function AdminUsersIndex({ users, filters, options, abilities, summary, managed, test_account_form: testAccountForm }: Props) {
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
     // Kyle, 2026-12-14: skeleton rows only on a slow reload, so quick filtering does not flash.
     const loading = useListLoading(route('admin.users.index'), ['managed']);
@@ -86,12 +89,15 @@ export default function AdminUsersIndex({ users, filters, options, abilities, su
                         </span>
                     }
                     actions={
-                        abilities.create && (
-                            <Link href={route('admin.users.create')} className="btn btn-primary btn-sm capitalize">
-                                <UserPlus className="size-4" aria-hidden="true" />
-                                New User
-                            </Link>
-                        )
+                        <>
+                            {testAccountForm && <CreateTestAccountDialog form={testAccountForm} />}
+                            {abilities.create && (
+                                <Link href={route('admin.users.create')} className="btn btn-primary btn-sm capitalize">
+                                    <UserPlus className="size-4" aria-hidden="true" />
+                                    New User
+                                </Link>
+                            )}
+                        </>
                     }
                 />
 

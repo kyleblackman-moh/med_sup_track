@@ -70,6 +70,8 @@ export interface ManagedUser {
     role_options: RoleOption[];
     change_role: boolean;
     reason_max: number;
+    /** Kyle, 2026-12-14: show the Delete Permanently link (non-live servers only). */
+    can_erase: boolean;
 }
 
 export interface AdminUserOptions {

@@ -1,5 +1,6 @@
 <?php
 
+use App\Accounts\AccountEraser;
 use App\Accounts\TestAccounts;
 use App\Accounts\UserSwitch;
 use App\Enums\CaseStatus;
@@ -13,6 +14,7 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\PermissionRegistrar;
 
 // Kyle, 2026-12-14: test accounts for every role, on non-live servers only,
@@ -21,6 +23,8 @@ use Spatie\Permission\PermissionRegistrar;
 beforeEach(function () {
     app(PermissionRegistrar::class)->forgetCachedPermissions();
     $this->seed(RolesAndPermissionsSeeder::class);
+    // The eraser deletes files after commit; never touch the real documents disk.
+    Storage::fake('documents');
     Notification::fake();
 });
 
@@ -30,7 +34,7 @@ afterEach(function () {
 
 function testAccountUsers()
 {
-    return User::query()->where('email', 'like', '%@'.TestAccounts::DOMAIN);
+    return User::query()->where('is_test_account', true);
 }
 
 /** The ICT Super Admin, password confirmed, with any earlier test accounts deleted. */
@@ -49,7 +53,7 @@ it('creates one test account per role and a Test Vendor user', function () {
     $admin = testAccountsAdmin();
 
     $this->actingAs($admin)->post(route('admin.roles.test-accounts.store'))
-        ->assertRedirect(route('admin.roles.index'))
+        ->assertRedirect(route('admin.act-as.index'))
         ->assertSessionHas('success');
 
     expect(testAccountUsers()->count())->toBe(8);
@@ -116,7 +120,7 @@ it('deletes the test accounts and everything they made, and nothing else', funct
     Audit::record('case.viewed', ['type' => 'case', 'id' => $real->id], $real->id, [], $admin);
 
     $this->actingAs($admin)->delete(route('admin.roles.test-accounts.destroy'))
-        ->assertRedirect(route('admin.roles.index'))
+        ->assertRedirect(route('admin.act-as.index'))
         ->assertSessionHas('success');
 
     expect(testAccountUsers()->count())->toBe(0)
@@ -132,17 +136,19 @@ it('deletes the test accounts and everything they made, and nothing else', funct
         ->and(DB::table('audit_logs')->where('action', 'test_accounts.deleted')->where('actor_user_id', $admin->id)->exists())->toBeTrue();
 });
 
-it('refuses, deleting nothing, when a test account worked on a real case', function () {
+it('deletes a real case a test account worked on, and keeps its real users', function () {
     $admin = testAccountsAdmin();
     $tech = testAccountFor($admin, Role::Technocrat);
-    $real = makeCase(['status' => CaseStatus::IN_REVIEW]);
+    $vendor = vendorUser(vendorOrg());
+    $real = makeCase(['status' => CaseStatus::IN_REVIEW, 'org_id' => $vendor->org_id, 'submitted_by' => $vendor->id]);
     assign($real, Role::Technocrat, $tech);
 
     $this->actingAs($admin)->delete(route('admin.roles.test-accounts.destroy'))
-        ->assertSessionHasErrors('test_accounts');
+        ->assertSessionHas('success');
 
-    expect(testAccountUsers()->count())->toBe(8)
-        ->and(DB::table('case_assignments')->where('case_id', $real->id)->count())->toBe(1);
+    expect(testAccountUsers()->count())->toBe(0)
+        ->and(DB::table('cases')->where('id', $real->id)->exists())->toBeFalse()
+        ->and(User::whereKey($vendor->id)->exists())->toBeTrue();
 });
 
 it('refuses while the Super Admin is acting as a test account', function () {
@@ -162,7 +168,7 @@ it('covers every foreign key to users, cases and organisations', function () {
         foreach (Schema::getForeignKeys($table['name']) as $fk) {
             if (in_array($fk['foreign_table'], ['users', 'cases', 'organisations'], true)) {
                 foreach ($fk['columns'] as $column) {
-                    if (! in_array("{$table['name']}.{$column}", TestAccounts::COVERED, true)) {
+                    if (! in_array("{$table['name']}.{$column}", AccountEraser::COVERED, true)) {
                         $missing[] = "{$table['name']}.{$column} -> {$fk['foreign_table']}";
                     }
                 }

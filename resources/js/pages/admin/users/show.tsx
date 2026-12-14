@@ -1,3 +1,4 @@
+import { EraseUserPanel, type ErasePreview } from '@/components/admin/users/erase-user-panel';
 import { type AdminUserDetail, type RoleOption, type UserAbilities } from '@/components/admin/users/types';
 import { AccessActions, DetailsForm, MfaPanel, RoleForm, SwitchPanel } from '@/components/admin/users/user-actions';
 import { PageContent, PageHeader } from '@/components/page-header';
@@ -14,10 +15,12 @@ interface Props {
     role_options: RoleOption[];
     abilities: UserAbilities;
     reason_max: number;
+    /** Kyle, 2026-12-14: Delete Permanently; null on the live server. */
+    erase: ErasePreview | null;
 }
 
 /** IT-ADMIN: one user's details and the actions the server allows. Every value is server-made (UserView::detail). */
-export default function AdminUserShow({ user, role_options, abilities, reason_max }: Props) {
+export default function AdminUserShow({ user, role_options, abilities, reason_max, erase }: Props) {
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Users', href: '/admin/users' },
         { title: user.name, href: route('admin.users.show', user.id) },
@@ -74,6 +77,7 @@ export default function AdminUserShow({ user, role_options, abilities, reason_ma
                     {abilities.change_role && <RoleForm key={user.role_values.join('|')} user={user} options={role_options} reasonMax={reason_max} />}
                     <AccessActions user={user} abilities={abilities} reasonMax={reason_max} />
                     <MfaPanel user={user} canReset={abilities.mfa_reset} reasonMax={reason_max} />
+                    {erase && <EraseUserPanel user={user} erase={erase} />}
                 </div>
             </PageContent>
         </AppLayout>

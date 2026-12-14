@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\Permission;
+use App\Http\Controllers\Admin\ActAsController;
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\FailedJobController;
 use App\Http\Controllers\Admin\MfaResetController;
@@ -241,14 +242,19 @@ Route::middleware(['auth', 'admin.console'])
                 Route::post('{user}/activation', 'resendActivation')->middleware('throttle:activation')->name('activation'); // SEC-1
                 // Kyle, 2026-12-13: act as this user (ICT Super Admin, users.switch).
                 Route::post('{user}/switch', [UserSwitchController::class, 'store'])->name('switch');
+                // Kyle, 2026-12-14: Delete Permanently (non-live servers only; AccountEraser).
+                Route::delete('{user}', 'destroy')->name('destroy');
             });
         });
 
         // Kyle, 2026-12-03: Roles & Permissions (read-only; same access as the Users list).
         Route::get('roles', [RoleController::class, 'index'])->name('roles.index');
+        // Kyle, 2026-12-14: the Act As page (users.switch; the controller checks).
+        Route::get('act-as', [ActAsController::class, 'index'])->name('act-as.index');
         // Kyle, 2026-12-14: test accounts for every role (non-live servers only; TestAccounts::allowed).
         Route::middleware(['admin.confirm', 'throttle:20,1'])->controller(TestAccountController::class)->group(function () {
             Route::post('roles/test-accounts', 'store')->name('roles.test-accounts.store');
+            Route::post('users/test-account', 'storeOne')->name('users.test-account.store');
             Route::delete('roles/test-accounts', 'destroy')->name('roles.test-accounts.destroy');
         });
 

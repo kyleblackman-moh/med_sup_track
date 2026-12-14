@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Accounts\AccountEraser;
 use App\Accounts\MfaReset;
+use App\Accounts\TestAccounts;
 use App\Accounts\UserAdministration;
 use App\Enums\OrganisationType;
 use App\Enums\Permission;
@@ -99,6 +101,8 @@ class UserController extends Controller
                 'accounts' => User::query()->count(),
                 'mfa_missing' => self::authenticatorUsers()->where('status', '!=', User::STATUS_DISABLED)->whereNull('two_factor_confirmed_at')->count(),
             ],
+            // Kyle, 2026-12-14: Create Test Account (non-live servers only), else null.
+            'test_account_form' => fn () => TestAccounts::allowed($request->user()) ? TestAccounts::form() : null,
             // Kyle, 2026-12-13: the Manage drawer (Change Role) for ?manage=, else null.
             'managed' => fn () => $this->managed($request->user(), isset($filters['manage']) ? (int) $filters['manage'] : null),
             'users' => [
@@ -152,6 +156,8 @@ class UserController extends Controller
             'role_options' => self::roleOptionsFor($actor, $user),
             'change_role' => $actor->can('changeRole', $user),
             'reason_max' => self::REASON_MAX,
+            // Kyle, 2026-12-14: a link to Delete Permanently on the user page (non-live servers only).
+            'can_erase' => TestAccounts::allowed($actor),
         ];
     }
 
@@ -239,7 +245,34 @@ class UserController extends Controller
                 'switch_to' => $actor->can('switchTo', $user), // Kyle, 2026-12-13
             ],
             'reason_max' => self::REASON_MAX,
+            // Kyle, 2026-12-14: Delete Permanently (non-live servers only): what would go, or why it cannot.
+            'erase' => TestAccounts::allowed($actor) ? [
+                ...AccountEraser::preview([$user->id]),
+                'refusal' => AccountEraser::refusal($actor, [$user->id]),
+            ] : null,
         ]);
+    }
+
+    /**
+     * Kyle, 2026-12-14 ("as of right now delete everything because the audit
+     * log will have to be cleared"): delete the user, every case they touched
+     * and their audit rows (AccountEraser). Never in production; the ICT Super
+     * Admin types the user's email to confirm.
+     */
+    public function destroy(Request $request, User $user): RedirectResponse
+    {
+        $actor = $request->user();
+        abort_unless(TestAccounts::allowed($actor), 404);
+
+        $data = $request->validate(['confirm_email' => ['required', 'string', 'max:255']]);
+        if (mb_strtolower(trim($data['confirm_email'])) !== mb_strtolower($user->email)) {
+            return back()->withErrors(['confirm_email' => "Type the user's email exactly to confirm."]);
+        }
+
+        $counts = AccountEraser::erase($actor, [$user->id]);
+        $cases = $counts['cases'] === 1 ? '1 case' : "{$counts['cases']} cases";
+
+        return to_route('admin.users.index')->with('success', "User deleted, with {$cases}.");
     }
 
     /** Backlog, 2026-11-25: job title and division (the letter's sign-off lines). Both optional. */

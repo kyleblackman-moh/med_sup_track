@@ -15,6 +15,7 @@ import {
     MessageSquareText,
     PanelLeft,
     ScrollText,
+    UserRoundCog,
     UsersRound,
     X,
 } from 'lucide-react';
@@ -51,6 +52,8 @@ const casesNavItem: NavItem = {
 const usersNavItem: NavItem = { title: 'Users', url: '/admin/users', icon: UsersRound, section: 'admin' };
 // Kyle, 2026-12-03: Roles & Permissions, same access (and flag) as Users.
 const rolesNavItem: NavItem = { title: 'Roles & Permissions', url: '/admin/roles', icon: KeyRound, section: 'admin' };
+// Kyle, 2026-12-14: Act As, shown when the server shares nav.act_as.
+const actAsNavItem: NavItem = { title: 'Act As', url: '/admin/act-as', icon: UserRoundCog, section: 'admin' };
 
 /**
  * The admin item whose path is the longest prefix of the page's path (so /admin/users/5 is Users, /admin/jobs is Health).
@@ -110,6 +113,7 @@ export function AppSidebar() {
     const adminItems: NavItem[] = [
         ...(nav?.audit_url ? [{ title: 'Audit', url: nav.audit_url, icon: ScrollText }] : []),
         ...(nav?.users ? [usersNavItem, rolesNavItem] : []),
+        ...(nav?.act_as ? [actAsNavItem] : []),
         ...(nav?.it_health ? [{ title: 'Health', url: route('admin.dashboard'), icon: Activity }] : []),
     ];
 

@@ -103,6 +103,8 @@ class HandleInertiaRequests extends Middleware
                 'cmo_office' => $user !== null && ! $user->isVendor() && $user->can(Permission::FilePrepare->value),
                 // ADMIN-1: the Administration group (Users). Same check as the /admin/users routes (UserPolicy::viewAny).
                 'users' => $user !== null && Gate::forUser($user)->allows('viewAny', User::class),
+                // Kyle, 2026-12-14: the Act As page. Same check as its route.
+                'act_as' => $user !== null && $user->can(Permission::AdminAccess->value) && $user->can(Permission::UsersSwitch->value),
                 // IT-ADMIN: the IT health page (/admin) and the audit log. Show or hide only; the routes authorise.
                 'it_health' => $user !== null && $user->can(Permission::AdminAccess->value) && $user->can(Permission::SystemHealthView->value),
                 'audit' => $user !== null && $user->can(Permission::AuditView->value),

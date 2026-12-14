@@ -53,6 +53,8 @@ export interface SharedData {
         queue?: boolean;
         /** IT-ADMIN: the IT health page (/admin). */
         it_health?: boolean;
+        /** Kyle, 2026-12-14: the Act As page. */
+        act_as?: boolean;
         audit?: boolean;
         /** IT-ADMIN: the audit log URL for this user (console or /audit), or null. */
         audit_url?: string | null;

@@ -78,6 +78,7 @@ class User extends Authenticatable
             'last_login_at' => 'datetime',
             'disabled_at' => 'datetime', // ADMIN-1
             'password_change_required' => 'boolean',
+            'is_test_account' => 'boolean',
             'two_factor_confirmed_at' => 'datetime', // MFA-1
         ];
     }
