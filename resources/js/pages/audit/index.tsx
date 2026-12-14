@@ -3,11 +3,12 @@ import { AuditFiltersForm, hasActiveAuditFilters } from '@/components/audit/audi
 import { AuditTable } from '@/components/audit/audit-table';
 import { type AuditFilters, type AuditOptions, type AuditRouteBase, type AuditRow, EMPTY_FILTERS } from '@/components/audit/types';
 import { PageContent, PageHeader } from '@/components/page-header';
+import { useListLoading } from '@/hooks/use-list-loading';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { ChevronLeft, ChevronRight, Lock } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 
 interface Props {
     /** Kyle, 2026-12-13: events matching the filters. */
@@ -29,10 +30,11 @@ interface Props {
  */
 export default function AuditIndex({ total, rows, next_page_url: nextUrl, prev_page_url: prevUrl, filters, options, route_base: routeBase }: Props) {
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
-    const [loading, setLoading] = useState(false);
     const [open, setOpen] = useState<AuditRow | null>(null);
 
     const indexUrl = route(`${routeBase}.index`);
+    // Kyle, 2026-12-14: skeleton rows only on a slow reload, so quick filtering does not flash.
+    const loading = useListLoading(indexUrl);
     const breadcrumbs: BreadcrumbItem[] =
         routeBase === 'admin.audit'
             ? [
@@ -41,24 +43,11 @@ export default function AuditIndex({ total, rows, next_page_url: nextUrl, prev_p
               ]
             : [{ title: 'Audit Log', href: indexUrl }];
 
-    // Skeleton rows only while this list reloads (filters or paging).
-    useEffect(() => {
-        const listPath = new URL(indexUrl, window.location.origin).pathname;
-        const offStart = router.on('start', (e) => {
-            if (e.detail.visit.url.pathname === listPath) setLoading(true);
-        });
-        const offFinish = router.on('finish', () => setLoading(false));
-        return () => {
-            offStart();
-            offFinish();
-        };
-    }, [indexUrl]);
-
     // Empty values stay out of the URL; a new filter set starts from the newest event.
     const apply = useCallback(
         (next: AuditFilters) => {
             const query = Object.fromEntries(Object.entries(next).filter(([, value]) => value !== ''));
-            router.get(indexUrl, query, { preserveState: true, preserveScroll: true });
+            router.get(indexUrl, query, { preserveState: true, preserveScroll: true, showProgress: false });
         },
         [indexUrl],
     );

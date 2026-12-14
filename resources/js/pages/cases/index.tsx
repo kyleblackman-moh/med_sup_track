@@ -3,11 +3,12 @@ import { CaseTable } from '@/components/cases/case-table';
 import { PageContent, PageHeader } from '@/components/page-header';
 import { NewRequestButton } from '@/components/requests/new-request-button';
 import { FilterChips, type FilterChip } from '@/components/ui/filter-chips';
+import { useListLoading } from '@/hooks/use-list-loading';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { type CaseListCan, type CaseListOptions, type CaseListPage, type CaseFilters as Filters } from '@/types/cases';
 import { Head, router, usePage } from '@inertiajs/react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback } from 'react';
 
 interface Props {
     /** Backlog, 2026-11-25: the status chips (All, In Review, Awaiting CAB Funding, With PS, Awaiting Letter), built by the server. */
@@ -25,26 +26,14 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'Application Requests', href: '/
 /** Staff case register (slice 9a). Read-only; filters, sorting and paging are server-side and live in the URL. */
 export default function CasesIndex({ chips, cases, filters, options, abilities }: Props) {
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
-    const [loading, setLoading] = useState(false);
-
-    // Skeleton rows only while this list reloads, not when leaving for a case.
-    useEffect(() => {
-        const listPath = new URL(route('cases.index'), window.location.origin).pathname;
-        const offStart = router.on('start', (e) => {
-            if (e.detail.visit.url.pathname === listPath) setLoading(true);
-        });
-        const offFinish = router.on('finish', () => setLoading(false));
-        return () => {
-            offStart();
-            offFinish();
-        };
-    }, []);
+    // Kyle, 2026-12-14: skeleton rows only on a slow reload, so quick filtering does not flash.
+    const loading = useListLoading(route('cases.index'));
 
     // Any change returns to page 1; empty values stay out of the URL.
     const visit = useCallback(
         (changes: Partial<Filters>) => {
             const query = Object.fromEntries(Object.entries({ ...filters, ...changes }).filter(([, value]) => value !== ''));
-            router.get(route('cases.index'), query, { preserveState: true, preserveScroll: true, replace: true });
+            router.get(route('cases.index'), query, { preserveState: true, preserveScroll: true, replace: true, showProgress: false });
         },
         [filters],
     );

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Accounts\AccountActivations;
 use App\Http\Controllers\Controller;
+use App\Support\MfaEnforcement;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rules\Password;
@@ -46,11 +47,15 @@ class ActivationController extends Controller
             'password' => ['required', 'confirmed', self::passwordRule()],
         ]);
 
-        if ($activations->accept($invitation, (string) $request->input('token'), (string) $request->input('password')) === null) {
+        $user = $activations->accept($invitation, (string) $request->input('token'), (string) $request->input('password'));
+        if ($user === null) {
             throw ValidationException::withMessages(['token' => self::INVALID]);
         }
 
-        return to_route('login')->with('status', 'Your account is active. Sign in to set up multi-factor authentication.');
+        // Kyle, 2026-12-14: the ICT Super Admin sets up an app; everyone else gets an emailed code.
+        return to_route('login')->with('status', MfaEnforcement::usesAuthenticator($user)
+            ? 'Your account is active. Sign in to set up your authenticator app.'
+            : 'Your account is active. Sign in, and we will email you a code to finish.');
     }
 
     public static function passwordRule(): Password

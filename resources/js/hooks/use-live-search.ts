@@ -46,10 +46,13 @@ export function useLiveSearch({ url, applied, appliedGroup = '', only, param = '
 
     useEffect(() => () => window.clearTimeout(slowTimer.current), []);
 
-    // The server's values win after a visit (back/forward, or a trimmed or cut search).
+    // The server's value replaces the box only when it is not the search this
+    // hook sent (back/forward, or a search the server changed). Kyle, 2026-12-14:
+    // a result arriving while the user keeps typing no longer erases letters.
     useEffect(() => {
+        if (applied === sent.current) return;
         sent.current = applied;
-        setValue((current) => (current.trim() === applied ? current : applied));
+        setValue(applied);
     }, [applied]);
 
     useEffect(() => {

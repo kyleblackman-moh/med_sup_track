@@ -203,3 +203,11 @@ it('stores only a hash of the token', function () {
     expect($invitation->token_hash)->toBe(hash('sha256', $token))
         ->and($invitation->token_hash)->not->toBe($token);
 });
+
+// Kyle, 2026-12-14: the sign-in page says how this account finishes signing in.
+it('tells an activated email-code user they will be emailed a code at sign-in', function () {
+    [, $url] = invitedAccount();
+
+    activate($url)->assertRedirect(route('login'))
+        ->assertSessionHas('status', 'Your account is active. Sign in, and we will email you a code to finish.');
+});

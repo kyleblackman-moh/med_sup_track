@@ -2,7 +2,7 @@ import { Select } from '@/components/ui/select';
 import { type CaseListOptions, type CaseFilters as Filters } from '@/types/cases';
 import { type OptionList } from '@/types/requests';
 import { FilterX, Search, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const SEARCH_DEBOUNCE_MS = 300;
 /** The server's q rule: at least 2 characters. */
@@ -28,21 +28,40 @@ export function hasActiveFilters(filters: Filters): boolean {
 export function CaseFilters({ filters, options, showOrganisation, errors, onChange }: Props) {
     const [search, setSearch] = useState(filters.q);
 
-    // Follow the URL when it changes elsewhere (Clear filters, back button).
-    useEffect(() => setSearch(filters.q), [filters.q]);
+    // The search last sent to the server. Kyle, 2026-12-14 ("when I'm typing the text
+    // backspaces"): a result that comes back while the user keeps typing must not put
+    // the older search back in the box. Only a change made elsewhere (Clear Filters,
+    // the back button) replaces what is typed.
+    const sent = useRef(filters.q);
+    useEffect(() => {
+        if (filters.q === sent.current) return;
+        sent.current = filters.q;
+        setSearch(filters.q);
+    }, [filters.q]);
+
+    // A filter changed mid-typing carries the typed search with it (when long enough).
+    const typedSearch = (): { q?: string } => {
+        const value = search.trim();
+        if (value.length > 0 && value.length < SEARCH_MIN_CHARS) return {};
+        sent.current = value;
+        return { q: value };
+    };
 
     useEffect(() => {
         const value = search.trim();
-        if (value === filters.q || (value.length > 0 && value.length < SEARCH_MIN_CHARS)) return;
-        const timer = window.setTimeout(() => onChange({ q: value }), SEARCH_DEBOUNCE_MS);
+        if (value === sent.current || (value.length > 0 && value.length < SEARCH_MIN_CHARS)) return;
+        const timer = window.setTimeout(() => {
+            sent.current = value;
+            onChange({ q: value });
+        }, SEARCH_DEBOUNCE_MS);
         return () => window.clearTimeout(timer);
-    }, [search, filters.q, onChange]);
+    }, [search, onChange]);
 
     const select = (key: 'status' | 'type' | 'org', label: string, list: OptionList, all: string) => (
         <Select
             aria-label={label}
             value={filters[key] || ALL}
-            onChange={(e) => onChange({ [key]: e.target.value === ALL ? '' : e.target.value })}
+            onChange={(e) => onChange({ [key]: e.target.value === ALL ? '' : e.target.value, ...typedSearch() })}
             aria-invalid={errors[key] ? true : undefined}
             aria-describedby={errors[key] ? 'case-filters-error' : undefined}
             className={errors[key] ? 'select-sm select-error w-full capitalize sm:w-44' : 'select-sm w-full capitalize sm:w-44'}
