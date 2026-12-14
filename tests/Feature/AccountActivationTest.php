@@ -1,6 +1,7 @@
 <?php
 
 use App\Accounts\AccountActivations;
+use App\Enums\Permission;
 use App\Enums\Role;
 use App\Models\User;
 use App\Models\UserInvitation;
@@ -224,4 +225,12 @@ it('sends the password rules for the live checklist', function () {
         'A lowercase letter (a–z)',
         'A number (0–9)',
     ]);
+});
+
+it('shows the Pair Authenticator step only to an authenticator-app account', function () {
+    [$user, $url] = invitedAccount();
+    expect(pageProps($this->get($url)->assertOk())['uses_authenticator'])->toBeFalse();
+
+    $user->givePermissionTo(Permission::MfaAuthenticator->value);
+    expect(pageProps($this->get($url)->assertOk())['uses_authenticator'])->toBeTrue();
 });

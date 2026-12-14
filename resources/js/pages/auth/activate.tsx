@@ -15,6 +15,8 @@ interface ActivateProps {
     /** Set when the link is expired, used or revoked. */
     message: string | null;
     password_rules: PasswordRule[];
+    /** Only an authenticator-app account (ICT Super Admin) goes on to pair an app. */
+    uses_authenticator: boolean;
 }
 
 type ActivateForm = {
@@ -25,12 +27,21 @@ type ActivateForm = {
 
 /**
  * IT-ADMIN (spec 8.2): the emailed activation link (Blueprint pages/invite-acceptance).
- * Step 1 of 3: the person sees which account the invitation is for and sets a
- * password once. The server then sends them to sign in, and the sign-in forces
- * authenticator enrolment before anything else. An expired, used or revoked
+ * The person sees which account the invitation is for and sets a password
+ * once, then signs in. Only an authenticator-app account sees the two-step
+ * strip (Set Password, Pair Authenticator); everyone else gets an emailed
+ * code at sign-in, so they see no steps (Kyle, 2026-12-14). An expired, used or revoked
  * link shows the server's reason and the way back; no form.
  */
-export default function Activate({ valid, invitation, token, email, message, password_rules: passwordRules }: ActivateProps) {
+export default function Activate({
+    valid,
+    invitation,
+    token,
+    email,
+    message,
+    password_rules: passwordRules,
+    uses_authenticator: usesAuthenticator,
+}: ActivateProps) {
     const { data, setData, post, processing, errors, reset } = useForm<ActivateForm>({
         token: token ?? '',
         password: '',
@@ -65,7 +76,7 @@ export default function Activate({ valid, invitation, token, email, message, pas
 
     return (
         <EnrolmentLayout
-            step={0}
+            step={usesAuthenticator ? 0 : undefined}
             title="Activate Your Account"
             description="Choose a password for your account. You will use it each time you sign in."
         >

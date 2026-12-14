@@ -17,8 +17,8 @@ use Inertia\Response;
  * IT-ADMIN (spec 8.2): the emailed activation link. GET checks the signature
  * (signed middleware: tampered or past expires_at is 403), then that the link
  * is still open; POST sets the password once (AccountActivations::accept).
- * The person then signs in and EnsureMfaEnrolled sends them to enrol MFA
- * before anything else.
+ * The person then signs in: an ICT Super Admin pairs an authenticator app
+ * (EnsureMfaEnrolled); everyone else gets an emailed code at each sign-in.
  *
  * Passwords: the app policy (Password::defaults(): 12+ characters, mixed case,
  * a number) plus, behind admin.passwords.check_breached (default on), a
@@ -39,6 +39,9 @@ class ActivationController extends Controller
             'email' => $open?->user?->email,
             'message' => $open === null ? self::INVALID : null,
             'password_rules' => PasswordPolicy::checklist(),
+            // Kyle, 2026-12-14: only an authenticator-app account (ICT Super Admin) sees the
+            // Set Password, Pair Authenticator strip; everyone else signs in with an emailed code.
+            'uses_authenticator' => $open?->user !== null && MfaEnforcement::usesAuthenticator($open->user),
         ]);
     }
 
