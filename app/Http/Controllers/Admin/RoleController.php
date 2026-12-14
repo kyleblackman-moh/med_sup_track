@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Accounts\TestAccounts;
 use App\Enums\Role;
 use App\Enums\UserType;
 use App\Http\Controllers\Controller;
@@ -92,6 +93,8 @@ class RoleController extends Controller
             ],
             'filters' => ['q' => $filters['q'] ?? ''],
             'reason_max' => UserController::REASON_MAX,
+            // Kyle, 2026-12-14: the Test Roles panel (non-live servers, ICT Super Admin only).
+            'test_accounts' => TestAccounts::allowed($actor) ? TestAccounts::panel() : null,
         ]);
     }
 }

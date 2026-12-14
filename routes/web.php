@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\FailedJobController;
 use App\Http\Controllers\Admin\MfaResetController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SystemHealthController;
+use App\Http\Controllers\Admin\TestAccountController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\UserSwitchController;
 use App\Http\Controllers\AnalyticsController;
@@ -245,6 +246,11 @@ Route::middleware(['auth', 'admin.console'])
 
         // Kyle, 2026-12-03: Roles & Permissions (read-only; same access as the Users list).
         Route::get('roles', [RoleController::class, 'index'])->name('roles.index');
+        // Kyle, 2026-12-14: test accounts for every role (non-live servers only; TestAccounts::allowed).
+        Route::middleware(['admin.confirm', 'throttle:20,1'])->controller(TestAccountController::class)->group(function () {
+            Route::post('roles/test-accounts', 'store')->name('roles.test-accounts.store');
+            Route::delete('roles/test-accounts', 'destroy')->name('roles.test-accounts.destroy');
+        });
 
         // IT-ADMIN Part 3: the IT health page (the console home) and failed queue jobs.
         Route::middleware('admin.console:'.Permission::SystemHealthView->value)->group(function () {

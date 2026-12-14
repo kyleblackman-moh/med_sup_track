@@ -1,3 +1,4 @@
+import { type TestRole, TestRolesPanel } from '@/components/admin/roles/test-roles-panel';
 import { ReasonDialog } from '@/components/admin/users/reason-dialog';
 import { PageContent, PageHeader } from '@/components/page-header';
 import { FlashMessages } from '@/components/requests/flash-messages';
@@ -44,6 +45,8 @@ interface Props {
     };
     filters: { q: string };
     reason_max: number;
+    /** Kyle, 2026-12-14: the Test Roles panel; null on the live server and for anyone but the ICT Super Admin. */
+    test_accounts: TestRole[] | null;
 }
 
 interface PendingChange {
@@ -70,7 +73,7 @@ const breadcrumbs: BreadcrumbItem[] = [
  * columns this viewer may change; the rest are read-only. An account keeps
  * at least one role, and nobody changes their own.
  */
-export default function AdminRolesIndex({ roles, users, filters, reason_max: reasonMax }: Props) {
+export default function AdminRolesIndex({ roles, users, filters, reason_max: reasonMax, test_accounts: testAccounts }: Props) {
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
     const [pending, setPending] = useState<PendingChange | null>(null);
     const [search, setSearch] = useState(filters.q);
@@ -142,6 +145,8 @@ export default function AdminRolesIndex({ roles, users, filters, reason_max: rea
                         role.
                     </span>
                 </div>
+
+                {testAccounts && <TestRolesPanel roles={testAccounts} />}
 
                 {roleError && (
                     <div role="alert" className="alert alert-soft alert-error text-sm">

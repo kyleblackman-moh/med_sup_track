@@ -70,3 +70,20 @@ it('refuses a short search', function () {
 it('is not there for anyone without the admin console', function (Role $role) {
     $this->actingAs(caseUser($role))->get(route('admin.roles.index'))->assertNotFound();
 })->with([Role::Cmo, Role::Technocrat, Role::PsOffice]);
+
+it('sends the Test Roles panel off the live server', function () {
+    $admin = caseUser(Role::SystemAdmin);
+
+    $panel = pageProps($this->actingAs($admin)->get(route('admin.roles.index'))->assertOk())['test_accounts'];
+
+    expect($panel)->toHaveCount(8)
+        ->and(collect($panel)->pluck('role')->all())->not->toContain('system_admin')
+        ->and(collect($panel)->last()['role'])->toBe('vendor_applicant');
+});
+
+it('sends no Test Roles panel on the live server', function () {
+    $admin = caseUser(Role::SystemAdmin);
+    app()->detectEnvironment(fn () => 'production');
+
+    expect(pageProps($this->actingAs($admin)->get(route('admin.roles.index'))->assertOk())['test_accounts'])->toBeNull();
+});

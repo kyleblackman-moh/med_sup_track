@@ -94,6 +94,8 @@ enum AuditAction: string
     case UserActivated = 'user.activated'; // IT-ADMIN: the person used their activation link
     case UserSwitchStarted = 'user.switch_started'; // Kyle, 2026-12-13: the ICT Super Admin began acting as another user
     case UserSwitchEnded = 'user.switch_ended'; // ... and went back to their own account
+    case TestAccountsCreated = 'test_accounts.created'; // Kyle, 2026-12-14: test accounts made (non-live servers only)
+    case TestAccountsDeleted = 'test_accounts.deleted'; // ... and deleted with everything they made
     case UserAdminGranted = 'user.admin_granted'; // IT-ADMIN: system_admin given from the command line (the only way)
 
     // IT-ADMIN: security and operations signals (audit viewer, IT health page). Route names, class names and ids only.

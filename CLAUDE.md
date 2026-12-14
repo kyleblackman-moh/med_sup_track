@@ -30,6 +30,8 @@ the relevant section before changing workflow, permissions or screens.
   scoped to their org; staff never see DRAFT cases; external IDs are ULIDs.
 - Vendors never receive internal content (messages, documents, notification text).
 - `case_transitions` and `audit_logs` are insert-only. Submitted cases are never deleted. A vendor's own DRAFT can be deleted, and only through CaseEraser. dev:clear-cases (local and testing only) uses the same class. No soft deletes. Closed and withdrawn are statuses.
+  Exception (Kyle, 2026-12-14): test accounts (`@moh-test-accounts.test`) and the Test Vendor's
+  data may be deleted, never in production, and only through `App\Accounts\TestAccounts::erase()`.
 - Store UTC; display `America/Port_of_Spain`.
 - Hardcopy received means `hardcopy_received_on IS NOT NULL`, read through
   `ProcurementCase::hardcopyReceived()`. The three hardcopy columns are all set or all null.
