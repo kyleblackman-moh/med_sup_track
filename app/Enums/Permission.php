@@ -52,6 +52,7 @@ enum Permission: string
     case UsersDisable = 'users.disable';            // disable and re-enable
     case UsersMfaReset = 'users.mfa.reset';         // MFA-1: needs admin.access too; ICT Super Admin only (Kyle, 2026-12-03)
     case UsersGrantAdmin = 'users.grant_admin';     // give or remove the ICT Super Admin role from the UI (Kyle, 2026-12-03)
+    case MfaAuthenticator = 'mfa.authenticator';    // sign in with an authenticator app, not an emailed code (Kyle, 2026-12-14; ICT Super Admin only)
     case UsersSwitch = 'users.switch';              // act as another user, with a way back (Kyle, 2026-12-13; ICT Super Admin only)
     case AuditView = 'audit.view';
     case SystemHealthView = 'system.health.view';
@@ -101,6 +102,7 @@ enum Permission: string
             self::UsersDisable => 'Disable and enable accounts',
             self::UsersMfaReset => 'Reset a user\'s MFA (lost phone)',
             self::UsersGrantAdmin => 'Give or remove the ICT Super Admin role',
+            self::MfaAuthenticator => 'Sign in with an authenticator app',
             self::UsersSwitch => 'Act as another user to see and do what they can',
             self::AuditView => 'Read the audit log',
             self::SystemHealthView => 'See IT health',
@@ -118,7 +120,7 @@ enum Permission: string
     {
         return match ($this) {
             self::AdminAccess, self::UsersView, self::UsersCreate, self::UsersInviteVendor, self::UsersUpdateRole,
-            self::UsersDisable, self::UsersMfaReset, self::UsersGrantAdmin, self::UsersSwitch, self::SystemHealthView, self::JobsRetry,
+            self::UsersDisable, self::UsersMfaReset, self::UsersGrantAdmin, self::UsersSwitch, self::MfaAuthenticator, self::SystemHealthView, self::JobsRetry,
             self::ConfigManage => 'Users and IT administration',
             self::AuditView, self::CasesList, self::TrackingView, self::AnalyticsView, self::CaseViewAll,
             self::CaseViewAssigned, self::CaseHistoryView => 'Access and pages',

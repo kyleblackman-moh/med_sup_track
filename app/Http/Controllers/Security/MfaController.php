@@ -42,7 +42,8 @@ class MfaController extends Controller
     {
         $user = $request->user();
 
-        if (MfaEnforcement::enrolled($user)) {
+        // Kyle, 2026-12-14: only authenticator users (the ICT Super Admin) set up an app.
+        if (MfaEnforcement::enrolled($user) || ! MfaEnforcement::usesAuthenticator($user)) {
             return redirect()->route('security.edit');
         }
 
@@ -143,6 +144,8 @@ class MfaController extends Controller
 
         return Inertia::render('settings/security', [
             'mfa' => [
+                // Kyle, 2026-12-14: 'email' (a code emailed at each sign-in) or 'authenticator' (the ICT Super Admin).
+                'method' => MfaEnforcement::usesAuthenticator($user) ? 'authenticator' : 'email',
                 'enrolled' => MfaEnforcement::enrolled($user),
                 'confirmed_at' => $user->two_factor_confirmed_at?->copy()->utc()->toIso8601ZuluString(),
                 'recovery_codes_left' => MfaEnforcement::enrolled($user) ? count($user->recoveryCodes()) : 0,
@@ -155,7 +158,7 @@ class MfaController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        abort_unless(MfaEnforcement::enrolled($user), 403);
+        abort_unless(MfaEnforcement::enrolled($user) && MfaEnforcement::usesAuthenticator($user), 403);
 
         DB::transaction(function () use ($generate, $user) {
             $generate($user);

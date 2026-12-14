@@ -91,3 +91,18 @@ it('sends a vendor to Requests after confirming the password, not the dashboard'
     $this->actingAs($vendor)->post('/confirm-password', ['password' => 'password'])
         ->assertRedirect(route('requests.index', absolute: false));
 });
+
+// Kyle, 2026-12-14: only a Super Admin has an app, so only their MFA can be reset; others show Email code.
+it('offers Reset MFA only for another Super Admin with an app, and labels email-code users', function () {
+    $admin = caseUser(Role::SystemAdmin);
+    $staff = caseUser(Role::Technocrat);
+    $other = caseUser(Role::SystemAdmin);
+
+    $staffProps = pageProps($this->actingAs($admin)->get(route('admin.users.show', $staff))->assertOk());
+    $otherProps = pageProps($this->actingAs($admin)->get(route('admin.users.show', $other))->assertOk());
+
+    expect($staffProps['abilities']['mfa_reset'])->toBeFalse()
+        ->and($staffProps['user']['mfa_label'])->toBe('Email code')
+        ->and($otherProps['abilities']['mfa_reset'])->toBeTrue()
+        ->and($otherProps['user']['mfa_label'])->toBe('Authenticator');
+});

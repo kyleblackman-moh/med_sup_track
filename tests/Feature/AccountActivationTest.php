@@ -5,6 +5,7 @@ use App\Enums\Role;
 use App\Models\User;
 use App\Models\UserInvitation;
 use App\Notifications\AccountActivation;
+use App\Notifications\LoginCode;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
@@ -183,15 +184,15 @@ it('refuses sign-in before activation', function () {
     $this->assertGuest();
 });
 
-it('forces MFA enrolment at the first sign-in after activation', function () {
+// Kyle, 2026-12-14: staff get an emailed code at sign-in; nothing to set up.
+it('asks for an emailed code at the first sign-in after activation', function () {
+    Notification::fake();
     [$user, $url] = invitedAccount();
     activate($url);
-    expect($user->fresh()->hasMfa())->toBeFalse();
 
-    $this->post('/login', ['email' => $user->email, 'password' => ACTIVATION_PASSWORD]);
-    $this->assertAuthenticatedAs($user->fresh());
-
-    $this->get(route('dashboard'))->assertRedirect(route('security.mfa.setup'));
+    $this->post('/login', ['email' => $user->email, 'password' => ACTIVATION_PASSWORD])->assertRedirect(route('two-factor.login'));
+    $this->assertGuest();
+    Notification::assertSentTo($user->fresh(), LoginCode::class);
 });
 
 it('stores only a hash of the token', function () {

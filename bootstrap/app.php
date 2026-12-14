@@ -9,6 +9,7 @@ use App\Http\Middleware\EnsureCaseAreaAccess;
 use App\Http\Middleware\EnsureMfaEnrolled;
 use App\Http\Middleware\EnsurePasswordChanged;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\KeepSignInToItsMethod;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SessionTimeout;
 use App\Support\AccessDenials;
@@ -47,10 +48,21 @@ return Application::configure(basePath: dirname(__DIR__))
             EnsureAccountActive::class, // ADMIN-1: a disabled account is signed out
             EnsurePasswordChanged::class,
             EnsureMfaEnrolled::class, // MFA-1: after the password change, before anything else
+            KeepSignInToItsMethod::class, // Kyle, 2026-12-14: an emailed-code sign-in never finishes on the authenticator form
             BlockAccountChangesWhileSwitched::class, // Kyle, 2026-12-13: a switched-in Super Admin leaves sign-in settings alone
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
+        // Final review, 2026-12-14: a sign-in code posted after the session
+        // expired (CSRF mismatch) goes back to sign-in with a plain message,
+        // not a 419 "Page Expired".
+        // (Laravel turns the TokenMismatchException into a 419 before render callbacks run.)
+        $exceptions->render(function (HttpExceptionInterface $e, Request $request) {
+            if ($e->getStatusCode() === 419 && in_array($request->route()?->getName(), ['login.email-code.store', 'login.email-code.resend', 'two-factor.login.store'], true)) {
+                return redirect()->route('login')->with('status', 'Your sign-in timed out. Sign in again.');
+            }
+        });
+
         // IT-ADMIN: every 403 sent to a signed-in user (a policy or permission
         // refusal, an abort(403)) is audited as access.denied (route name only,
         // capped; AccessDenials). Returning nothing keeps the normal response.

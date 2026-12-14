@@ -43,8 +43,8 @@ it('lists users with name, email, organisation, role display name, status and la
             'role' => 'Vendor',
             'status_label' => 'Active',
             'status_tone' => 'success',
-            'mfa_label' => 'Enrolled',
-            'mfa_tone' => 'success',
+            'mfa_label' => 'Email code', // Kyle, 2026-12-14
+            'mfa_tone' => 'neutral',
             // Stored UTC, shown in America/Port_of_Spain (UTC-4).
             'last_sign_in' => '18 Nov 2026, 10:05 am',
         ]);
@@ -186,7 +186,9 @@ it('filters by type, pending activation, locked and MFA, with the status and MFA
     $org = vendorOrg();
     $pending = caseUser(Role::Cmo, ['name' => "IT {$token} pending", 'status' => User::STATUS_INVITED]);
     $locked = caseUser(Role::Cmo, ['name' => "IT {$token} locked", 'locked_until' => now()->addMinutes(10)]);
-    $noMfa = withoutMfa(caseUser(Role::Cmo, ['name' => "IT {$token} nomfa"]));
+    // Kyle, 2026-12-14: only a Super Admin has an app to set up; a CMO without one gets email codes.
+    $noMfa = withoutMfa(caseUser(Role::SystemAdmin, ['name' => "IT {$token} nomfa"]));
+    $emailOnly = withoutMfa(caseUser(Role::Cmo, ['name' => "IT {$token} email"]));
     $vendor = vendorUser($org, ['name' => "IT {$token} vendor"]);
     $expiredLock = caseUser(Role::Cmo, ['name' => "IT {$token} expired lock", 'locked_until' => now()->subMinute()]);
 
@@ -194,8 +196,10 @@ it('filters by type, pending activation, locked and MFA, with the status and MFA
 
     expect($ids(['status' => 'invited']))->toBe([$pending->id])
         ->and($ids(['status' => 'locked']))->toBe([$locked->id])
-        ->and($ids(['status' => 'active']))->toBe(collect([$noMfa->id, $vendor->id, $expiredLock->id])->sort()->values()->all())
+        ->and($ids(['status' => 'active']))->toBe(collect([$noMfa->id, $emailOnly->id, $vendor->id, $expiredLock->id])->sort()->values()->all())
         ->and($ids(['mfa' => 'no']))->toBe([$noMfa->id])
+        ->and($ids(['mfa' => 'email']))->not->toContain($noMfa->id)
+        ->and($ids(['mfa' => 'email']))->toContain($emailOnly->id)
         ->and($ids(['type' => 'vendor']))->toBe([$vendor->id])
         ->and($ids(['type' => 'staff']))->not->toContain($vendor->id);
 
@@ -203,8 +207,9 @@ it('filters by type, pending activation, locked and MFA, with the status and MFA
     expect($rows[$pending->id]['status_label'])->toBe('Pending activation')
         ->and($rows[$locked->id]['status_label'])->toBe('Locked')
         ->and($rows[$locked->id]['status_tone'])->toBe('warning')
-        ->and($rows[$noMfa->id]['mfa_label'])->toBe('Not enrolled')
-        ->and($rows[$noMfa->id]['mfa_tone'])->toBe('warning');
+        ->and($rows[$noMfa->id]['mfa_label'])->toBe('Not set up')
+        ->and($rows[$noMfa->id]['mfa_tone'])->toBe('warning')
+        ->and($rows[$emailOnly->id]['mfa_label'])->toBe('Email code');
 });
 
 it('answers 404 for the console to anyone without admin.access', function (Role $role) {

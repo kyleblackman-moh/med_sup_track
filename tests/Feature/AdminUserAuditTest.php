@@ -125,7 +125,7 @@ it('audits user.enabled with the reason id', function () {
 
 it('audits mfa.reset_by_admin with the reason id when one is given', function () {
     $admin = caseUser(Role::SystemAdmin);
-    $user = caseUser(Role::Cmo);
+    $user = caseUser(Role::SystemAdmin); // Kyle, 2026-12-14: only authenticator users can be reset
     $reason = 'Lost phone '.Str::random(6);
 
     $this->actingAs($admin)->post(route('admin.users.mfa-reset', $user), ['reason' => $reason])->assertSessionHas('success');

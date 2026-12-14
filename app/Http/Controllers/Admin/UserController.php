@@ -15,6 +15,7 @@ use App\Policies\UserPolicy;
 use App\Support\AccessDenials;
 use App\Support\MfaEnforcement;
 use App\Support\SqlLike;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -49,7 +50,7 @@ class UserController extends Controller
             'org' => ['nullable', 'string', 'max:26', Rule::exists('organisations', 'id')],
             'role' => ['nullable', 'string', Rule::in(array_map(fn (Role $r) => $r->value, Role::cases()))],
             'status' => ['nullable', 'string', Rule::in(UserView::statusFilterValues())],
-            'mfa' => ['nullable', 'string', Rule::in(['yes', 'no'])],
+            'mfa' => ['nullable', 'string', Rule::in(['email', 'yes', 'no'])],
             'page' => ['nullable', 'integer', 'min:1'],
             // Kyle, 2026-12-13: the user whose Manage drawer is open on the list.
             'manage' => ['nullable', 'integer', 'min:1'],
@@ -80,9 +81,12 @@ class UserController extends Controller
                     ->where(fn ($w) => $w->whereNull('users.locked_until')->orWhere('users.locked_until', '<=', $now)),
                 default => $q->where('users.status', $v),
             })
-            ->when($filters['mfa'] ?? null, fn ($q, $v) => $v === 'yes'
-                ? $q->whereNotNull('users.two_factor_confirmed_at')
-                : $q->whereNull('users.two_factor_confirmed_at'))
+            // Kyle, 2026-12-14: only authenticator users (the ICT Super Admin) have an app to set up.
+            ->when($filters['mfa'] ?? null, fn ($q, $v) => match ($v) {
+                'email' => $q->whereNotIn('users.id', self::authenticatorUsers()->select('users.id')),
+                'yes' => $q->whereIn('users.id', self::authenticatorUsers()->select('users.id'))->whereNotNull('users.two_factor_confirmed_at'),
+                default => $q->whereIn('users.id', self::authenticatorUsers()->select('users.id'))->whereNull('users.two_factor_confirmed_at'),
+            })
             ->orderBy('users.name')
             ->orderBy('users.id')
             ->paginate(self::PER_PAGE)
@@ -93,7 +97,7 @@ class UserController extends Controller
             // Kyle, 2026-12-13: header pills, across every account (not the filtered page).
             'summary' => fn () => [
                 'accounts' => User::query()->count(),
-                'mfa_missing' => User::query()->where('status', '!=', User::STATUS_DISABLED)->whereNull('two_factor_confirmed_at')->count(),
+                'mfa_missing' => self::authenticatorUsers()->where('status', '!=', User::STATUS_DISABLED)->whereNull('two_factor_confirmed_at')->count(),
             ],
             // Kyle, 2026-12-13: the Manage drawer (Change Role) for ?manage=, else null.
             'managed' => fn () => $this->managed($request->user(), isset($filters['manage']) ? (int) $filters['manage'] : null),
@@ -161,6 +165,8 @@ class UserController extends Controller
                 'roles' => array_map(fn (array $r) => [
                     ...$r,
                     'access' => array_map(fn (Permission $p) => $p->label(), Role::from($r['value'])->permissions()),
+                    // Kyle, 2026-12-14: this role signs in with an authenticator app, not an emailed code.
+                    'authenticator' => in_array(Permission::MfaAuthenticator, Role::from($r['value'])->permissions(), true),
                 ], self::grantableRoles($request->user())),
                 'organisations' => $request->user()->can('inviteVendor', User::class) ? self::vendorOrganisationOptions() : [],
             ],
@@ -360,6 +366,12 @@ class UserController extends Controller
     }
 
     /** The roles this actor may give (system_admin only with users.grant_admin). */
+    /** Kyle, 2026-12-14: accounts that sign in with an authenticator app (mfa.authenticator, through their roles). */
+    private static function authenticatorUsers(): Builder
+    {
+        return User::query()->permission(Permission::MfaAuthenticator->value);
+    }
+
     private static function grantableRoles(User $actor): array
     {
         return array_values(array_filter(

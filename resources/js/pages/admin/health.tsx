@@ -144,9 +144,7 @@ export default function AdminHealth(props: Props) {
                                 <div className="stat-title text-sm capitalize">MFA Gap</div>
                                 <div className="stat-value text-3xl tabular-nums">{tracking.mfa_missing}</div>
                                 <div className="stat-desc flex flex-wrap items-center gap-2 whitespace-normal">
-                                    <span className="capitalize">
-                                        Of {tracking.active_total} Active {tracking.active_total === 1 ? 'Account' : 'Accounts'}
-                                    </span>
+                                    <span className="capitalize">Super Admins Without An Authenticator</span>
                                     <Link href={tracking.mfa_href} className="link link-primary capitalize">
                                         Review Users
                                     </Link>

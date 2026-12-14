@@ -36,7 +36,9 @@ function auditUser(array $attributes = []): User
 {
     $moh = Organisation::where('type', OrganisationType::Moh)->firstOrFail();
 
-    // MFA-1: this test exercises the password step; MfaTest covers the two-factor challenge.
+    // This test exercises the password step; EmailSignInTest and MfaTest cover the code step.
+    withoutSignInCode();
+
     return User::factory()->withoutMfa()->create([
         'email' => 'audit-'.Str::lower(Str::ulid()).'@example.test',
         'password' => AUDIT_PASSWORD,

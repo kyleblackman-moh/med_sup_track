@@ -31,7 +31,7 @@ const EXPECTED_ROLE_PERMISSIONS = [
     'ps_office' => ['case.view_all', 'document.upload', 'document.download', 'nonobjection.grant', 'case.history.view', 'cases.list', 'tracking.view', 'analytics.view'],
     'system_admin' => [
         'admin.access', 'users.view', 'users.create', 'users.invite_vendor', 'users.update_role',
-        'users.disable', 'users.mfa.reset', 'users.grant_admin', 'audit.view', 'system.health.view', 'jobs.retry',
+        'users.disable', 'users.mfa.reset', 'users.grant_admin', 'mfa.authenticator', 'audit.view', 'system.health.view', 'jobs.retry',
         'config.manage',
         // Kyle, 2026-12-13: acts as any other user, and reads every case and Analytics.
         'users.switch', 'case.view_all', 'cases.list', 'analytics.view',

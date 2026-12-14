@@ -3,11 +3,13 @@
 use App\Enums\Role;
 use App\Http\Controllers\Security\MfaController;
 use App\Models\User;
+use App\Notifications\LoginCode;
 use App\Notifications\MfaSecurityNotice;
 use App\Support\MfaEnforcement;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Fortify;
 use PragmaRX\Google2FA\Google2FA;
@@ -28,7 +30,7 @@ afterEach(function () {
     app(PermissionRegistrar::class)->forgetCachedPermissions();
 });
 
-function mfaFresh(?Role $role = Role::Cmo): User
+function mfaFresh(?Role $role = Role::SystemAdmin): User
 {
     $user = $role === Role::VendorApplicant
         ? vendorUser(vendorOrg(), ['password' => MFA_PASSWORD])
@@ -60,34 +62,76 @@ function mfaAudit(User $user, string $action): int
 
 // 1. Enforcement -----------------------------------------------------------------------
 
-it('sends an unenrolled staff user from any protected route to MFA setup', function (Role $role, string $route) {
+// Kyle, 2026-12-14: only the ICT Super Admin (mfa.authenticator) uses the app; everyone else gets emailed codes.
+it('sends an ICT Super Admin without an app from any protected route to MFA setup', function (Role $role, string $route) {
     $user = mfaFresh($role);
 
     $this->actingAs($user)->get(route($route))->assertRedirect(route('security.mfa.setup'));
     $this->actingAs($user)->getJson(route('notifications.unread-count'))->assertForbidden();
     $this->actingAs($user)->get(route('security.mfa.setup'))->assertOk();
 })->with([
-    'staff' => [Role::Cmo, 'cases.index'],
-    'staff dashboard' => [Role::Technocrat, 'dashboard'],
+    'console' => [Role::SystemAdmin, 'admin.dashboard'],
+    'dashboard' => [Role::SystemAdmin, 'dashboard'],
 ]);
 
-// Kyle, 2026-12-09: vendors sign in with their password alone.
+it('gives the authenticator app to the ICT Super Admin only', function () {
+    $admin = caseUser(Role::SystemAdmin);
+    $cmo = caseUser(Role::Cmo);
+    $vendor = vendorUser(vendorOrg());
+
+    expect(MfaEnforcement::usesAuthenticator($admin))->toBeTrue()
+        ->and(MfaEnforcement::challengeMethod($admin))->toBe('authenticator')
+        ->and(MfaEnforcement::usesAuthenticator($cmo))->toBeFalse()
+        ->and(MfaEnforcement::challengeMethod($cmo))->toBe('email')
+        ->and(MfaEnforcement::usesAuthenticator($vendor))->toBeFalse()
+        ->and(MfaEnforcement::challengeMethod($vendor))->toBe('email');
+});
+
+it('sends a new ICT Super Admin without an app to setup, and never other staff', function () {
+    $this->actingAs(withoutMfa(caseUser(Role::SystemAdmin)))->get(route('dashboard'))->assertRedirect(route('security.mfa.setup'));
+    expect(MfaEnforcement::required(withoutMfa(caseUser(Role::Cmo))))->toBeFalse();
+    $this->actingAs(withoutMfa(caseUser(Role::Cmo)))->get(route('cases.index'))->assertOk();
+});
+
+it('asks nobody for an emailed code when enforcement is off locally', function () {
+    config(['mfa.enforce' => false]);
+
+    expect(MfaEnforcement::challengeMethod(caseUser(Role::Cmo)))->toBeNull()
+        ->and(MfaEnforcement::challengeMethod(caseUser(Role::SystemAdmin)))->toBe('authenticator');
+});
+
+// Final review, 2026-12-14: never the password alone, even before the app is set up.
+it('asks a Super Admin without an app (new, promoted or reset) for an emailed code, then sends them to setup', function () {
+    config(['mfa.enforce' => true]);
+    Notification::fake();
+    $admin = mfaFresh(Role::SystemAdmin);
+    RateLimiter::clear("login-code:{$admin->id}:minute");
+    RateLimiter::clear("login-code:{$admin->id}:window");
+
+    expect(MfaEnforcement::challengeMethod($admin))->toBe('email');
+
+    $this->post('/login', ['email' => $admin->email, 'password' => MFA_PASSWORD])->assertRedirect(route('two-factor.login'));
+    $this->assertGuest();
+
+    $code = null;
+    Notification::assertSentTo($admin, LoginCode::class, function (LoginCode $n) use (&$code) {
+        $code = $n->code;
+
+        return true;
+    });
+    $this->post(route('login.email-code.store'), ['code' => $code]);
+    $this->assertAuthenticatedAs($admin);
+
+    $this->get(route('dashboard'))->assertRedirect(route('security.mfa.setup'));
+});
+
+// Kyle, 2026-12-14: vendors get emailed codes, never the app.
 it('never sends a vendor to MFA setup', function () {
     $vendor = mfaFresh(Role::VendorApplicant);
 
     expect(MfaEnforcement::required($vendor))->toBeFalse();
     $this->actingAs($vendor)->get(route('requests.index'))->assertOk();
 });
-
-it('signs a vendor in without a code, even one with an authenticator', function (bool $enrolled) {
-    $vendor = $enrolled ? vendorUser(vendorOrg(), ['password' => MFA_PASSWORD]) : mfaFresh(Role::VendorApplicant);
-    expect(MfaEnforcement::enrolled($vendor))->toBe($enrolled);
-
-    $this->post('/login', ['email' => $vendor->email, 'password' => MFA_PASSWORD])
-        ->assertRedirect()
-        ->assertSessionMissing('login.id');
-    $this->assertAuthenticatedAs($vendor);
-})->with(['enrolled' => [true], 'not enrolled' => [false]]);
 
 it('lets an enrolled user (the factory default) straight through', function () {
     $user = caseUser(Role::Cmo);
@@ -130,7 +174,7 @@ it('enrols with the QR and secret, confirms a code, shows the codes once, then l
     // Shown once: the page is gone after the acknowledgement.
     $this->actingAs($user)->get(route('security.mfa.recovery-codes'))->assertRedirect(route('security.edit'));
     $this->actingAs($user)->get(route('security.mfa.recovery-codes.download'))->assertRedirect(route('security.edit'));
-})->with([Role::Cmo, Role::Technocrat]);
+})->with([Role::SystemAdmin]);
 
 it('regenerates the session id when enrolment is confirmed', function () {
     $user = mfaFresh();
@@ -159,7 +203,7 @@ it('asks an enrolled user for a code after the password, and signs them in with 
 });
 
 it('rejects an invalid code and audits it; the 6th attempt in a minute is throttled', function () {
-    $user = caseUser(Role::Cmo, ['password' => MFA_PASSWORD]);
+    $user = caseUser(Role::SystemAdmin, ['password' => MFA_PASSWORD]);
 
     $this->post('/login', ['email' => $user->email, 'password' => MFA_PASSWORD])->assertRedirect(route('two-factor.login'));
 
@@ -174,7 +218,7 @@ it('rejects an invalid code and audits it; the 6th attempt in a minute is thrott
 });
 
 it('accepts a recovery code once only, audits it and emails the user', function () {
-    $user = caseUser(Role::Cmo, ['password' => MFA_PASSWORD]);
+    $user = caseUser(Role::SystemAdmin, ['password' => MFA_PASSWORD]);
     $code = mfaRecoveryCodes($user)[0];
 
     $this->post('/login', ['email' => $user->email, 'password' => MFA_PASSWORD]);
@@ -192,7 +236,7 @@ it('accepts a recovery code once only, audits it and emails the user', function 
 });
 
 it('runs the password check once per login (no doubled failure count)', function () {
-    $user = caseUser(Role::Cmo, ['password' => MFA_PASSWORD]);
+    $user = caseUser(Role::SystemAdmin, ['password' => MFA_PASSWORD]);
 
     $this->post('/login', ['email' => $user->email, 'password' => 'Wrong-Password-1'])->assertSessionHasErrors('email');
 
@@ -203,7 +247,7 @@ it('runs the password check once per login (no doubled failure count)', function
 // 3. No self-disable; settings; admin reset ------------------------------------------------
 
 it('never lets a user disable or replace their own MFA through Fortify\'s endpoints', function () {
-    $user = caseUser(Role::Cmo);
+    $user = caseUser(Role::SystemAdmin);
     $secret = $user->two_factor_secret;
 
     $this->actingAs($user)->withSession(['auth.password_confirmed_at' => time()])
@@ -218,7 +262,7 @@ it('never lets a user disable or replace their own MFA through Fortify\'s endpoi
 });
 
 it('regenerates recovery codes only after a password confirm, and audits it', function () {
-    $user = caseUser(Role::Cmo);
+    $user = caseUser(Role::SystemAdmin);
     $before = mfaRecoveryCodes($user);
 
     $this->actingAs($user)->post(route('security.mfa.regenerate'))->assertRedirect(route('password.confirm'));
@@ -237,7 +281,7 @@ it('regenerates recovery codes only after a password confirm, and audits it', fu
 it('lets an admin reset MFA: columns cleared, sessions ended, audit and email, re-enrolment forced', function () {
     confirmAdminPassword();
     $admin = caseUser(Role::SystemAdmin);
-    $user = caseUser(Role::Technocrat);
+    $user = caseUser(Role::SystemAdmin); // Kyle, 2026-12-14: only Super Admins have an app to reset
     DB::table('sessions')->insert(['id' => Str::random(40), 'user_id' => $user->id, 'payload' => '', 'last_activity' => time()]);
 
     $this->actingAs($admin)->post(route('admin.users.mfa-reset', $user))->assertRedirect()->assertSessionHas('success');
@@ -256,26 +300,23 @@ it('lets an admin reset MFA: columns cleared, sessions ended, audit and email, r
     $this->actingAs($fresh)->get(route('dashboard'))->assertRedirect(route('security.mfa.setup'));
 });
 
-// Kyle, 2026-12-03: a lost phone goes to ICT. The CMO no longer resets anyone's MFA.
-it('lets only the ICT Super Admin reset MFA, for staff and vendor users, and nobody reset themselves', function () {
+// Kyle, 2026-12-03: a lost phone goes to ICT. Kyle, 2026-12-14: only Super Admins have an
+// app, so only their MFA is reset; email-code users have nothing to reset.
+it('lets only the ICT Super Admin reset MFA, only for another Super Admin, and nobody reset themselves', function () {
     confirmAdminPassword();
     $cmo = caseUser(Role::Cmo);
     $vendor = vendorUser(vendorOrg());
     $staff = caseUser(Role::Technocrat);
-
-    $this->actingAs($cmo)->post(route('admin.users.mfa-reset', $vendor))->assertForbidden();
-    $this->actingAs($cmo)->post(route('admin.users.mfa-reset', $staff))->assertForbidden();
-    $this->actingAs($cmo)->post(route('admin.users.mfa-reset', $cmo))->assertForbidden();
-    $this->actingAs(caseUser(Role::Technocrat))->post(route('admin.users.mfa-reset', $vendor))->assertForbidden();
-    expect(MfaEnforcement::enrolled($vendor->fresh()))->toBeTrue()
-        ->and(MfaEnforcement::enrolled($staff->fresh()))->toBeTrue()
-        ->and($cmo->can('users.mfa.reset'))->toBeFalse();
-
+    $other = caseUser(Role::SystemAdmin);
     $admin = caseUser(Role::SystemAdmin);
-    $this->actingAs($admin)->post(route('admin.users.mfa-reset', $vendor))->assertSessionHas('success');
-    $this->actingAs($admin)->post(route('admin.users.mfa-reset', $staff))->assertSessionHas('success');
-    expect(MfaEnforcement::enrolled($vendor->fresh()))->toBeFalse()
-        ->and(MfaEnforcement::enrolled($staff->fresh()))->toBeFalse();
+
+    $this->actingAs($cmo)->post(route('admin.users.mfa-reset', $other))->assertForbidden();
+    $this->actingAs($admin)->post(route('admin.users.mfa-reset', $vendor))->assertForbidden();
+    $this->actingAs($admin)->post(route('admin.users.mfa-reset', $staff))->assertForbidden();
+    expect($cmo->can('users.mfa.reset'))->toBeFalse();
+
+    $this->actingAs($admin)->post(route('admin.users.mfa-reset', $other))->assertSessionHas('success');
+    expect(MfaEnforcement::enrolled($other->fresh()))->toBeFalse();
 
     $this->actingAs($admin)->post(route('admin.users.mfa-reset', $admin))->assertForbidden();
 });

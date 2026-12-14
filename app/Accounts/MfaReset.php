@@ -8,6 +8,7 @@ use App\Models\AdminActionReason;
 use App\Models\User;
 use App\Notifications\MfaSecurityNotice;
 use App\Support\Audit;
+use App\Support\MfaEnforcement;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 
@@ -30,7 +31,9 @@ final class MfaReset
     {
         return $actor->can(Permission::UsersMfaReset->value)
             && $actor->can(Permission::AdminAccess->value)
-            && ! $actor->is($user);
+            && ! $actor->is($user)
+            // Kyle, 2026-12-14: only authenticator users have an app to reset; everyone else gets emailed codes.
+            && MfaEnforcement::usesAuthenticator($user);
     }
 
     /** @throws AuthorizationException */

@@ -130,7 +130,8 @@ it('limits document uploads per user', function () {
 
 it('never throttles ten successful sign-ins from one IP', function () {
     config(['security.rate_limits.login.per_email' => 3, 'security.rate_limits.login.failed_per_ip' => 3]);
-    // MFA-1: this test exercises the password step; MfaTest covers the two-factor challenge.
+    // This test exercises the password step; EmailSignInTest and MfaTest cover the code step.
+    withoutSignInCode();
     $users = collect(range(1, 5))->map(fn () => withoutMfa(caseUser(Role::Cmo)));
 
     foreach (range(1, 10) as $i) {
@@ -163,7 +164,8 @@ it('throttles an IP at the configured number of failed sign-ins', function () {
 
 it('does not count a successful sign-in toward the per-IP cap', function () {
     config(['security.rate_limits.login.failed_per_ip' => 2]);
-    $user = withoutMfa(caseUser(Role::Cmo)); // MFA-1: password step only
+    withoutSignInCode(); // the password-only path; the code step is in EmailSignInTest
+    $user = withoutMfa(caseUser(Role::Cmo));
 
     $this->post('/login', ['email' => 'a-'.Str::lower(Str::random(6)).'@example.test', 'password' => 'x'])->assertStatus(302);
     $this->post('/login', ['email' => $user->email, 'password' => 'password'])->assertStatus(302);

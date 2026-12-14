@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Accounts\LoginCodes;
 use App\Actions\Fortify\AuthenticateOrChallenge;
 use App\Actions\Fortify\AuthenticateUser;
 use App\Actions\Fortify\IgnoreRememberMe;
@@ -9,6 +10,7 @@ use App\Actions\Fortify\ResetUserPassword;
 use App\Actions\Fortify\UpdateUserPassword;
 use App\Actions\Fortify\UpdateUserProfileInformation;
 use App\Http\Responses\LoginResponse;
+use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -63,7 +65,23 @@ class FortifyServiceProvider extends ServiceProvider
         ])));
 
         // MFA-1: the code (or recovery code) step after the password.
-        Fortify::twoFactorChallengeView(fn () => Inertia::render('auth/two-factor-challenge'));
+        // Kyle, 2026-12-14: an emailed-code sign-in gets its own page; the ICT Super Admin keeps the authenticator form.
+        Fortify::twoFactorChallengeView(function (Request $request) {
+            $user = $request->session()->get('login.method') === 'email' ? User::query()->find($request->session()->get('login.id')) : null;
+            if ($user === null) {
+                return Inertia::render('auth/two-factor-challenge');
+            }
+
+            $codes = app(LoginCodes::class);
+
+            return Inertia::render('auth/email-code', [
+                'email' => $codes->maskedEmail($user),
+                'minutes' => LoginCodes::minutes(),
+                'resend_wait' => $codes->resendWait($user),
+                'sent' => (bool) $request->session()->get('login.code_sent', false),
+                'status' => $request->session()->get('status'),
+            ]);
+        });
 
         // Fortify also registers a route named password.confirm (/user/confirm-password), and
         // route('password.confirm') resolves to it: without a view it threw
@@ -78,7 +96,8 @@ class FortifyServiceProvider extends ServiceProvider
         // separately, so a new session does not reset the count for an account.
         RateLimiter::for('two-factor', function (Request $request) {
             return [
-                Limit::perMinute(5)->by('2fa-login:'.$request->session()->get('login.id')),
+                // No login.id (sign-in timed out): key on the session, not one shared bucket.
+                Limit::perMinute(5)->by('2fa-login:'.($request->session()->get('login.id') ?? 'none:'.$request->session()->getId())),
                 Limit::perMinute(5)->by('2fa-session:'.$request->session()->getId()),
             ];
         });

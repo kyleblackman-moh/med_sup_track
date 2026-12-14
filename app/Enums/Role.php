@@ -96,7 +96,7 @@ enum Role: string
             // only reads: every case, the Cases page and Analytics.
             self::SystemAdmin => [
                 P::AdminAccess, P::UsersView, P::UsersCreate, P::UsersInviteVendor, P::UsersUpdateRole,
-                P::UsersDisable, P::UsersMfaReset, P::UsersGrantAdmin, P::UsersSwitch, P::AuditView, P::SystemHealthView,
+                P::UsersDisable, P::UsersMfaReset, P::UsersGrantAdmin, P::UsersSwitch, P::MfaAuthenticator, P::AuditView, P::SystemHealthView,
                 P::JobsRetry, P::ConfigManage,
                 P::CaseViewAll, P::CasesList, P::AnalyticsView,
             ],

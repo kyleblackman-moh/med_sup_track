@@ -21,7 +21,8 @@ const LANDING_PASSWORD = 'Landing-Horse-Battery-12';
 
 function landingUser(?string $role): User
 {
-    // MFA-1: this test exercises the password step; MfaTest covers the two-factor challenge.
+    // This test exercises the password step; EmailSignInTest and MfaTest cover the code step.
+    withoutSignInCode();
     if ($role === 'vendor') {
         return withoutMfa(vendorUser(vendorOrg(), ['password' => LANDING_PASSWORD]));
     }

@@ -2,11 +2,12 @@
 
 namespace App\Support;
 
+use App\Enums\Permission;
 use App\Models\User;
 use RuntimeException;
 
 /**
- * MFA-1: whether TOTP enrolment is enforced, and who has finished it.
+ * MFA-1: whether multi-factor sign-in is enforced, and which factor each user uses.
  *
  * mfa.enforce may be false only in the local environment. assertAllowed runs
  * at boot (AppServiceProvider), so a production or staging deploy with the
@@ -33,18 +34,32 @@ final class MfaEnforcement
         return filled($user->two_factor_secret) && $user->two_factor_confirmed_at !== null;
     }
 
-    /**
-     * Kyle, 2026-12-09: whether this user must set up an authenticator. Staff only: a vendor signs in
-     * with their password alone.
-     */
-    public static function required(User $user): bool
+    /** Kyle, 2026-12-14: signs in with an authenticator app (mfa.authenticator, the ICT Super Admin only). */
+    public static function usesAuthenticator(User $user): bool
     {
-        return self::enforced() && ! $user->isVendor();
+        return $user->can(Permission::MfaAuthenticator->value);
     }
 
-    /** Kyle, 2026-12-09: whether sign-in asks this user for a code (staff with a confirmed authenticator; never a vendor). */
-    public static function challenges(User $user): bool
+    /** Whether this user must set up an authenticator before using the app. */
+    public static function required(User $user): bool
     {
-        return ! $user->isVendor() && self::enrolled($user);
+        return self::enforced() && self::usesAuthenticator($user);
+    }
+
+    /**
+     * Kyle, 2026-12-14: which code sign-in asks for after the password.
+     * 'authenticator' for an app user with a confirmed app, 'email' for
+     * everyone else while enforced, null when no code is asked (enforcement
+     * off locally). An app user without a confirmed app (newly made Super
+     * Admin, or after Reset MFA) gets an emailed code first, then setup:
+     * never the password alone (final review, 2026-12-14).
+     */
+    public static function challengeMethod(User $user): ?string
+    {
+        if (self::usesAuthenticator($user) && self::enrolled($user)) {
+            return 'authenticator';
+        }
+
+        return self::enforced() ? 'email' : null;
     }
 }

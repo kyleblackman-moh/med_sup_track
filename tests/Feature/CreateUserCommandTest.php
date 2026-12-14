@@ -156,6 +156,7 @@ it('lets the new user sign in with the printed password and forces a change', fu
     $email = cuEmail();
     [, , $password] = cuRun(['name' => 'First Login', 'email' => $email, 'role' => 'technocrat']);
 
+    withoutSignInCode(); // the password step only; EmailSignInTest covers the code
     $this->post('/login', ['email' => $email, 'password' => $password])->assertRedirect();
     $this->assertAuthenticatedAs(User::where('email', $email)->sole());
 

@@ -5,6 +5,7 @@ namespace App\Http\Resources\Admin;
 use App\Enums\Role;
 use App\Enums\UserType;
 use App\Models\User;
+use App\Support\MfaEnforcement;
 use Carbon\CarbonInterface;
 
 /**
@@ -54,11 +55,30 @@ final class UserView
     }
 
     /** Options for the MFA filter. */
+    /**
+     * Kyle, 2026-12-14: how this account signs in after the password: a code
+     * by email, or (the ICT Super Admin) an authenticator app, set up or not.
+     *
+     * @return array{mfa_label: string, mfa_tone: string}
+     */
+    public static function mfa(User $user): array
+    {
+        if (! MfaEnforcement::usesAuthenticator($user)) {
+            return ['mfa_label' => 'Email code', 'mfa_tone' => 'neutral'];
+        }
+
+        return $user->hasMfa()
+            ? ['mfa_label' => 'Authenticator', 'mfa_tone' => 'success']
+            : ['mfa_label' => 'Not set up', 'mfa_tone' => 'warning'];
+    }
+
     public static function mfaOptions(): array
     {
+        // Kyle, 2026-12-14: email codes for everyone but the ICT Super Admin, who uses an app.
         return [
-            ['value' => 'yes', 'label' => 'Enrolled'],
-            ['value' => 'no', 'label' => 'Not enrolled'],
+            ['value' => 'email', 'label' => 'Email code'],
+            ['value' => 'yes', 'label' => 'Authenticator'],
+            ['value' => 'no', 'label' => 'Authenticator not set up'],
         ];
     }
 
@@ -98,8 +118,7 @@ final class UserView
             'role' => self::roleLabel($user),
             'status_label' => $label,
             'status_tone' => $tone,
-            'mfa_label' => $user->hasMfa() ? 'Enrolled' : 'Not enrolled',
-            'mfa_tone' => $user->hasMfa() ? 'success' : 'warning',
+            ...self::mfa($user),
             'last_sign_in' => self::dateTime($user->last_login_at) ?? self::NEVER,
         ];
     }

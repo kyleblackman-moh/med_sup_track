@@ -18,7 +18,8 @@ afterEach(function () {
 // FIX-1 (A2): no Remember me.
 
 it('ignores a posted remember field: no remember-me cookie', function () {
-    // MFA-1: this test exercises the password step; MfaTest covers the two-factor challenge.
+    // This test exercises the password step; EmailSignInTest and MfaTest cover the code step.
+    withoutSignInCode();
     $user = withoutMfa(caseUser(Role::Cmo));
 
     $response = $this->post('/login', ['email' => $user->email, 'password' => 'password', 'remember' => 'on']);

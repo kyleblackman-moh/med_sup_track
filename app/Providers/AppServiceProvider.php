@@ -25,6 +25,7 @@ use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\NotPwnedVerifier;
 use Illuminate\Validation\Rules\Password;
 use InvalidArgumentException;
+use Laravel\Fortify\Events\ValidTwoFactorAuthenticationCodeProvided;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -69,6 +70,9 @@ class AppServiceProvider extends ServiceProvider
 
         // MFA-1: audit the two-factor challenge; refuse to boot with MFA off outside local.
         Event::subscribe(MfaEventAuditor::class);
+        // Final review, 2026-12-14: a correct authenticator code takes back the
+        // password step's count in the failed-sign-in limiter.
+        Event::listen(ValidTwoFactorAuthenticationCodeProvided::class, fn (ValidTwoFactorAuthenticationCodeProvided $e) => RateLimits::forgiveLoginStep(request(), $e->user));
         MfaEnforcement::assertAllowed((string) $this->app->environment(), MfaEnforcement::enforced());
 
         // NOTIF-1: the one place emails are hooked in (queued, after commit).

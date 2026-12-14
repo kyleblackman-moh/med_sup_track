@@ -62,7 +62,7 @@ function failedJobRow(string $displayName = 'App\\Notifications\\MfaSecurityNoti
 it('shows the IT health page to the System Admin', function () {
     $this->actingAs(caseUser(Role::SystemAdmin))->get(route('admin.dashboard'))->assertOk()
         ->assertInertia(fn ($page) => $page->component('admin/health', false)
-            ->has('users', 5)->has('security', 4)->has('operations', 6)
+            ->has('users', 5)->has('security', 5)->has('operations', 6)
             ->has('failed_logins_by_day', 14)
             ->has('watchlist', 4)
             ->has('tracking.active_7d')->has('tracking.quiet')->has('tracking.mfa_missing')->has('tracking.failures_24h')
@@ -88,7 +88,8 @@ it('counts users from the accounts table', function () {
     caseUser(Role::Cmo, ['last_login_at' => now()->subDays(2)]);
     caseUser(Role::Cmo, ['last_login_at' => now()->subDays(9)]); // not in the last 7 days
     caseUser(Role::Cmo, ['status' => User::STATUS_INVITED]);
-    withoutMfa(caseUser(Role::Cmo));
+    withoutMfa(caseUser(Role::SystemAdmin)); // Kyle, 2026-12-14: only a Super Admin has an app to set up
+    withoutMfa(caseUser(Role::Cmo)); // email codes: not counted
     caseUser(Role::Cmo, ['locked_until' => now()->addMinutes(10)]);
     caseUser(Role::Cmo, ['status' => User::STATUS_DISABLED]);
 
@@ -342,4 +343,13 @@ it('charts successful sign-ins per day beside the failed ones', function () {
 
     expect($after[$key]['success'] - $before[$key]['success'])->toBe(2)
         ->and($after[$key]['count'] - $before[$key]['count'])->toBe(1);
+});
+
+// Kyle, 2026-12-14: failed emailed sign-in codes get their own security card.
+it('counts email code failures in the last 24 hours', function () {
+    $before = SystemHealth::compute()['security']['email_code_failures']['last_24h'];
+    healthAudit('mfa.code_failed', CarbonImmutable::now('UTC')->subHours(2));
+    healthAudit('mfa.code_failed', CarbonImmutable::now('UTC')->subHours(30)); // the week before
+
+    expect(SystemHealth::compute()['security']['email_code_failures']['last_24h'] - $before)->toBe(1);
 });

@@ -95,7 +95,7 @@ export function UserFilters({ filters, options, errors, onChange }: Props) {
                     {select('role', 'Role', options.roles, 'All Roles')}
                     {select('org', 'Organisation', options.organisations, 'All Organisations')}
                     {select('status', 'Status', options.statuses, 'All Statuses')}
-                    {select('mfa', 'MFA', options.mfa, 'Enrolled Or Not')}
+                    {select('mfa', 'MFA', options.mfa, 'All Methods')}
                     <button type="button" className="btn btn-sm w-full capitalize" disabled={!active} onClick={() => onChange(NO_USER_FILTERS)}>
                         <FilterX className="size-4" aria-hidden="true" />
                         Reset Filters

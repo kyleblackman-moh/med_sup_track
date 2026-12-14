@@ -85,10 +85,10 @@ export default function AdminUsersIndex({ users, filters, options, abilities, su
                                     type="button"
                                     className="badge badge-soft badge-warning badge-sm cursor-pointer capitalize tabular-nums"
                                     onClick={() => visit({ mfa: 'no' })}
-                                    aria-label={`${summary.mfa_missing} MFA not enrolled: show them`}
+                                    aria-label={`${summary.mfa_missing} Super Admins without an authenticator app: show them`}
                                 >
                                     <ShieldAlert className="size-3.5" aria-hidden="true" />
-                                    {summary.mfa_missing} MFA Not Enrolled
+                                    {summary.mfa_missing} Authenticator Not Set Up
                                 </button>
                             )}
                             {users.total !== summary.accounts && (

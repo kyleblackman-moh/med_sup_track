@@ -84,6 +84,16 @@ function withoutMfa(User $user): User
     return $user->refresh();
 }
 
+/**
+ * Kyle, 2026-12-14: for tests about the password step only, sign in without
+ * the emailed code (mfa.enforce off, as it may be locally). EmailSignInTest
+ * covers the code step.
+ */
+function withoutSignInCode(): void
+{
+    config(['mfa.enforce' => false]);
+}
+
 function makeCase(array $attributes = []): ProcurementCase
 {
     $case = new ProcurementCase;

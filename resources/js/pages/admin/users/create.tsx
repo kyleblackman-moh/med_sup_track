@@ -10,7 +10,7 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import { ArrowLeft, Building2, KeyRound, Mail, MailCheck, ShieldCheck, UserPlus } from 'lucide-react';
 import { type FormEventHandler, type ReactNode } from 'react';
 
-type CreateRole = RoleOption & { access: string[] };
+type CreateRole = RoleOption & { access: string[]; authenticator: boolean };
 
 interface Props {
     /** Only the roles this user may give (UserController::create); organisations only when they may invite vendor users. */
@@ -110,7 +110,7 @@ export default function AdminUserCreate({ options, onboarding, can_list: canList
                             {onboarding.mfa_required && (
                                 <span className="badge badge-soft badge-info badge-sm capitalize">
                                     <ShieldCheck className="size-3.5" aria-hidden="true" />
-                                    MFA Required At First Sign-In
+                                    {role?.authenticator ? 'Authenticator App At First Sign-In' : 'Sign-In Code By Email'}
                                 </span>
                             )}
                         </span>
@@ -317,12 +317,18 @@ export default function AdminUserCreate({ options, onboarding, can_list: canList
                                 <li className="step">
                                     <span className="text-left text-sm">
                                         <span className="block font-medium capitalize">
-                                            {onboarding.mfa_required ? 'MFA Set Up At First Sign-In' : 'First Sign-In'}
+                                            {!onboarding.mfa_required
+                                                ? 'First Sign-In'
+                                                : role?.authenticator
+                                                  ? 'Authenticator Set Up At First Sign-In'
+                                                  : 'Code Emailed At Each Sign-In'}
                                         </span>
                                         <span className="text-base-content/70 text-helper">
-                                            {onboarding.mfa_required
-                                                ? 'An authenticator app is required before they can continue.'
-                                                : 'They sign in with their new password.'}
+                                            {!onboarding.mfa_required
+                                                ? 'They sign in with their new password.'
+                                                : role?.authenticator
+                                                  ? 'An authenticator app is required before they can continue.'
+                                                  : 'A 6-digit code is sent to their email every time they sign in.'}
                                         </span>
                                     </span>
                                 </li>

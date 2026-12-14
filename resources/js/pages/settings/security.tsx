@@ -10,6 +10,8 @@ import { useState } from 'react';
 
 interface SecurityProps {
     mfa: {
+        /** Kyle, 2026-12-14: an emailed code at each sign-in, or an authenticator app (the ICT Super Admin). */
+        method: 'email' | 'authenticator';
         enrolled: boolean;
         /** UTC ISO 8601; shown in America/Port_of_Spain. */
         confirmed_at: string | null;
@@ -58,68 +60,91 @@ export default function Security({ mfa }: SecurityProps) {
             <Head title="Security Settings" />
 
             <SettingsLayout>
-                <section className="card bg-base-100 border-base-300 border" aria-labelledby="mfa-heading">
-                    <div className="card-body gap-4 p-4">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div id="mfa-heading">
-                                <HeadingSmall
-                                    title="Multi-Factor Authentication"
-                                    description="A 6-digit code from an authenticator app, asked for after your password."
-                                />
-                            </div>
-                            <span className="badge badge-soft badge-sm gap-1.5 capitalize">
-                                <span className={cn('status status-sm', mfa.enrolled ? 'status-success' : 'status-warning')} aria-hidden="true" />
-                                {mfa.enrolled ? 'On' : 'Not set up'}
-                            </span>
-                        </div>
-
-                        <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[10rem_minmax(0,1fr)]">
-                            <dt className="text-base-content/70 capitalize">Set Up</dt>
-                            <dd className="tabular-nums">{mfa.confirmed_at ? formatDateTime(mfa.confirmed_at) : 'Not yet'}</dd>
-                            <dt className="text-base-content/70 capitalize">Recovery Codes</dt>
-                            <dd className="tabular-nums">
-                                {mfa.enrolled
-                                    ? `${mfa.recovery_codes_left} unused ${mfa.recovery_codes_left === 1 ? 'code' : 'codes'}, kept by you`
-                                    : 'Made when setup is finished'}
-                            </dd>
-                        </dl>
-
-                        {low && (
-                            <div role="alert" className="alert alert-warning alert-soft items-start text-sm">
-                                <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
-                                <span>
-                                    {mfa.recovery_codes_left === 0
-                                        ? 'You have no recovery codes left. Make new ones so you can still sign in if you lose your phone.'
-                                        : 'You are running out of recovery codes. Make new ones so you can still sign in if you lose your phone.'}
+                {mfa.method === 'email' ? (
+                    <section className="card bg-base-100 border-base-300 border" aria-labelledby="mfa-heading">
+                        <div className="card-body gap-4 p-4">
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div id="mfa-heading">
+                                    <HeadingSmall
+                                        title="Multi-Factor Authentication"
+                                        description="Each time you sign in, a 6-digit code is emailed to you after your password."
+                                    />
+                                </div>
+                                <span className="badge badge-soft badge-sm gap-1.5 capitalize">
+                                    <span className="status status-sm status-success" aria-hidden="true" />
+                                    Code By Email
                                 </span>
                             </div>
-                        )}
-
-                        <p className="text-helper text-base-content/70 flex items-start gap-1.5">
-                            <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                            Required for every account by Ministry policy, so it cannot be turned off. If you lose your phone and your recovery codes,
-                            ask your administrator to reset it.
-                        </p>
-
-                        <div className="card-actions border-base-300 -mx-4 mt-1 -mb-1 flex-wrap items-center justify-end border-t px-4 pt-3">
-                            {mfa.enrolled ? (
-                                <button
-                                    type="button"
-                                    className={cn('btn btn-sm capitalize', low && 'btn-primary')}
-                                    onClick={() => setConfirming(true)}
-                                >
-                                    <RefreshCw className="size-4" aria-hidden="true" />
-                                    Regenerate Recovery Codes
-                                </button>
-                            ) : (
-                                <Link href={route('security.mfa.setup')} className="btn btn-primary btn-sm capitalize">
-                                    <ShieldCheck className="size-4" aria-hidden="true" />
-                                    Set Up
-                                </Link>
-                            )}
+                            <p className="text-helper text-base-content/70 flex items-start gap-1.5">
+                                <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                                Required for every account by Ministry policy, so it cannot be turned off. Nothing to set up.
+                            </p>
                         </div>
-                    </div>
-                </section>
+                    </section>
+                ) : (
+                    <section className="card bg-base-100 border-base-300 border" aria-labelledby="mfa-heading">
+                        <div className="card-body gap-4 p-4">
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div id="mfa-heading">
+                                    <HeadingSmall
+                                        title="Multi-Factor Authentication"
+                                        description="A 6-digit code from an authenticator app, asked for after your password."
+                                    />
+                                </div>
+                                <span className="badge badge-soft badge-sm gap-1.5 capitalize">
+                                    <span className={cn('status status-sm', mfa.enrolled ? 'status-success' : 'status-warning')} aria-hidden="true" />
+                                    {mfa.enrolled ? 'On' : 'Not set up'}
+                                </span>
+                            </div>
+
+                            <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[10rem_minmax(0,1fr)]">
+                                <dt className="text-base-content/70 capitalize">Set Up</dt>
+                                <dd className="tabular-nums">{mfa.confirmed_at ? formatDateTime(mfa.confirmed_at) : 'Not yet'}</dd>
+                                <dt className="text-base-content/70 capitalize">Recovery Codes</dt>
+                                <dd className="tabular-nums">
+                                    {mfa.enrolled
+                                        ? `${mfa.recovery_codes_left} unused ${mfa.recovery_codes_left === 1 ? 'code' : 'codes'}, kept by you`
+                                        : 'Made when setup is finished'}
+                                </dd>
+                            </dl>
+
+                            {low && (
+                                <div role="alert" className="alert alert-warning alert-soft items-start text-sm">
+                                    <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
+                                    <span>
+                                        {mfa.recovery_codes_left === 0
+                                            ? 'You have no recovery codes left. Make new ones so you can still sign in if you lose your phone.'
+                                            : 'You are running out of recovery codes. Make new ones so you can still sign in if you lose your phone.'}
+                                    </span>
+                                </div>
+                            )}
+
+                            <p className="text-helper text-base-content/70 flex items-start gap-1.5">
+                                <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                                Required for every account by Ministry policy, so it cannot be turned off. If you lose your phone and your recovery
+                                codes, ask your administrator to reset it.
+                            </p>
+
+                            <div className="card-actions border-base-300 -mx-4 mt-1 -mb-1 flex-wrap items-center justify-end border-t px-4 pt-3">
+                                {mfa.enrolled ? (
+                                    <button
+                                        type="button"
+                                        className={cn('btn btn-sm capitalize', low && 'btn-primary')}
+                                        onClick={() => setConfirming(true)}
+                                    >
+                                        <RefreshCw className="size-4" aria-hidden="true" />
+                                        Regenerate Recovery Codes
+                                    </button>
+                                ) : (
+                                    <Link href={route('security.mfa.setup')} className="btn btn-primary btn-sm capitalize">
+                                        <ShieldCheck className="size-4" aria-hidden="true" />
+                                        Set Up
+                                    </Link>
+                                )}
+                            </div>
+                        </div>
+                    </section>
+                )}
 
                 <ConfirmActionDialog
                     open={confirming}

@@ -40,13 +40,14 @@ class SystemHealthController extends Controller
             'users' => [
                 self::card('active_7d', 'Signed in, last 7 days', $u['active_7d'], $users(['status' => User::STATUS_ACTIVE])),
                 self::card('pending_activation', 'Pending activation', $u['pending_activation'], $users(['status' => User::STATUS_INVITED])),
-                self::card('mfa_not_enrolled', 'Active, MFA not set up', $u['mfa_not_enrolled'], $users(['status' => User::STATUS_ACTIVE, 'mfa' => 'no']), $u['mfa_not_enrolled'] > 0 ? 'warning' : 'neutral'),
+                self::card('mfa_not_enrolled', 'Super Admins, app not set up', $u['mfa_not_enrolled'], $users(['status' => User::STATUS_ACTIVE, 'mfa' => 'no']), $u['mfa_not_enrolled'] > 0 ? 'warning' : 'neutral'),
                 self::card('locked', 'Locked', $u['locked'], $users(['status' => 'locked']), $u['locked'] > 0 ? 'warning' : 'neutral'),
                 self::card('disabled', 'Disabled', $u['disabled'], $users(['status' => User::STATUS_DISABLED])),
             ],
             'security' => [
                 self::trendCard('failed_logins', 'Failed sign-ins', $s['failed_logins'], $audit('auth.login.failed', $day)),
-                self::trendCard('mfa_failures', 'MFA code failures', $s['mfa_failures'], $audit('mfa.challenge_failed', $day)),
+                self::trendCard('mfa_failures', 'Authenticator code failures', $s['mfa_failures'], $audit('mfa.challenge_failed', $day)),
+                self::trendCard('email_code_failures', 'Email code failures', $s['email_code_failures'], $audit('mfa.code_failed', $day)),
                 self::trendCard('lockouts', 'Lockouts', $s['lockouts'], $audit('auth.account.locked', $day)),
                 self::trendCard('access_denied', 'Access denied', $s['access_denied'], $audit('access.denied', $day)),
             ],

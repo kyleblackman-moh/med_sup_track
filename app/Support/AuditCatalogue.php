@@ -19,6 +19,8 @@ final class AuditCatalogue
         AuditAction::AccountLocked,
         AuditAction::RateLimited,
         AuditAction::MfaChallengeFailed,
+        AuditAction::MfaCodeFailed,
+        AuditAction::MfaCodeLocked,
         AuditAction::AccessDenied,
     ];
 

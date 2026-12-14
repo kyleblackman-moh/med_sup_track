@@ -21,7 +21,9 @@ const GOOD_PASSWORD = 'Correct-Horse-Battery-12';
 
 function authUser(array $attributes = []): User
 {
-    // MFA-1: this test exercises the password step; MfaTest covers the two-factor challenge.
+    // This test exercises the password step; EmailSignInTest and MfaTest cover the code step.
+    withoutSignInCode();
+
     return User::factory()->withoutMfa()->create([
         'email' => Str::lower(Str::ulid()).'@example.test',
         'password' => GOOD_PASSWORD,

@@ -19,6 +19,11 @@ enum AuditAction: string
     case MfaChallengeFailed = 'mfa.challenge_failed';
     case MfaRecoveryUsed = 'mfa.recovery_code_used';
     case MfaResetByAdmin = 'mfa.reset_by_admin';
+    // Kyle, 2026-12-14: emailed sign-in codes (never the code itself).
+    case MfaCodeSent = 'mfa.code_sent';
+    case MfaCodeVerified = 'mfa.code_verified';
+    case MfaCodeFailed = 'mfa.code_failed';
+    case MfaCodeLocked = 'mfa.code_expired_attempts';
 
     // Case workflow
     case CaseTransitioned = 'case.transitioned';

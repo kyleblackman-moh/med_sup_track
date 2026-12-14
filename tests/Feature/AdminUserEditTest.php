@@ -226,6 +226,7 @@ it('enables a disabled user, who can sign in again', function () {
         ->and($user->disabled_by)->toBeNull();
 
     auth()->logout();
+    withoutSignInCode(); // the password step only; EmailSignInTest covers the code
     $this->post('/login', ['email' => $user->email, 'password' => 'password']);
     $this->assertAuthenticatedAs($user);
 });
@@ -267,9 +268,10 @@ it('sends the detail page the actions the admin may take', function () {
     $disabled = pageProps($this->actingAs($admin)->get(route('admin.users.show', caseUser(Role::Cmo, ['status' => User::STATUS_DISABLED]))))['abilities'];
     $pending = pageProps($this->actingAs($admin)->get(route('admin.users.show', pendingUser())))['abilities'];
 
-    expect($active)->toBe(['change_role' => true, 'update_details' => true, 'disable' => true, 'enable' => false, 'resend_activation' => false, 'mfa_reset' => true, 'switch_to' => true])
-        ->and($disabled)->toBe(['change_role' => true, 'update_details' => true, 'disable' => false, 'enable' => true, 'resend_activation' => false, 'mfa_reset' => true, 'switch_to' => false])
-        ->and($pending)->toBe(['change_role' => true, 'update_details' => true, 'disable' => true, 'enable' => false, 'resend_activation' => true, 'mfa_reset' => true, 'switch_to' => false]);
+    // Kyle, 2026-12-14: these targets sign in with emailed codes, so there is no app to reset.
+    expect($active)->toBe(['change_role' => true, 'update_details' => true, 'disable' => true, 'enable' => false, 'resend_activation' => false, 'mfa_reset' => false, 'switch_to' => true])
+        ->and($disabled)->toBe(['change_role' => true, 'update_details' => true, 'disable' => false, 'enable' => true, 'resend_activation' => false, 'mfa_reset' => false, 'switch_to' => false])
+        ->and($pending)->toBe(['change_role' => true, 'update_details' => true, 'disable' => true, 'enable' => false, 'resend_activation' => true, 'mfa_reset' => false, 'switch_to' => false]);
 });
 
 it('answers 404 for an action on a user that does not exist', function () {

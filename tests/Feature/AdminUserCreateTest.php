@@ -302,3 +302,12 @@ it('sends the invite expiry from config and each role\'s permission labels to Ne
             ->where('can_list', true)
             ->has('options.roles.0.access'));
 });
+
+// Kyle, 2026-12-14: New User says how each role signs in (app or emailed code).
+it('tells New User which roles sign in with an authenticator app', function () {
+    $props = pageProps($this->actingAs(caseUser(Role::SystemAdmin))->get(route('admin.users.create'))->assertOk());
+    $roles = collect($props['options']['roles'])->keyBy('value');
+
+    expect($roles['system_admin']['authenticator'])->toBeTrue()
+        ->and($roles['cmo']['authenticator'])->toBeFalse();
+});

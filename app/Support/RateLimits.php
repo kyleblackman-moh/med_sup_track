@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\User;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -84,6 +85,31 @@ final class RateLimits
                 ->by('uploads-ip|'.$request->ip())
                 ->response(self::respond('file')),
         ]);
+    }
+
+    /**
+     * Final review, 2026-12-14: the password step of a two-step sign-in ends
+     * without a signed-in user, so the login limiter's after() counted it as a
+     * failure. Once the code step succeeds, take that count back: clear the
+     * per-email+IP count and take one off the per-IP count. Keys as
+     * ThrottleRequests builds them for the named 'login' limiter.
+     */
+    public static function forgiveLoginStep(Request $request, User $user): void
+    {
+        $ip = $request->ip();
+        $email = Str::transliterate(Str::lower(trim((string) $user->email)));
+
+        RateLimiter::clear(self::throttleKey('login', 'login|'.$email.'|'.$ip));
+
+        $perIp = self::throttleKey('login', 'login-ip|'.$ip);
+        if (RateLimiter::attempts($perIp) > 0) {
+            RateLimiter::decrement($perIp, self::cfg('login.decay_minutes') * 60);
+        }
+    }
+
+    private static function throttleKey(string $limiter, string $key): string
+    {
+        return md5($limiter.$key);
     }
 
     private static function cfg(string $key): int

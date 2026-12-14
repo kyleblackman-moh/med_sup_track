@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\SystemHealthController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\UserSwitchController;
 use App\Http\Controllers\AnalyticsController;
+use App\Http\Controllers\Auth\EmailCodeController;
 use App\Http\Controllers\CaseQueryController;
 use App\Http\Controllers\CaseSendController;
 use App\Http\Controllers\DashboardController;
@@ -285,6 +286,12 @@ Route::middleware(['auth'])->controller(MfaController::class)->group(function ()
     Route::post('security/mfa/recovery-codes/regenerate', 'regenerate')
         ->middleware(['password.confirm', 'throttle:10,1'])->name('security.mfa.regenerate');
     Route::get('settings/security', 'edit')->name('security.edit');
+});
+
+// Kyle, 2026-12-14: the emailed-code step after the password (everyone but the ICT Super Admin).
+Route::middleware('guest')->controller(EmailCodeController::class)->group(function () {
+    Route::post('login/verify/email', 'store')->middleware('throttle:two-factor')->name('login.email-code.store');
+    Route::post('login/verify/email/resend', 'resend')->middleware('throttle:10,1')->name('login.email-code.resend');
 });
 
 // MFA-1: Fortify's own two-factor management endpoints (enable, confirm,

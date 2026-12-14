@@ -70,7 +70,7 @@ export function UserTracking({ tracking }: { tracking: HealthTracking }) {
                             <li className="border-base-300 flex items-center gap-2 border-t pt-2">
                                 <ShieldAlert className="text-warning size-4" aria-hidden="true" />
                                 <Link href={tracking.mfa_href} className="link link-hover grow capitalize">
-                                    MFA Missing
+                                    Authenticator Not Set Up
                                 </Link>
                                 <span className="font-semibold tabular-nums">{tracking.mfa_missing}</span>
                             </li>

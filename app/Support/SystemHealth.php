@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Documents\Scanning\ClamdScanner;
 use App\Enums\AuditAction;
+use App\Enums\Permission;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
@@ -31,6 +32,7 @@ final class SystemHealth
     public const SECURITY = [
         'failed_logins' => AuditAction::LoginFailed,
         'mfa_failures' => AuditAction::MfaChallengeFailed,
+        'email_code_failures' => AuditAction::MfaCodeFailed, // Kyle, 2026-12-14
         'lockouts' => AuditAction::AccountLocked,
         'access_denied' => AuditAction::AccessDenied,
     ];
@@ -82,20 +84,28 @@ final class SystemHealth
             'SUM(CASE WHEN status = ? AND last_login_at >= ? THEN 1 ELSE 0 END) AS active_7d,
              SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS active_total,
              SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS pending_activation,
-             SUM(CASE WHEN status = ? AND two_factor_confirmed_at IS NULL THEN 1 ELSE 0 END) AS mfa_not_enrolled,
              SUM(CASE WHEN status = ? AND locked_until > ? THEN 1 ELSE 0 END) AS locked,
              SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS disabled',
             [
                 User::STATUS_ACTIVE, self::sql($now->subDays(7)),
                 User::STATUS_ACTIVE,
                 User::STATUS_INVITED,
-                User::STATUS_ACTIVE,
                 User::STATUS_ACTIVE, self::sql($now),
                 User::STATUS_DISABLED,
             ],
         )->first();
 
-        return array_map(fn ($v) => (int) $v, (array) $row);
+        $counts = array_map(fn ($v) => (int) $v, (array) $row);
+
+        // Kyle, 2026-12-14: only authenticator users (the ICT Super Admin) have an app to set up;
+        // everyone else gets emailed codes.
+        $counts['mfa_not_enrolled'] = User::query()
+            ->permission(Permission::MfaAuthenticator->value)
+            ->where('status', User::STATUS_ACTIVE)
+            ->whereNull('two_factor_confirmed_at')
+            ->count();
+
+        return $counts;
     }
 
     /**
