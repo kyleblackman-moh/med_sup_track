@@ -4,21 +4,22 @@ import { Link, usePage } from '@inertiajs/react';
 import { LogOut, ShieldCheck } from 'lucide-react';
 import { type ReactNode } from 'react';
 
-const STEPS = ['Set Password', 'Pair Authenticator', 'Save Recovery Codes'] as const;
+// Kyle, 2026-12-14: no recovery codes, so pairing the app is the last step.
+const STEPS = ['Set Password', 'Pair Authenticator'] as const;
 
 interface EnrolmentLayoutProps {
     title: string;
     description: string;
-    /** 0, 1 or 2: where this page sits in account activation. Omit off the activation path (e.g. after a regenerate). */
-    step?: 0 | 1 | 2;
+    /** 0 or 1: where this page sits in account activation. Omit off the activation path. */
+    step?: 0 | 1;
     children: ReactNode;
 }
 
 /**
  * Account activation and MFA enrolment (Blueprint pages/invite-acceptance and
  * pages/security-settings, Clean UI): the sign-in page's flat card on base-200,
- * widened for the QR code, with the three-step ceremony strip (Set Password,
- * Pair Authenticator, Save Recovery Codes) so a new user always sees where
+ * widened for the QR code, with the two-step strip (Set Password, Pair
+ * Authenticator) so a new user always sees where
  * they are. Outside the app shell on purpose: until enrolment is done the
  * server lets the user reach only these pages and Sign Out. The footer names
  * the signed-in account and offers Sign Out; a guest sees the invitation rule.

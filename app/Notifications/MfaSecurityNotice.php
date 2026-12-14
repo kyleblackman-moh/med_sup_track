@@ -21,8 +21,6 @@ final class MfaSecurityNotice extends Notification implements ShouldQueue
 
     public const ENROLLED = 'enrolled';
 
-    public const RECOVERY_USED = 'recovery_used';
-
     public const RESET_BY_ADMIN = 'reset_by_admin';
 
     public int $tries = 3;
@@ -32,7 +30,7 @@ final class MfaSecurityNotice extends Notification implements ShouldQueue
 
     public function __construct(public readonly int $userId, public readonly string $kind)
     {
-        if (! in_array($kind, [self::ENROLLED, self::RECOVERY_USED, self::RESET_BY_ADMIN], true)) {
+        if (! in_array($kind, [self::ENROLLED, self::RESET_BY_ADMIN], true)) {
             throw new InvalidArgumentException("Unknown MFA notice {$kind}.");
         }
 
@@ -49,7 +47,6 @@ final class MfaSecurityNotice extends Notification implements ShouldQueue
     {
         [$subject, $line] = match ($this->kind) {
             self::ENROLLED => ['Multi-Factor Authentication Set Up', 'An authenticator app was set up for your account.'],
-            self::RECOVERY_USED => ['A Recovery Code Was Used', 'A recovery code was used to sign in to your account. It cannot be used again.'],
             self::RESET_BY_ADMIN => ['Multi-Factor Authentication Reset', 'An administrator reset multi-factor authentication for your account. You will set up an authenticator app again the next time you sign in.'],
         };
 

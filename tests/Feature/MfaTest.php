@@ -1,15 +1,16 @@
 <?php
 
 use App\Enums\Role;
-use App\Http\Controllers\Security\MfaController;
 use App\Models\User;
 use App\Notifications\LoginCode;
 use App\Notifications\MfaSecurityNotice;
+use App\Support\LandingPage;
 use App\Support\MfaEnforcement;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Fortify;
 use PragmaRX\Google2FA\Google2FA;
@@ -140,7 +141,7 @@ it('lets an enrolled user (the factory default) straight through', function () {
     $this->actingAs($user)->get(route('cases.index'))->assertOk();
 });
 
-it('enrols with the QR and secret, confirms a code, shows the codes once, then lets the user in', function (Role $role) {
+it('enrols with the QR and secret, confirms a code, then lets the user straight in (no recovery codes)', function (Role $role) {
     $user = mfaFresh($role);
 
     $props = pageProps($this->actingAs($user)->get(route('security.mfa.setup'))->assertOk());
@@ -153,27 +154,18 @@ it('enrols with the QR and secret, confirms a code, shows the codes once, then l
 
     $this->actingAs($user)->post(route('security.mfa.confirm'), ['code' => '000000'])->assertSessionHasErrors('code');
     $this->actingAs($user)->post(route('security.mfa.confirm'), ['code' => mfaOtp($user)])
-        ->assertRedirect(route('security.mfa.recovery-codes'));
+        ->assertRedirect(LandingPage::for($user))
+        ->assertSessionHas('success', 'Your authenticator app is set up.');
 
     expect(MfaEnforcement::enrolled($user->fresh()))->toBeTrue()
+        ->and(mfaRecoveryCodes($user))->toBe([])
         ->and(mfaAudit($user, 'mfa.enrolled'))->toBe(1);
     Notification::assertSentTo($user, MfaSecurityNotice::class, fn ($n) => $n->kind === MfaSecurityNotice::ENROLLED);
 
-    // Held on the codes page until "I have saved these codes".
-    $this->actingAs($user)->get(route('dashboard'))->assertRedirect(route('security.mfa.recovery-codes'));
-    $codes = pageProps($this->actingAs($user)->get(route('security.mfa.recovery-codes'))->assertOk())['codes'];
-    expect($codes)->toHaveCount(8)->and($codes)->toBe(mfaRecoveryCodes($user));
-
-    $download = $this->actingAs($user)->get(route('security.mfa.recovery-codes.download'))->assertOk();
-    expect($download->headers->get('content-type'))->toStartWith('text/plain')
-        ->and($download->streamedContent())->toContain($codes[0]);
-
-    $this->actingAs($user)->post(route('security.mfa.recovery-codes.acknowledge'), [])->assertSessionHasErrors('saved');
-    $this->actingAs($user)->post(route('security.mfa.recovery-codes.acknowledge'), ['saved' => '1'])->assertRedirect();
-
-    // Shown once: the page is gone after the acknowledgement.
-    $this->actingAs($user)->get(route('security.mfa.recovery-codes'))->assertRedirect(route('security.edit'));
-    $this->actingAs($user)->get(route('security.mfa.recovery-codes.download'))->assertRedirect(route('security.edit'));
+    // Kyle, 2026-12-14: no codes page to hold them on.
+    $this->actingAs($user)->get(LandingPage::for($user))->assertOk();
+    expect(Route::has('security.mfa.recovery-codes'))->toBeFalse()
+        ->and(Route::has('security.mfa.regenerate'))->toBeFalse();
 })->with([Role::SystemAdmin]);
 
 it('regenerates the session id when enrolment is confirmed', function () {
@@ -217,22 +209,17 @@ it('rejects an invalid code and audits it; the 6th attempt in a minute is thrott
     $this->assertGuest();
 });
 
-it('accepts a recovery code once only, audits it and emails the user', function () {
+// Kyle, 2026-12-14: no one signs in with a recovery code, even one saved before the change.
+it('refuses a recovery code at the authenticator step', function () {
     $user = caseUser(Role::SystemAdmin, ['password' => MFA_PASSWORD]);
     $code = mfaRecoveryCodes($user)[0];
 
-    $this->post('/login', ['email' => $user->email, 'password' => MFA_PASSWORD]);
-    $this->post(route('two-factor.login.store'), ['recovery_code' => $code])->assertRedirect();
-    $this->assertAuthenticatedAs($user->fresh());
-    expect(mfaRecoveryCodes($user))->not->toContain($code)
-        ->and(DB::table('audit_logs')->where('action', 'mfa.recovery_code_used')->where('actor_user_id', $user->id)->count())->toBe(1);
-    Notification::assertSentTo($user, MfaSecurityNotice::class, fn ($n) => $n->kind === MfaSecurityNotice::RECOVERY_USED);
-
-    auth()->logout();
-    session()->flush();
-    $this->post('/login', ['email' => $user->email, 'password' => MFA_PASSWORD]);
-    $this->post(route('two-factor.login.store'), ['recovery_code' => $code])->assertRedirect(route('two-factor.login'));
+    $this->post('/login', ['email' => $user->email, 'password' => MFA_PASSWORD])->assertRedirect(route('two-factor.login'));
+    $this->post(route('two-factor.login.store'), ['recovery_code' => $code])
+        ->assertRedirect(route('two-factor.login'))
+        ->assertSessionHasErrors('code');
     $this->assertGuest();
+    expect(mfaRecoveryCodes($user))->toContain($code);
 });
 
 it('runs the password check once per login (no doubled failure count)', function () {
@@ -261,21 +248,11 @@ it('never lets a user disable or replace their own MFA through Fortify\'s endpoi
         ->and(MfaEnforcement::enrolled($user->fresh()))->toBeTrue();
 });
 
-it('regenerates recovery codes only after a password confirm, and audits it', function () {
-    $user = caseUser(Role::SystemAdmin);
-    $before = mfaRecoveryCodes($user);
+it('shows the Super Admin when their app was set up, with no recovery codes', function () {
+    $props = pageProps($this->actingAs(caseUser(Role::SystemAdmin))->get(route('security.edit'))->assertOk());
 
-    $this->actingAs($user)->post(route('security.mfa.regenerate'))->assertRedirect(route('password.confirm'));
-    expect(mfaRecoveryCodes($user))->toBe($before);
-
-    $this->actingAs($user)->withSession(['auth.password_confirmed_at' => time()])
-        ->post(route('security.mfa.regenerate'))->assertRedirect(route('security.mfa.recovery-codes'));
-
-    expect(mfaRecoveryCodes($user))->not->toBe($before)
-        ->and(DB::table('audit_logs')->where('action', 'mfa.recovery_regenerated')->where('actor_user_id', $user->id)->count())->toBe(1);
-
-    $props = pageProps($this->actingAs($user)->withSession([MfaController::SESSION_SHOW_CODES => false])->get(route('security.edit'))->assertOk());
-    expect($props['mfa'])->toMatchArray(['enrolled' => true, 'recovery_codes_left' => 8]);
+    expect($props['mfa'])->toMatchArray(['method' => 'authenticator', 'enrolled' => true])
+        ->and($props['mfa'])->not->toHaveKey('recovery_codes_left');
 });
 
 it('lets an admin reset MFA: columns cleared, sessions ended, audit and email, re-enrolment forced', function () {

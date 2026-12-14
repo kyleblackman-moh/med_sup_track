@@ -3,7 +3,6 @@
 namespace App\Http\Middleware;
 
 use App\Accounts\UserSwitch;
-use App\Http\Controllers\Security\MfaController;
 use App\Support\MfaEnforcement;
 use Closure;
 use Illuminate\Http\Request;
@@ -14,8 +13,6 @@ use Symfony\Component\HttpFoundation\Response;
  * can reach only the MFA setup pages, the Fortify two-factor routes, password
  * confirmation and sign out. Everything else redirects to /security/mfa/setup.
  *
- * A user who has just confirmed (or regenerated) recovery codes is held on the
- * recovery codes page until they tick "I have saved these codes".
  *
  * Appended to the web group after EnsurePasswordChanged: a user who must
  * change their password does that first (this middleware lets them through).
@@ -44,12 +41,6 @@ class EnsureMfaEnrolled
             return $request->expectsJson()
                 ? response()->json(['message' => 'Set up multi-factor authentication to continue.'], 403)
                 : redirect()->route('security.mfa.setup');
-        }
-
-        if ($request->session()->get(MfaController::SESSION_SHOW_CODES) === true) {
-            return $request->expectsJson()
-                ? response()->json(['message' => 'Confirm that you have saved your recovery codes.'], 403)
-                : redirect()->route('security.mfa.recovery-codes');
         }
 
         return $next($request);

@@ -52,8 +52,3 @@ it('confirms the password, then the admin can create a user', function () {
 
     expect(User::where('email', $email)->value('status'))->toBe(User::STATUS_INVITED);
 });
-
-it('renders the confirm page for recovery-code regeneration too', function () {
-    $this->actingAs(caseUser(Role::Cmo))->post(route('security.mfa.regenerate'))->assertRedirect(route('password.confirm'));
-    $this->get(route('password.confirm'))->assertOk();
-});

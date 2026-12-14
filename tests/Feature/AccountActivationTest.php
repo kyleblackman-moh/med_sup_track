@@ -211,3 +211,17 @@ it('tells an activated email-code user they will be emailed a code at sign-in', 
     activate($url)->assertRedirect(route('login'))
         ->assertSessionHas('status', 'Your account is active. Sign in, and we will email you a code to finish.');
 });
+
+// Kyle, 2026-12-14: the live checklist under the new password comes from the server's policy.
+it('sends the password rules for the live checklist', function () {
+    [, $url] = invitedAccount();
+
+    $props = pageProps($this->get($url)->assertOk());
+
+    expect(collect($props['password_rules'])->pluck('label')->all())->toBe([
+        'At least 12 characters',
+        'An uppercase letter (A–Z)',
+        'A lowercase letter (a–z)',
+        'A number (0–9)',
+    ]);
+});

@@ -1,4 +1,5 @@
 import InputError from '@/components/input-error';
+import { PasswordChecklist, type PasswordRule } from '@/components/password-checklist';
 import EnrolmentLayout from '@/components/two-factor/enrolment-layout';
 import { cn } from '@/lib/utils';
 import { Head, Link, useForm } from '@inertiajs/react';
@@ -13,6 +14,7 @@ interface ActivateProps {
     email: string | null;
     /** Set when the link is expired, used or revoked. */
     message: string | null;
+    password_rules: PasswordRule[];
 }
 
 type ActivateForm = {
@@ -28,7 +30,7 @@ type ActivateForm = {
  * authenticator enrolment before anything else. An expired, used or revoked
  * link shows the server's reason and the way back; no form.
  */
-export default function Activate({ valid, invitation, token, email, message }: ActivateProps) {
+export default function Activate({ valid, invitation, token, email, message, password_rules: passwordRules }: ActivateProps) {
     const { data, setData, post, processing, errors, reset } = useForm<ActivateForm>({
         token: token ?? '',
         password: '',
@@ -65,7 +67,7 @@ export default function Activate({ valid, invitation, token, email, message }: A
         <EnrolmentLayout
             step={0}
             title="Activate Your Account"
-            description="Choose a password for your account. After you sign in, you will pair an authenticator app on your phone."
+            description="Choose a password for your account. You will use it each time you sign in."
         >
             <Head title="Activate Account" />
 
@@ -97,12 +99,17 @@ export default function Activate({ valid, invitation, token, email, message }: A
                             value={data.password}
                             onChange={(e) => setData('password', e.target.value)}
                             aria-invalid={errors.password ? true : undefined}
-                            aria-describedby={errors.password ? 'password-error password-hint' : 'password-hint'}
+                            aria-describedby={errors.password ? 'password-error password-rules password-hint' : 'password-rules password-hint'}
                             className={cn('input input-sm w-full', errors.password && 'input-error')}
                         />
+                        <PasswordChecklist
+                            id="password-rules"
+                            rules={passwordRules}
+                            password={data.password}
+                            confirmation={data.password_confirmation}
+                        />
                         <p id="password-hint" className="text-helper text-base-content/70">
-                            At least 12 characters, with upper and lower case letters and a number. Passwords found in known data breaches are
-                            refused.
+                            Passwords found in known data breaches are refused.
                         </p>
                         <InputError id="password-error" message={errors.password} />
                     </div>

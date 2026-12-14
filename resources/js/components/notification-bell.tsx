@@ -170,7 +170,17 @@ export function NotificationBell({ boxed = false }: { boxed?: boolean } = {}) {
                 <span className="indicator">
                     <Bell className="size-5" aria-hidden="true" />
                     {count > 0 && (
-                        <span data-bell-badge className="indicator-item badge badge-error badge-xs px-1 tabular-nums" aria-hidden="true">
+                        // Kyle, 2026-12-14 ("the bell is clipped on the dashboard"): in the boxed bell the badge
+                        // sits inside the square, so the button's border never cuts across it.
+                        <span
+                            data-bell-badge
+                            className={
+                                boxed
+                                    ? 'indicator-item badge badge-error badge-xs px-1 tabular-nums [--indicator-x:20%] [--indicator-y:-25%]'
+                                    : 'indicator-item badge badge-error badge-xs px-1 tabular-nums'
+                            }
+                            aria-hidden="true"
+                        >
                             {badgeText(count)}
                         </span>
                     )}

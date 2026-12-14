@@ -1,3 +1,4 @@
+import { PasswordChecklist, type PasswordRule } from '@/components/password-checklist';
 import { Head, useForm } from '@inertiajs/react';
 import { LoaderCircle } from 'lucide-react';
 import { FormEventHandler } from 'react';
@@ -11,6 +12,7 @@ import AuthLayout from '@/layouts/auth-layout';
 interface ResetPasswordProps {
     token: string;
     email: string;
+    password_rules: PasswordRule[];
 }
 
 type ResetPasswordForm = {
@@ -20,7 +22,7 @@ type ResetPasswordForm = {
     password_confirmation: string;
 };
 
-export default function ResetPassword({ token, email }: ResetPasswordProps) {
+export default function ResetPassword({ token, email, password_rules: passwordRules }: ResetPasswordProps) {
     const { data, setData, post, processing, errors, reset } = useForm<ResetPasswordForm>({
         token: token,
         email: email,
@@ -70,6 +72,13 @@ export default function ResetPassword({ token, email }: ResetPasswordProps) {
                             autoFocus
                             onChange={(e) => setData('password', e.target.value)}
                             placeholder="Password"
+                            aria-describedby="password-rules"
+                        />
+                        <PasswordChecklist
+                            id="password-rules"
+                            rules={passwordRules}
+                            password={data.password}
+                            confirmation={data.password_confirmation}
                         />
                         <InputError message={errors.password} />
                     </div>

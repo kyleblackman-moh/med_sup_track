@@ -1,4 +1,5 @@
 import InputError from '@/components/input-error';
+import { PasswordChecklist, type PasswordRule } from '@/components/password-checklist';
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import { cn } from '@/lib/utils';
@@ -25,7 +26,7 @@ const fieldClass = (invalid: boolean) => cn('input input-sm w-full', invalid && 
  * in one bordered card that ends in its footer row. Also the page a user with
  * a forced password change lands on. daisyUI classes and theme tokens only.
  */
-export default function Password() {
+export default function Password({ password_rules: passwordRules }: { password_rules: PasswordRule[] }) {
     const passwordInput = useRef<HTMLInputElement>(null);
     const currentPasswordInput = useRef<HTMLInputElement>(null);
 
@@ -100,7 +101,13 @@ export default function Password() {
                                     autoComplete="new-password"
                                     placeholder="New Password"
                                     aria-invalid={errors.password ? true : undefined}
-                                    aria-describedby={errors.password ? 'password-error' : undefined}
+                                    aria-describedby={errors.password ? 'password-error password-rules' : 'password-rules'}
+                                />
+                                <PasswordChecklist
+                                    id="password-rules"
+                                    rules={passwordRules}
+                                    password={data.password}
+                                    confirmation={data.password_confirmation}
                                 />
                                 <InputError id="password-error" message={errors.password} />
                             </div>

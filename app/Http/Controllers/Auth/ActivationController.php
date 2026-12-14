@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Accounts\AccountActivations;
 use App\Http\Controllers\Controller;
 use App\Support\MfaEnforcement;
+use App\Support\PasswordPolicy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rules\Password;
@@ -37,6 +38,7 @@ class ActivationController extends Controller
             'token' => $open !== null ? (string) $request->query('token') : null,
             'email' => $open?->user?->email,
             'message' => $open === null ? self::INVALID : null,
+            'password_rules' => PasswordPolicy::checklist(),
         ]);
     }
 

@@ -340,7 +340,7 @@ export function MfaPanel({ user, canReset, reasonMax }: { user: AdminUserDetail;
             id="user-mfa-heading"
             title="Multi-Factor Authentication"
             icon={<ShieldOff className="size-5" aria-hidden="true" />}
-            description="Reset MFA when the user has lost their authenticator and their recovery codes."
+            description="Reset MFA when this Super Admin has lost the phone with their authenticator app."
             footer={
                 <button type="button" className="btn btn-error btn-outline btn-sm capitalize" onClick={() => setConfirming(true)}>
                     <ShieldOff className="size-4" aria-hidden="true" />
@@ -356,8 +356,8 @@ export function MfaPanel({ user, canReset, reasonMax }: { user: AdminUserDetail;
                 destructive
                 warning={
                     <>
-                        <span className="font-semibold">This cannot be undone.</span> Their authenticator and recovery codes stop working, every
-                        session ends, and they must set up MFA again at their next sign-in.
+                        <span className="font-semibold">This cannot be undone.</span> Their authenticator app stops working, every session ends, and
+                        they must set up MFA again at their next sign-in.
                     </>
                 }
                 action={{ route: 'admin.users.mfa-reset', userId: user.id, method: 'post' }}

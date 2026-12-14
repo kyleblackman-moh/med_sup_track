@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Settings;
 
 use App\Events\PasswordChanged;
 use App\Http\Controllers\Controller;
+use App\Support\PasswordPolicy;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,6 +23,7 @@ class PasswordController extends Controller
         return Inertia::render('settings/password', [
             'mustVerifyEmail' => $request->user() instanceof MustVerifyEmail,
             'status' => $request->session()->get('status'),
+            'password_rules' => PasswordPolicy::checklist(),
         ]);
     }
 

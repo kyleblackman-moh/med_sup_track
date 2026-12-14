@@ -275,16 +275,11 @@ Route::middleware(['auth', 'throttle:60,1'])
         Route::get('{auditLog}', 'show')->whereNumber('auditLog')->name('show');
     });
 
-// MFA-1: enrolment, recovery codes and Security settings. EnsureMfaEnrolled lets
+// MFA-1: enrolment and Security settings (no recovery codes since 2026-12-14). EnsureMfaEnrolled lets
 // security.mfa.* through for a user who has not enrolled yet.
 Route::middleware(['auth'])->controller(MfaController::class)->group(function () {
     Route::get('security/mfa/setup', 'setup')->name('security.mfa.setup');
     Route::post('security/mfa/confirm', 'confirm')->middleware('throttle:10,1')->name('security.mfa.confirm');
-    Route::get('security/mfa/recovery-codes', 'recoveryCodes')->name('security.mfa.recovery-codes');
-    Route::get('security/mfa/recovery-codes/download', 'downloadRecoveryCodes')->name('security.mfa.recovery-codes.download');
-    Route::post('security/mfa/recovery-codes/acknowledge', 'acknowledge')->name('security.mfa.recovery-codes.acknowledge');
-    Route::post('security/mfa/recovery-codes/regenerate', 'regenerate')
-        ->middleware(['password.confirm', 'throttle:10,1'])->name('security.mfa.regenerate');
     Route::get('settings/security', 'edit')->name('security.edit');
 });
 
