@@ -431,7 +431,7 @@ it('corrects a stale no stock flag at submit', function () {
 
 // --- E. Tender price / previous price ---------------------------------------
 
-it('shows the tender and previous price for Tender Excess only', function (string $code, bool $shown) {
+it('shows the tender and previous price for no type (Kyle, 2026-12-15)', function (string $code, bool $shown) {
     $fields = RequestSections::requiredFields($code)['quotation_comparison'];
 
     expect(array_key_exists('tender_price', $fields))->toBe($shown)
@@ -442,7 +442,8 @@ it('shows the tender and previous price for Tender Excess only', function (strin
     'AD_HOC_TENDER_UNABLE' => ['AD_HOC_TENDER_UNABLE', false],
     'AD_HOC_EMERGENCY_TENDER_UNABLE' => ['AD_HOC_EMERGENCY_TENDER_UNABLE', false],
     'AD_HOC_NOT_AWARDED' => ['AD_HOC_NOT_AWARDED', false],
-    'TENDER_EXCESS' => ['TENDER_EXCESS', true],
+    // Kyle, 2026-12-15: no Price Comparison on Tender Excess either.
+    'TENDER_EXCESS' => ['TENDER_EXCESS', false],
     'TENDER_VARIATION' => ['TENDER_VARIATION', false],
 ]);
 
@@ -474,7 +475,8 @@ it('keeps hidden prices in the draft and clears them at submit, auditing names o
     'AD_HOC_TENDER_UNABLE' => ['AD_HOC_TENDER_UNABLE', false],
     'AD_HOC_EMERGENCY_TENDER_UNABLE' => ['AD_HOC_EMERGENCY_TENDER_UNABLE', false],
     'AD_HOC_NOT_AWARDED' => ['AD_HOC_NOT_AWARDED', false],
-    'TENDER_EXCESS' => ['TENDER_EXCESS', true],
+    // Kyle, 2026-12-15: no Price Comparison on Tender Excess either.
+    'TENDER_EXCESS' => ['TENDER_EXCESS', false],
     'TENDER_VARIATION' => ['TENDER_VARIATION', false],
 ]);
 

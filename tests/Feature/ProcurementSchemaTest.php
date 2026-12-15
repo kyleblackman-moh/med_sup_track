@@ -33,6 +33,7 @@ const SLICE_6B_COLUMNS = [
         'need_classification' => 'nvarchar(16)', 'item_description' => 'nvarchar(500)', 'din' => 'nvarchar(32)',
         'item_code' => 'nvarchar(64)', 'unit_of_measure' => 'nvarchar(32)', 'purpose' => 'nvarchar(max)',
         'quantity_requested' => 'decimal(14,2)', 'average_monthly_consumption' => 'decimal(14,2)',
+        'quantity_requested_text' => 'nvarchar(100)', // Kyle, 2026-12-15: Qty Requested as typed
         'central_stores_stock' => 'decimal(14,2)', 'rha_stock' => 'decimal(14,2)',
         'stock_verified_on' => 'date', 'stockout_date' => 'date', 'urgency_explanation' => 'nvarchar(max)',
         'tender_reference' => 'nvarchar(120)', 'tender_outcome' => 'nvarchar(32)',

@@ -217,7 +217,11 @@ final class SubmitCase
         }
 
         if ($cleared !== []) {
-            $requisition->forceFill(array_fill_keys($cleared, null))->save();
+            // Kyle, 2026-12-15: a hidden Qty Requested goes with its typed text.
+            $requisition->forceFill([
+                ...array_fill_keys($cleared, null),
+                ...(in_array('quantity_requested', $cleared, true) ? ['quantity_requested_text' => null] : []),
+            ])->save();
             Audit::record(
                 AuditAction::CaseDraftFieldsDiscarded,
                 ['type' => 'case', 'id' => $case->getKey()],

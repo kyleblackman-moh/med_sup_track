@@ -43,14 +43,14 @@ export function ItemTenderSection({ api }: { api: FormApi }) {
             <TextField {...field('item_description')} width="lg" label="Item Description" maxLength={500} />
             <TextField {...field('strength')} width="sm" label="Strength" maxLength={100} />
             <TextField {...field('dosage_form')} width="sm" label="Dosage Form" maxLength={100} />
-            {/* Kyle, 2026-11-26: a plain number field, no hint (the server still takes 2 decimal places). */}
+            {/* Kyle, 2026-12-15: text, with the quantity in numbers ("500 Boxes of 10"); the server reads the number. */}
             {shown('quantity_requested') && (
                 <TextField
                     {...field('quantity_requested')}
-                    width="xs"
+                    width="sm"
                     label="Qty Requested"
-                    inputMode="decimal"
-                    hint="The total quantity required, in the unit of measure (e.g. 20 boxes of xx)."
+                    maxLength={100}
+                    hint="The total quantity required, with the number in digits (e.g. 500 Boxes of 10)."
                 />
             )}
             <TextField

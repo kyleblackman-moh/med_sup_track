@@ -2,6 +2,7 @@ import { EntrySheet } from '@/components/ui/entry-sheet';
 import { RowErrorList } from '@/components/ui/entry-table';
 import { QuotationTotals } from '@/components/ui/quotation-totals';
 import { withDollar } from '@/lib/money';
+import { quantityNumber } from '@/lib/quantity-text';
 import { quotationPrice } from '@/lib/quotation-price';
 import { cn } from '@/lib/utils';
 import { type ReactNode } from 'react';
@@ -92,7 +93,8 @@ export function QuotationSection({ api }: { api: FormApi }) {
     const optional = (name: string) => api.optional('quotation_comparison', name);
     const cap = config.row_caps.quotations;
     const tableError = [api.tableError('quotations'), api.tableError('quotations.recommended')].filter(Boolean).join(' ');
-    const requested = text(state.requisition.quantity_requested).trim();
+    // Kyle, 2026-12-15: the number in the typed Qty Requested ("500 Boxes of 10" => 500).
+    const requested = quantityNumber(text(state.requisition.quantity_requested));
     const qtyHintId = 'quotations-qty-hint';
     // Kyle, 2026-12-10: the Tender Variation template has no Qty Requested, so its quotations' Qty is typed.
     const qtyTyped = api.optional('item_tender', 'quantity_requested') === undefined;

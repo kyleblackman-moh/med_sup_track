@@ -170,7 +170,9 @@ function toValue(value: FieldValue | undefined, template: Value): Value {
 export function initialState(detail: AdHocDetail): FormState {
     const requisition: Values = {};
     for (const field of REQUISITION_FIELDS) {
-        const value = detail.requisition[field];
+        // Kyle, 2026-12-15: Qty Requested shows as typed ("500 Boxes of 10"); older requests have only the number.
+        const value =
+            field === 'quantity_requested' ? (detail.requisition.quantity_requested_text ?? detail.requisition[field]) : detail.requisition[field];
         if (field === 'quoted_price_acceptable' || field === 'drug_registered') {
             requisition[field] = typeof value === 'boolean' ? value : null;
         } else {
@@ -251,8 +253,8 @@ export const fieldId = {
 /**
  * Kyle, 2026-12-14: a Tender Excess's quotations are its awards': one per award, in order, with
  * the locked columns copied from it (quotation column => award column; Unit Price is the award's
- * Unit Cost). With one award its quotation is recommended. The Tender Price is the recommended
- * quotation's award's Unit Cost. The server does the same on every save (ExcessQuotations).
+ * Unit Cost). With one award its quotation is recommended. The server does the same on every
+ * save (ExcessQuotations). Kyle, 2026-12-15: no Tender Price any more (no Price Comparison).
  */
 export function quotationsFromAwards(state: FormState, locked: Record<string, string>): FormState {
     const awards = state.rows.tender_awards;
@@ -269,12 +271,5 @@ export function quotationsFromAwards(state: FormState, locked: Record<string, st
 
         return { ...row, values };
     });
-    const recommended = quotations.findIndex((row) => row.values.is_recommended === true);
-    const cost = recommended === -1 ? '' : awards[recommended].values.unit_cost;
-
-    return {
-        ...state,
-        requisition: { ...state.requisition, tender_price: typeof cost === 'string' ? cost : '' },
-        rows: { ...state.rows, quotations },
-    };
+    return { ...state, rows: { ...state.rows, quotations } };
 }

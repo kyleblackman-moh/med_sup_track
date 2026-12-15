@@ -175,7 +175,8 @@ final class RequestSummary
             'item_description' => ['Item Description', Display::text($r?->item_description)],
             'strength' => ['Strength', Display::text($r?->strength)],
             'dosage_form' => ['Dosage Form', Display::text($r?->dosage_form)],
-            'quantity_requested' => ['Qty Requested', self::withUnit(Display::quantity($r?->quantity_requested), $unit)],
+            // Kyle, 2026-12-15: as typed when it has words ("500 Boxes of 10"), else the number with its unit.
+            'quantity_requested' => ['Qty Requested', $r?->quantityRequestedWording() ?? self::withUnit(Display::quantity($r?->quantity_requested), $unit)],
             'unit_of_measure' => ['Unit of Measure', Display::text($r?->unit_of_measure)],
             'drug_registered' => ['Is the Drug Registered?', Display::yesNo($r?->drug_registered)],
             'clinical_note' => ['Clinical Importance (Purpose of Drugs)', Display::text($r?->clinical_note)],

@@ -357,8 +357,9 @@ final class RequestSections
      * @var array<string, list<string>> field => the types that show it
      */
     public const FIELDS_FOR_TYPES = [
-        'tender_price' => [ProcurementTypeProfile::TENDER_EXCESS],
-        'previous_price' => [ProcurementTypeProfile::TENDER_EXCESS],
+        // Kyle, 2026-12-15: no Price Comparison on Tender Excess, its only type, so no type shows them.
+        'tender_price' => [],
+        'previous_price' => [],
         // Kyle, 2026-11-29: what the variation changes, Tender Variation only.
         'variation_kind' => [ProcurementTypeProfile::TENDER_VARIATION, ...ProcurementTypeProfile::TEMPLATE_VARIATIONS],
         // Kyle, 2026-11-30: the Tender Variation template's text boxes (Change of Manufacturer only).

@@ -3,6 +3,7 @@
 namespace App\Submissions;
 
 use App\Models\ProcurementType;
+use App\Support\QuantityText;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
@@ -147,7 +148,8 @@ final readonly class RequisitionData
 
     /**
      * V2-5: fields of type "din" are trimmed before they are
-     * validated, and an empty one becomes null (cleared). Other values are untouched.
+     * validated, and an empty one becomes null (cleared). Kyle, 2026-12-15: so is Qty
+     * Requested (qtytext); a number sent as a number is taken as its text. Other values are untouched.
      */
     private static function trimText(array $payload, string $code): array
     {
@@ -157,7 +159,10 @@ final readonly class RequisitionData
 
         foreach (RequisitionRules::requisitionFields($code) as $field => $spec) {
             $value = $payload['requisition'][$field] ?? null;
-            if ($spec['type'] === 'din' && is_string($value)) {
+            if ($spec['type'] === 'qtytext' && (is_int($value) || is_float($value))) {
+                $value = (string) $value;
+            }
+            if (in_array($spec['type'], ['din', 'qtytext'], true) && is_string($value)) {
                 $value = trim($value);
                 $payload['requisition'][$field] = $value === '' ? null : $value;
             }
@@ -177,6 +182,13 @@ final readonly class RequisitionData
         $out = [];
 
         foreach ($values as $key => $value) {
+            // Kyle, 2026-12-15: the text as typed, and the number read from it in the field itself.
+            if ($fields[$key]['type'] === 'qtytext') {
+                $out["{$key}_text"] = $value === null ? null : (string) $value;
+                $out[$key] = QuantityText::number($value === null ? null : (string) $value);
+
+                continue;
+            }
             $out[$key] = $value === null ? null : match ($fields[$key]['type']) {
                 'qty', 'price', 'rate' => (string) $value,
                 'enum' => $fields[$key]['enum']::from($value),

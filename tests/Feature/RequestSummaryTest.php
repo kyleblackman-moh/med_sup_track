@@ -285,23 +285,20 @@ it('computes and formats every figure on the server', function () {
         ])
         // Kyle, 2026-11-26: the form no longer asks whether the quoted price is acceptable.
         ->and(summaryFields($summary, 'quotation_comparison'))->not->toHaveKey('Quoted Price Is Acceptable')
-        // 2026-11-23: the tender and previous price show for Tender Excess only.
+        // Kyle, 2026-12-15: the tender and previous price show for no type.
         ->and(summaryFields($summary, 'quotation_comparison'))->not->toHaveKeys(['Tender Price', 'Change Against Tender Price', 'Change Against Previous Price']);
 });
 
-it('shows the tender and previous price comparison for Tender Excess', function () {
+it('shows no price comparison for Tender Excess (Kyle, 2026-12-15)', function () {
     [$case, $vendor] = summaryDraft('TENDER_EXCESS');
 
     // Kyle, 2026-12-14: a Tender Excess's quotations are its awards', so the recommended one (the
-    // second) is Supplier B at its Unit Cost, $1.30, and the Tender Price is that cost.
-    expect(summaryFields(summaryOf($case, $vendor), 'quotation_comparison'))->toMatchArray([
+    // second) is Supplier B at its Unit Cost, $1.30.
+    $fields = summaryFields(summaryOf($case, $vendor), 'quotation_comparison');
+    expect($fields)->toMatchArray([
         'Recommended Quotation' => 'Supplier B',
         'Recommended Unit Price' => '$1.30',
-        'Tender Price' => '$1.30',
-        'Previous Price' => '$1.50',
-        'Change Against Tender Price' => '0.00%',
-        'Change Against Previous Price' => '-13.33%', // (1.30 - 1.50) / 1.50
-    ]);
+    ])->and($fields)->not->toHaveKeys(['Tender Price', 'Previous Price', 'Change Against Tender Price', 'Change Against Previous Price']);
 });
 
 it('words the expiry warning from the submission date once submitted', function () {

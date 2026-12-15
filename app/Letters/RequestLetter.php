@@ -1087,7 +1087,9 @@ final class RequestLetter
             ['RFQ No.', $this->text($this->req('rfq_number'))],
             ['Item', $this->item()],
             ['DIN', $this->text($this->req('din'))],
-            ['Required Quantity', $requested === null ? null : Display::quantity((string) $requested).($unit === null ? '' : " {$unit}")],
+            // Kyle, 2026-12-15: as typed when it has words, else the number with its unit.
+            ['Required Quantity', $this->case->requisition?->quantityRequestedWording()
+                ?? ($requested === null ? null : Display::quantity((string) $requested).($unit === null ? '' : " {$unit}"))],
         ], fn (array $row) => $row[1] !== null && $row[1] !== ''));
 
         $money = fn (?string $v) => $v === null ? '' : Display::money($v);

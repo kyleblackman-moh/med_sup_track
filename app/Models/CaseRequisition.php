@@ -8,6 +8,7 @@ use App\Enums\TenderOutcome;
 use App\Enums\VariationKind;
 use App\Models\Concerns\BelongsToCase;
 use App\Support\Decimal;
+use App\Support\QuantityText;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -29,6 +30,8 @@ class CaseRequisition extends Model
         'unit_of_measure',
         'purpose',
         'quantity_requested',
+        // Kyle, 2026-12-15: Qty Requested as typed; quantity_requested is the number read from it.
+        'quantity_requested_text',
         'average_monthly_consumption',
         'central_stores_stock',
         'rha_stock',
@@ -105,6 +108,12 @@ class CaseRequisition extends Model
             'quantity_on_order' => 'decimal:2',
             'quantity_on_hand' => 'decimal:2',
         ];
+    }
+
+    /** Kyle, 2026-12-15: Qty Requested as typed ("500 Boxes of 10"); null when it is a plain number (shown formatted, as before). */
+    public function quantityRequestedWording(): ?string
+    {
+        return QuantityText::wording($this->quantity_requested_text);
     }
 
     /**

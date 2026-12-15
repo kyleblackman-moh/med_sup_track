@@ -4,7 +4,6 @@ namespace App\Submissions;
 
 use App\Enums\TechnicalStatus;
 use App\Models\CaseQuotation;
-use App\Models\CaseRequisition;
 use App\Models\CaseTenderAward;
 use App\Models\ProcurementCase;
 
@@ -15,8 +14,8 @@ use App\Models\ProcurementCase;
  * Origin and Country of Manufacture are copied from its award and cannot be
  * edited; there is no Add Quotation and no Remove. The rest (VAT %, Ex Stock,
  * Lead Time, Remarks, Recommended and its justification) is typed as before.
- * With one award its quotation is the recommended one. The Tender Price is the
- * recommended quotation's unit price, so it equals the awarded supplier's unit cost.
+ * With one award its quotation is the recommended one. Kyle, 2026-12-15: no Tender
+ * Price any more (the Price Comparison is gone from Tender Excess).
  *
  * Run by SaveRequisition after every save and by SubmitCase under its lock, so
  * whatever the browser sent, the saved rows match the awards. The CALLER has
@@ -52,7 +51,6 @@ final class ExcessQuotations
         $awards = CaseTenderAward::withoutGlobalScopes()->where('case_id', $caseId)->orderBy('sort_order')->orderBy('id')->get()->values();
         $quotations = CaseQuotation::withoutGlobalScopes()->where('case_id', $caseId)->orderBy('sort_order')->orderBy('id')->get()->values();
         $single = $awards->count() === 1;
-        $recommendedCost = null;
 
         foreach ($awards as $i => $award) {
             /** @var CaseQuotation $quotation */
@@ -73,24 +71,12 @@ final class ExcessQuotations
             if (! $quotation->exists || $quotation->isDirty()) {
                 $quotation->save();
             }
-
-            if ($quotation->is_recommended) {
-                $recommendedCost = $award->unit_cost;
-            }
         }
 
         // A quotation with no award left is removed (a draft's own rows, as Remove did).
         $extra = $quotations->slice($awards->count())->map(fn (CaseQuotation $q) => $q->getKey())->values()->all();
         if ($extra !== []) {
             CaseQuotation::withoutGlobalScopes()->where('case_id', $caseId)->whereIn('id', $extra)->delete();
-        }
-
-        $requisition = CaseRequisition::withoutGlobalScopes()->where('case_id', $caseId)->first();
-        if ($requisition !== null) {
-            $requisition->tender_price = $recommendedCost;
-            if ($requisition->isDirty('tender_price')) {
-                $requisition->save();
-            }
         }
     }
 }

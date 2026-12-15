@@ -11,6 +11,7 @@ use App\Enums\VariationChange;
 use App\Enums\VariationKind;
 use App\Models\ProcurementType;
 use App\Support\Decimal;
+use App\Support\QuantityText;
 use Illuminate\Validation\Rule;
 
 /**
@@ -292,7 +293,8 @@ final class RequisitionRules
             'din' => ['type' => 'din'],
             // Kyle, 2026-12-08: "Is the drug registered?" A checkbox; optional.
             'drug_registered' => ['type' => 'bool'],
-            'quantity_requested' => ['type' => 'qty'],
+            // Kyle, 2026-12-15: text ("500 Boxes of 10") holding the quantity in digits (QuantityText).
+            'quantity_requested' => ['type' => 'qtytext'],
             'unit_of_measure' => self::str(32),
             'clinical_note' => ['type' => 'text', 'max' => 2000],
             // Kyle, 2026-11-27: the letter's section 1 paragraph and section 6 "Purpose" row. Optional.
@@ -508,6 +510,7 @@ final class RequisitionRules
             'date' => ['date_format:Y-m-d'],
             'enum' => [Rule::enum($spec['enum'])],
             'qty' => ['numeric', 'regex:'.self::QTY],
+            'qtytext' => ['string', 'max:'.QuantityText::MAX, 'regex:'.QuantityText::RULE],
             'price' => ['numeric', 'regex:'.self::PRICE],
             'rate' => ['numeric', 'regex:'.self::RATE, 'max:100'],
             'smallint' => ['integer', 'between:0,32767'],

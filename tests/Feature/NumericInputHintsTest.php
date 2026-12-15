@@ -12,7 +12,7 @@ const AD_HOC_DIR = 'js/components/requests/ad-hoc/';
 it('gives every number-like request field a numeric keyboard hint', function (string $file, string $pattern) {
     expect(file_get_contents(resource_path(AD_HOC_DIR.$file)))->toMatch($pattern);
 })->with([
-    'Qty Requested' => ['item-tender-section.tsx', "/field\\('quantity_requested'\\)\\}[^>]*inputMode=\"decimal\"/s"],
+    // Kyle, 2026-12-15: Qty Requested is text ("500 Boxes of 10"), so it has no numeric keyboard hint.
     'Average Monthly Consumption' => ['stock-section.tsx', "/field\\('average_monthly_consumption'\\)\\}[^>]*inputMode=\"decimal\"/s"],
     // Kyle, 2026-11-25: both prices are lines of the comparison table (priceLine). Kyle, 2026-12-09: a cost
     // is a MoneyInput (inputMode decimal, two decimal places, shown with a "$").

@@ -71,7 +71,8 @@ it('returns three separate messages for three bad fields in one row, each with t
 it('gives one message per field, never two', function () {
     // "abc" breaks both numeric and the decimal pattern; only the first is reported (bail).
     expect(messagesFor('AD_HOC_TENDER_UNABLE', ['requisition' => ['quantity_requested' => 'abc']]))
-        ->toBe(['requisition.quantity_requested' => ['Qty Requested needs to be a number, for example 2800.']]);
+        // Kyle, 2026-12-15: text is fine, but it must hold the quantity in numbers.
+        ->toBe(['requisition.quantity_requested' => ['Qty Requested needs to include the quantity in numbers, with up to 2 decimal places, for example 500 Boxes of 10.']]);
 });
 
 it('uses each table\'s own row label and column header', function (string $section, string $column, mixed $bad, string $message) {

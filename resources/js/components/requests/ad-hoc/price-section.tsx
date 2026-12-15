@@ -19,6 +19,9 @@ import { MoneyInput } from './money-input';
  * server's rule in QuotationPrice::changePercent).
  *
  * Kyle, 2026-11-26: no "Quoted Price Is Acceptable" tick.
+ *
+ * Kyle, 2026-12-15: no Price Comparison on Tender Excess, so no type shows the table now
+ * (RequestSections::FIELDS_FOR_TYPES); only Notes on Bid remains.
  */
 export function PriceSection({ api }: { api: FormApi }) {
     const { state, config } = api;

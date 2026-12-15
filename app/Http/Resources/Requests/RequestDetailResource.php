@@ -139,6 +139,8 @@ class RequestDetailResource extends JsonResource
         return [
             'requisition' => [
                 ...self::values($requisition, array_keys(RequisitionRules::requisitionFields($code))),
+                // Kyle, 2026-12-15: Qty Requested as typed (the form shows it; quantity_requested is its number).
+                ...($adHoc ? ['quantity_requested_text' => $requisition?->quantity_requested_text] : []),
                 'derived' => $adHoc
                     // Kyle, 2026-11-24: stock is the typed quantity on hand; coverage is staff-side only.
                     ? ['stock_on_hand' => $case->quantityOnHand(), ...($forStaff ? ['coverage_months' => $case->batchCoverageMonths()] : [])]

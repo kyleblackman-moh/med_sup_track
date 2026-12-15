@@ -12,8 +12,8 @@ use Illuminate\Support\Facades\DB;
 use Spatie\Permission\PermissionRegistrar;
 
 // Kyle, 2026-12-14: a Tender Excess's quotations are its awards': one per award, the supplier,
-// unit price (the award's unit cost), brand, manufacturer and countries copied and locked; the
-// Tender Price is the recommended award's unit cost. DatabaseTransactions.
+// unit price (the award's unit cost), brand, manufacturer and countries copied and locked.
+// Kyle, 2026-12-15: no Tender Price (no Price Comparison on Tender Excess). DatabaseTransactions.
 
 beforeEach(function () {
     app(PermissionRegistrar::class)->forgetCachedPermissions();
@@ -61,9 +61,7 @@ it('copies each award onto its quotation, whatever was typed, and drops a quotat
         // What the vendor types stays: the remarks, the lead time, the recommendation and its reason.
         ->and($quotations[0]->remarks)->toBe('Kept')
         ->and((bool) $quotations[1]->is_recommended)->toBeTrue()
-        ->and($quotations[1]->reason_accepted_excluded)->toBe('Kept too')
-        // The Tender Price is the recommended award's Unit Cost.
-        ->and(CaseRequisition::withoutGlobalScopes()->where('case_id', $case->id)->value('tender_price'))->toBe('1.3000');
+        ->and($quotations[1]->reason_accepted_excluded)->toBe('Kept too');
 });
 
 it('adds a quotation for an award that has none, and recommends the only one', function () {
@@ -77,7 +75,8 @@ it('adds a quotation for an award that has none, and recommends the only one', f
         ->and($quotations[0]->unit_price)->toBe('1.2500')
         ->and((bool) $quotations[0]->is_recommended)->toBeTrue()
         ->and((bool) $quotations[0]->considered)->toBeTrue()
-        ->and(CaseRequisition::withoutGlobalScopes()->where('case_id', $case->id)->value('tender_price'))->toBe('1.2500');
+        // Kyle, 2026-12-15: the Tender Price is no longer set from the award.
+        ->and(CaseRequisition::withoutGlobalScopes()->where('case_id', $case->id)->value('tender_price'))->toBeNull();
 });
 
 it('follows a changed award on the next save', function () {
