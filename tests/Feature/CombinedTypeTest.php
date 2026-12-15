@@ -102,7 +102,7 @@ it('submits a complete request that is both', function () {
         ->and($submitted->reference_no)->not->toBeNull();
 });
 
-it('shows Emergency and Tender Unable to Supply as checkboxes and the combined type never as a card', function () {
+it('shows Emergency and Tender Unable to Supply as checkboxes, Not Awarded as a radio, and the combined type never as a card', function () {
     $cards = file_get_contents(resource_path('js/components/requests/ad-hoc/type-cards.tsx'));
     $rows = file_get_contents(resource_path('js/components/ui/radio-group.tsx'));
 
@@ -110,6 +110,10 @@ it('shows Emergency and Tender Unable to Supply as checkboxes and the combined t
         ->toContain('option.combines.length > 0')
         ->toContain('combinedFor(options, next)')
         ->toContain('is chosen on its own.')
+        // Kyle, 2026-12-14: Not Awarded stays a radio, and no reason is ever greyed out.
+        ->toContain('combinable.has(option.code) ? (')
+        ->toContain('<RadioOption')
+        ->not->toContain('disabledMember')
         ->not->toContain('AD_HOC_EMERGENCY')
         ->and($rows)->toContain('export function CheckOption')
         ->toContain('type="checkbox"')
