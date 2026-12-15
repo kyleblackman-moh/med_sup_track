@@ -130,6 +130,16 @@ final class SaveRequisition
             if (ProcurementTypeProfile::for((string) $locked->procurementType()->value('code'))->isAdHocForm()) {
                 StockOnHand::sync($caseId);
             }
+            // Kyle, 2026-12-14: a Tender Excess's quotations are its awards' (copied, locked).
+            if (ExcessQuotations::applies((string) $locked->procurementType()->value('code'))) {
+                ExcessQuotations::sync($locked);
+                // The ids the browser keeps (mergeSaved clears the rest): only the quotations still there.
+                $quotationIds = CaseQuotation::withoutGlobalScopes()->where('case_id', $caseId)
+                    ->orderBy('sort_order')->orderBy('id')->pluck('id')->map(fn ($id) => (int) $id)->all();
+                if (isset($rowIds['quotations'])) {
+                    $rowIds['quotations'] = array_values(array_intersect($rowIds['quotations'], $quotationIds));
+                }
+            }
             // Kyle, 2026-12-02: each quotation's Qty is the Qty Requested.
             QuotationQuantity::sync($locked);
 

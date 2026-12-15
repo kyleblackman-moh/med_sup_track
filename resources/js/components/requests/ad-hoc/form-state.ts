@@ -247,3 +247,34 @@ export const fieldId = {
     rowErrors: (section: ChildSection, key: string) => `f-${section}-${key}-errors`,
     table: (section: ChildSection | 'documents') => `f-${section}`,
 };
+
+/**
+ * Kyle, 2026-12-14: a Tender Excess's quotations are its awards': one per award, in order, with
+ * the locked columns copied from it (quotation column => award column; Unit Price is the award's
+ * Unit Cost). With one award its quotation is recommended. The Tender Price is the recommended
+ * quotation's award's Unit Cost. The server does the same on every save (ExcessQuotations).
+ */
+export function quotationsFromAwards(state: FormState, locked: Record<string, string>): FormState {
+    const awards = state.rows.tender_awards;
+    const single = awards.length === 1;
+    const quotations = awards.map((award, index) => {
+        const row = state.rows.quotations[index] ?? newRow('quotations');
+        const values: Values = { ...row.values };
+        for (const [column, from] of Object.entries(locked)) {
+            values[column] = award.values[from] ?? '';
+        }
+        if (single) {
+            values.is_recommended = true;
+        }
+
+        return { ...row, values };
+    });
+    const recommended = quotations.findIndex((row) => row.values.is_recommended === true);
+    const cost = recommended === -1 ? '' : awards[recommended].values.unit_cost;
+
+    return {
+        ...state,
+        requisition: { ...state.requisition, tender_price: typeof cost === 'string' ? cost : '' },
+        rows: { ...state.rows, quotations },
+    };
+}

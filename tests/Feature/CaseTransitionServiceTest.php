@@ -61,7 +61,8 @@ const EXPECTED_RULES = [
     'T13' => [['NON_OBJECTION_GRANTED'], 'LETTER_ISSUED'],
     'T14' => [['LETTER_ISSUED'], 'CLOSED'],
     // TERMINAL-1: the vendor's own withdrawal and the staff one are separate rules.
-    'T15V' => [['DRAFT', 'SUBMITTED', 'CMO_INTAKE', 'RETRACTED'], 'WITHDRAWN'],
+    // Kyle, 2026-12-14: the vendor withdraws only once the process is complete.
+    'T15V' => [['NON_OBJECTION_GRANTED', 'LETTER_ISSUED'], 'WITHDRAWN'],
     'T15' => [['SUBMITTED', 'CMO_INTAKE', 'IN_REVIEW'], 'WITHDRAWN'],
     'T16' => [['WITH_PS', 'RETURNED_TO_CMO'], 'REJECTED_FINAL'],
     'T17' => [['RETURNED_TO_CMO'], 'WITH_PS'],
@@ -275,11 +276,12 @@ it('puts T16 behind workflow.final_reject_enabled, so find() treats it as nonexi
         ->and(TransitionRules::find(CaseStatus::RETURNED_TO_CMO, CaseStatus::REJECTED_FINAL))->toBeNull();
 });
 
-it('has no two enabled rules for the same (from, to) pair, except T15V and T15 (distinct permissions)', function () {
+it('has no two enabled rules for the same (from, to) pair', function () {
     $pairs = collect(TransitionRules::all())->filter->enabled
         ->flatMap(fn (TransitionRule $r) => array_map(fn ($f) => $f->value.'>'.$r->to->value, $r->from));
 
-    expect($pairs->duplicates()->values()->all())->toBe(['SUBMITTED>WITHDRAWN'])
+    // Kyle, 2026-12-14: T15V (after the process) and T15 (during it) no longer share a status.
+    expect($pairs->duplicates()->values()->all())->toBe([])
         ->and(rule('T15V')->permission)->not->toBe(rule('T15')->permission);
 });
 
@@ -571,19 +573,19 @@ it('refuses retraction after the PS decides', function (CaseStatus $from) {
     expectNothingWritten($case, $from->value);
 })->with([CaseStatus::NON_OBJECTION_GRANTED, CaseStatus::REJECTED_FINAL, CaseStatus::WITHDRAWN, CaseStatus::DRAFT]);
 
-it('lets the vendor withdraw a retracted case', function () {
+// Kyle, 2026-12-14: a retracted case is re-submitted, not withdrawn.
+it('does not let the vendor withdraw a retracted case', function () {
     $org = vendorOrg();
     $case = makeCase(['org_id' => $org->id, 'status' => CaseStatus::RETRACTED]);
 
-    $result = service()->transition($case, CaseStatus::WITHDRAWN, vendorUser($org), 'No longer needed');
-
-    expect($result->status)->toBe(CaseStatus::WITHDRAWN)
-        ->and(statusInDb($case))->toBe('WITHDRAWN');
+    expect(fn () => service()->transition($case, CaseStatus::WITHDRAWN, vendorUser($org), 'No longer needed'))
+        ->toThrow(InvalidTransition::class);
+    expectNothingWritten($case, 'RETRACTED');
 });
 
 // 10. Withdrawal --------------------------------------------------------------------
 
-it('lets a vendor of the owning org withdraw DRAFT and SUBMITTED only', function (CaseStatus $from, bool $allowed) {
+it('lets a vendor of the owning org withdraw only once the process is complete', function (CaseStatus $from, bool $allowed) {
     $org = vendorOrg();
     $case = makeCase(['org_id' => $org->id, 'status' => $from]);
     $vendor = vendorUser($org);
@@ -595,21 +597,27 @@ it('lets a vendor of the owning org withdraw DRAFT and SUBMITTED only', function
         return;
     }
 
+    // No vendor rule from here: either no rule at all, or the staff rule (T15) the vendor lacks.
     expect(fn () => service()->transition($case, CaseStatus::WITHDRAWN, $vendor, 'No longer needed'))
-        ->toThrow(AuthorizationException::class);
+        ->toThrow(Exception::class);
     expectNothingWritten($case, $from->value);
 })->with([
-    'DRAFT' => [CaseStatus::DRAFT, true],
-    'SUBMITTED' => [CaseStatus::SUBMITTED, true],
+    'DRAFT' => [CaseStatus::DRAFT, false],
+    'SUBMITTED' => [CaseStatus::SUBMITTED, false],
+    'CMO_INTAKE' => [CaseStatus::CMO_INTAKE, false],
     'IN_REVIEW' => [CaseStatus::IN_REVIEW, false],
+    'WITH_PS' => [CaseStatus::WITH_PS, false],
+    'NON_OBJECTION_GRANTED' => [CaseStatus::NON_OBJECTION_GRANTED, true],
+    'LETTER_ISSUED' => [CaseStatus::LETTER_ISSUED, true],
+    'CLOSED' => [CaseStatus::CLOSED, false],
 ]);
 
 it('does not let a vendor of another org withdraw', function () {
-    $case = makeCase(['status' => CaseStatus::DRAFT]);
+    $case = makeCase(['status' => CaseStatus::LETTER_ISSUED]);
 
     expect(fn () => service()->transition($case, CaseStatus::WITHDRAWN, vendorUser(vendorOrg()), 'Reason'))
         ->toThrow(AuthorizationException::class);
-    expectNothingWritten($case, 'DRAFT');
+    expectNothingWritten($case, 'LETTER_ISSUED');
 });
 
 it('lets staff with case.withdraw withdraw SUBMITTED, CMO_INTAKE and IN_REVIEW cases', function (CaseStatus $from) {

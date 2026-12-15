@@ -280,7 +280,7 @@ final class RequestSections
     public const PREVIOUS_REQUEST_NEEDED = 'Answer whether a request was previously made in this tender cycle.';
 
     /** Kyle, 2026-11-29: a Tender Variation names what changes. */
-    public const VARIATION_KIND_NEEDED = 'Choose Change of Price or Change of Manufacturer/Country of Origin.';
+    public const VARIATION_KIND_NEEDED = 'Choose Price Variation or Change of Manufacturer/Country of Manufacture.';
 
     /** Section states (the form's progress strip and section headers): see state(). */
     public const COMPLETE = 'complete';

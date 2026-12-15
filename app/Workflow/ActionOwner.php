@@ -18,7 +18,8 @@ use Illuminate\Database\Eloquent\Builder;
  * filters and notification text.
  *
  * Staff, by status (who performs the next transition in TransitionRules):
- * - an OPEN query to the vendor: "Pending Response" (Kyle, 2026-12-11)
+ * - an OPEN query to the vendor: "Pending Response {applicant}", the vendor's short name, else
+ *   its name (Kyle, 2026-12-11; the name added 2026-12-14, "Pending Response NIPDEC")
  * - SUBMITTED, CMO_INTAKE, READY_FOR_FILE, FILE_PREPARED, RETURNED_TO_CMO,
  *   NON_OBJECTION_GRANTED: "CMO to Action"
  * - IN_REVIEW: the desks still to record ("Technocrats", "CAB", or both);
@@ -43,7 +44,10 @@ final class ActionOwner
 
     public const PS = 'PS to Action / Non-Objection';
 
-    /** Kyle, 2026-12-11: what staff see while the vendor has not replied (was "{vendor} to Action"). */
+    /**
+     * Kyle, 2026-12-11: what staff see while the vendor has not replied (was "{vendor} to Action").
+     * Kyle, 2026-12-14: followed by the applicant's name (pendingResponse), as "Pending Response NIPDEC".
+     */
     public const PENDING_RESPONSE = 'Pending Response';
 
     /** What the vendor sees while a query to it is open. */
@@ -51,6 +55,9 @@ final class ActionOwner
 
     /** Kyle, 2026-12-09: orange, as Retracted: both wait on the vendor (amber is Returned to CMO). */
     public const VENDOR_TONE = 'orange';
+
+    /** Statuses that are an outcome, not a step: the pill keeps the stage label. */
+    private const OUTCOMES = [CaseStatus::DRAFT, CaseStatus::RETRACTED, CaseStatus::LETTER_ISSUED, CaseStatus::CLOSED, CaseStatus::WITHDRAWN, CaseStatus::REJECTED_FINAL];
 
     /** The withExists alias lists use, so a row never costs a query. */
     public const LOADED = 'open_vendor_query';
@@ -64,7 +71,7 @@ final class ActionOwner
         }
 
         if (self::hasOpenVendorQuery($case)) {
-            return ['label' => self::PENDING_RESPONSE, 'tone' => self::VENDOR_TONE];
+            return ['label' => self::pendingResponse($case), 'tone' => self::VENDOR_TONE];
         }
 
         return match ($status) {
@@ -111,10 +118,30 @@ final class ActionOwner
         return self::openToVendor(CaseQuery::withoutGlobalScopes()->where('case_id', $case->getKey()))->exists();
     }
 
+    /** "Pending Response" and the applicant: its short name, else its name (vendors are data). */
+    public static function pendingResponse(ProcurementCase $case): string
+    {
+        $org = $case->organisation;
+        $name = trim((string) ($org?->short_name ?: $org?->name));
+
+        return $name === '' ? self::PENDING_RESPONSE : self::PENDING_RESPONSE.' '.$name;
+    }
+
+    /**
+     * Kyle, 2026-12-14: the cases waiting on the applicant's reply (an open query to the vendor),
+     * for the Pending Response filter chip. Outcomes keep their stage label, so they are left out.
+     */
+    public static function whereAwaitingVendor(Builder $cases): Builder
+    {
+        return $cases
+            ->whereNotIn('cases.status', array_map(fn (CaseStatus $s) => $s->value, self::OUTCOMES))
+            ->whereHas('queries', fn (Builder $q) => self::openToVendor($q->withoutGlobalScopes()));
+    }
+
     /** Statuses that are an outcome, not a step: the pill keeps the stage label. */
     private static function isOutcome(CaseStatus $status): bool
     {
-        return in_array($status, [CaseStatus::DRAFT, CaseStatus::RETRACTED, CaseStatus::LETTER_ISSUED, CaseStatus::CLOSED, CaseStatus::WITHDRAWN, CaseStatus::REJECTED_FINAL], true);
+        return in_array($status, self::OUTCOMES, true);
     }
 
     /** @return array{label: string, tone: string} */

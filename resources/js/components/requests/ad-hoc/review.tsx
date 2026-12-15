@@ -166,6 +166,9 @@ interface SubmitDialogProps {
     reference?: string | null;
 }
 
+/** Kyle, 2026-12-14: the line every submit confirmation carries. */
+export const DOCUMENTS_REMINDER = 'Please ensure all documents have been uploaded.';
+
 /** Confirm before submitting. Reuses the server's hardcopy wording (no deadline). */
 export function SubmitDialog({ open, onOpenChange, hardcopyNotice, submitting, onConfirm, resubmit = false, reference = null }: SubmitDialogProps) {
     return (
@@ -179,6 +182,8 @@ export function SubmitDialog({ open, onOpenChange, hardcopyNotice, submitting, o
                             : 'Once submitted, the request can no longer be changed. You will get a reference number.'}
                     </DialogDescription>
                 </DialogHeader>
+                {/* Kyle, 2026-12-14: a reminder on every submit, first time and re-submission. */}
+                <p className="text-sm font-medium">{DOCUMENTS_REMINDER}</p>
                 {!resubmit && (
                     <div className="alert bg-base-100 border-base-300 text-sm font-medium">
                         <Mailbox className="text-base-content/70 size-5 shrink-0" aria-hidden="true" />
@@ -201,7 +206,7 @@ export function SubmitDialog({ open, onOpenChange, hardcopyNotice, submitting, o
                         ) : (
                             <Send className="size-4" aria-hidden="true" />
                         )}
-                        {submitting ? 'Submitting...' : resubmit ? 'Re-submit Request' : 'Submit Request'}
+                        {submitting ? 'Submitting...' : resubmit ? 'Re-submit Request To MOH' : 'Submit Request To MOH'}
                     </button>
                 </DialogFooter>
             </DialogContent>

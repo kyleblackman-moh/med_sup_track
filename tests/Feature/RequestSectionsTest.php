@@ -227,6 +227,17 @@ it('fails each required item in its own section, and passes it where the type do
     $report = v2Report($case);
     $required = $rule === null || V2_REQUIRES[$code][$rule];
 
+    // Kyle, 2026-12-14: a Tender Excess's quotations are its awards' (ExcessQuotations): with no
+    // award there is no quotation either, and with no quotation sent each award still has one.
+    if ($code === 'TENDER_EXCESS' && $rule === 'awards') {
+        expect(v2Keys($report))->toBe(['tender_awards', 'quotations', 'quotations.recommended']);
+
+        return;
+    }
+    if ($code === 'TENDER_EXCESS' && $keys === ['quotations', 'quotations.recommended']) {
+        $keys = ['quotations.recommended'];
+    }
+
     if ($required) {
         expect(v2Keys($report))->toBe($keys)
             ->and(array_unique(array_map(fn ($k) => RequestSections::sectionOf($k), $keys)))->toBe([$section]);
@@ -244,6 +255,16 @@ it('needs every saved row complete, whatever the type', function (string $code, 
     // Kyle, 2026-12-11: Not Awarded has no awards or orders, so their rows are not checked.
     if ($code === 'AD_HOC_NOT_AWARDED') {
         $keys = array_values(array_filter($keys, fn (string $key) => ! str_starts_with($key, 'tender_awards') && ! str_starts_with($key, 'purchase_orders')));
+    }
+
+    // Kyle, 2026-12-14: a Tender Excess has one quotation per award (ExcessQuotations): a partly filled
+    // award gives a quotation as incomplete as it is, and a quotation with no award is not kept.
+    if ($code === 'TENDER_EXCESS') {
+        $keys = match (true) {
+            str_starts_with($keys[0], 'tender_awards.2') => [...$keys, 'quotations.2.supplier_name', 'quotations.2.unit_price'],
+            str_starts_with($keys[0], 'quotations.2') => [],
+            default => $keys,
+        };
     }
 
     expect(v2Keys(v2Report($case)))->toBe($keys);

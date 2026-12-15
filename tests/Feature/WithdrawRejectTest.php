@@ -84,9 +84,8 @@ function wrQuery(ProcurementCase $case, QueryStatus $status): string
 
 it('allows withdraw and final reject exactly as the rules say, for every role and status', function () {
     $withdraw = [
-        // Kyle, 2026-12-03: intake is automatic, so the vendor may still withdraw at CMO_INTAKE.
-        // Kyle, 2026-12-04: T15V also accepts RETRACTED, so a vendor can give up a retracted application.
-        Role::VendorApplicant->value => [S::DRAFT, S::SUBMITTED, S::CMO_INTAKE, S::RETRACTED],
+        // Kyle, 2026-12-14: during the process a cancel is a retraction; the vendor withdraws only once it is complete.
+        Role::VendorApplicant->value => [S::NON_OBJECTION_GRANTED, S::LETTER_ISSUED],
         Role::Cmo->value => [S::SUBMITTED, S::CMO_INTAKE, S::IN_REVIEW],
     ];
     $reject = [Role::Cmo->value => [S::WITH_PS, S::RETURNED_TO_CMO]];
@@ -121,6 +120,12 @@ it('enforces the same table in the service, not just the flags', function (Role 
     expect(DB::table('cases')->where('id', $case->id)->value('status'))->toBe($status->value);
 })->with([
     'vendor in review' => [Role::VendorApplicant, S::IN_REVIEW, S::WITHDRAWN],
+    // Kyle, 2026-12-14: during the process the vendor retracts instead.
+    'vendor submitted' => [Role::VendorApplicant, S::SUBMITTED, S::WITHDRAWN],
+    'vendor at intake' => [Role::VendorApplicant, S::CMO_INTAKE, S::WITHDRAWN],
+    'vendor retracted' => [Role::VendorApplicant, S::RETRACTED, S::WITHDRAWN],
+    'vendor draft' => [Role::VendorApplicant, S::DRAFT, S::WITHDRAWN],
+    'vendor closed' => [Role::VendorApplicant, S::CLOSED, S::WITHDRAWN],
     'registry' => [Role::CmoRegistry, S::SUBMITTED, S::WITHDRAWN],
     'ps office reject' => [Role::PsOffice, S::WITH_PS, S::REJECTED_FINAL],
     'cmo withdraw with legal' => [Role::Cmo, S::WITH_LEGAL, S::WITHDRAWN],
@@ -139,7 +144,7 @@ it('does not let a vendor withdraw another organisation\'s case (404, nothing wr
 
 // 2. End to end over HTTP ---------------------------------------------------------------
 
-it('lets the vendor withdraw its own submitted request', function (S $status) {
+it('lets the vendor withdraw its own request once the process is complete', function (S $status) {
     $case = wrCase($this, $status);
 
     $this->actingAs($this->vendor)->post(route('requests.withdraw', $case), ['reason' => 'No longer needed'])
@@ -149,9 +154,9 @@ it('lets the vendor withdraw its own submitted request', function (S $status) {
     expect($row->to_status)->toBe('WITHDRAWN')->and($row->reason)->toBe('No longer needed')
         ->and($row->external_message)->toBeNull()->and($row->on_ps_instruction)->toBeNull();
 })->with([
-    'submitted' => [S::SUBMITTED],
-    // Kyle, 2026-12-03: a submitted case is at CMO_INTAKE at once; T15V allows it there.
-    'at CMO intake' => [S::CMO_INTAKE],
+    // Kyle, 2026-12-14: even after MOH has issued the non-objection letter.
+    'non-objection granted' => [S::NON_OBJECTION_GRANTED],
+    'letter issued' => [S::LETTER_ISSUED],
 ]);
 
 it('lets the CMO withdraw and record a final rejection, with the message to the vendor on the history row', function () {
@@ -185,17 +190,18 @@ it('requires a reason, and the PS-instruction box on a final rejection', functio
         ->assertSessionHasErrors('on_ps_instruction');
     $this->actingAs($cmo)->post(route('cases.withdraw', wrCase($this, S::IN_REVIEW)), [])
         ->assertSessionHasErrors(['reason' => 'Reason is required.']);
-    $this->actingAs($this->vendor)->post(route('requests.withdraw', wrCase($this, S::SUBMITTED)), ['reason' => ''])
+    $this->actingAs($this->vendor)->post(route('requests.withdraw', wrCase($this, S::LETTER_ISSUED)), ['reason' => ''])
         ->assertSessionHasErrors('reason');
 
     expect(DB::table('cases')->where('id', $case->id)->value('status'))->toBe('WITH_PS');
 });
 
-it('refuses the vendor once the case is sent for review, with 403', function () {
-    $case = wrCase($this, S::IN_REVIEW);
+it('refuses the vendor while the process is under way, with 403 (a cancel then is a retraction)', function (S $status) {
+    $case = wrCase($this, $status);
 
-    $this->actingAs($this->vendor)->post(route('requests.withdraw', $case), ['reason' => 'Too late'])->assertForbidden();
-});
+    $this->actingAs($this->vendor)->post(route('requests.withdraw', $case), ['reason' => 'Changed plans'])->assertForbidden();
+    expect(DB::table('cases')->where('id', $case->id)->value('status'))->toBe($status->value);
+})->with([S::SUBMITTED, S::CMO_INTAKE, S::IN_REVIEW, S::WITH_PS, S::RETRACTED]);
 
 // 3. Terminal ----------------------------------------------------------------------------
 
@@ -291,7 +297,7 @@ it('tells the submitter only of a final rejection, and the CMO of a vendor withd
     $cmo = caseUser(Role::Cmo);
     $colleague = vendorUser($this->org);
     $rejected = wrCase($this, S::WITH_PS);
-    $withdrawn = wrCase($this, S::SUBMITTED);
+    $withdrawn = wrCase($this, S::LETTER_ISSUED);
 
     $this->actingAs($cmo)->post(route('cases.reject-final', $rejected), ['reason' => WR_REASON, 'on_ps_instruction' => '1'])->assertSessionHasNoErrors();
     $this->actingAs($this->vendor)->post(route('requests.withdraw', $withdrawn), ['reason' => 'Changed plans'])->assertSessionHasNoErrors();

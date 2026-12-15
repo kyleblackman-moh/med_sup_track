@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Letters\RequestLetter;
 use App\Models\ProcurementCase;
+use App\Submissions\SubmissionReadiness;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -24,6 +25,28 @@ class RequestLetterController extends Controller
         return $this->export($request, $procurementCase, RequestLetter::VENDOR);
     }
 
+    /**
+     * Kyle, 2026-12-14: the vendor's Export, the application form only, as a Word document
+     * (signed, then uploaded as a PDF). Before submission it is available once all the
+     * criteria are met (SubmissionReadiness); 403 until then. Own organisation only (404).
+     */
+    public function word(Request $request, ProcurementCase $procurementCase, SubmissionReadiness $readiness): StreamedResponse
+    {
+        Gate::authorize('view', $procurementCase);
+
+        abort_if($procurementCase->status->isVendorEditable() && ! $readiness->evaluate($procurementCase)->isReady(), 403,
+            'Export is available once nothing is left to fix.');
+
+        $letter = RequestLetter::for($procurementCase) ?? abort(404);
+        $bytes = $letter->docx();
+        $letter->recordExport($request->user(), RequestLetter::VENDOR, 'docx');
+
+        return response()->streamDownload(fn () => print ($bytes), $letter->filename('docx'), [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
     public function staff(Request $request, ProcurementCase $procurementCase): StreamedResponse
     {
         return $this->export($request, $procurementCase, RequestLetter::STAFF);
@@ -34,7 +57,8 @@ class RequestLetterController extends Controller
         Gate::authorize('view', $case);
 
         $letter = RequestLetter::for($case) ?? abort(404);
-        $bytes = $letter->pdf();
+        // Kyle, 2026-12-14: the vendor's copy is the application form only; staff keep the documents appended.
+        $bytes = $letter->pdf(withDocuments: $audience === RequestLetter::STAFF);
         $letter->recordExport($request->user(), $audience);
 
         return response()->streamDownload(fn () => print ($bytes), $letter->filename(), [

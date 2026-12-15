@@ -38,7 +38,7 @@ interface Props {
  * server answers 404 or redirects otherwise). The case hero holds the page's
  * one h1. The read-only RequestSummary of what is saved, the server's list of
  * what is missing (the form's error summary, linking back to the form), and a
- * bar with Back to Edit and Submit Request. Submit uses the existing submit
+ * bar with Back to Edit, Export and Submit Request To MOH (Kyle, 2026-12-14). Submit uses the existing submit
  * route and confirmation, and lands where it always has (the request page).
  */
 export default function Review({ case: detail, summary, blockers, issue_heading, description, not_ready_reason, hardcopy_notice, can }: Props) {
@@ -104,11 +104,12 @@ export default function Review({ case: detail, summary, blockers, issue_heading,
                     }
                     right={
                         <>
-                            {/* Backlog v0.4: the form as a PDF download (a file, so a plain link, not an Inertia visit). */}
-                            {summary && (
-                                <a href={route('requests.letter', detail.id)} className="btn btn-outline capitalize max-md:h-11" download>
+                            {/* Kyle, 2026-12-14: Export, the application form only as a Word document, before the
+                                final submission once nothing is left to fix (the server checks too). A file, so a plain link. */}
+                            {summary && can.submit && (
+                                <a href={route('requests.export', detail.id)} className="btn btn-outline capitalize max-md:h-11" download>
                                     <FileDown className="size-4" aria-hidden="true" />
-                                    Export PDF
+                                    Export
                                 </a>
                             )}
                             {!can.submit && not_ready_reason && (
@@ -129,7 +130,7 @@ export default function Review({ case: detail, summary, blockers, issue_heading,
                                 ) : (
                                     <Send className="size-4" aria-hidden="true" />
                                 )}
-                                {detail.retracted ? 'Re-submit Request' : 'Submit Request'}
+                                {detail.retracted ? 'Re-submit Request To MOH' : 'Submit Request To MOH'}
                             </button>
                         </>
                     }

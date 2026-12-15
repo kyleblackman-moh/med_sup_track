@@ -173,9 +173,14 @@ final class RequestLetter
      * documents. Without qpdf (or should a merge fail) the annex stays a
      * portrait page of the letter, and the documents are not appended.
      */
-    public function pdf(): string
+    public function pdf(bool $withDocuments = true): string
     {
         $data = $this->data();
+        // Kyle, 2026-12-14: the vendor's export is the application form only (no documents appended or listed).
+        if (! $withDocuments) {
+            $this->appended = [];
+            $data['attachments'] = [];
+        }
         $separateAnnex = $data['annex'] !== null && Qpdf::available();
 
         $dompdf = $this->render(view('letters.request', ['letter' => $data, 'annexInline' => ! $separateAnnex])->render(), 'portrait', self::LEFT_MARGIN);
@@ -224,23 +229,36 @@ final class RequestLetter
         return (string) config('procurement.letter.paper', 'letter');
     }
 
-    /** "{reference} – {item}.pdf"; a draft has no reference yet. */
-    public function filename(): string
+    /**
+     * Kyle, 2026-12-14: the application form as a Word document, the vendor's Export: the
+     * letter and its annex only (RequestLetterWord). It is signed, then uploaded as a PDF.
+     */
+    public function docx(): string
+    {
+        $data = $this->data();
+        $this->appended = [];
+        $data['attachments'] = [];
+
+        return (new RequestLetterWord($data))->bytes();
+    }
+
+    /** "{reference} – {item}.pdf" (or .docx); a draft has no reference yet. */
+    public function filename(string $extension = 'pdf'): string
     {
         $reference = $this->case->reference_no ?? 'Draft';
         $name = trim($reference.' – '.$this->item());
 
-        return trim(preg_replace('/[\\\\\/:*?"<>|\r\n]+/u', ' ', $name)).'.pdf';
+        return trim(preg_replace('/[\\\\\/:*?"<>|\r\n]+/u', ' ', $name)).'.'.$extension;
     }
 
     /** Audits one export (the audience and whether it was a draft; no letter text). */
-    public function recordExport(User $viewer, string $audience): void
+    public function recordExport(User $viewer, string $audience, string $format = 'pdf'): void
     {
         Audit::record(
             AuditAction::CaseLetterExported,
             ['type' => 'case', 'id' => $this->case->getKey()],
             $this->case->getKey(),
-            ['audience' => $audience, 'draft' => $this->isDraft(), 'kind' => $this->kind, 'attached' => count($this->appended)],
+            ['audience' => $audience, 'draft' => $this->isDraft(), 'kind' => $this->kind, 'attached' => count($this->appended), 'format' => $format],
             $viewer,
         );
     }

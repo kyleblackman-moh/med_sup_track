@@ -58,16 +58,25 @@ it('names the party who acts next for staff', function (CaseStatus $status, arra
     'granted' => [CaseStatus::NON_OBJECTION_GRANTED, [], 'CMO to Action', 'indigo'],
     'letter issued' => [CaseStatus::LETTER_ISSUED, [], 'Letter issued', 'lime'],
     'closed' => [CaseStatus::CLOSED, [], 'Closed', 'slate'],
-    'withdrawn' => [CaseStatus::WITHDRAWN, [], 'Withdrawn', 'neutral'],
+    'withdrawn' => [CaseStatus::WITHDRAWN, [], 'Withdrawn', 'stone'], // Kyle, 2026-12-09: as the staff pill (CaseStatus::tone)
     'rejected' => [CaseStatus::REJECTED_FINAL, [], 'Rejected (final)', 'danger'],
 ]);
 
+// Kyle, 2026-12-14: "Pending Response NIPDEC": the applicant's short name (data, aoCase sets it), else its name.
 it('names the vendor while a query to it is open', function () {
     $case = aoCase(CaseStatus::IN_REVIEW, ['technical_track' => TrackStatus::QUERY_OPEN, 'funding_track' => TrackStatus::CONFIRMED]);
     aoQuery($case);
 
-    expect(ActionOwner::staff($case))->toBe(['label' => 'Pending Response', 'tone' => 'orange'])
+    expect(ActionOwner::staff($case))->toBe(['label' => 'Pending Response NIPDEC', 'tone' => 'orange'])
         ->and(ActionOwner::vendor($case))->toBe(['label' => 'Vendor to view', 'tone' => 'orange']);
+});
+
+it('falls back to the applicant\'s name without a short name', function () {
+    $case = aoCase(CaseStatus::WITH_PS);
+    $case->organisation->forceFill(['short_name' => null, 'name' => 'Northgate Pharma Ltd'])->save();
+    aoQuery($case);
+
+    expect(ActionOwner::staff($case->fresh())['label'])->toBe('Pending Response Northgate Pharma Ltd');
 });
 
 it('keeps the vendor on "Under review" otherwise', function () {
@@ -88,7 +97,7 @@ it('reads the flag a list loads, without a query per row', function () {
         ->whereIn('id', [$open->id, $quiet->id])->get()->keyBy('id');
 
     DB::enableQueryLog();
-    expect(ActionOwner::staff($rows[$open->id])['label'])->toBe('Pending Response')
+    expect(ActionOwner::staff($rows[$open->id])['label'])->toBe('Pending Response NIPDEC')
         ->and(ActionOwner::staff($rows[$quiet->id])['label'])->toBe('PS to Action / Non-Objection')
         ->and(DB::getQueryLog())->toBeEmpty();
 });

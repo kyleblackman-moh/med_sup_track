@@ -11,7 +11,7 @@ import { Head, router, usePage } from '@inertiajs/react';
 import { useCallback } from 'react';
 
 interface Props {
-    /** Backlog, 2026-11-25: the status chips (All, In Review, Awaiting CAB Funding, With PS, Awaiting Letter), built by the server. */
+    /** Backlog, 2026-11-25: the status chips (All, In Review, Awaiting CAB Funding, Pending Response, With PS, Awaiting Letter), built by the server. */
     chips: FilterChip[];
     cases: CaseListPage;
     filters: Filters;

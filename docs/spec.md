@@ -295,9 +295,10 @@ stateDiagram-v2
     RETURNED_TO_CMO --> WITH_LEGAL: CMO routes back to Legal after fix
     NON_OBJECTION_GRANTED --> LETTER_ISSUED: CMO issues letter
     LETTER_ISSUED --> CLOSED: Hardcopy dispatch confirmed
-    DRAFT --> WITHDRAWN
-    SUBMITTED --> WITHDRAWN
-    IN_REVIEW --> WITHDRAWN
+    SUBMITTED --> WITHDRAWN: CMO (T15)
+    IN_REVIEW --> WITHDRAWN: CMO (T15)
+    NON_OBJECTION_GRANTED --> WITHDRAWN: Vendor (T15V)
+    LETTER_ISSUED --> WITHDRAWN: Vendor (T15V)
     WITH_PS --> REJECTED_FINAL: Final rejection (rule TBC)
     CLOSED --> [*]
     WITHDRAWN --> [*]
@@ -346,7 +347,7 @@ Inside `IN_REVIEW`, the CMO forwards to Technocrats and CAB at the same time. Th
 | T12 | `RETURNED_TO_CMO` | `WITH_LEGAL` | CMO | Technocrat answer received and forwarded to Legal | No |
 | T13 | `NON_OBJECTION_GRANTED` | `LETTER_ISSUED` | CMO | Letter generated | No |
 | T14 | `LETTER_ISSUED` | `CLOSED` | CMO | Hardcopy dispatch confirmed | No |
-| T15V | `DRAFT`, `SUBMITTED`, `RETRACTED` | `WITHDRAWN` | Vendor Applicant, own organisation (`case.withdraw_own`) | None | **Yes** |
+| T15V | `NON_OBJECTION_GRANTED`, `LETTER_ISSUED` | `WITHDRAWN` | Vendor Applicant, own organisation (`case.withdraw_own`) | None. **Kyle, 2026-12-14:** a cancel during the process is a retraction (T18); once the process is complete the application is withdrawn, even after the letter. A draft is deleted instead. `CLOSED` stays terminal. | **Yes** |
 | T15 | `SUBMITTED`, `CMO_INTAKE`, `IN_REVIEW` | `WITHDRAWN` | CMO (`case.withdraw`) | None **[Assumption: CMO_INTAKE added]** | **Yes** |
 | T16 | `WITH_PS`, `RETURNED_TO_CMO` | `REJECTED_FINAL` | CMO (`case.reject_final`), on PS instruction | "Rejected on the instruction of the Permanent Secretary" must be ticked; behind `workflow.final_reject_enabled` (default on) **[Assumption pending Q3]** | **Yes** |
 | T18 | `SUBMITTED`, `CMO_INTAKE`, `IN_REVIEW`, `READY_FOR_FILE`, `FILE_PREPARED`, `WITH_LEGAL`, `WITH_PS`, `RETURNED_TO_CMO` | `RETRACTED` | Vendor Applicant, own organisation (`case.retract_own`) | Chosen from the vendor's own retractable applications (own organisation); not allowed once the PS has decided | **Yes** (Kyle, 2026-12-10; was optional) |
@@ -357,7 +358,7 @@ Inside `IN_REVIEW`, the CMO forwards to Technocrats and CAB at the same time. Th
 
 > **TERMINAL-1 (T15, T15V, T16).** The reason is internal (`case_transitions.reason`). An optional *message to the vendor* is stored on the same row (`external_message`); it is the only text the vendor sees, and "No further details provided." when empty. T16 also stores `on_ps_instruction`. `WITHDRAWN` and `REJECTED_FINAL` are terminal: `CaseTransitionService` refuses any transition out of a terminal status, whatever the rules list. On entry, in the same transaction, every query that has not ended becomes `CANCELLED` (`cancel_reason` "Case withdrawn" / "Case rejected") and every active assignment is cancelled, each audit-logged. **[Assumption pending Q3]** No resubmission after a withdrawal or a final rejection: such a case is never reopened (a vendor who wants to change an application the PS has not yet decided uses retraction, T18). The audit row carries flags and lengths only.
 
-> **Retraction (T18, T19; Kyle, 2026-12-04).** A vendor may retract an application and re-submit it any time until the PS decides. It is the same case with the same reference number; its status is `Retracted` (not terminal, no holder, visible to staff, who can view but not act). The vendor gets the same form back, editable, with everything already in it, and the case page shows a *Re-submitted* badge once it has been re-submitted. The reason (required since 2026-12-10) is stored on the transition (`case_transitions.reason`); the audit row carries `has_reason` and `reason_length` only. Reviews, assignments and open queries from before the retraction are closed or ignored by the gate; the clock (age, SLA) stops while retracted and restarts from the re-submission. Hardcopy is out of scope: retraction and re-submission never change it. Staff and the vendor are notified of both steps. A retracted application can still be withdrawn (T15V).
+> **Retraction (T18, T19; Kyle, 2026-12-04).** A vendor may retract an application and re-submit it any time until the PS decides. It is the same case with the same reference number; its status is `Retracted` (not terminal, no holder, visible to staff, who can view but not act). The vendor gets the same form back, editable, with everything already in it, and the case page shows a *Re-submitted* badge once it has been re-submitted. The reason (required since 2026-12-10) is stored on the transition (`case_transitions.reason`); the audit row carries `has_reason` and `reason_length` only. Reviews, assignments and open queries from before the retraction are closed or ignored by the gate; the clock (age, SLA) stops while retracted and restarts from the re-submission. Hardcopy is out of scope: retraction and re-submission never change it. Staff and the vendor are notified of both steps. A retracted application is re-submitted, not withdrawn (Kyle, 2026-12-14: T15V is only for a completed process).
 
 > **Assumption A1.** After a PS query is answered, the case returns to `WITH_PS`. This path needs a transition (T17: `RETURNED_TO_CMO → WITH_PS`, CMO) that the current diagram implies but does not show. Confirm in Q2/Q3.
 

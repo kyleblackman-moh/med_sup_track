@@ -63,8 +63,9 @@ class StaffCaseController extends Controller
             'q' => ['nullable', 'string', 'min:2', 'max:100'],
             'sort' => ['nullable', 'string', Rule::in(self::SORTS)],
             'dir' => ['nullable', 'string', Rule::in(['asc', 'desc'])],
-            // CAB view: in review with funding not yet confirmed.
-            'awaiting' => ['nullable', 'string', Rule::in(['funding'])],
+            // CAB view: in review with funding not yet confirmed. Kyle, 2026-12-14: 'response', the cases
+            // waiting on the applicant's reply (the Pending Response chip).
+            'awaiting' => ['nullable', 'string', Rule::in(['funding', 'response'])],
             'page' => ['nullable', 'integer', 'min:1'],
         ], [
             'ref.min' => 'Enter at least 3 characters of the reference.',
@@ -99,6 +100,7 @@ class StaffCaseController extends Controller
             ->with(StaffCaseSummary::relations())
             ->when($filters['status'] ?? null, fn ($q, $v) => $q->where('cases.status', $v))
             ->when(($filters['awaiting'] ?? null) === 'funding', fn ($q) => self::awaitingFunding($q))
+            ->when(($filters['awaiting'] ?? null) === 'response', fn ($q) => ActionOwner::whereAwaitingVendor($q))
             // Kyle, 2026-12-04: 'days' follows the latest submission (resubmitted_at, else submitted_at).
             ->when($column === 'latest_submission',
                 fn ($q) => $q->orderByRaw('COALESCE(cases.resubmitted_at, cases.submitted_at) '.($columnDir === 'asc' ? 'asc' : 'desc')),
@@ -173,6 +175,9 @@ class StaffCaseController extends Controller
                 'active' => $status === CaseStatus::IN_REVIEW->value && $awaiting === null, 'count' => fn ($q) => $q->where('cases.status', CaseStatus::IN_REVIEW->value)],
             ['key' => 'awaiting_funding', 'label' => 'Awaiting CAB Funding', 'query' => ['awaiting' => 'funding'],
                 'active' => $awaiting === 'funding', 'count' => fn ($q) => self::awaitingFunding($q)],
+            // Kyle, 2026-12-14: the cases waiting on the applicant's reply (the pill reads "Pending Response {applicant}").
+            ['key' => 'pending_response', 'label' => ActionOwner::PENDING_RESPONSE, 'query' => ['awaiting' => 'response'],
+                'active' => $awaiting === 'response', 'count' => fn ($q) => ActionOwner::whereAwaitingVendor($q)],
             ['key' => 'with_ps', 'label' => 'With PS', 'query' => ['status' => CaseStatus::WITH_PS->value],
                 'active' => $status === CaseStatus::WITH_PS->value && $awaiting === null, 'count' => fn ($q) => $q->where('cases.status', CaseStatus::WITH_PS->value)],
             ['key' => 'awaiting_letter', 'label' => 'Awaiting Letter', 'query' => ['status' => CaseStatus::NON_OBJECTION_GRANTED->value],

@@ -79,21 +79,23 @@ export function RequestTypeSection({ api, typeChoice, showVariationHiddenNote }:
         <div className="grid grid-cols-1 gap-4">
             {typeChoice ? <TypeCards {...typeChoice} followUp={variationQuestion} /> : variationQuestion}
 
-            {/* FORM-COMPACT-1: the two dates (xs) and the question (md) share one row from a 56rem card. */}
+            {/* Kyle, 2026-12-14: Contract Reference was out of alignment: with the question on the same row the
+                row needed 13 of 12 columns at a 56rem card, so it dropped to a line of its own. The two dates (xs)
+                and the Contract Reference (sm) now share one row (9 of 12 columns), the question below. */}
             <FieldGrid>
                 {/* Kyle, 2026-11-24: neither date may be in the future (the server checks it too). */}
                 <TextField {...field('tender_cycle_start')} width="xs" label="Tender Cycle Start" type="date" max={today} />
                 <TextField {...field('tender_cycle_end')} width="xs" label="Tender Cycle End" type="date" max={today} />
+                {/* Kyle, 2026-12-10: swapped with Is the drug registered? (now in Item Details). */}
+                <TextField {...field('tender_reference')} width="sm" label="Contract Reference" maxLength={120} hint="For example TENDER-2026-14." />
                 <PreviousRequestQuestion
-                    width="md"
+                    width="lg"
                     value={api.state.previousRequest}
                     onChange={api.setPreviousRequest}
                     error={api.tableError('previous_request_in_cycle')}
                     required={api.optional('request_type', 'previous_request_in_cycle') === false}
                     showHiddenNote={showVariationHiddenNote}
                 />
-                {/* Kyle, 2026-12-10: swapped with Is the drug registered? (now in Item Details). */}
-                <TextField {...field('tender_reference')} width="sm" label="Contract Reference" maxLength={120} hint="For example TENDER-2026-14." />
             </FieldGrid>
         </div>
     );

@@ -292,11 +292,15 @@ it('computes and formats every figure on the server', function () {
 it('shows the tender and previous price comparison for Tender Excess', function () {
     [$case, $vendor] = summaryDraft('TENDER_EXCESS');
 
+    // Kyle, 2026-12-14: a Tender Excess's quotations are its awards', so the recommended one (the
+    // second) is Supplier B at its Unit Cost, $1.30, and the Tender Price is that cost.
     expect(summaryFields(summaryOf($case, $vendor), 'quotation_comparison'))->toMatchArray([
-        'Tender Price' => '$1.25',
+        'Recommended Quotation' => 'Supplier B',
+        'Recommended Unit Price' => '$1.30',
+        'Tender Price' => '$1.30',
         'Previous Price' => '$1.50',
-        'Change Against Tender Price' => '27.80%',
-        'Change Against Previous Price' => '6.50%',
+        'Change Against Tender Price' => '0.00%',
+        'Change Against Previous Price' => '-13.33%', // (1.30 - 1.50) / 1.50
     ]);
 });
 

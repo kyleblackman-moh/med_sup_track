@@ -128,12 +128,11 @@ final class TransitionRules
             new TransitionRule('T14', [S::LETTER_ISSUED], S::CLOSED, P::LetterIssue->value,
                 holderRole: null, guard: self::letterOnRecordGuard(...)),
 
-            // TERMINAL-1: the vendor withdraws its own request (own org: CasePolicy::act)
-            // before intake. A separate permission from the staff rule below.
-            // Kyle, 2026-12-03: intake is now automatic, so a submitted case is at CMO_INTAKE at once.
-            // ASSUMPTION: the vendor may still withdraw it there, until the CMO sends it for review
-            // (as before, when it waited at SUBMITTED for intake).
-            new TransitionRule('T15V', [S::DRAFT, S::SUBMITTED, S::CMO_INTAKE, S::RETRACTED], S::WITHDRAWN, P::CaseWithdrawOwn->value,
+            // TERMINAL-1: the vendor withdraws its own request (own org: CasePolicy::act).
+            // Kyle, 2026-12-14: a cancel while MOH is still working on it is a retraction (T18);
+            // once the process is complete (non-objection granted or the letter issued) it is
+            // withdrawn. A draft is deleted instead. CLOSED is terminal, so nothing leaves it.
+            new TransitionRule('T15V', [S::NON_OBJECTION_GRANTED, S::LETTER_ISSUED], S::WITHDRAWN, P::CaseWithdrawOwn->value,
                 requiresReason: true, holderRole: null),
 
             // ASSUMPTION (TERMINAL-1): spec T15 omits CMO_INTAKE; the CMO may withdraw there too.

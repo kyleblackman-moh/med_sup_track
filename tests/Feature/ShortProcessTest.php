@@ -234,7 +234,7 @@ it('leaves the To Do while the vendor has not replied, and comes back with the r
     $row = fn (string $who) => collect(pageProps($this->actingAs($this->a[$who])->get(route('queries.index'))->assertOk())['queries'])->firstWhere('id', (string) $query->id);
 
     expect($steps())->toBe([])
-        ->and(ActionOwner::staff(spCase())['label'])->toBe('Pending Response')
+        ->and(ActionOwner::staff(spCase())['label'])->toStartWith('Pending Response ') // and the applicant (Kyle, 2026-12-14)
         ->and($row('cmo')['state']['label'])->toBe('Awaiting Response')
         ->and($row('vendor')['state']['label'])->toBe('Reply Needed');
 

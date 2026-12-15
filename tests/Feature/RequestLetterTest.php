@@ -500,8 +500,71 @@ it('downloads a PDF for the vendor at any status and audits it', function () {
 
     $audit = DB::table('audit_logs')->where('case_id', $case->id)->where('action', AuditAction::CaseLetterExported->value)->sole();
     expect(json_decode($audit->metadata, true))
-        ->toBe(['audience' => 'vendor', 'draft' => false, 'kind' => 'ad_hoc', 'attached' => count(requiredPurposes($case))]);
+        // Kyle, 2026-12-14: the vendor's copy is the application form only, so nothing is appended.
+        ->toBe(['audience' => 'vendor', 'draft' => false, 'kind' => 'ad_hoc', 'attached' => 0, 'format' => 'pdf']);
 })->skip(rlNoQpdf(...), 'qpdf is not installed (QPDF_PATH).');
+
+// Kyle, 2026-12-14: Export is the application form only, as a Word document.
+function rlDocxText(string $bytes): string
+{
+    $path = tempnam(sys_get_temp_dir(), 'rl').'.docx';
+    file_put_contents($path, $bytes);
+    $zip = new ZipArchive;
+    expect($zip->open($path))->toBeTrue();
+    $xml = (string) $zip->getFromName('word/document.xml');
+    $zip->close();
+    @unlink($path);
+
+    return html_entity_decode(strip_tags(str_replace('</w:p>', "\n", $xml)), ENT_QUOTES | ENT_XML1, 'UTF-8');
+}
+
+it('exports the application form as a Word document for the vendor, and audits it', function () {
+    [$case, $vendor] = rlRivaroxaban();
+
+    $response = $this->actingAs($vendor)->get(route('requests.export', $case))->assertOk()
+        ->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    $bytes = $response->streamedContent();
+    $text = rlDocxText($bytes);
+    $letter = RequestLetter::for(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id))->data();
+
+    expect($bytes)->toStartWith('PK')
+        ->and($response->headers->get('Content-Disposition'))->toContain('attachment')->toContain('.docx')
+        ->and($text)->toContain($letter['subject'])->toContain(RequestLetter::TEMPLATE_LINE)->toContain('Yours faithfully,')
+        // The application form only: no list of documents.
+        ->and($text)->not->toContain('/Attach');
+
+    $audit = DB::table('audit_logs')->where('case_id', $case->id)->where('action', AuditAction::CaseLetterExported->value)->sole();
+    expect(json_decode($audit->metadata, true))
+        ->toBe(['audience' => 'vendor', 'draft' => false, 'kind' => 'ad_hoc', 'attached' => 0, 'format' => 'docx']);
+});
+
+it('puts the Quotation Comparison in the Word export', function () {
+    [$case, $vendor] = rlChlorpromazine();
+
+    $text = rlDocxText($this->actingAs($vendor)->get(route('requests.export', $case))->assertOk()->streamedContent());
+
+    expect($text)->toContain('Quotation Comparison')->toContain('Country of Manufacture');
+});
+
+it('offers the Word export before submission only once nothing is left to fix (403 until then)', function () {
+    [$draft, $vendor] = newDraft('AD_HOC_EMERGENCY', rlVendor());
+    saveDraft($draft, $vendor, ['requisition' => ['item_description' => 'Paracetamol']]);
+
+    $this->actingAs($vendor)->get(route('requests.export', $draft))->assertForbidden();
+
+    // A ready application being edited again (retracted) can be exported.
+    [$case, $owner] = rlRivaroxaban();
+    DB::table('cases')->where('id', $case->id)->update(['status' => 'RETRACTED']);
+    $this->actingAs($owner)->get(route('requests.export', $case))->assertOk();
+
+    expect(DB::table('audit_logs')->where('case_id', $draft->id)->where('action', AuditAction::CaseLetterExported->value)->exists())->toBeFalse();
+});
+
+it('is 404 for the Word export of another organisation\'s application', function () {
+    [$case] = rlRivaroxaban();
+
+    $this->actingAs(vendorUser(vendorOrg()))->get(route('requests.export', $case))->assertNotFound();
+});
 
 it('is 404 for another organisation, and for staff on a draft or an unassigned case', function () {
     [$case] = rlRivaroxaban();

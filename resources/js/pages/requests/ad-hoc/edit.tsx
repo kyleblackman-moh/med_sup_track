@@ -5,7 +5,7 @@ import { AwardedSupplierSection } from '@/components/requests/ad-hoc/awarded-sup
 import { ExistingArrangementSection } from '@/components/requests/ad-hoc/existing-arrangement-section';
 import { errorLookups, type FormApi } from '@/components/requests/ad-hoc/form-api';
 import { FormPanel } from '@/components/requests/ad-hoc/form-panel';
-import { fieldId, initialState, mergeSaved, newRow, toPayload, type FormState } from '@/components/requests/ad-hoc/form-state';
+import { fieldId, initialState, mergeSaved, newRow, quotationsFromAwards, toPayload, type FormState } from '@/components/requests/ad-hoc/form-state';
 import { ItemTenderSection } from '@/components/requests/ad-hoc/item-tender-section';
 import { QuotationSection } from '@/components/requests/ad-hoc/quotation-section';
 import { RequestTypeSection } from '@/components/requests/ad-hoc/request-type-section';
@@ -260,8 +260,15 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
         });
     };
 
+    // Kyle, 2026-12-14: on a Tender Excess the quotations follow the awards (the server's list of types).
+    const fromAwards = config.quotations_from_awards.types.includes(shownType);
+
     const update = (change: (current: FormState) => FormState) => {
-        setState(change);
+        setState((current) => {
+            const next = change(current);
+
+            return fromAwards ? quotationsFromAwards(next, config.quotations_from_awards.locked) : next;
+        });
         autosave.changed();
     };
 
@@ -317,6 +324,7 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
             updateRows(section, (rows) => rows.map((row) => (row.key === rowKey ? { ...row, values: { ...row.values, [name]: value } } : row))),
         addRow,
         removeRow,
+        quotationsFromAwards: fromAwards,
         chooseRecommended: (rowKey) =>
             updateRows('quotations', (rows) => rows.map((row) => ({ ...row, values: { ...row.values, is_recommended: row.key === rowKey } }))),
         optional: (section, field) => {
@@ -548,7 +556,7 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
                             {can.edit && (
                                 <BarButton variant="outline" disabled={savingDraft} onClick={() => void saveDraft()}>
                                     <Save aria-hidden="true" className="size-4" />
-                                    {savingDraft ? 'Saving…' : detail.retracted ? 'Save Changes' : 'Save Draft'}
+                                    {savingDraft ? 'Saving…' : detail.retracted ? 'Save Changes' : 'Save'}
                                 </BarButton>
                             )}
                             {/* v0.4: while anything blocks, the count links to the first problem and Review and Submit waits. */}
@@ -563,7 +571,7 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
                                     {toFix} {toFix === 1 ? 'item' : 'items'} to fix
                                 </button>
                             )}
-                            {/* One primary action per view. Kyle, 2026-12-09: labelled Submit Request; it saves and opens the Review page, where the request is sent. */}
+                            {/* One primary action per view. Kyle, 2026-12-09: labelled Submit Request; Kyle, 2026-12-14: now Preview. It saves and opens the Review page, where the request is sent. */}
                             <BarButton
                                 variant="default"
                                 disabled={reviewing || toFix > 0}
@@ -571,7 +579,7 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
                                 aria-describedby={toFix > 0 ? 'review-submit-blocked' : undefined}
                                 onClick={() => void startReview()}
                             >
-                                Submit Request
+                                Preview
                                 {reviewing ? (
                                     <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />
                                 ) : (
@@ -582,7 +590,7 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
                     }
                 />
                 <span id="review-submit-blocked" className="sr-only">
-                    Submit Request is available once nothing is left to fix.
+                    Preview is available once nothing is left to fix.
                 </span>
             </PageContent>
 

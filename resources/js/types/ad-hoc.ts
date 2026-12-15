@@ -47,6 +47,8 @@ export interface AdHocConfig {
         variation_type: (OptionList[number] & { is_price?: boolean })[];
     };
     row_caps: Record<ChildSection, number>;
+    /** Kyle, 2026-12-14: Tender Excess: one quotation per award, these columns copied (quotation column => award column). */
+    quotations_from_awards: { types: string[]; locked: Record<string, string> };
     max_lengths: Record<string, number>;
     uploads: UploadRules;
     /** FORM-SAVE-1: fixed notices worded by the server (FormWording). */

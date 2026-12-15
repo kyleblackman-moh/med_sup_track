@@ -44,6 +44,6 @@ it('keeps one primary action in the bar and no "Continue to Next Step"', functio
     $page = file_get_contents(resource_path('js/pages/requests/ad-hoc/edit.tsx'));
 
     expect($page)->toContain('variant="default"')
-        ->and(substr_count($page, 'variant="outline"'))->toBe(2) // Delete Draft and Save Draft
+        ->and(substr_count($page, 'variant="outline"'))->toBe(2) // Delete Draft and Save
         ->and($page)->not->toContain('Continue to Next Step');
 });

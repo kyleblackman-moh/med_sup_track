@@ -1,3 +1,4 @@
+import { DOCUMENTS_REMINDER } from '@/components/requests/ad-hoc/review';
 import { type Readiness } from '@/types/requests';
 import { router, usePage } from '@inertiajs/react';
 import { CircleAlert, Send } from 'lucide-react';
@@ -33,7 +34,7 @@ export function SubmitPanel({ caseId, readiness, canSubmit, resubmit = false, re
         <section aria-labelledby="submit-heading" className="card bg-base-100 border-base-300 min-w-0 border">
             <div className="card-body min-w-0 gap-3 p-4 md:p-5">
                 <h2 id="submit-heading" className="card-title text-lg capitalize">
-                    {resubmit ? 'Re-submit Request' : 'Submit Request'}
+                    {resubmit ? 'Re-submit Request To MOH' : 'Submit Request To MOH'}
                 </h2>
 
                 <div aria-live="polite" className="empty:hidden">
@@ -69,7 +70,7 @@ export function SubmitPanel({ caseId, readiness, canSubmit, resubmit = false, re
                         <div className="card-actions justify-end">
                             <button type="button" className="btn btn-primary btn-sm capitalize max-md:h-11" onClick={() => setConfirming(true)}>
                                 <Send className="size-4" aria-hidden="true" />
-                                {resubmit ? 'Re-submit Request' : 'Submit Request'}
+                                {resubmit ? 'Re-submit Request To MOH' : 'Submit Request To MOH'}
                             </button>
                         </div>
                     </>
@@ -80,6 +81,7 @@ export function SubmitPanel({ caseId, readiness, canSubmit, resubmit = false, re
                                 ? `Your application goes back to the Ministry under the same reference${reference ? `, ${reference}` : ''}.`
                                 : "After you submit you cannot edit this request. You must also deliver the hardcopy to the CMO's Office quoting the reference number."}
                         </p>
+                        <p className="text-sm font-medium">{DOCUMENTS_REMINDER}</p>
                         <div className="card-actions justify-end">
                             <button
                                 type="button"

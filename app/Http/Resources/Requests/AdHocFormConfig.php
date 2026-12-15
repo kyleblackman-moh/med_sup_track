@@ -6,6 +6,7 @@ use App\Enums\DeliveryState;
 use App\Enums\RfqAudience;
 use App\Enums\VariationChange;
 use App\Enums\VariationKind;
+use App\Submissions\ExcessQuotations;
 use App\Submissions\FormWording;
 use App\Submissions\RequisitionRules;
 
@@ -43,6 +44,12 @@ final class AdHocFormConfig
                 ),
             ],
             'row_caps' => RequisitionRules::ROW_CAPS,
+            // Kyle, 2026-12-14: the types whose quotations are copied from the awards (locked columns:
+            // quotation column => award column). The server copies them again on every save.
+            'quotations_from_awards' => [
+                'types' => ExcessQuotations::TYPES,
+                'locked' => ExcessQuotations::LOCKED,
+            ],
             'max_lengths' => [
                 'clinical_note' => 2000,
                 'additional_notes' => 2000, // Kyle, 2026-11-30

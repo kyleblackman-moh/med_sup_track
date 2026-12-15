@@ -17,7 +17,7 @@ interface FormActionsProps {
 
 /**
  * The form's footer row, pinned to the bottom of the screen on every tab:
- * Delete draft on the left, then Back / save state / Save draft / Next
+ * Delete draft on the left, then Back / save state / Save / Next
  * (secondary first, primary last). Form actions never go in the page header
  * (CLAUDE.md, UI).
  */
@@ -45,7 +45,7 @@ export function FormActions({ isFirst, isLast, dirty, processing, onBack, onSave
                 </span>
                 <button type="button" className="btn btn-sm" onClick={onSave} disabled={!dirty || processing}>
                     <Save className="size-4" aria-hidden="true" />
-                    {retracted ? 'Save Changes' : 'Save Draft'}
+                    {retracted ? 'Save Changes' : 'Save'}
                 </button>
                 <button type="button" className="btn btn-sm btn-primary" onClick={onNext} disabled={processing}>
                     {isLast ? 'Review and Submit' : 'Next'}

@@ -16,6 +16,11 @@ export interface FormApi {
     setCell: (section: ChildSection, rowKey: string, name: string, value: Value) => void;
     addRow: (section: ChildSection) => void;
     removeRow: (section: ChildSection, rowKey: string) => void;
+    /**
+     * Kyle, 2026-12-14: Tender Excess: one quotation per award, its supplier, unit price, brand,
+     * manufacturer and countries copied from the award and read-only; no Add or Remove.
+     */
+    quotationsFromAwards: boolean;
     /** Marks one quotation as recommended and clears the others (exactly one). */
     chooseRecommended: (rowKey: string) => void;
     /**

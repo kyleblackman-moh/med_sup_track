@@ -11,8 +11,8 @@ enum VariationKind: string
     public function label(): string
     {
         return match ($this) {
-            self::PRICE => 'Change of Price',
-            self::MANUFACTURER_ORIGIN => 'Change of Manufacturer/Country of Origin',
+            self::PRICE => 'Price Variation',
+            self::MANUFACTURER_ORIGIN => 'Change of Manufacturer/Country of Manufacture',
         };
     }
 }

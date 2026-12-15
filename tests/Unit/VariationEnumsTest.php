@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\VariationChange;
+use App\Enums\VariationKind;
 use App\Enums\VariationRowKind;
 use App\Models\CaseVariationRow;
 use App\Submissions\ProcurementTypeProfile;
@@ -11,6 +12,12 @@ use App\Submissions\RequisitionRules;
 it('lists the variation types in the agreed order', function () {
     expect(array_map(fn (VariationChange $c) => $c->label(), VariationChange::cases()))
         ->toBe(['Change of Manufacturer', 'Change of Country of Origin', 'Change of Brand', 'Price Increase', 'Price Decrease', 'Other']);
+});
+
+// Kyle, 2026-12-14: the Variation of Tender buttons read Price Variation and Change of Manufacturer/Country of Manufacture.
+it('labels the Variation of Tender buttons', function () {
+    expect(array_map(fn (VariationKind $k) => $k->label(), VariationKind::cases()))
+        ->toBe(['Price Variation', 'Change of Manufacturer/Country of Manufacture']);
 });
 
 it('keeps Subsequently Approved and Details of Variation Requested rows apart by kind', function () {

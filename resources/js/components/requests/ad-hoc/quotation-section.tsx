@@ -1,6 +1,7 @@
 import { EntrySheet } from '@/components/ui/entry-sheet';
 import { RowErrorList } from '@/components/ui/entry-table';
 import { QuotationTotals } from '@/components/ui/quotation-totals';
+import { withDollar } from '@/lib/money';
 import { quotationPrice } from '@/lib/quotation-price';
 import { cn } from '@/lib/utils';
 import { type ReactNode } from 'react';
@@ -95,6 +96,10 @@ export function QuotationSection({ api }: { api: FormApi }) {
     const qtyHintId = 'quotations-qty-hint';
     // Kyle, 2026-12-10: the Tender Variation template has no Qty Requested, so its quotations' Qty is typed.
     const qtyTyped = api.optional('item_tender', 'quantity_requested') === undefined;
+    // Kyle, 2026-12-14: Tender Excess: the awards' quotations, their supplier details copied and read-only.
+    const fromAwards = api.quotationsFromAwards;
+    const lockedHintId = 'quotations-locked-hint';
+    const isLocked = (name: string) => fromAwards && name in config.quotations_from_awards.locked;
 
     return (
         <FieldGrid>
@@ -121,7 +126,16 @@ export function QuotationSection({ api }: { api: FormApi }) {
 
             <GridRow>
                 <div id={fieldId.table('quotations')} tabIndex={-1} className="grid gap-2 outline-none">
-                    <FieldHint>One block per supplier. Choose the recommended quotation and give the reason for recommending it.</FieldHint>
+                    <FieldHint>
+                        {fromAwards
+                            ? 'One block per awarded supplier. Choose the recommended quotation and give the reason for recommending it.'
+                            : 'One block per supplier. Choose the recommended quotation and give the reason for recommending it.'}
+                    </FieldHint>
+                    {fromAwards && (
+                        <FieldHint hintId={lockedHintId}>
+                            Supplier, Unit Price, Brand, Manufacturer and both countries come from Awarded Supplier. Change them there.
+                        </FieldHint>
+                    )}
                     <FieldHint hintId={qtyHintId}>
                         {qtyTyped ? 'Enter the Qty each supplier quoted for.' : "Each quotation's Qty is the Qty Requested in Item Details."}
                     </FieldHint>
@@ -129,7 +143,7 @@ export function QuotationSection({ api }: { api: FormApi }) {
                     <div role="group" aria-label="Quotations Received" className="divide-accent grid divide-y">
                         {rows.length === 0 && (
                             <div className="border-base-300 rounded-box border border-dashed">
-                                <RowsNote>No quotations yet.</RowsNote>
+                                <RowsNote>{fromAwards ? 'Add an awarded supplier first.' : 'No quotations yet.'}</RowsNote>
                             </div>
                         )}
                         {rows.map((row, index) => {
@@ -141,6 +155,9 @@ export function QuotationSection({ api }: { api: FormApi }) {
                             const labelOf = (name: string) => SHEET_LINES.flat().find((c) => c.key === name)?.label ?? 'Supplier';
                             const input = (name: string, kind: 'text' | 'decimal' | 'integer' = 'text', maxLength?: number) => {
                                 const error = api.cellError('quotations', row, index, name);
+                                if (isLocked(name)) {
+                                    return lockedInput(name);
+                                }
 
                                 return (
                                     <input
@@ -159,6 +176,18 @@ export function QuotationSection({ api }: { api: FormApi }) {
                                     />
                                 );
                             };
+                            // Kyle, 2026-12-14: copied from the award; read-only, so the value is shown, not typed.
+                            const lockedInput = (name: string, display?: string) => (
+                                <input
+                                    id={id(name)}
+                                    type="text"
+                                    readOnly
+                                    value={display ?? text(row.values[name])}
+                                    className={cn(inputClass(false), 'bg-base-200', name === 'unit_price' && 'tabular-nums')}
+                                    aria-label={`${labelOf(name)}, ${rowLabel}`}
+                                    aria-describedby={lockedHintId}
+                                />
+                            );
                             const recommended = row.values.is_recommended === true;
                             // Live as the vendor types: the server's rule (quotation-price.ts), at the VAT % typed.
                             const vatPercent = text(row.values.vat_rate).trim();
@@ -183,7 +212,9 @@ export function QuotationSection({ api }: { api: FormApi }) {
                                         aria-describedby={qtyHintId}
                                     />
                                 ),
-                                unit_price: (
+                                unit_price: isLocked('unit_price') ? (
+                                    lockedInput('unit_price', withDollar(text(row.values.unit_price)))
+                                ) : (
                                     <MoneyInput
                                         id={id('unit_price')}
                                         value={text(row.values.unit_price)}
@@ -234,10 +265,13 @@ export function QuotationSection({ api }: { api: FormApi }) {
                                         </div>
                                     }
                                     remove={
-                                        <RemoveRowButton
-                                            label={`Remove Quotation Row ${index + 1}`}
-                                            onClick={() => api.removeRow('quotations', row.key)}
-                                        />
+                                        // Kyle, 2026-12-14: on a Tender Excess a quotation goes with its award.
+                                        !fromAwards && (
+                                            <RemoveRowButton
+                                                label={`Remove Quotation Row ${index + 1}`}
+                                                onClick={() => api.removeRow('quotations', row.key)}
+                                            />
+                                        )
                                     }
                                     lines={SHEET_LINES.map((line) =>
                                         line.map((column) => ({
@@ -275,9 +309,17 @@ export function QuotationSection({ api }: { api: FormApi }) {
                                 />
                             );
                         })}
-                        <div className="pt-3">
-                            <AddRowButton label="Add Quotation" disabled={rows.length >= cap} cap={cap} onClick={() => api.addRow('quotations')} />
-                        </div>
+                        {/* Kyle, 2026-12-14: no Add Quotation on a Tender Excess (one per award). */}
+                        {!fromAwards && (
+                            <div className="pt-3">
+                                <AddRowButton
+                                    label="Add Quotation"
+                                    disabled={rows.length >= cap}
+                                    cap={cap}
+                                    onClick={() => api.addRow('quotations')}
+                                />
+                            </div>
+                        )}
                     </div>
                 </div>
             </GridRow>

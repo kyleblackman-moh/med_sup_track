@@ -180,6 +180,7 @@ final class SubmitCase
         // Kyle, 2026-11-23: "no stock on hand" follows the batch total, checked again under the lock
         // (after any hidden stock items are discarded).
         StockOnHand::sync($case->getKey());
+        ExcessQuotations::sync($case); // Kyle, 2026-12-14: a Tender Excess's quotations are its awards'
         QuotationQuantity::sync($case); // Kyle, 2026-12-02: each quotation's Qty is the Qty Requested
 
         // Kyle, 2026-11-30: the audit names only the sections that lost rows (counts, never text).

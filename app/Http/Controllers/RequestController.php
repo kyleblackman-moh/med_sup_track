@@ -269,15 +269,15 @@ class RequestController extends Controller
             'can' => $this->can($request, [
                 'submit' => $editable && $report->isReady()
                     && Gate::allows('act', [$procurementCase, $procurementCase->submitPermission()]),
-                // TERMINAL-1: the vendor's own withdrawal (T15V): DRAFT, SUBMITTED or CMO_INTAKE (2026-12-03).
+                // TERMINAL-1: the vendor's own withdrawal (T15V). Kyle, 2026-12-14: once the process is complete.
                 'withdraw' => EndCase::canWithdraw($request->user(), $procurementCase),
             ]),
         ]);
     }
 
     /**
-     * TERMINAL-1 (T15V): the vendor withdraws its own request, DRAFT or
-     * SUBMITTED only. The reason is required and stays internal. Another
+     * TERMINAL-1 (T15V): the vendor withdraws its own request once the process
+     * is complete (Kyle, 2026-12-14). The reason is required and stays internal. Another
      * organisation's case is 404 (route binding); a later status or a missing
      * permission is 403.
      */

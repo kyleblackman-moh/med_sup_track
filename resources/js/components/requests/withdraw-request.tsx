@@ -8,8 +8,8 @@ import { type FormEvent, useRef, useState } from 'react';
 const REASON_MAX = 2000;
 
 /**
- * TERMINAL-1 (T15V): the vendor's "Withdraw Request", for a draft or a
- * submitted request (shown when the server sends can.withdraw; the server
+ * TERMINAL-1 (T15V): the vendor's "Withdraw Request". Kyle, 2026-12-14: only once
+ * the process is complete (a cancel during it is a retraction). Shown when the server sends can.withdraw; the server
  * checks again). The dialog says it cannot be undone; buttons at the
  * bottom, Withdraw Request last.
  */
@@ -57,8 +57,8 @@ export function WithdrawRequest({ caseId, reference }: { caseId: string; referen
                         <div role="alert" className="alert alert-soft alert-error items-start text-sm">
                             <TriangleAlert className="size-5" aria-hidden="true" />
                             <p>
-                                <span className="font-semibold">This cannot be undone.</span> The Ministry of Health stops work on the request. To go
-                                ahead later, submit a new request.
+                                <span className="font-semibold">This cannot be undone.</span> The application is marked Withdrawn, even after the
+                                non-objection letter. To go ahead later, submit a new request.
                             </p>
                         </div>
 

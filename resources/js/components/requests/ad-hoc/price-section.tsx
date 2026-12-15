@@ -1,3 +1,4 @@
+import { withDollar } from '@/lib/money';
 import { money, priceChange } from '@/lib/quotation-price';
 import { cn } from '@/lib/utils';
 import { FieldError, FieldGrid, FieldHint, fieldLabelClass, GridRow, inputClass, TextAreaField } from './fields';
@@ -59,6 +60,7 @@ function PriceComparison({ api }: { api: FormApi }) {
         const value = text(state.requisition[field]);
         const error = api.fieldError(field);
         const errorId = `${id}-error`;
+        const locked = field === 'tender_price' && api.quotationsFromAwards;
 
         return (
             <tr>
@@ -69,15 +71,33 @@ function PriceComparison({ api }: { api: FormApi }) {
                     <span className="text-base-content/70 block text-xs">{hint}</span>
                 </th>
                 <td className="border-base-300 border">
-                    <MoneyInput
-                        id={id}
-                        value={value}
-                        className={cn(inputClass(Boolean(error)), 'tabular-nums')}
-                        aria-label={label}
-                        aria-invalid={error ? true : undefined}
-                        aria-describedby={error ? errorId : undefined}
-                        onChange={(next) => api.setField(field, next)}
-                    />
+                    {/* Kyle, 2026-12-14: on a Tender Excess the Tender Price is the awarded supplier's Unit Cost. */}
+                    {locked ? (
+                        <input
+                            id={id}
+                            type="text"
+                            readOnly
+                            value={withDollar(value)}
+                            className={cn(inputClass(false), 'bg-base-200 tabular-nums')}
+                            aria-label={label}
+                            aria-describedby={`${id}-locked`}
+                        />
+                    ) : (
+                        <MoneyInput
+                            id={id}
+                            value={value}
+                            className={cn(inputClass(Boolean(error)), 'tabular-nums')}
+                            aria-label={label}
+                            aria-invalid={error ? true : undefined}
+                            aria-describedby={error ? errorId : undefined}
+                            onChange={(next) => api.setField(field, next)}
+                        />
+                    )}
+                    {locked && (
+                        <span id={`${id}-locked`} className="text-base-content/70 block text-xs">
+                            The awarded supplier&apos;s Unit Cost.
+                        </span>
+                    )}
                     <FieldError id={errorId} message={error} />
                 </td>
                 <td className="border-base-300 border">

@@ -161,11 +161,14 @@ export default function Show({ case: detail, documents, readiness, can, ended, s
                                     <Printer className="size-4" aria-hidden="true" />
                                     Print
                                 </Link>
-                                {/* Backlog v0.4: the same form as a PDF download. */}
-                                <a href={route('requests.letter', detail.id)} className="btn btn-sm capitalize" download>
-                                    <FileDown className="size-4" aria-hidden="true" />
-                                    Export PDF
-                                </a>
+                                {/* Kyle, 2026-12-14: Export, the application form only as a Word document; while it is
+                                    being edited, only once nothing is left to fix (the server checks too). */}
+                                {(!readiness || can.submit) && (
+                                    <a href={route('requests.export', detail.id)} className="btn btn-sm capitalize" download>
+                                        <FileDown className="size-4" aria-hidden="true" />
+                                        Export
+                                    </a>
+                                )}
                             </>
                         )}
                     </div>
