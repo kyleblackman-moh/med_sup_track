@@ -71,26 +71,41 @@ function frErrors(ProcurementCase $case): array
 
 // --- A. Quantity limits (Quotation comparison) -----------------------------
 
-// Kyle, 2026-12-02: every quotation's Qty is the Qty Requested; a typed one is replaced on save.
-it('copies the quantity requested onto every quotation row', function () {
-    [$case] = frDraft(mutate: function ($p) {
+// Kyle, 2026-12-15: the vendor types each quotation's Qty on every type but Tender Excess.
+it('keeps each typed quotation Qty', function (string $code) {
+    [$case] = frDraft($code, function ($p) {
         $p['quotations'][1]['quantity_offered'] = '2801';
 
         return $p;
     });
 
-    expect(DB::table('case_quotations')->where('case_id', $case->id)->pluck('quantity_offered')->map(fn ($q) => (string) (int) $q)->unique()->values()->all())->toBe(['2800'])
-        ->and(frErrors($case))->not->toHaveKey('quotations.0.quantity_offered')->not->toHaveKey('quotations.1.quantity_offered');
+    expect(DB::table('case_quotations')->where('case_id', $case->id)->orderBy('sort_order')->pluck('quantity_offered')->map(fn ($q) => (string) (int) $q)->all())->toBe(['2800', '2801'])
+        ->and(frErrors($case))->not->toHaveKey('quotations.0.quantity_offered')->not->toHaveKey('quotations.1.quantity_offered')
+        ->and(RequestSections::requiredFields($code)['quotation_comparison']['quotations.quantity_offered'])->toBeTrue();
+})->with(['AD_HOC_TENDER_UNABLE', 'AD_HOC_EMERGENCY', 'SPECIAL_REQUEST']);
+
+it('requires a typed quotation Qty', function () {
+    [$case] = frDraft();
+    DB::table('case_quotations')->where('case_id', $case->id)->orderBy('sort_order')->limit(1)->update(['quantity_offered' => null]);
+
+    expect(frErrors($case))->toHaveKey('quotations.0.quantity_offered', 'Quotation Row 1: Qty is required.')
+        ->not->toHaveKey('quotations.1.quantity_offered');
 });
 
-// Kyle, 2026-12-03: readiness wants each quotation Qty to be the Qty Requested (a row
-// saved before the copy existed is caught; the next save fixes it).
-it('requires each quotation Qty to be the Qty Requested', function () {
-    [$case] = frDraft();
-    DB::table('case_quotations')->where('case_id', $case->id)->orderBy('sort_order')->limit(1)->update(['quantity_offered' => '2700']);
+// Kyle, 2026-12-02 / 2026-12-15: on a Tender Excess each quotation's Qty is still the Qty Requested, copied on save.
+it('copies the quantity requested onto a Tender Excess quotation, and requires it to match', function () {
+    [$case, $vendor] = newDraft('TENDER_EXCESS');
+    saveDraft($case, $vendor, [
+        'requisition' => ['quantity_requested' => '2800'],
+        'tender_awards' => [['supplier_name' => 'Supplier A', 'quantity_awarded' => '2100', 'unit_cost' => '1.2500', 'percentage_awarded' => '100']],
+        'quotations' => [['supplier_name' => 'Supplier A', 'unit_price' => '1.25', 'quantity_offered' => '5']],
+    ]);
 
-    expect(frErrors($case))->toHaveKey('quotations.0.quantity_offered', 'Quotation Row 1: Qty must be the Qty Requested (2,800).')
-        ->not->toHaveKey('quotations.1.quantity_offered');
+    expect(DB::table('case_quotations')->where('case_id', $case->id)->pluck('quantity_offered')->map(fn ($q) => (string) (int) $q)->all())->toBe(['2800'])
+        ->and(RequestSections::requiredFields('TENDER_EXCESS')['quotation_comparison']['quotations.quantity_offered'])->toBeFalse();
+
+    DB::table('case_quotations')->where('case_id', $case->id)->update(['quantity_offered' => '2700']);
+    expect(frErrors($case))->toHaveKey('quotations.0.quantity_offered', 'Quotation Row 1: Qty must be the Qty Requested (2,800).');
 });
 
 // Kyle, 2026-11-24: Qty to Purchase left the form; it is never checked now.
@@ -175,11 +190,12 @@ it('refuses a % awarded outside 0 to 100 or with more than 2 decimals', function
     }))->toThrow(ValidationException::class, '% Awarded');
 })->with(['above 100' => '100.01', 'three decimals' => '12.345', 'negative' => '-1']);
 
-it('follows a change to the quantity requested on the next save', function () {
+// Kyle, 2026-12-15: a typed quotation Qty does not follow the Qty Requested.
+it('keeps the typed quotation Qty when the quantity requested changes', function () {
     [$case, $vendor] = frDraft();
     saveDraft($case, $vendor, ['requisition' => ['quantity_requested' => '1500']]);
 
-    expect(DB::table('case_quotations')->where('case_id', $case->id)->pluck('quantity_offered')->map(fn ($q) => (string) (int) $q)->unique()->values()->all())->toBe(['1500']);
+    expect(DB::table('case_quotations')->where('case_id', $case->id)->pluck('quantity_offered')->map(fn ($q) => (string) (int) $q)->unique()->values()->all())->toBe(['2800']);
 });
 
 // --- B. Orders placed with awarded suppliers --------------------------------------

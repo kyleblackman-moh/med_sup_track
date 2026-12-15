@@ -258,7 +258,8 @@ final class RequestSections
         'quotations' => ['Quotation', [
             'supplier_name' => 'enter the supplier',
             'unit_price' => 'enter the unit price',
-            // Kyle, 2026-12-02: no Qty here: it is the Qty Requested, copied by QuotationQuantity.
+            // Kyle, 2026-12-02: no Qty here: on a Tender Excess it is the Qty Requested, copied by
+            // QuotationQuantity; Kyle, 2026-12-15: elsewhere it is typed and required (quotations()).
         ]],
         // V2-5: a variation row's columns are required once the row is entered. Kyle, 2026-11-30:
         // the template's columns (Remarks optional; Other's description: variations()).
@@ -572,6 +573,8 @@ final class RequestSections
             'additional_notes' => ['additional_notes' => false], // Kyle, 2026-11-30
             'documents' => [],
         ];
+        // Kyle, 2026-12-15: the vendor types each quotation's Qty (every type but Tender Excess, whose Qty is copied).
+        $map['quotation_comparison']['quotations.quantity_offered'] = ! QuotationQuantity::copies($code);
 
         // Kyle, 2026-11-30: a hidden field, column or row section is left out of the map (not shown).
         $hidden = self::hiddenFields($code);
@@ -892,7 +895,7 @@ final class RequestSections
 
         $this->stock($r, in_array('stock_expiries', $hidden, true) ? collect() : $rows['stock_expiries'], $requires['stock'], self::requiredFields($code)['stock']['quantity_on_hand'] ?? false, $add);
         if (self::isVisible($code, 'quotation_comparison', $previousRequest)) {
-            $this->quotations($r, $rows['quotations'], $requires['quotations'], ! in_array('quantity_requested', $hidden, true), $add);
+            $this->quotations($r, $rows['quotations'], $requires['quotations'], QuotationQuantity::copies($code), $add);
         }
 
         return $errors;
@@ -1029,7 +1032,7 @@ final class RequestSections
      * considered). When optional, the rows that are entered must still be
      * complete, and at most one recommended.
      */
-    private function quotations(CaseRequisition $r, Collection $quotations, bool $required, bool $quantityShown, callable $add): void
+    private function quotations(CaseRequisition $r, Collection $quotations, bool $required, bool $quantityCopied, callable $add): void
     {
         if ($required && $quotations->isEmpty()) {
             $add('quotations', self::QUOTATION_NEEDED);
@@ -1048,7 +1051,15 @@ final class RequestSections
         // submit, so this only catches a row saved before that. Award rows keep their
         // "not above" limit (awardQuantities). Kyle, 2026-12-10: a form without a Qty Requested
         // (the Tender Variation template) has the Qty typed on each quotation instead.
-        $requested = $quantityShown ? $r->quantity_requested : null;
+        // Kyle, 2026-12-15: only a Tender Excess copies it now; every other type types it, and then it is required.
+        if (! $quantityCopied) {
+            foreach ($quotations as $i => $q) {
+                if ($q->quantity_offered === null) {
+                    $add("quotations.{$i}.quantity_offered", RequisitionMessages::rowLabel('quotations', (int) $i).': '.RequisitionMessages::columnLabel('quotations', 'quantity_offered').' is required.');
+                }
+            }
+        }
+        $requested = $quantityCopied ? $r->quantity_requested : null;
         if ($requested !== null && Decimal::compare($requested, '0') > 0) {
             $n = Display::quantity($requested);
             foreach ($quotations as $i => $q) {

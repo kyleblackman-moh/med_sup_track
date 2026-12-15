@@ -96,10 +96,11 @@ export function QuotationSection({ api }: { api: FormApi }) {
     // Kyle, 2026-12-15: the number in the typed Qty Requested ("500 Boxes of 10" => 500).
     const requested = quantityNumber(text(state.requisition.quantity_requested));
     const qtyHintId = 'quotations-qty-hint';
-    // Kyle, 2026-12-10: the Tender Variation template has no Qty Requested, so its quotations' Qty is typed.
-    const qtyTyped = api.optional('item_tender', 'quantity_requested') === undefined;
     // Kyle, 2026-12-14: Tender Excess: the awards' quotations, their supplier details copied and read-only.
     const fromAwards = api.quotationsFromAwards;
+    // Kyle, 2026-12-15: the vendor types each quotation's Qty, except on a Tender Excess, where it is the Qty Requested
+    // (Kyle, 2026-12-10: the Tender Variation template has no Qty Requested, so it is typed there too).
+    const qtyTyped = !fromAwards || api.optional('item_tender', 'quantity_requested') === undefined;
     const lockedHintId = 'quotations-locked-hint';
     const isLocked = (name: string) => fromAwards && name in config.quotations_from_awards.locked;
 
