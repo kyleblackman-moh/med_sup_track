@@ -166,8 +166,8 @@ interface SubmitDialogProps {
     reference?: string | null;
 }
 
-/** Kyle, 2026-12-14: the line every submit confirmation carries. */
-export const DOCUMENTS_REMINDER = 'Please ensure all documents have been uploaded.';
+/** Kyle, 2026-12-14: the line every submit confirmation carries (Kyle, 2026-12-15: reworded). */
+export const DOCUMENTS_REMINDER = 'Please ensure that all your documents are submitted.';
 
 /** Confirm before submitting. Reuses the server's hardcopy wording (no deadline). */
 export function SubmitDialog({ open, onOpenChange, hardcopyNotice, submitting, onConfirm, resubmit = false, reference = null }: SubmitDialogProps) {

@@ -645,7 +645,8 @@ it('keeps the vendor form actions in the action bar at the end of the content', 
     expect($bar)->not->toBeEmpty()
         ->and($bar[0])->toContain('Delete Draft')
         ->and($bar[0])->toContain("'Save'")
-        ->and($bar[0])->toContain('Preview')
+        ->and($bar[0])->toContain('Send to MOH')
+        ->and($bar[0])->not->toContain('Preview')
         ->and($bar[0])->not->toContain('Review and Submit')
         // Inside the page content, so its bottom padding keeps the last field clear.
         ->and(strpos($source, '<StickyActionBar'))->toBeLessThan(strrpos($source, '</PageContent>'));

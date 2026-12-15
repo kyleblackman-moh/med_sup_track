@@ -16,8 +16,8 @@ final class RequestReview
     /** Why Submit Request is disabled while something is missing. */
     public const NOT_READY_REASON = 'Fix the items listed above before you submit.';
 
-    /** The page's description under the heading when the draft is ready. */
-    public const READY_TEXT = 'Everything below is saved. Check it, then submit.';
+    /** The page's description under the heading (Kyle, 2026-12-15: the page is view only). */
+    public const READY_TEXT = 'This is your request as last saved. Send it from the form with Send to MOH.';
 
     /**
      * @return list<array{key: string, section_label: string, message: string, href: string}>

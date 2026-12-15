@@ -9,7 +9,7 @@ import { fieldId, initialState, mergeSaved, newRow, quotationsFromAwards, toPayl
 import { ItemTenderSection } from '@/components/requests/ad-hoc/item-tender-section';
 import { QuotationSection } from '@/components/requests/ad-hoc/quotation-section';
 import { RequestTypeSection } from '@/components/requests/ad-hoc/request-type-section';
-import { IssuesPanel, summaryItems } from '@/components/requests/ad-hoc/review';
+import { IssuesPanel, SubmitDialog, summaryItems } from '@/components/requests/ad-hoc/review';
 import { SaveChip } from '@/components/requests/ad-hoc/save-chip';
 import { StockSection } from '@/components/requests/ad-hoc/stock-section';
 import { useAutosave } from '@/components/requests/ad-hoc/use-autosave';
@@ -37,10 +37,10 @@ import {
     type SavedFlash,
 } from '@/types/ad-hoc';
 import { Head, router } from '@inertiajs/react';
-import { ArrowRight, CircleAlert, Info, LoaderCircle, Save, Trash2 } from 'lucide-react';
+import { CircleAlert, Eye, FileDown, Info, LoaderCircle, Save, Send, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 
-/** OVERNIGHT-3 (A2): a ready draft goes to the Review page; only the blocked state stays here. */
+/** Kyle, 2026-12-15: a ready draft opens the submit confirmation here; only the blocked state shows issues. */
 type Review = 'none' | 'issues';
 
 /** The props a save, a type change or a review reloads (never the whole page). */
@@ -99,7 +99,7 @@ const STEP_NAME: Record<FormSectionKey, string> = {
     documents: 'Docs',
 };
 
-export default function AdHocEdit({ case: detail, request_sections, form, config, documents, errors, can }: AdHocPageProps) {
+export default function AdHocEdit({ case: detail, request_sections, form, config, documents, errors, hardcopy_notice, can }: AdHocPageProps) {
     const [state, setState] = useState<FormState>(() => initialState(detail));
     const stateRef = useRef(state);
     stateRef.current = state;
@@ -116,6 +116,9 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
     const [savingDraft, setSavingDraft] = useState(false);
     // MASTER.md section 7: Review and Submit is busy while it saves and asks the server (no second press).
     const [reviewing, setReviewing] = useState(false);
+    // Kyle, 2026-12-15: Send to MOH asks for confirmation here; the request is sent from this page.
+    const [confirming, setConfirming] = useState(false);
+    const [submitting, setSubmitting] = useState(false);
     const [typeHidSections, setTypeHidSections] = useState(false);
     // FORM-SAVE-1 (A3): the server's notice when the type was saved but other edits are pending.
     const [typeNotice, setTypeNotice] = useState<string | null>(null);
@@ -351,10 +354,10 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
 
     /**
      * Save everything, then ask the server what (if anything) still needs
-     * doing. OVERNIGHT-3 (A2): a ready draft goes on to the Review page; a
-     * blocked one stays here with the error summary (unchanged).
+     * doing. Kyle, 2026-12-15: a ready draft opens the submit confirmation on
+     * this page (no other page); a blocked one stays with the error summary.
      */
-    const startReview = async () => {
+    const startSend = async () => {
         setReviewing(true);
         const saved = await autosave.flush();
         if (!saved) {
@@ -366,15 +369,13 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
         setReviewFailed(false);
         // FORM-SAVE-1: Review and Submit stays strict. Fields the last save left out block it like any issue.
         const fieldsLeftOut = autosave.hasUnsaved();
-        let toReviewPage = false;
         router.reload({
             only: FORM_PROPS,
             onSuccess: (page) => {
                 const latest = (page.props as unknown as AdHocPageProps).request_sections;
                 const blocked = fieldsLeftOut || latest.some((section) => section.issues.length > 0);
                 if (!blocked) {
-                    toReviewPage = true;
-                    router.visit(route('requests.review', detail.url_key), { onFinish: () => setReviewing(false) });
+                    setConfirming(true);
 
                     return;
                 }
@@ -385,13 +386,24 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
                     panelRef.current?.focus();
                 }, 0);
             },
-            onFinish: () => {
-                if (!toReviewPage) {
-                    setReviewing(false);
-                }
-            },
+            onFinish: () => setReviewing(false),
         });
     };
+
+    /** Submit through the existing route. Refused (something changed meanwhile): the form reloads with what is missing. */
+    const submit = () =>
+        router.post(
+            route('requests.submit', detail.id),
+            {},
+            {
+                onStart: () => setSubmitting(true),
+                onError: () => {
+                    setConfirming(false);
+                    router.reload({ only: FORM_PROPS });
+                },
+                onFinish: () => setSubmitting(false),
+            },
+        );
 
     // Kyle, 2026-12-09: the address bar reads the drug name ("/requests/panadol-500mg-<id>").
     useCanonicalUrl(route('requests.edit', detail.url_key, false));
@@ -553,6 +565,35 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
                                 partialText={autosave.partial?.status}
                                 onRetry={autosave.retry}
                             />
+                            {/* Kyle, 2026-12-15: View opens what was last saved (the read-only Review page) in a new tab. */}
+                            <div className="tooltip" data-tip="View Your Request">
+                                <a
+                                    href={route('requests.review', detail.url_key)}
+                                    target="_blank"
+                                    rel="noopener"
+                                    className="btn btn-outline btn-square max-md:size-11"
+                                    aria-label="View Your Request (opens in a new tab)"
+                                >
+                                    <Eye aria-hidden="true" className="size-4" />
+                                </a>
+                            </div>
+                            {/* Export, the application form as a Word document, once nothing is left to fix (the server checks too). */}
+                            {can.submit && toFix === 0 ? (
+                                <a href={route('requests.export', detail.id)} className="btn btn-outline capitalize max-md:h-11" download>
+                                    <FileDown aria-hidden="true" className="size-4" />
+                                    Export
+                                </a>
+                            ) : (
+                                <button
+                                    type="button"
+                                    className="btn btn-outline capitalize max-md:h-11"
+                                    disabled
+                                    aria-describedby="review-submit-blocked"
+                                >
+                                    <FileDown aria-hidden="true" className="size-4" />
+                                    Export
+                                </button>
+                            )}
                             {can.edit && (
                                 <BarButton variant="outline" disabled={savingDraft} onClick={() => void saveDraft()}>
                                     <Save aria-hidden="true" className="size-4" />
@@ -571,28 +612,38 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
                                     {toFix} {toFix === 1 ? 'item' : 'items'} to fix
                                 </button>
                             )}
-                            {/* One primary action per view. Kyle, 2026-12-09: labelled Submit Request; Kyle, 2026-12-14: now Preview. It saves and opens the Review page, where the request is sent. */}
+                            {/* One primary action per view. Kyle, 2026-12-15: Send to MOH saves, then asks for confirmation here. */}
                             <BarButton
                                 variant="default"
-                                disabled={reviewing || toFix > 0}
-                                aria-busy={reviewing || undefined}
+                                disabled={reviewing || submitting || toFix > 0 || !can.submit}
+                                aria-busy={reviewing || submitting || undefined}
                                 aria-describedby={toFix > 0 ? 'review-submit-blocked' : undefined}
-                                onClick={() => void startReview()}
+                                onClick={() => void startSend()}
                             >
-                                Preview
                                 {reviewing ? (
                                     <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />
                                 ) : (
-                                    <ArrowRight aria-hidden="true" className="size-4" />
+                                    <Send aria-hidden="true" className="size-4" />
                                 )}
+                                Send to MOH
                             </BarButton>
                         </>
                     }
                 />
                 <span id="review-submit-blocked" className="sr-only">
-                    Preview is available once nothing is left to fix.
+                    Send to MOH and Export are available once nothing is left to fix.
                 </span>
             </PageContent>
+
+            <SubmitDialog
+                open={confirming}
+                onOpenChange={setConfirming}
+                hardcopyNotice={hardcopy_notice}
+                resubmit={detail.retracted}
+                reference={detail.reference_no}
+                submitting={submitting}
+                onConfirm={submit}
+            />
 
             <DeleteDraftDialog
                 caseId={deleting ? detail.id : null}

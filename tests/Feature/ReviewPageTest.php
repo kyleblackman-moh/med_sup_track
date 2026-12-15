@@ -154,26 +154,36 @@ it('writes no audit row when the review page is viewed', function () {
 
 // A2, A3: the form page and the review page, statically --------------------------------------
 
-it('has no inline review on the form page', function () {
+// Kyle, 2026-12-15: Send to MOH confirms and submits on the form page; View opens the review page in a new tab.
+it('sends from the form page through the existing route and confirmation, with no other page', function () {
     $page = file_get_contents(resource_path('js/pages/requests/ad-hoc/edit.tsx'));
 
     expect($page)->not->toContain('RequestSummary')
         ->not->toContain('SummaryPanel')
-        ->not->toContain('SubmitDialog')
-        ->not->toContain("route('requests.submit'")
-        // Review and Submit saves first, then goes to the Review page when nothing blocks.
+        ->not->toContain('router.visit(')
+        // Send to MOH saves first, then opens the confirmation when nothing blocks.
         ->and($page)->toContain('await autosave.flush()')
-        ->and($page)->toContain("router.visit(route('requests.review', detail.id)");
+        ->and($page)->toContain('setConfirming(true)')
+        ->and($page)->toContain('<SubmitDialog')
+        ->and($page)->toContain("route('requests.submit', detail.id)")
+        ->and($page)->toContain('Send to MOH')
+        // View: the last saved request, read only, in a new tab; Export beside it.
+        ->and($page)->toContain("href={route('requests.review', detail.url_key)}")
+        ->and($page)->toContain('target="_blank"')
+        ->and($page)->toContain("route('requests.export', detail.id)")
+        ->and(strpos($page, 'aria-label="View Your Request'))->toBeLessThan(strpos($page, "route('requests.export', detail.id)"))
+        ->and(strpos($page, "route('requests.export', detail.id)"))->toBeLessThan(strpos($page, "'Save'"))
+        ->and(preg_match('/\bfetch\s*\(|axios|XMLHttpRequest|localStorage|sessionStorage/', $page))->toBe(0);
 });
 
-it('submits from the review page through the existing route and confirmation, with no fetch', function () {
+it('keeps the review page view only, with no submit', function () {
     $page = file_get_contents(resource_path('js/pages/requests/review.tsx'));
 
-    expect($page)->toContain("route('requests.submit', detail.id)")
-        ->and($page)->toContain('<SubmitDialog')
+    expect($page)->not->toContain("route('requests.submit'")
+        ->not->toContain('SubmitDialog')
+        ->not->toContain('Submit Request To MOH')
         ->and($page)->toContain('<IssuesPanel')
         ->and($page)->toContain('<RequestSummary')
         ->and($page)->toContain('Back to Edit')
-        ->and($page)->toContain('disabled={!can.submit || submitting}')
         ->and(preg_match('/\bfetch\s*\(|axios|XMLHttpRequest|localStorage|sessionStorage/', $page))->toBe(0);
 });
