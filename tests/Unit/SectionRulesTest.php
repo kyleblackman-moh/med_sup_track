@@ -12,8 +12,8 @@ use App\Submissions\RequisitionRules;
 // Kyle, 2026-11-30: RequestSections rules that need no DB (plain codes and answers).
 
 $types = fn () => [
-    ProcurementTypeProfile::AD_HOC_EMERGENCY, ProcurementTypeProfile::AD_HOC_TENDER_UNABLE, ProcurementTypeProfile::AD_HOC_NOT_AWARDED,
-    ProcurementTypeProfile::TENDER_EXCESS, ProcurementTypeProfile::TENDER_VARIATION, ProcurementTypeProfile::SPECIAL_REQUEST,
+    ProcurementTypeProfile::AD_HOC_EMERGENCY, ProcurementTypeProfile::AD_HOC_TENDER_UNABLE, ProcurementTypeProfile::AD_HOC_EMERGENCY_TENDER_UNABLE,
+    ProcurementTypeProfile::AD_HOC_NOT_AWARDED, ProcurementTypeProfile::TENDER_EXCESS, ProcurementTypeProfile::TENDER_VARIATION, ProcurementTypeProfile::SPECIAL_REQUEST,
 ];
 
 it('shows Subsequently Approved only on a Yes, Tender Variation included', function () use ($types) {

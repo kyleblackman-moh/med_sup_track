@@ -79,6 +79,8 @@ class ProcurementTypeSeeder extends Seeder
             // Bids is required for the three Ad Hoc types; no file for Excess or Variation.
             ['AD_HOC_EMERGENCY', 'Ad Hoc - Emergency', ProcurementCategory::AD_HOC, true, $formDocuments(true)],
             ['AD_HOC_TENDER_UNABLE', 'Ad Hoc - Tender Unable to Supply', ProcurementCategory::AD_HOC, true, $formDocuments(true)],
+            // Kyle, 2026-12-14: both reasons ticked; the same documents (migration 2026_12_14_000005).
+            ['AD_HOC_EMERGENCY_TENDER_UNABLE', 'Ad Hoc - Emergency/Tender Unable to Supply', ProcurementCategory::AD_HOC, true, $formDocuments(true)],
             ['AD_HOC_NOT_AWARDED', 'Ad Hoc - Not Awarded', ProcurementCategory::AD_HOC, true, $formDocuments(true)],
             // Existing row, kept by code.
             // Kyle, 2026-12-07: renamed, and Variation of Tender before Excess Tender.

@@ -639,7 +639,8 @@ The vendor's request letter is generated as a PDF from the saved application (`A
 - **Vendor-safe.** The request as filled, the external clean documents and the vendor's own sign-off. No internal notes, review outcomes, CAB reasons, query messages or staff names, for any audience.
 - **Section order [Decided 2026-12-03, replaces 2026-12-02].** 1. Purpose of Request · 2. Request for Quotations and Evaluation (a Tender Variation: Variation Requested) · 3. Procurement Background (3.1, 3.2, 3.3) · 4. Current Stock Position · 5. Clinical Importance · 6. Recommendation and Approval Requested. A section with nothing to show is left out and the numbers close up.
 - **Nothing typed into the letter.** A value that was not entered leaves its sentence or table out; there are no placeholders. Sections and fields the type hides (§ RequestSections) are left out as the form leaves them out.
-- **Letter kinds.** Tender Excess, Tender Variation, and Ad Hoc (`AD_HOC_EMERGENCY`, `AD_HOC_TENDER_UNABLE`, `AD_HOC_NOT_AWARDED`, and the old single `AD_HOC`).
+- **Letter kinds.** Tender Excess, Tender Variation, and Ad Hoc (`AD_HOC_EMERGENCY`, `AD_HOC_TENDER_UNABLE`, `AD_HOC_EMERGENCY_TENDER_UNABLE`, `AD_HOC_NOT_AWARDED`, and the old single `AD_HOC`).
+- **Emergency and Tender Unable to Supply together** (Kyle, 2026-12-14). The two Ad Hoc reasons are checkboxes; ticking both saves the type `AD_HOC_EMERGENCY_TENDER_UNABLE`, "Ad Hoc - Emergency/Tender Unable to Supply". It has the same documents, asks for what Tender Unable to Supply asks for, and reads as an emergency. Not Awarded combines with neither.
 - **Ad Hoc, Not Awarded [Decided 2026-12-11, Kyle].** The form, review and letter have no Awarded Supplier or Orders section; Quotation Comparison stays. Anything entered there before the type was changed is discarded on submission.
 - **Special Purchase [Decided 2026-12-11, Kyle]** is the new name of "Special Request".
 

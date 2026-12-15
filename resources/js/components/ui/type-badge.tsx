@@ -11,6 +11,7 @@ import { type ReactNode } from 'react';
 export const TYPE_CLASSES: Record<string, string> = {
     emergency: 'bg-type-emergency border-type-emergency text-type-content',
     'tender-unable': 'bg-type-tender-unable border-type-tender-unable text-type-content',
+    'emergency-tender-unable': 'bg-type-emergency-tender-unable border-type-emergency-tender-unable text-type-content', // Kyle, 2026-12-14
     'not-awarded': 'bg-type-not-awarded border-type-not-awarded text-type-content',
     variation: 'bg-type-variation border-type-variation text-type-content',
     excess: 'bg-type-excess border-type-excess text-type-content',

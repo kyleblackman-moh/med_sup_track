@@ -440,6 +440,7 @@ it('shows the tender and previous price for Tender Excess only', function (strin
 })->with([
     'AD_HOC_EMERGENCY' => ['AD_HOC_EMERGENCY', false],
     'AD_HOC_TENDER_UNABLE' => ['AD_HOC_TENDER_UNABLE', false],
+    'AD_HOC_EMERGENCY_TENDER_UNABLE' => ['AD_HOC_EMERGENCY_TENDER_UNABLE', false],
     'AD_HOC_NOT_AWARDED' => ['AD_HOC_NOT_AWARDED', false],
     'TENDER_EXCESS' => ['TENDER_EXCESS', true],
     'TENDER_VARIATION' => ['TENDER_VARIATION', false],
@@ -471,6 +472,7 @@ it('keeps hidden prices in the draft and clears them at submit, auditing names o
 })->with([
     'AD_HOC_EMERGENCY' => ['AD_HOC_EMERGENCY', false],
     'AD_HOC_TENDER_UNABLE' => ['AD_HOC_TENDER_UNABLE', false],
+    'AD_HOC_EMERGENCY_TENDER_UNABLE' => ['AD_HOC_EMERGENCY_TENDER_UNABLE', false],
     'AD_HOC_NOT_AWARDED' => ['AD_HOC_NOT_AWARDED', false],
     'TENDER_EXCESS' => ['TENDER_EXCESS', true],
     'TENDER_VARIATION' => ['TENDER_VARIATION', false],

@@ -57,7 +57,7 @@ class RequestDetailResource extends JsonResource
      * group ("Ad Hoc" for the three Ad Hoc types, else null) and icon (V2-2c). NOT_SELECTED and
      * inactive types are never offered. Nothing for other cases.
      *
-     * @return array{request_type?: string, type_options?: list<array{code: string, label: string, group: string|null}>}
+     * @return array{request_type?: string, type_options?: list<array{code: string, label: string, group: string|null, icon: string|null, combines: list<string>}>}
      */
     private static function typeChoice(ProcurementCase $case): array
     {
@@ -76,13 +76,19 @@ class RequestDetailResource extends JsonResource
     public const TYPE_ICONS = [
         ProcurementTypeProfile::AD_HOC_EMERGENCY => 'siren',
         ProcurementTypeProfile::AD_HOC_TENDER_UNABLE => 'package-x',
+        ProcurementTypeProfile::AD_HOC_EMERGENCY_TENDER_UNABLE => 'siren',
         ProcurementTypeProfile::AD_HOC_NOT_AWARDED => 'file-x',
         ProcurementTypeProfile::TENDER_EXCESS => 'trending-up',
         ProcurementTypeProfile::TENDER_VARIATION => 'arrow-left-right',
         ProcurementTypeProfile::SPECIAL_REQUEST => 'file-plus',
     ];
 
-    /** @return list<array{code: string, label: string, group: string|null, icon: string|null}> */
+    /**
+     * Kyle, 2026-12-14: `combines` lists the reasons a combined type stands for (ProcurementTypeProfile::COMBINED),
+     * empty for the rest. The form shows the reasons as checkboxes and never the combined type as a card.
+     *
+     * @return list<array{code: string, label: string, group: string|null, icon: string|null, combines: list<string>}>
+     */
     public static function typeOptions(): array
     {
         $types = ProcurementType::whereIn('code', ProcurementTypeProfile::REQUEST_TYPES)->where('is_active', true)->get()->keyBy('code');
@@ -95,6 +101,7 @@ class RequestDetailResource extends JsonResource
                     'label' => $type->name,
                     'group' => $type->category === ProcurementCategory::AD_HOC ? 'Ad Hoc' : null,
                     'icon' => self::TYPE_ICONS[$code] ?? null,
+                    'combines' => ProcurementTypeProfile::COMBINED[$code] ?? [],
                 ];
             }
         }

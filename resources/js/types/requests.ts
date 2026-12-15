@@ -25,6 +25,11 @@ export interface RequestTypeOption {
     group: string | null;
     /** V2-2c: a lucide icon name for the type card, or null. */
     icon: string | null;
+    /**
+     * Kyle, 2026-12-14: the reasons a combined type stands for (Emergency and Tender Unable to Supply both
+     * ticked), empty for the rest. A combined type is never a card of its own: the reasons are checkboxes.
+     */
+    combines: string[];
 }
 
 export interface RequestSummary {

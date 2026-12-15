@@ -232,12 +232,14 @@ it('gives a draft its type code and the five types it may change to, in order', 
 
     expect($detail['request_type'])->toBe($code ?? 'NOT_SELECTED')
         ->and($detail['type_options'])->toBe([
-            ['code' => 'AD_HOC_EMERGENCY', 'label' => 'Ad Hoc - Emergency', 'group' => 'Ad Hoc', 'icon' => 'siren'],
-            ['code' => 'AD_HOC_TENDER_UNABLE', 'label' => 'Ad Hoc - Tender Unable to Supply', 'group' => 'Ad Hoc', 'icon' => 'package-x'],
-            ['code' => 'AD_HOC_NOT_AWARDED', 'label' => 'Ad Hoc - Not Awarded', 'group' => 'Ad Hoc', 'icon' => 'file-x'],
-            ['code' => 'TENDER_VARIATION', 'label' => 'Variation of Tender', 'group' => null, 'icon' => 'arrow-left-right'],
-            ['code' => 'TENDER_EXCESS', 'label' => 'Excess Tender', 'group' => null, 'icon' => 'trending-up'],
-            ['code' => 'SPECIAL_REQUEST', 'label' => 'Special Purchase', 'group' => null, 'icon' => 'file-plus'],
+            ['code' => 'AD_HOC_EMERGENCY', 'label' => 'Ad Hoc - Emergency', 'group' => 'Ad Hoc', 'icon' => 'siren', 'combines' => []],
+            ['code' => 'AD_HOC_TENDER_UNABLE', 'label' => 'Ad Hoc - Tender Unable to Supply', 'group' => 'Ad Hoc', 'icon' => 'package-x', 'combines' => []],
+            // Kyle, 2026-12-14: both reasons ticked.
+            ['code' => 'AD_HOC_EMERGENCY_TENDER_UNABLE', 'label' => 'Ad Hoc - Emergency/Tender Unable to Supply', 'group' => 'Ad Hoc', 'icon' => 'siren', 'combines' => ['AD_HOC_EMERGENCY', 'AD_HOC_TENDER_UNABLE']],
+            ['code' => 'AD_HOC_NOT_AWARDED', 'label' => 'Ad Hoc - Not Awarded', 'group' => 'Ad Hoc', 'icon' => 'file-x', 'combines' => []],
+            ['code' => 'TENDER_VARIATION', 'label' => 'Variation of Tender', 'group' => null, 'icon' => 'arrow-left-right', 'combines' => []],
+            ['code' => 'TENDER_EXCESS', 'label' => 'Excess Tender', 'group' => null, 'icon' => 'trending-up', 'combines' => []],
+            ['code' => 'SPECIAL_REQUEST', 'label' => 'Special Purchase', 'group' => null, 'icon' => 'file-plus', 'combines' => []],
         ]);
 })->with([null, 'TENDER_VARIATION']);
 

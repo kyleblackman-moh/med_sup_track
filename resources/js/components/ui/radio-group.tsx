@@ -20,6 +20,10 @@ export interface RadioChoice {
     disabled?: boolean;
 }
 
+/** The option row: the whole row is the label, so a click anywhere selects it. Shared by RadioOption and CheckOption. */
+const OPTION_ROW =
+    'border-accent rounded-field text-base-content hover:border-secondary/40 has-[:checked]:border-secondary/45 has-[:checked]:bg-secondary/5 flex min-h-11 w-full min-w-0 cursor-pointer items-start gap-3 border px-3 py-2.5 text-sm transition-colors duration-150 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60 md:min-h-10 motion-reduce:transition-none';
+
 /** The vertical stack of option rows. */
 export function RadioStack({ children, className }: { children: ReactNode; className?: string }) {
     return <div className={cn('flex min-w-0 flex-col gap-2', className)}>{children}</div>;
@@ -44,7 +48,7 @@ export function RadioOption({ id, name, value, checked, onChange, label, descrip
     return (
         <label
             htmlFor={id}
-            className="border-accent rounded-field text-base-content hover:border-secondary/40 has-[:checked]:border-secondary/45 has-[:checked]:bg-secondary/5 flex min-h-11 w-full min-w-0 cursor-pointer items-start gap-3 border px-3 py-2.5 text-sm transition-colors duration-150 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60 md:min-h-10 motion-reduce:transition-none"
+            className={OPTION_ROW}
         >
             <input
                 type="radio"
@@ -62,6 +66,43 @@ export function RadioOption({ id, name, value, checked, onChange, label, descrip
                 <span className="font-medium [overflow-wrap:anywhere]">{label}</span>
                 {description && <span className="text-base-content/70 break-words">{description}</span>}
             </span>
+        </label>
+    );
+}
+
+interface CheckOptionProps {
+    id: string;
+    value: string;
+    checked: boolean;
+    onChange: (value: string, checked: boolean) => void;
+    label: ReactNode;
+    /** A leading visual (the request type's icon square), hidden from assistive technology by the caller. */
+    icon?: ReactNode;
+    disabled?: boolean;
+    /** Ids of the hint that says why the option is unavailable. */
+    describedBy?: string;
+}
+
+/**
+ * Kyle, 2026-12-14: the same row as RadioOption with a native checkbox, for a choice where more than one
+ * option may apply (the Ad Hoc reasons Emergency and Tender Unable to Supply). The checked row gets the
+ * same border and wash; the tick shows the choice too (never colour alone).
+ */
+export function CheckOption({ id, value, checked, onChange, label, icon, disabled, describedBy }: CheckOptionProps) {
+    return (
+        <label htmlFor={id} className={OPTION_ROW}>
+            <input
+                type="checkbox"
+                id={id}
+                value={value}
+                checked={checked}
+                disabled={disabled}
+                aria-describedby={describedBy}
+                onChange={(event) => onChange(value, event.target.checked)}
+                className="checkbox checkbox-sm mt-px shrink-0"
+            />
+            {icon}
+            <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{label}</span>
         </label>
     );
 }

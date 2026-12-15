@@ -371,7 +371,7 @@ final class DashboardView
             $tags[] = ['key' => 'hardcopy', 'label' => 'Hardcopy Pending', 'tone' => 'neutral', 'icon' => 'file-clock'];
         }
 
-        if ($case->procurementType?->code === ProcurementTypeProfile::AD_HOC_EMERGENCY) {
+        if (ProcurementTypeProfile::isEmergency($case->procurementType?->code)) { // Kyle, 2026-12-14: alone or combined
             $tags[] = ['key' => 'emergency', 'label' => 'Emergency', 'tone' => 'neutral', 'icon' => 'siren'];
         }
 

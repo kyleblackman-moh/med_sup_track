@@ -20,6 +20,25 @@ final readonly class ProcurementTypeProfile
 
     public const AD_HOC_TENDER_UNABLE = 'AD_HOC_TENDER_UNABLE';
 
+    /**
+     * Kyle, 2026-12-14: Emergency and Tender Unable to Supply are checkboxes, so a request can be both:
+     * "Ad Hoc - Emergency/Tender Unable to Supply". Its own type (one type per case stays the rule); the same
+     * documents as the two, and the requirements of Tender Unable to Supply, the stricter of the two.
+     */
+    public const AD_HOC_EMERGENCY_TENDER_UNABLE = 'AD_HOC_EMERGENCY_TENDER_UNABLE';
+
+    /**
+     * Kyle, 2026-12-14: the types that are two ticked reasons together (combined type => its reasons).
+     * The form shows the reasons as checkboxes and picks the combined type when both are ticked.
+     * Only Emergency and Tender Unable to Supply combine; Not Awarded is chosen on its own.
+     */
+    public const COMBINED = [
+        self::AD_HOC_EMERGENCY_TENDER_UNABLE => [self::AD_HOC_EMERGENCY, self::AD_HOC_TENDER_UNABLE],
+    ];
+
+    /** Kyle, 2026-12-14: the types that read as an emergency (the red badge, the Emergency tag). */
+    public const EMERGENCY_TYPES = [self::AD_HOC_EMERGENCY, self::AD_HOC_EMERGENCY_TENDER_UNABLE];
+
     public const AD_HOC_NOT_AWARDED = 'AD_HOC_NOT_AWARDED';
 
     public const TENDER_EXCESS = 'TENDER_EXCESS';
@@ -60,6 +79,7 @@ final readonly class ProcurementTypeProfile
     public const REQUEST_TYPES = [
         self::AD_HOC_EMERGENCY,
         self::AD_HOC_TENDER_UNABLE,
+        self::AD_HOC_EMERGENCY_TENDER_UNABLE, // Kyle, 2026-12-14: both reasons ticked
         self::AD_HOC_NOT_AWARDED,
         // Kyle, 2026-12-07: Variation of Tender before Excess Tender.
         self::TENDER_VARIATION,
@@ -79,6 +99,7 @@ final readonly class ProcurementTypeProfile
         self::AD_HOC => [self::ALL_SECTIONS, []],
         self::AD_HOC_EMERGENCY => [self::ALL_SECTIONS, []],
         self::AD_HOC_TENDER_UNABLE => [self::ALL_SECTIONS, []],
+        self::AD_HOC_EMERGENCY_TENDER_UNABLE => [self::ALL_SECTIONS, []],
         self::AD_HOC_NOT_AWARDED => [self::ALL_SECTIONS, []],
         self::TENDER_EXCESS => [self::ALL_SECTIONS, []],
         self::TENDER_VARIATION => [self::ALL_SECTIONS, []],
@@ -113,6 +134,7 @@ final readonly class ProcurementTypeProfile
     public const TONES = [
         self::AD_HOC_EMERGENCY => 'emergency',
         self::AD_HOC_TENDER_UNABLE => 'tender-unable',
+        self::AD_HOC_EMERGENCY_TENDER_UNABLE => 'emergency-tender-unable', // Kyle, 2026-12-14
         self::AD_HOC_NOT_AWARDED => 'not-awarded',
         self::TENDER_VARIATION => 'variation',
         self::TENDER_EXCESS => 'excess',
@@ -129,6 +151,12 @@ final readonly class ProcurementTypeProfile
     public static function tone(?string $code): string
     {
         return self::TONES[$code] ?? self::UNSET_TONE;
+    }
+
+    /** Kyle, 2026-12-14: an Ad Hoc emergency, alone or with Tender Unable to Supply. */
+    public static function isEmergency(?string $code): bool
+    {
+        return in_array($code, self::EMERGENCY_TYPES, true);
     }
 
     /** Unknown codes get no sections at all (fail closed). */

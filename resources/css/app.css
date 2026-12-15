@@ -76,6 +76,7 @@
     --type-content: hsl(0, 0%, 100%);
     --type-emergency: hsl(0, 72.2%, 42.2%); /* #b91c1c Ad Hoc - Emergency, 6.5:1 */
     --type-tender-unable: hsl(17.5, 88.3%, 40.4%); /* #c2410c Ad Hoc - Tender Unable to Supply, 5.2:1 */
+    --type-emergency-tender-unable: hsl(345.3, 82.7%, 40.8%); /* #be123c Ad Hoc - Emergency/Tender Unable to Supply, 6.2:1 (Kyle, 2026-12-14) */
     --type-not-awarded: hsl(224.3, 76.3%, 48%); /* #1d4ed8 Ad Hoc - Not Awarded, 6.7:1 */
     --type-variation: hsl(176.1, 69.4%, 21.8%); /* #115e59 Variation of Tender, 7.6:1 */
     --type-excess: hsl(272.1, 71.7%, 47.1%); /* #7e22ce Excess Tender, 7.1:1 */
@@ -248,6 +249,7 @@
     --color-type-content: var(--type-content);
     --color-type-emergency: var(--type-emergency);
     --color-type-tender-unable: var(--type-tender-unable);
+    --color-type-emergency-tender-unable: var(--type-emergency-tender-unable);
     --color-type-not-awarded: var(--type-not-awarded);
     --color-type-variation: var(--type-variation);
     --color-type-excess: var(--type-excess);
