@@ -76,23 +76,7 @@ final class TestAccounts
                     continue;
                 }
 
-                $organisation = $role->userType() === UserType::Vendor ? self::vendorOrganisation() : $moh;
-
-                $user = new User;
-                $user->forceFill([
-                    'name' => 'Test – '.$role->label(),
-                    'email' => self::emailFor($role),
-                    'password' => Hash::make(self::PASSWORD),
-                    'org_id' => $organisation->id,
-                    'user_type' => $role->userType()->value,
-                    'auth_source' => 'local',
-                    'status' => User::STATUS_ACTIVE,
-                    'failed_login_attempts' => 0,
-                    'password_change_required' => false,
-                    'invited_by' => $actor->id,
-                    'is_test_account' => true,
-                ])->save();
-                $user->assignRole($role->value);
+                self::make($actor, $role, $moh);
                 $created++;
             }
 
@@ -100,6 +84,50 @@ final class TestAccounts
 
             return $created;
         });
+    }
+
+    /**
+     * Kyle, 2026-12-15 (Act As Role, Create & Act As): the test account for one role,
+     * made now if it is missing. Returns it either way.
+     */
+    public static function forRole(User $actor, Role $role): User
+    {
+        return DB::transaction(function () use ($actor, $role) {
+            $existing = User::query()->where('email', self::emailFor($role))->first();
+            if ($existing !== null) {
+                return $existing;
+            }
+
+            $moh = Organisation::query()->where('type', OrganisationType::Moh->value)->orderBy('name')->firstOrFail();
+            $user = self::make($actor, $role, $moh);
+            Audit::record(AuditAction::TestAccountsCreated, ['type' => 'user', 'id' => $user->id], null, ['created' => 1], $actor);
+
+            return $user;
+        });
+    }
+
+    /** One test account for $role with the standard email and password. */
+    private static function make(User $actor, Role $role, Organisation $moh): User
+    {
+        $organisation = $role->userType() === UserType::Vendor ? self::vendorOrganisation() : $moh;
+
+        $user = new User;
+        $user->forceFill([
+            'name' => 'Test – '.$role->label(),
+            'email' => self::emailFor($role),
+            'password' => Hash::make(self::PASSWORD),
+            'org_id' => $organisation->id,
+            'user_type' => $role->userType()->value,
+            'auth_source' => 'local',
+            'status' => User::STATUS_ACTIVE,
+            'failed_login_attempts' => 0,
+            'password_change_required' => false,
+            'invited_by' => $actor->id,
+            'is_test_account' => true,
+        ])->save();
+        $user->assignRole($role->value);
+
+        return $user;
     }
 
     /** Kyle, 2026-12-14 ("relax for test"): test-account passwords need 8 characters, nothing more. */

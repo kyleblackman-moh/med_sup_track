@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\Permission;
+use App\Enums\Role;
 use App\Http\Controllers\Admin\ActAsController;
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\FailedJobController;
@@ -261,6 +262,10 @@ Route::middleware(['auth', 'admin.console'])
             Route::post('users/test-account', 'storeOne')->name('users.test-account.store');
             Route::delete('roles/test-accounts', 'destroy')->name('roles.test-accounts.destroy');
         });
+        // Kyle, 2026-12-15: Create & Act As, one role's test account (non-live servers only).
+        Route::post('act-as/{role}', [ActAsController::class, 'createAndSwitch'])
+            ->whereIn('role', array_map(fn (Role $r) => $r->value, Role::cases()))
+            ->middleware(['admin.confirm', 'throttle:20,1'])->name('act-as.create');
 
         // IT-ADMIN Part 3: the IT health page (the console home) and failed queue jobs.
         Route::middleware('admin.console:'.Permission::SystemHealthView->value)->group(function () {

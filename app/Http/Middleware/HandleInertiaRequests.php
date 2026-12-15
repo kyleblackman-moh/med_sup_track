@@ -78,7 +78,11 @@ class HandleInertiaRequests extends Middleware
             ],
             // Kyle, 2026-12-13: the ICT Super Admin is acting as this user (the banner
             // and Return To Super Admin), else null. Display only; DELETE /switch authorises.
-            'switched' => fn () => ($by = UserSwitch::by($request)) === null ? null : ['by' => $by->name],
+            // Kyle, 2026-12-15: with the role acted as ("Acting As CMO").
+            'switched' => fn () => ($by = UserSwitch::by($request)) === null ? null : [
+                'by' => $by->name,
+                'role' => ($name = $user?->roles->first()?->name) !== null ? Role::tryFrom($name)?->label() : null,
+            ],
             // Feature flags for navigation (show/hide only; routes authorise).
             'can' => [
                 'requests' => $user?->can(Permission::CaseSubmit->value) ?? false,
