@@ -101,18 +101,7 @@ export function DetailsForm({ user }: { user: AdminUserDetail }) {
  * IT-ADMIN: the user's roles (Kyle, 2026-12-13: checkboxes, one or more; the
  * options are the server's, of the account's own kind). Saving asks for the reason.
  */
-export function RoleForm({
-    user,
-    options,
-    reasonMax,
-    returnToList = false,
-}: {
-    user: AdminUserDetail;
-    options: RoleOption[];
-    reasonMax: number;
-    /** Kyle, 2026-12-13: saved from the Users list's Manage drawer; the server returns to the list. */
-    returnToList?: boolean;
-}) {
+export function RoleForm({ user, options, reasonMax }: { user: AdminUserDetail; options: RoleOption[]; reasonMax: number }) {
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
     const initial = [...user.role_values].sort();
     const [roles, setRoles] = useState<string[]>(initial);
@@ -187,7 +176,7 @@ export function RoleForm({
                     route: 'admin.users.role',
                     userId: user.id,
                     method: 'put',
-                    extra: returnToList ? { roles: sorted, return: 'list' } : { roles: sorted },
+                    extra: { roles: sorted },
                 }}
                 confirmLabel="Change Roles"
                 busyLabel="Saving…"

@@ -16,6 +16,11 @@ export interface AdminUserRow {
     last_sign_in: string;
 }
 
+/** Kyle, 2026-12-14: a list row; erasable when its tick box may be shown (never yourself or an ICT Super Admin). */
+export interface AdminUserListRow extends AdminUserRow {
+    erasable: boolean;
+}
+
 /** The detail page (UserView::detail). */
 export interface AdminUserDetail extends AdminUserRow {
     /** Kyle, 2026-12-13: every role the user holds (a staff user may hold several). */
@@ -33,7 +38,7 @@ export interface AdminUserDetail extends AdminUserRow {
 }
 
 export interface AdminUserPage {
-    data: AdminUserRow[];
+    data: AdminUserListRow[];
     current_page: number;
     last_page: number;
     total: number;
@@ -62,16 +67,6 @@ export type RoleOption = { value: string; label: string; vendor: boolean; descri
 export interface AdminUserSummary {
     accounts: number;
     mfa_missing: number;
-}
-
-/** Kyle, 2026-12-13: the Users list's Manage drawer (UserController::managed). */
-export interface ManagedUser {
-    user: AdminUserDetail;
-    role_options: RoleOption[];
-    change_role: boolean;
-    reason_max: number;
-    /** Kyle, 2026-12-14: show the Delete Permanently link (non-live servers only). */
-    can_erase: boolean;
 }
 
 export interface AdminUserOptions {

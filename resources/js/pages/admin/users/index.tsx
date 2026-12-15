@@ -1,12 +1,11 @@
+import { BulkEraseBar } from '@/components/admin/users/bulk-erase-bar';
 import { CreateTestAccountDialog, type TestAccountForm } from '@/components/admin/users/create-test-account-dialog';
-import { ManageDrawer } from '@/components/admin/users/manage-drawer';
 import {
     NO_USER_FILTERS,
     type AdminUserFilters,
     type AdminUserOptions,
     type AdminUserPage,
     type AdminUserSummary,
-    type ManagedUser,
 } from '@/components/admin/users/types';
 import { hasActiveUserFilters, UserFilters } from '@/components/admin/users/user-filters';
 import { UserTable } from '@/components/admin/users/user-table';
@@ -17,7 +16,7 @@ import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { ShieldAlert, UserPlus, Users } from 'lucide-react';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 
 interface Props {
     users: AdminUserPage;
@@ -25,8 +24,8 @@ interface Props {
     options: AdminUserOptions;
     abilities: { create: boolean };
     summary: AdminUserSummary;
-    /** Kyle, 2026-12-13: the Manage drawer's user (?manage=), else null. */
-    managed: ManagedUser | null;
+    /** Kyle, 2026-12-14: tick boxes for Delete Permanently; false on the live server. */
+    bulk_erase: boolean;
     /** Kyle, 2026-12-14: Create Test Account; null on the live server. */
     test_account_form: TestAccountForm | null;
 }
@@ -37,10 +36,22 @@ const breadcrumbs: BreadcrumbItem[] = [
 ];
 
 /** IT-ADMIN: Admin > Users. Search, filters and paging are server-side and live in the URL. */
-export default function AdminUsersIndex({ users, filters, options, abilities, summary, managed, test_account_form: testAccountForm }: Props) {
+export default function AdminUsersIndex({
+    users,
+    filters,
+    options,
+    abilities,
+    summary,
+    bulk_erase: bulkErase,
+    test_account_form: testAccountForm,
+}: Props) {
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
     // Kyle, 2026-12-14: skeleton rows only on a slow reload, so quick filtering does not flash.
-    const loading = useListLoading(route('admin.users.index'), ['managed']);
+    const loading = useListLoading(route('admin.users.index'));
+    // Kyle, 2026-12-14: ticked accounts, kept across pages and filters until deleted or cleared.
+    const [selected, setSelected] = useState<number[]>([]);
+    const select = (ids: number[], on: boolean) =>
+        setSelected((current) => (on ? [...new Set([...current, ...ids])] : current.filter((id) => !ids.includes(id))));
 
     // Any change returns to page 1; empty values stay out of the URL.
     const visit = useCallback(
@@ -50,14 +61,6 @@ export default function AdminUsersIndex({ users, filters, options, abilities, su
         },
         [filters],
     );
-
-    // Kyle, 2026-12-13: Manage opens the drawer through the server (?manage=, only the drawer's data).
-    const manage = (id: number | null) => {
-        const url = new URL(window.location.href);
-        if (id === null) url.searchParams.delete('manage');
-        else url.searchParams.set('manage', String(id));
-        router.get(url.pathname + url.search, {}, { only: ['managed'], preserveState: true, preserveScroll: true, replace: true });
-    };
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -103,6 +106,8 @@ export default function AdminUsersIndex({ users, filters, options, abilities, su
 
                 <FlashMessages />
 
+                {bulkErase && <BulkEraseBar selected={selected} onClear={() => setSelected([])} />}
+
                 <UserFilters filters={filters} options={options} errors={errors} onChange={visit} />
 
                 <UserTable
@@ -110,10 +115,10 @@ export default function AdminUsersIndex({ users, filters, options, abilities, su
                     loading={loading}
                     filtersActive={hasActiveUserFilters(filters)}
                     onClearFilters={() => visit(NO_USER_FILTERS)}
-                    onManage={manage}
+                    selectable={bulkErase}
+                    selected={selected}
+                    onSelect={select}
                 />
-
-                <ManageDrawer managed={managed} onClose={() => manage(null)} />
             </PageContent>
         </AppLayout>
     );

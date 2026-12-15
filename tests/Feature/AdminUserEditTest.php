@@ -311,18 +311,16 @@ it('returns to the page the admin acted from after confirming a POST', function 
     expect(session('url.intended'))->toBe($show);
 });
 
-// Kyle, 2026-12-13: Change Role from the Users list drawer returns to the list with the drawer open.
-it('opens a user in the list drawer and returns there after Change Role', function () {
+// Kyle, 2026-12-14: the Manage drawer is gone; Manage opens the user page, and Change Role returns there.
+it('returns to the user page after Change Role', function () {
     $admin = caseUser(Role::SystemAdmin);
     $user = caseUser(Role::Technocrat);
 
-    $this->actingAs($admin)->get(route('admin.users.index', ['manage' => $user->id]))->assertOk()
-        ->assertInertia(fn ($page) => $page->where('managed.user.id', $user->id)->where('managed.change_role', true)->has('summary.accounts')->has('summary.mfa_missing'));
-    $this->get(route('admin.users.index', ['manage' => 999999999]))->assertOk()->assertInertia(fn ($page) => $page->where('managed', null));
+    $this->actingAs($admin)->get(route('admin.users.index'))->assertOk()
+        ->assertInertia(fn ($page) => $page->missing('managed')->has('summary.accounts')->has('summary.mfa_missing'));
 
-    $this->from(route('admin.users.index', ['q' => 'x', 'manage' => $user->id]))
-        ->put(route('admin.users.role', $user), ['roles' => ['cab_officer'], 'reason' => 'Moved to CAB (ticket 7).', 'return' => 'list'])
-        ->assertRedirect(route('admin.users.index', ['q' => 'x', 'manage' => $user->id]))
+    $this->put(route('admin.users.role', $user), ['roles' => ['cab_officer'], 'reason' => 'Moved to CAB (ticket 7).'])
+        ->assertRedirect(route('admin.users.show', $user))
         ->assertSessionHas('success');
 
     expect($user->fresh()->getRoleNames()->all())->toBe(['cab_officer']);

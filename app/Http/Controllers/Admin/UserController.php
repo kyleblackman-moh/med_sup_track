@@ -54,8 +54,6 @@ class UserController extends Controller
             'status' => ['nullable', 'string', Rule::in(UserView::statusFilterValues())],
             'mfa' => ['nullable', 'string', Rule::in(['email', 'yes', 'no'])],
             'page' => ['nullable', 'integer', 'min:1'],
-            // Kyle, 2026-12-13: the user whose Manage drawer is open on the list.
-            'manage' => ['nullable', 'integer', 'min:1'],
         ], [
             'q.min' => 'Enter at least 2 characters of the name or email.',
         ]);
@@ -92,8 +90,11 @@ class UserController extends Controller
             ->orderBy('users.name')
             ->orderBy('users.id')
             ->paginate(self::PER_PAGE)
-            // The page links keep the filters, never an open Manage drawer.
-            ->appends(Arr::except($request->query(), ['page', 'manage']));
+            // The page links keep the filters.
+            ->appends(Arr::except($request->query(), ['page']));
+
+        $bulkErase = TestAccounts::allowed($request->user());
+        $superAdmins = $bulkErase ? self::superAdminIds() : [];
 
         return Inertia::render('admin/users/index', [
             // Kyle, 2026-12-13: header pills, across every account (not the filtered page).
@@ -103,10 +104,14 @@ class UserController extends Controller
             ],
             // Kyle, 2026-12-14: Create Test Account (non-live servers only), else null.
             'test_account_form' => fn () => TestAccounts::allowed($request->user()) ? TestAccounts::form() : null,
-            // Kyle, 2026-12-13: the Manage drawer (Change Role) for ?manage=, else null.
-            'managed' => fn () => $this->managed($request->user(), isset($filters['manage']) ? (int) $filters['manage'] : null),
+            // Kyle, 2026-12-14: tick boxes to delete several accounts (non-live servers only).
+            'bulk_erase' => $bulkErase,
             'users' => [
-                'data' => $page->getCollection()->map(fn (User $u) => UserView::row($u))->values()->all(),
+                'data' => $page->getCollection()->map(fn (User $u) => [
+                    ...UserView::row($u),
+                    // Never yourself or an ICT Super Admin.
+                    'erasable' => $bulkErase && ! $u->is($request->user()) && ! in_array($u->id, $superAdmins, true),
+                ])->values()->all(),
                 'current_page' => $page->currentPage(),
                 'last_page' => $page->lastPage(),
                 'total' => $page->total(),
@@ -135,30 +140,6 @@ class UserController extends Controller
                 'create' => $request->user()->can('create', User::class),
             ],
         ]);
-    }
-
-    /**
-     * Kyle, 2026-12-13: the Users list's Manage drawer. The same data the user
-     * page's Change Role form gets, for a user this admin may see; null for
-     * anyone else (the drawer then stays shut), as an unknown id.
-     *
-     * @return array<string, mixed>|null
-     */
-    private function managed(User $actor, ?int $id): ?array
-    {
-        $user = $id === null ? null : User::query()->with(['organisation:id,name', 'roles:id,name'])->find($id);
-        if ($user === null || ! $actor->can('view', $user)) {
-            return null;
-        }
-
-        return [
-            'user' => UserView::detail($user),
-            'role_options' => self::roleOptionsFor($actor, $user),
-            'change_role' => $actor->can('changeRole', $user),
-            'reason_max' => self::REASON_MAX,
-            // Kyle, 2026-12-14: a link to Delete Permanently on the user page (non-live servers only).
-            'can_erase' => TestAccounts::allowed($actor),
-        ];
     }
 
     public function create(Request $request): Response
@@ -275,6 +256,45 @@ class UserController extends Controller
         return to_route('admin.users.index')->with('success', "User deleted, with {$cases}.");
     }
 
+    /**
+     * Kyle, 2026-12-14: delete several accounts from the Users list, each with
+     * every case they worked on and their audit rows (AccountEraser). Never
+     * in production, never yourself or an ICT Super Admin; Kyle types DELETE.
+     */
+    public function destroyMany(Request $request): RedirectResponse
+    {
+        $actor = $request->user();
+        abort_unless(TestAccounts::allowed($actor), 404);
+
+        $data = $request->validate([
+            // About 31 bound values per account in AccountEraser; SQL Server allows 2,100.
+            'ids' => ['required', 'array', 'min:1', 'max:50'],
+            'ids.*' => ['integer', 'distinct', Rule::exists('users', 'id')],
+            'confirm' => ['required', 'string', 'in:DELETE'],
+        ], [
+            'confirm.in' => 'Type DELETE in capitals to confirm.',
+            'ids.max' => 'Delete up to 50 accounts at a time.',
+            'ids.*.exists' => 'One of the accounts no longer exists. Reload the list and try again.',
+        ]);
+        $ids = array_map('intval', $data['ids']);
+
+        if (array_intersect($ids, self::superAdminIds()) !== [] || in_array($actor->id, $ids, true)) {
+            return back()->withErrors(['ids' => 'ICT Super Admin accounts, including your own, cannot be deleted here. Nothing was deleted.']);
+        }
+
+        $counts = AccountEraser::erase($actor, $ids);
+        $accounts = $counts['users'] === 1 ? '1 account' : "{$counts['users']} accounts";
+        $cases = $counts['cases'] === 1 ? '1 case' : "{$counts['cases']} cases";
+
+        return to_route('admin.users.index')->with('success', "Deleted {$accounts}, with {$cases}.");
+    }
+
+    /** Every account holding users.grant_admin (the ICT Super Admin), active or not. @return list<int> */
+    private static function superAdminIds(): array
+    {
+        return User::permission(Permission::UsersGrantAdmin->value)->pluck('users.id')->map(fn ($id) => (int) $id)->all();
+    }
+
     /** Backlog, 2026-11-25: job title and division (the letter's sign-off lines). Both optional. */
     public function updateDetails(Request $request, User $user, UserAdministration $admin): RedirectResponse
     {
@@ -334,15 +354,6 @@ class UserController extends Controller
 
             return redirect()->to(str_starts_with($back, $grid) ? $back : $grid)
                 ->with('success', "Roles saved for {$user->name}. They have been signed out and have the new roles from their next sign-in.");
-        }
-
-        // Kyle, 2026-12-13: saved from the Users list's Manage drawer: back to the list, drawer open.
-        if ($request->input('return') === 'list') {
-            $list = route('admin.users.index');
-            $back = url()->previous();
-
-            return redirect()->to(str_starts_with($back, $list) ? $back : route('admin.users.index', ['manage' => $user->id]))
-                ->with('success', 'Roles saved. The user has been signed out and has the new roles from their next sign-in.');
         }
 
         return to_route('admin.users.show', $user)->with('success', 'Roles saved. The user has been signed out and has the new roles from their next sign-in.');

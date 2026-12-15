@@ -8,7 +8,7 @@ export const SLOW_LIST_MS = 400;
  * Kyle, 2026-12-14 ("the live filtering is jittery"): true only while an
  * Inertia visit to this list's URL has taken longer than SLOW_LIST_MS. A quick
  * search or filter swaps the rows in place; the skeleton shows only on a slow
- * reload. Visits that load only a side panel (e.g. `only: ['managed']`) never
+ * reload. Visits that load only a side panel (e.g. `only: ['…']`) never
  * count.
  */
 export function useListLoading(listUrl: string, ignoreOnly: string[] = []): boolean {

@@ -4,6 +4,7 @@ import { rowLink } from '@/lib/row-link';
 import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
 import { ChevronLeft, ChevronRight, FilterX, Settings2, Users } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import { type AdminUserPage } from './types';
 
 interface Props {
@@ -11,8 +12,10 @@ interface Props {
     loading: boolean;
     filtersActive: boolean;
     onClearFilters: () => void;
-    /** Kyle, 2026-12-13: opens the Manage drawer for this user. */
-    onManage: (id: number) => void;
+    /** Kyle, 2026-12-14: tick boxes for Delete Permanently (the server sends bulk_erase off the live system). */
+    selectable: boolean;
+    selected: number[];
+    onSelect: (ids: number[], on: boolean) => void;
 }
 
 /** "Dev Cmo Registry" → "DC": the first letters of the first two words, for the avatar. */
@@ -28,7 +31,7 @@ export function initials(name: string): string {
 }
 
 // Kyle, 2026-12-13 (design.md 6a): one combined User cell, a Manage action at the end.
-const columns = [
+const dataColumns = [
     { key: 'user', label: 'User' },
     { key: 'type', label: 'Type' },
     { key: 'org', label: 'Organisation' },
@@ -44,8 +47,29 @@ const columns = [
  * (UserView::row). The name link is stretched over the row (rowLink); no
  * onClick on rows. Below md the rows become stacked cards.
  */
-export function UserTable({ page, loading, filtersActive, onClearFilters, onManage }: Props) {
+export function UserTable({ page, loading, filtersActive, onClearFilters, selectable, selected, onSelect }: Props) {
     const rows = page.data;
+    const columns = selectable ? [{ key: 'select', label: 'Select' }, ...dataColumns] : dataColumns;
+    const erasable = rows.filter((r) => r.erasable).map((r) => r.id);
+    const chosen = erasable.filter((id) => selected.includes(id)).length;
+    const allRef = useRef<HTMLInputElement>(null);
+
+    useEffect(() => {
+        if (allRef.current) allRef.current.indeterminate = chosen > 0 && chosen < erasable.length;
+    }, [chosen, erasable.length]);
+
+    const tick = (row: (typeof rows)[number], extra = '') =>
+        row.erasable ? (
+            <label className="relative z-10 inline-flex">
+                <span className="sr-only">Select {row.name}</span>
+                <input
+                    type="checkbox"
+                    className={cn('checkbox checkbox-sm', extra)}
+                    checked={selected.includes(row.id)}
+                    onChange={(e) => onSelect([row.id], e.target.checked)}
+                />
+            </label>
+        ) : null;
 
     return (
         <section aria-label="Users" className="card bg-base-100 border-base-300 min-w-0 border">
@@ -73,7 +97,23 @@ export function UserTable({ page, loading, filtersActive, onClearFilters, onMana
                                             scope="col"
                                             className={cn('whitespace-nowrap capitalize', col.key === 'action' && 'text-right')}
                                         >
-                                            {col.key === 'action' ? <span className="sr-only">{col.label}</span> : col.label}
+                                            {col.key === 'select' ? (
+                                                <label className="inline-flex">
+                                                    <span className="sr-only">Select every account on this page that can be deleted</span>
+                                                    <input
+                                                        ref={allRef}
+                                                        type="checkbox"
+                                                        className="checkbox checkbox-sm"
+                                                        checked={erasable.length > 0 && chosen === erasable.length}
+                                                        disabled={erasable.length === 0}
+                                                        onChange={(e) => onSelect(erasable, e.target.checked)}
+                                                    />
+                                                </label>
+                                            ) : col.key === 'action' ? (
+                                                <span className="sr-only">{col.label}</span>
+                                            ) : (
+                                                col.label
+                                            )}
                                         </th>
                                     ))}
                                 </tr>
@@ -91,6 +131,7 @@ export function UserTable({ page, loading, filtersActive, onClearFilters, onMana
                                       ))
                                     : rows.map((row) => (
                                           <tr key={row.id} className="hover:bg-base-200 focus-within:bg-base-200 relative">
+                                              {selectable && <td className="w-10">{tick(row)}</td>}
                                               <td>
                                                   <div className="flex min-w-0 items-center gap-3">
                                                       <div className="avatar avatar-placeholder shrink-0">
@@ -129,16 +170,15 @@ export function UserTable({ page, loading, filtersActive, onClearFilters, onMana
                                               </td>
                                               <td className="whitespace-nowrap tabular-nums">{row.last_sign_in}</td>
                                               <td className="text-right">
-                                                  {/* Above the stretched row link. */}
-                                                  <button
-                                                      type="button"
+                                                  {/* Kyle, 2026-12-14: Manage opens the user page. Above the stretched row link. */}
+                                                  <Link
+                                                      href={route('admin.users.show', row.id)}
                                                       className="btn btn-ghost btn-sm relative z-10 capitalize"
-                                                      onClick={() => onManage(row.id)}
                                                       aria-label={`Manage ${row.name}`}
                                                   >
                                                       <Settings2 className="size-4" aria-hidden="true" />
                                                       Manage
-                                                  </button>
+                                                  </Link>
                                               </td>
                                           </tr>
                                       ))}
@@ -172,16 +212,16 @@ export function UserTable({ page, loading, filtersActive, onClearFilters, onMana
                                               <span>MFA: {row.mfa_label}</span>
                                           </span>
                                       </Link>
-                                      <div className="flex justify-end px-4 pb-3">
-                                          <button
-                                              type="button"
+                                      <div className="flex items-center justify-between gap-2 px-4 pb-3">
+                                          <span>{selectable && tick(row)}</span>
+                                          <Link
+                                              href={route('admin.users.show', row.id)}
                                               className="btn btn-ghost btn-sm capitalize"
-                                              onClick={() => onManage(row.id)}
                                               aria-label={`Manage ${row.name}`}
                                           >
                                               <Settings2 className="size-4" aria-hidden="true" />
                                               Manage
-                                          </button>
+                                          </Link>
                                       </div>
                                   </li>
                               ))}

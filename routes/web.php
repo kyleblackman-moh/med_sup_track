@@ -233,6 +233,8 @@ Route::middleware(['auth', 'admin.console'])
     ->group(function () {
         Route::prefix('users')->name('users.')->controller(UserController::class)->group(function () {
             Route::get('/', 'index')->name('index');
+            // Kyle, 2026-12-14: delete several accounts (non-live servers only; AccountEraser).
+            Route::delete('/', 'destroyMany')->middleware(['admin.confirm', 'throttle:20,1'])->name('destroy-many');
             Route::get('{user}', 'show')->whereNumber('user')->middleware('admin.confirm')->name('show');
             Route::middleware(['admin.confirm', 'throttle:20,1'])->where(['user' => '[0-9]+'])->group(function () {
                 Route::put('{user}/role', 'updateRole')->name('role');
