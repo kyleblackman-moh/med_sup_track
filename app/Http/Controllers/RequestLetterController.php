@@ -26,11 +26,17 @@ class RequestLetterController extends Controller
     }
 
     /**
-     * Kyle, 2026-12-14: the vendor's Export, the application form only, as a Word document
-     * (signed, then uploaded as a PDF). Before submission it is available once all the
-     * criteria are met (SubmissionReadiness); 403 until then. Own organisation only (404).
+     * Kyle, 2026-12-15: Export gives a PDF until the Word library (phpoffice/phpword) is
+     * installed on the server; set this to true to switch back to the Word document.
      */
-    public function word(Request $request, ProcurementCase $procurementCase, SubmissionReadiness $readiness): StreamedResponse
+    public const EXPORT_AS_WORD = false;
+
+    /**
+     * Kyle, 2026-12-14: the vendor's Export, the application form only (signed, then
+     * uploaded as a PDF). Before submission it is available once all the criteria are
+     * met (SubmissionReadiness); 403 until then. Own organisation only (404).
+     */
+    public function exportForm(Request $request, ProcurementCase $procurementCase, SubmissionReadiness $readiness): StreamedResponse
     {
         Gate::authorize('view', $procurementCase);
 
@@ -38,11 +44,13 @@ class RequestLetterController extends Controller
             'Export is available once nothing is left to fix.');
 
         $letter = RequestLetter::for($procurementCase) ?? abort(404);
-        $bytes = $letter->docx();
-        $letter->recordExport($request->user(), RequestLetter::VENDOR, 'docx');
+        [$bytes, $format, $type] = self::EXPORT_AS_WORD
+            ? [$letter->docx(), 'docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document']
+            : [$letter->pdf(withDocuments: false), 'pdf', 'application/pdf'];
+        $letter->recordExport($request->user(), RequestLetter::VENDOR, $format);
 
-        return response()->streamDownload(fn () => print ($bytes), $letter->filename('docx'), [
-            'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        return response()->streamDownload(fn () => print ($bytes), $letter->filename($format), [
+            'Content-Type' => $type,
             'Cache-Control' => 'private, no-store',
         ]);
     }

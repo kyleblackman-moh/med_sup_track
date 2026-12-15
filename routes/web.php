@@ -114,8 +114,8 @@ Route::middleware(['auth', 'case.area', 'can:'.Permission::CaseSubmit->value])
         Route::get('{procurementCase}/print', 'print')->middleware('throttle:30,1')->name('print');
         // 2026-11-24: the request letter PDF (own organisation, any status; a draft is watermarked).
         Route::get('{procurementCase}/letter.pdf', [RequestLetterController::class, 'vendor'])->middleware('throttle:30,1')->name('letter');
-        // Kyle, 2026-12-14: Export, the application form only as a Word document (ready drafts only).
-        Route::get('{procurementCase}/export.docx', [RequestLetterController::class, 'word'])->middleware('throttle:30,1')->name('export');
+        // Kyle, 2026-12-14: Export, the application form only (ready drafts only). A PDF for now (Kyle, 2026-12-15).
+        Route::get('{procurementCase}/export', [RequestLetterController::class, 'exportForm'])->middleware('throttle:30,1')->name('export');
         // TERMINAL-1 (T15V): the vendor withdraws its own request (DRAFT or SUBMITTED).
         Route::post('{procurementCase}/withdraw', 'withdraw')->middleware('throttle:10,1')->name('withdraw');
         Route::post('{procurementCase}/submit', SubmitRequestController::class)

@@ -577,7 +577,7 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
                                     <Eye aria-hidden="true" className="size-4" />
                                 </a>
                             </div>
-                            {/* Export, the application form as a Word document, once nothing is left to fix (the server checks too). */}
+                            {/* Export, the application form (a PDF for now, Kyle 2026-12-15), once nothing is left to fix (the server checks too). */}
                             {can.submit && toFix === 0 ? (
                                 <a href={route('requests.export', detail.id)} className="btn btn-outline capitalize max-md:h-11" download>
                                     <FileDown aria-hidden="true" className="size-4" />

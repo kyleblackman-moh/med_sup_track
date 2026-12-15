@@ -4,6 +4,7 @@ use App\Enums\AuditAction;
 use App\Enums\DocumentPurpose;
 use App\Enums\OrganisationType;
 use App\Enums\Role;
+use App\Http\Controllers\RequestLetterController;
 use App\Letters\RequestLetter;
 use App\Models\CaseTenderAward;
 use App\Models\CaseTrackEvent;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use PhpOffice\PhpWord\PhpWord;
 use Spatie\Permission\PermissionRegistrar;
 use Symfony\Component\Process\Process;
 
@@ -518,6 +520,37 @@ function rlDocxText(string $bytes): string
     return html_entity_decode(strip_tags(str_replace('</w:p>', "\n", $xml)), ENT_QUOTES | ENT_XML1, 'UTF-8');
 }
 
+// Kyle, 2026-12-15: Export gives a PDF until PhpWord is installed on the server.
+it('exports the application form as a PDF for now, without the documents, and audits it', function () {
+    [$case, $vendor] = rlRivaroxaban();
+
+    $response = $this->actingAs($vendor)->get(route('requests.export', $case))->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf');
+
+    expect(RequestLetterController::EXPORT_AS_WORD)->toBeFalse()
+        ->and($response->streamedContent())->toStartWith('%PDF')
+        ->and($response->headers->get('Content-Disposition'))->toContain('attachment')->toContain('.pdf');
+
+    $audit = DB::table('audit_logs')->where('case_id', $case->id)->where('action', AuditAction::CaseLetterExported->value)->sole();
+    expect(json_decode($audit->metadata, true))
+        ->toBe(['audience' => 'vendor', 'draft' => false, 'kind' => 'ad_hoc', 'attached' => 0, 'format' => 'pdf']);
+});
+
+// The Word document itself (used again once EXPORT_AS_WORD is true).
+it('builds the application form as a Word document', function () {
+    [$case] = rlRivaroxaban();
+    $letter = RequestLetter::for(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id));
+    $bytes = $letter->docx();
+    $text = rlDocxText($bytes);
+    $data = $letter->data();
+
+    expect($bytes)->toStartWith('PK')
+        ->and($letter->filename('docx'))->toEndWith('.docx')
+        ->and($text)->toContain($data['subject'])->toContain(RequestLetter::TEMPLATE_LINE)->toContain('Yours faithfully,')
+        // The application form only: no list of documents.
+        ->and($text)->not->toContain('/Attach');
+})->skip(fn () => ! class_exists(PhpWord::class), 'phpoffice/phpword is not installed.');
+
 it('exports the application form as a Word document for the vendor, and audits it', function () {
     [$case, $vendor] = rlRivaroxaban();
 
@@ -536,17 +569,17 @@ it('exports the application form as a Word document for the vendor, and audits i
     $audit = DB::table('audit_logs')->where('case_id', $case->id)->where('action', AuditAction::CaseLetterExported->value)->sole();
     expect(json_decode($audit->metadata, true))
         ->toBe(['audience' => 'vendor', 'draft' => false, 'kind' => 'ad_hoc', 'attached' => 0, 'format' => 'docx']);
-});
+})->skip(fn () => ! RequestLetterController::EXPORT_AS_WORD, 'Export gives a PDF until PhpWord is installed (Kyle, 2026-12-15).');
 
-it('puts the Quotation Comparison in the Word export', function () {
-    [$case, $vendor] = rlChlorpromazine();
+it('puts the Quotation Comparison in the Word document', function () {
+    [$case] = rlChlorpromazine();
 
-    $text = rlDocxText($this->actingAs($vendor)->get(route('requests.export', $case))->assertOk()->streamedContent());
+    $text = rlDocxText(RequestLetter::for(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id))->docx());
 
     expect($text)->toContain('Quotation Comparison')->toContain('Country of Manufacture');
-});
+})->skip(fn () => ! class_exists(PhpWord::class), 'phpoffice/phpword is not installed.');
 
-it('offers the Word export before submission only once nothing is left to fix (403 until then)', function () {
+it('offers the Export before submission only once nothing is left to fix (403 until then)', function () {
     [$draft, $vendor] = newDraft('AD_HOC_EMERGENCY', rlVendor());
     saveDraft($draft, $vendor, ['requisition' => ['item_description' => 'Paracetamol']]);
 
@@ -560,7 +593,7 @@ it('offers the Word export before submission only once nothing is left to fix (4
     expect(DB::table('audit_logs')->where('case_id', $draft->id)->where('action', AuditAction::CaseLetterExported->value)->exists())->toBeFalse();
 });
 
-it('is 404 for the Word export of another organisation\'s application', function () {
+it('is 404 for the Export of another organisation\'s application', function () {
     [$case] = rlRivaroxaban();
 
     $this->actingAs(vendorUser(vendorOrg()))->get(route('requests.export', $case))->assertNotFound();

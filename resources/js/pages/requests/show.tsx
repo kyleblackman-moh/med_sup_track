@@ -161,7 +161,7 @@ export default function Show({ case: detail, documents, readiness, can, ended, s
                                     <Printer className="size-4" aria-hidden="true" />
                                     Print
                                 </Link>
-                                {/* Kyle, 2026-12-14: Export, the application form only as a Word document; while it is
+                                {/* Kyle, 2026-12-14: Export, the application form only (a PDF for now, Kyle 2026-12-15); while it is
                                     being edited, only once nothing is left to fix (the server checks too). */}
                                 {(!readiness || can.submit) && (
                                     <a href={route('requests.export', detail.id)} className="btn btn-sm capitalize" download>
