@@ -8,6 +8,8 @@ import { type ReactNode } from 'react';
 
 interface PageHeaderProps {
     title: string;
+    /** Beside the h1 (for example History's number of events). */
+    badge?: ReactNode;
     /** One 13px muted line under the title (for example "Draft saved 15:08"). */
     subtitle?: ReactNode;
     /** On the right: a status pill or the page's primary list action. Never form actions. */
@@ -44,22 +46,25 @@ function HeaderTools() {
  * h1 20px/600, an optional subtitle, actions on the right. Not sticky. One h1
  * per page.
  */
-export function PageHeader({ title, subtitle, actions, titleClassName, size = 'default', showToday = true, className }: PageHeaderProps) {
+export function PageHeader({ title, badge, subtitle, actions, titleClassName, size = 'default', showToday = true, className }: PageHeaderProps) {
     const large = size === 'large';
 
     return (
         // Kyle, 2026-12-08 (his spec, "Page header"): title and subtitle left, date chip and bell right, a teal rule below.
         <header className={cn('border-secondary flex flex-wrap items-start justify-between gap-3 border-b pb-6', className)}>
             <div className="min-w-0 space-y-1">
-                <h1
-                    className={cn(
-                        'font-display tracking-title font-bold capitalize',
-                        large ? 'text-hero-title leading-tight' : 'text-2xl',
-                        titleClassName,
-                    )}
-                >
-                    {title}
-                </h1>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <h1
+                        className={cn(
+                            'font-display tracking-title font-bold capitalize',
+                            large ? 'text-hero-title leading-tight' : 'text-2xl',
+                            titleClassName,
+                        )}
+                    >
+                        {title}
+                    </h1>
+                    {badge}
+                </div>
                 {subtitle && <div className="text-base-content/70 text-sm">{subtitle}</div>}
             </div>
             {(actions || showToday) && (

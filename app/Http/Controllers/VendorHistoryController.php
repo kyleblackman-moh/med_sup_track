@@ -48,7 +48,7 @@ class VendorHistoryController extends Controller
         abort_if($app !== null && ! $history->knowsCase($app), 404);
 
         $counts = $history->counts();
-        $page = $history->page($counts[$show]);
+        $page = $history->page($counts['rows'][$show]);
 
         // A link to this page with the other filters kept; page 1 again.
         $href = fn (array $change) => route('history.index', array_filter(
@@ -56,21 +56,28 @@ class VendorHistoryController extends Controller
             fn (?string $value, string $key) => $value !== null && $value !== '' && ! ($key === 'show' && $value === 'all'),
             ARRAY_FILTER_USE_BOTH,
         ), false);
-        $chips = fn (array $filters) => collect($filters)->map(fn (string $label, string $key) => [
+        $chips = fn (array $filters, string $active) => collect($filters)->map(fn (string $label, string $key) => [
             'key' => $key,
             'label' => $label,
-            'count' => $counts[$key],
-            // A second press on a kind of activity takes it off again.
-            'href' => $href(['show' => $key === $show ? 'all' : $key]),
-            'active' => $key === $show,
+            'count' => $counts['events'][$key],
+            'href' => $href(['show' => $key]),
+            'active' => $key === $active,
         ])->values()->all();
+        // "All Event Types" takes a type off again, and keeps the tab when only a tab is chosen.
+        $tab = isset(VendorHistory::KINDS[$show]) ? $show : 'all';
 
         return Inertia::render('history/index', [
             'filters' => ['show' => $show, 'app' => $app, 'q' => $search, 'grouped' => $grouped],
             'searchMax' => self::SEARCH_MAX,
-            'chips' => $chips(VendorHistory::KINDS),
-            'topics' => $chips(VendorHistory::TOPICS),
-            'allApplicationsHref' => $href(['app' => null]),
+            'chips' => $chips(VendorHistory::KINDS, VendorHistory::kindOf($show)),
+            'topics' => [
+                ['key' => 'all', 'label' => 'All Event Types', 'count' => $counts['events'][$tab], 'href' => $href(['show' => $tab]), 'active' => $tab === $show],
+                ...$chips(VendorHistory::TOPICS, $show),
+            ],
+            'allApplications' => [
+                'href' => $href(['app' => null]),
+                'count' => $app === null ? $counts['events'][$show] : $history->allApplicationsCount(),
+            ],
             'applications' => array_map(
                 fn (array $a) => [...$a, 'href' => $href(['app' => $a['id']]), 'active' => $a['id'] === $app],
                 $history->applications(),
@@ -80,6 +87,7 @@ class VendorHistoryController extends Controller
                 'current_page' => $page->currentPage(),
                 'last_page' => $page->lastPage(),
                 'total' => $page->total(),
+                'events' => (int) $page->getCollection()->sum('times'),
                 'from' => $page->firstItem(),
                 'to' => $page->lastItem(),
                 'prev_page_url' => $page->previousPageUrl(),

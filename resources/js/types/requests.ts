@@ -169,6 +169,8 @@ export type VendorHistoryKind = 'action' | 'notification' | 'completed';
 export interface VendorHistoryEntry {
     id: string;
     kind: VendorHistoryKind;
+    /** What the row was, for its icon (VendorHistory::icon). */
+    icon: string;
     label: string;
     /** The document's kind, or how a completed application ended; null otherwise. */
     detail: string | null;
@@ -178,13 +180,12 @@ export interface VendorHistoryEntry {
     count: number;
     /** The reference, or the draft's number (DRF-2026-019) before it is submitted. */
     number: string | null;
-    item: string | null;
     /** The application, or null when it no longer exists. */
     url: string | null;
     url_label: string;
     /** UTC ISO 8601. */
     at: string;
-    /** Port of Spain, for display. */
+    /** Port of Spain, for display; a session's span when the row stands for several ("2:32–2:53 pm"). */
     time_label: string;
 }
 
@@ -201,7 +202,11 @@ export interface VendorHistoryApplication {
     id: string;
     number: string;
     item: string | null;
+    /** Has a reference or an item; the others are listed as unnamed drafts. */
+    named: boolean;
     status_label: string;
+    status_tone: StatusTone;
+    /** Events, not rows. */
     count: number;
     href: string;
     active: boolean;
@@ -213,6 +218,8 @@ export interface VendorHistoryPage {
     current_page: number;
     last_page: number;
     total: number;
+    /** The events this page's rows stand for. */
+    events: number;
     from: number | null;
     to: number | null;
     prev_page_url: string | null;

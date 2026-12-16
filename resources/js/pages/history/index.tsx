@@ -4,12 +4,31 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { type FilterChip, FilterChips } from '@/components/ui/filter-chips';
 import { PageNumbers } from '@/components/ui/join-pagination';
 import { Select } from '@/components/ui/select';
+import { StatusPill } from '@/components/ui/status-pill';
 import AppLayout from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
 import { type VendorHistoryApplication, type VendorHistoryEntry, type VendorHistoryFilters, type VendorHistoryPage } from '@/types/requests';
 import { Head, Link, router } from '@inertiajs/react';
-import { BadgeCheck, Bell, ChevronRight, FilePen, Search } from 'lucide-react';
+import {
+    ArrowLeftRight,
+    BadgeCheck,
+    Bell,
+    ChevronRight,
+    FileDown,
+    FilePlus,
+    FileUp,
+    FoldVertical,
+    type LucideIcon,
+    MessageCircleQuestion,
+    Printer,
+    Reply,
+    Save,
+    Search,
+    Send,
+    Trash2,
+    Undo2,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 interface Props {
@@ -17,19 +36,37 @@ interface Props {
     searchMax: number;
     chips: FilterChip[];
     topics: FilterChip[];
-    allApplicationsHref: string;
+    allApplications: { href: string; count: number };
     applications: VendorHistoryApplication[];
     history: VendorHistoryPage;
 }
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'History', href: '/history' }];
 
-/** The marker on the timeline; the word is read out, so the icon is never the only sign. */
-const KINDS = {
-    action: { icon: FilePen, className: 'text-primary size-4', name: 'Action' },
-    notification: { icon: Bell, className: 'text-base-content/70 size-4', name: 'Notification' },
-    completed: { icon: BadgeCheck, className: 'text-success size-4', name: 'Completed' },
-} as const;
+/** The kind is read out, so the icon is never the only sign. */
+const KIND_NAMES = { action: 'Action', notification: 'Notification', completed: 'Completed' } as const;
+
+const NEUTRAL = 'bg-base-200 text-base-content';
+const INFO = 'bg-info/15 text-info';
+const SUCCESS = 'bg-success/15 text-success';
+const WARNING = 'bg-status-warning text-status-warning-foreground';
+
+/** The entry's icon (a key from the server) and the circle behind it. */
+const ICONS: Record<string, { icon: LucideIcon; className: string }> = {
+    created: { icon: FilePlus, className: NEUTRAL },
+    saved: { icon: Save, className: NEUTRAL },
+    type: { icon: ArrowLeftRight, className: NEUTRAL },
+    deleted: { icon: Trash2, className: NEUTRAL },
+    uploaded: { icon: FileUp, className: INFO },
+    downloaded: { icon: FileDown, className: NEUTRAL },
+    printed: { icon: Printer, className: NEUTRAL },
+    replies: { icon: Reply, className: INFO },
+    queries: { icon: MessageCircleQuestion, className: WARNING },
+    submitted: { icon: Send, className: SUCCESS },
+    withdrawn: { icon: Undo2, className: WARNING },
+    completed: { icon: BadgeCheck, className: SUCCESS },
+    notice: { icon: Bell, className: NEUTRAL },
+};
 
 const visitOptions = { preserveState: true, preserveScroll: true, replace: true } as const;
 
@@ -72,16 +109,22 @@ function useHistorySearch(filters: VendorHistoryFilters) {
     };
 }
 
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
 /**
  * Kyle, 2026-12-16: the vendor's History (sidebar). What their organisation
  * did, the notifications they received and the applications completed, newest
- * first and grouped by day. Repeated edits fold into one row (Group Repeated
- * Edits); the list narrows by kind, by activity, by application and by search.
- * All text, counts and links are from the server.
+ * first, one card a day. Kyle, 2026-12-15: one filter card (search, event type,
+ * Group Repeated Edits, the four tabs); edits of one session fold into one row;
+ * applications on the right, the named ones first. All text, counts and links
+ * are from the server; counts are events, not rows.
  */
-export default function HistoryIndex({ filters, searchMax, chips, topics, allApplicationsHref, applications, history }: Props) {
+export default function HistoryIndex({ filters, searchMax, chips, topics, allApplications, applications, history }: Props) {
     const search = useHistorySearch(filters);
     const filtered = filters.show !== 'all' || filters.app !== null || filters.q !== '';
+    const entries = history.days.reduce((n, day) => n + day.entries.length, 0);
+    const named = applications.filter((a) => a.named);
+    const unnamed = applications.filter((a) => !a.named);
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -90,194 +133,279 @@ export default function HistoryIndex({ filters, searchMax, chips, topics, allApp
             <PageContent className="space-y-4 px-4 py-4 md:p-4 lg:px-6">
                 <PageHeader
                     title="History"
-                    subtitle={<span className="capitalize">Your organisation&apos;s actions, notifications and completed applications</span>}
+                    badge={
+                        <span className="badge badge-soft badge-info font-mono font-semibold capitalize">
+                            {plural(chips.find((c) => c.key === 'all')?.count ?? 0, 'event', 'events')}
+                        </span>
+                    }
+                    subtitle="Your organisation's actions, notifications, and completed applications with session-level edit grouping."
                 />
 
                 <FlashMessages />
 
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <label className="input bg-base-100 w-full max-w-xl">
-                        <span className="sr-only">Search History</span>
-                        <Search className="text-base-content/50 size-4 shrink-0" aria-hidden="true" />
-                        <input
-                            type="search"
-                            className="grow"
-                            maxLength={searchMax}
-                            autoComplete="off"
-                            placeholder="Search by draft ID, reference, item, activity, or person…"
-                            value={search.value}
-                            onChange={(e) => search.change(e.target.value)}
-                        />
-                    </label>
-                    <label className="flex cursor-pointer items-center gap-2 text-sm font-medium max-md:min-h-11">
-                        <input
-                            type="checkbox"
-                            role="switch"
-                            className="toggle toggle-sm"
-                            checked={filters.grouped}
-                            onChange={(e) => router.get(historyUrl({ ...filters, grouped: e.target.checked }), {}, visitOptions)}
-                        />
-                        <span>Group Repeated Edits: {filters.grouped ? 'On' : 'Off'}</span>
-                    </label>
-                </div>
+                <section aria-label="Filters" className="card card-border border-base-300 border-t-secondary bg-base-100 border-t-2">
+                    <div className="card-body gap-3 p-4">
+                        <div className="grid gap-3 lg:grid-cols-12">
+                            <label className="input w-full lg:col-span-5">
+                                <span className="sr-only">Search History</span>
+                                <Search className="text-base-content/70 size-4 shrink-0" aria-hidden="true" />
+                                <input
+                                    type="search"
+                                    className="grow"
+                                    maxLength={searchMax}
+                                    autoComplete="off"
+                                    placeholder="Search by draft ID, reference, item, or person…"
+                                    value={search.value}
+                                    onChange={(e) => search.change(e.target.value)}
+                                />
+                            </label>
+                            <div className="lg:col-span-3">
+                                <Select
+                                    aria-label="Event Type"
+                                    value={(topics.find((t) => t.active) ?? topics[0]).href}
+                                    onChange={(e) => router.get(e.target.value, {}, visitOptions)}
+                                >
+                                    {topics.map((t) => (
+                                        <option key={t.key} value={t.href}>
+                                            {t.label} ({t.count})
+                                        </option>
+                                    ))}
+                                </Select>
+                            </div>
+                            <button
+                                type="button"
+                                aria-pressed={filters.grouped}
+                                className={cn(
+                                    'btn w-full whitespace-nowrap lg:col-span-4',
+                                    filters.grouped ? 'border-secondary bg-secondary/10' : 'border-base-300 bg-base-100',
+                                )}
+                                onClick={() => router.get(historyUrl({ ...filters, grouped: !filters.grouped }), {}, visitOptions)}
+                            >
+                                <FoldVertical className="size-4" aria-hidden="true" />
+                                Group Repeated Edits: {filters.grouped ? 'On' : 'Off'}
+                            </button>
+                        </div>
 
-                <FilterChips label="Filter by kind" chips={chips} />
-                <FilterChips label="Filter by activity" chips={topics} />
+                        <Select
+                            aria-label="Filter By Application"
+                            className="lg:hidden"
+                            value={applications.find((a) => a.active)?.href ?? allApplications.href}
+                            onChange={(e) => router.get(e.target.value, {}, visitOptions)}
+                        >
+                            <option value={allApplications.href}>All Applications ({allApplications.count})</option>
+                            {named.length > 0 && <ApplicationOptions label="Submitted & Named" applications={named} />}
+                            {unnamed.length > 0 && <ApplicationOptions label="Unnamed Drafts" applications={unnamed} />}
+                        </Select>
 
-                <label className="block space-y-1 lg:hidden">
-                    <span className="text-sm font-medium">Filter By Application</span>
-                    <Select
-                        value={applications.find((a) => a.active)?.href ?? allApplicationsHref}
-                        onChange={(e) => router.get(e.target.value, {}, visitOptions)}
-                    >
-                        <option value={allApplicationsHref}>All Applications</option>
-                        {applications.map((a) => (
-                            <option key={a.id} value={a.href}>
-                                {[a.number, a.item].filter(Boolean).join(' – ')} ({a.count})
-                            </option>
-                        ))}
-                    </Select>
-                </label>
+                        <div className="border-base-300 flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+                            <FilterChips label="Filter by kind" chips={chips} />
+                            <p className="text-base-content/70 grow-0 font-mono text-xs capitalize" role="status">
+                                {filters.grouped
+                                    ? `Showing ${plural(entries, 'grouped entry', 'grouped entries')} (${plural(history.events, 'event', 'events')})`
+                                    : `Showing ${plural(history.events, 'event', 'events')}`}
+                            </p>
+                        </div>
+                    </div>
+                </section>
 
                 <div className="grid min-w-0 gap-4 lg:grid-cols-12">
-                    <section
-                        aria-label="History, newest first"
-                        className="card card-border border-base-300 bg-base-100 min-w-0 self-start lg:col-span-8"
-                    >
-                        {history.days.length === 0 ? (
-                            <EmptyState
-                                live
-                                message={
-                                    filtered
-                                        ? 'Nothing in your history matches these filters.'
-                                        : 'Nothing recorded yet. What your organisation does on its applications will show here.'
-                                }
-                                action={
-                                    filtered && (
-                                        <Link href="/history" preserveState onClick={search.clear} className="btn btn-sm">
-                                            Clear Filters
-                                        </Link>
-                                    )
-                                }
-                            />
-                        ) : (
-                            <div className="card-body min-w-0 gap-6 p-4 lg:p-6">
-                                {history.days.map((day) => (
-                                    <section key={day.key} aria-labelledby={`day-${day.key}`} className="min-w-0">
-                                        <h2 id={`day-${day.key}`} className="mb-2 text-base font-semibold capitalize">
-                                            {day.label}
-                                        </h2>
-                                        <ol className="timeline timeline-vertical timeline-compact timeline-snap-icon">
-                                            {day.entries.map((entry, i) => (
-                                                <li key={entry.id}>
-                                                    {i > 0 && <hr className="bg-base-300" />}
-                                                    <Entry entry={entry} />
-                                                    {i < day.entries.length - 1 && <hr className="bg-base-300" />}
-                                                </li>
-                                            ))}
-                                        </ol>
-                                    </section>
-                                ))}
+                    <div className="min-w-0 space-y-4 lg:col-span-8">
+                        {history.days.length === 0 && (
+                            <div className="card card-border border-base-300 bg-base-100">
+                                <EmptyState
+                                    live
+                                    message={
+                                        filtered
+                                            ? 'Nothing in your history matches these filters.'
+                                            : 'Nothing recorded yet. What your organisation does on its applications will show here.'
+                                    }
+                                    action={
+                                        filtered && (
+                                            <Link href="/history" preserveState onClick={search.clear} className="btn btn-sm">
+                                                Clear Filters
+                                            </Link>
+                                        )
+                                    }
+                                />
                             </div>
                         )}
 
-                        {history.total > 0 && (
-                            <PageNumbers
-                                label="History pages"
-                                from={history.from}
-                                to={history.to}
-                                total={history.total}
-                                current={history.current_page}
-                                last={history.last_page}
-                                prevUrl={history.prev_page_url}
-                                nextUrl={history.next_page_url}
-                            />
-                        )}
-                    </section>
+                        {history.days.map((day, i) => (
+                            <section
+                                key={day.key}
+                                aria-labelledby={`day-${day.key}`}
+                                className="card card-border border-base-300 bg-base-100 min-w-0 overflow-hidden"
+                            >
+                                <div className="border-base-300 bg-base-200/50 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b px-4 py-3">
+                                    <h2 id={`day-${day.key}`} className="text-base font-semibold capitalize">
+                                        {day.label}
+                                    </h2>
+                                    {i === 0 && filters.grouped && (
+                                        <p className="text-base-content/70 text-xs capitalize">Consecutive draft edits collapsed per session</p>
+                                    )}
+                                </div>
+                                <ol className="divide-base-300 divide-y">
+                                    {day.entries.map((entry) => (
+                                        <Entry key={entry.id} entry={entry} />
+                                    ))}
+                                </ol>
+                            </section>
+                        ))}
 
-                    <ApplicationRail allHref={allApplicationsHref} applications={applications} />
+                        {history.last_page > 1 && (
+                            <div className="card card-border border-base-300 bg-base-100 [&>nav]:border-t-0">
+                                <PageNumbers
+                                    label="History pages"
+                                    from={history.from}
+                                    to={history.to}
+                                    total={history.total}
+                                    current={history.current_page}
+                                    last={history.last_page}
+                                    prevUrl={history.prev_page_url}
+                                    nextUrl={history.next_page_url}
+                                />
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Wide screens: one click shows only that application's history. Phones use the select in the filter card. */}
+                    <nav
+                        aria-labelledby="history-applications"
+                        className="card card-border border-base-300 bg-base-100 hidden min-w-0 self-start overflow-hidden lg:sticky lg:top-4 lg:col-span-4 lg:flex"
+                    >
+                        <h2 id="history-applications" className="border-base-300 bg-base-200/50 border-b px-4 py-3 text-base font-semibold">
+                            Filter By Application
+                        </h2>
+                        <div className="max-h-[70vh] space-y-3 overflow-y-auto p-3">
+                            <Link
+                                href={allApplications.href}
+                                {...visitOptions}
+                                aria-current={applications.some((a) => a.active) ? undefined : 'true'}
+                                className={cn(
+                                    'btn btn-sm w-full justify-between',
+                                    applications.some((a) => a.active) ? 'border-base-300 bg-base-100' : 'btn-primary',
+                                )}
+                            >
+                                All Applications
+                                <Count n={allApplications.count} />
+                            </Link>
+                            <ApplicationGroup title="Submitted & Named" applications={named} />
+                            <ApplicationGroup title={`Unnamed Drafts (${unnamed.length})`} applications={unnamed} />
+                        </div>
+                    </nav>
                 </div>
             </PageContent>
         </AppLayout>
     );
 }
 
-/** Wide screens: every draft and application on the right; one click shows only its history. Phones use the select above. */
-function ApplicationRail({ allHref, applications }: { allHref: string; applications: VendorHistoryApplication[] }) {
-    const all = !applications.some((a) => a.active);
+/** A number of events; the word is for screen readers. */
+function Count({ n }: { n: number }) {
+    return (
+        <span className="font-mono text-xs tabular-nums">
+            {n}
+            <span className="sr-only"> {n === 1 ? 'event' : 'events'}</span>
+        </span>
+    );
+}
+
+function ApplicationOptions({ label, applications }: { label: string; applications: VendorHistoryApplication[] }) {
+    return (
+        <optgroup label={label}>
+            {applications.map((a) => (
+                <option key={a.id} value={a.href}>
+                    {[a.number, a.item].filter(Boolean).join(' – ')} ({a.count})
+                </option>
+            ))}
+        </optgroup>
+    );
+}
+
+function ApplicationGroup({ title, applications }: { title: string; applications: VendorHistoryApplication[] }) {
+    if (applications.length === 0) return null;
 
     return (
-        <nav
-            aria-labelledby="history-applications"
-            className="card card-border border-base-300 bg-base-100 hidden min-w-0 self-start lg:sticky lg:top-4 lg:col-span-4 lg:flex"
-        >
-            <h2 id="history-applications" className="border-base-300 border-b px-4 py-3 text-base font-semibold">
-                Filter By Application
-            </h2>
-            <ul className="menu max-h-[70vh] w-full flex-nowrap gap-1 overflow-y-auto">
-                <li>
-                    <Link href={allHref} {...visitOptions} aria-current={all ? 'true' : undefined} className={cn(all && 'menu-active')}>
-                        All Applications
-                    </Link>
-                </li>
+        <section aria-label={title} className="space-y-2">
+            <h3 className="px-1 text-xs font-semibold tracking-wide uppercase">{title}</h3>
+            <ul className="border-base-300 divide-base-300 rounded-box divide-y overflow-hidden border">
                 {applications.map((a) => (
                     <li key={a.id}>
-                        <Link href={a.href} {...visitOptions} aria-current={a.active ? 'true' : undefined} className={cn(a.active && 'menu-active')}>
-                            <span className="min-w-0">
-                                <span className="block font-mono text-xs font-semibold">{a.number}</span>
-                                <span className="block truncate">{a.item ?? 'No Item Yet'}</span>
-                                <span className="block text-xs capitalize">{a.status_label}</span>
+                        <Link
+                            href={a.href}
+                            {...visitOptions}
+                            aria-current={a.active ? 'true' : undefined}
+                            className={cn(
+                                'hover:bg-base-200 flex items-center justify-between gap-3 px-3 py-2.5 text-sm focus-visible:outline-2 focus-visible:-outline-offset-2',
+                                a.active && 'bg-secondary/10',
+                            )}
+                        >
+                            <span className="min-w-0 space-y-0.5">
+                                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                    <span className="font-mono text-xs font-semibold">{a.number}</span>
+                                    {a.named && <StatusPill label={a.status_label} tone={a.status_tone} className="capitalize" />}
+                                </span>
+                                {a.named ? (
+                                    <span className="block truncate text-xs">{a.item ?? 'No Item Yet'}</span>
+                                ) : (
+                                    <span className="block text-xs capitalize">No Item Yet · {a.status_label}</span>
+                                )}
                             </span>
-                            <span className="badge badge-sm tabular-nums">
-                                {a.count}
-                                <span className="sr-only"> {a.count === 1 ? 'entry' : 'entries'}</span>
+                            <span className="badge badge-sm bg-base-200 border-transparent">
+                                <Count n={a.count} />
                             </span>
                         </Link>
                     </li>
                 ))}
             </ul>
-        </nav>
+        </section>
     );
 }
 
 function Entry({ entry }: { entry: VendorHistoryEntry }) {
-    const { icon: Icon, className, name } = KINDS[entry.kind];
+    const { icon: Icon, className } = ICONS[entry.icon] ?? ICONS.notice;
 
     return (
-        <>
-            <div className="timeline-middle">
-                <Icon className={className} aria-hidden="true" />
-            </div>
-            <div className="timeline-end mb-4 flex w-full min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-1 text-sm sm:flex-nowrap">
-                <div className="min-w-0">
-                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
-                        <span className="wrap-break-word min-w-0">
-                            <span className="sr-only">{name}: </span>
-                            {entry.label}
-                            {entry.detail && <span className="text-base-content/70 font-normal"> – {entry.detail}</span>}
+        <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:flex-nowrap">
+            <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-full', className)}>
+                <Icon className="size-4" aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1 max-sm:basis-3/4">
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold">
+                    <span className="wrap-break-word min-w-0">
+                        <span className="sr-only">{KIND_NAMES[entry.kind]}: </span>
+                        {entry.label}
+                        {entry.detail && <span className="text-base-content/70 font-normal"> – {entry.detail}</span>}
+                    </span>
+                    {entry.number && (
+                        <span className="badge badge-sm bg-base-200 border-transparent font-mono font-medium whitespace-nowrap">{entry.number}</span>
+                    )}
+                    {entry.count > 1 && (
+                        <span className="badge badge-sm bg-status-warning text-status-warning-foreground border-transparent font-mono font-medium whitespace-nowrap">
+                            {entry.count}× Collapsed
                         </span>
-                        {entry.number && <span className="badge badge-outline badge-sm font-mono whitespace-nowrap">{entry.number}</span>}
-                        {entry.count > 1 && <span className="badge badge-soft badge-sm whitespace-nowrap">{entry.count}× Collapsed</span>}
-                    </p>
-                    <p className="text-base-content/70 wrap-break-word">
-                        <time dateTime={entry.at} className="tabular-nums">
-                            {entry.time_label}
-                        </time>
-                        {entry.actor && <> · {entry.actor}</>}
-                        {entry.item && <> · {entry.item}</>}
-                    </p>
-                </div>
-                {entry.url && (
-                    <Link
-                        href={entry.url}
-                        className="btn btn-ghost btn-sm shrink-0 max-sm:-ml-3"
-                        aria-label={`${entry.url_label} ${entry.number ?? ''}`}
-                    >
-                        {entry.url_label}
-                        <ChevronRight className="size-4" aria-hidden="true" />
-                    </Link>
-                )}
+                    )}
+                </p>
+                <p className="text-base-content/70 wrap-break-word text-xs">
+                    {entry.actor && (
+                        <>
+                            By <span className="text-base-content font-medium">{entry.actor}</span> ·{' '}
+                        </>
+                    )}
+                    <time dateTime={entry.at} className="font-mono">
+                        {entry.time_label}
+                    </time>
+                </p>
             </div>
-        </>
+            {entry.url && (
+                <Link
+                    href={entry.url}
+                    className="btn btn-sm border-base-300 bg-base-100 shrink-0 max-sm:ml-11"
+                    aria-label={`${entry.url_label} ${entry.number ?? ''}`}
+                >
+                    {entry.url_label}
+                    <ChevronRight className="size-4" aria-hidden="true" />
+                </Link>
+            )}
+        </li>
     );
 }

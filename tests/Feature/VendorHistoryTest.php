@@ -82,7 +82,7 @@ it('lists actions, notifications and completed applications together, newest fir
 
     $rows = historyRows($this->vendor);
 
-    expect(array_column($rows, 'label'))->toBe(['Application Completed', 'New Query on X', 'Request Submitted', 'Draft Created'])
+    expect(array_column($rows, 'label'))->toBe(['Application Completed', 'New Query on X', 'Application Submitted', 'Draft Created'])
         ->and(array_column($rows, 'kind'))->toBe(['completed', 'notification', 'action', 'action'])
         ->and(array_column($rows, 'actor'))->toBe([null, null, 'Colin Colleague', 'Vera Vendor'])
         ->and($rows[0]['detail'])->toBe('Non-Objection Granted')
@@ -105,26 +105,40 @@ it('filters with show and counts each kind', function () {
     $this->actingAs($this->vendor)->get(route('history.index', ['show' => 'nonsense']))->assertRedirect(route('history.index'));
 });
 
-it('collapses repeated edits within a minute, and shows every event when grouping is off', function () {
-    foreach (['12:00:05', '12:00:20', '12:00:40', '12:01:10'] as $i => $time) {
-        // Each change goes to another type: the types are not part of what is repeated.
+it('folds a session of the same draft edit into one row, and shows every event when grouping is off', function () {
+    // Saves in between do not split the session; a gap of more than 30 minutes does.
+    foreach (['18:32:00', '18:40:00', '18:53:00', '19:24:00'] as $i => $time) {
         historyAudit(AuditAction::DraftTypeChanged, $this->case, $this->vendor, "2026-12-01 {$time}", ['from' => "T{$i}", 'to' => 'T'.($i + 1)]);
+        historyAudit(AuditAction::CaseDraftSaved, $this->case, $this->vendor, "2026-12-01 {$time}");
     }
-    historyAudit(AuditAction::DraftTypeChanged, $this->case, $this->colleague, '2026-12-01 12:00:30');
+    historyAudit(AuditAction::DraftTypeChanged, $this->case, $this->colleague, '2026-12-01 18:45:00');
 
-    $rows = historyRows($this->vendor);
-    expect(array_map(fn (array $r) => $r['actor'].' '.$r['count'], $rows))->toBe(['Vera Vendor 1', 'Vera Vendor 3', 'Colin Colleague 1']);
+    $props = pageProps($this->actingAs($this->vendor)->get(route('history.index'))->assertOk());
+    $types = collect($props['history']['days'][0]['entries'])->where('label', 'Request Type Changed')
+        ->map(fn (array $r) => "{$r['actor']} {$r['count']} {$r['time_label']}")->values()->all();
 
-    expect(array_column(historyRows($this->vendor, ['grouped' => '0']), 'count'))->toBe([1, 1, 1, 1, 1]);
+    expect($types)->toBe(['Vera Vendor 1 3:24 pm', 'Vera Vendor 3 2:32–2:53 pm', 'Colin Colleague 1 2:45 pm'])
+        // Rows are paged; every count is of events.
+        ->and($props['history']['total'])->toBe(5)
+        ->and($props['history']['events'])->toBe(9)
+        ->and($props['chips'][0]['count'])->toBe(9)
+        ->and($props['applications'][0]['count'])->toBe(9);
+
+    expect(array_unique(array_column(historyRows($this->vendor, ['grouped' => '0']), 'count')))->toBe([1])
+        ->and(historyRows($this->vendor, ['grouped' => '0']))->toHaveCount(9);
 });
 
-it('collapses one person\'s draft saves on a request into one row a day, by Port of Spain days', function () {
-    foreach (['2026-12-01 12:00:00', '2026-12-01 12:05:00', '2026-12-02 03:30:00', '2026-12-02 13:00:00'] as $at) {
-        historyAudit(AuditAction::CaseDraftSaved, $this->case, $this->vendor, $at);
+it('never folds a session across midnight in Port of Spain, nor separate uploads', function () {
+    // 03:55 and 04:05 UTC are 11:55 pm and 12:05 am.
+    foreach (['03:55:00', '04:05:00'] as $time) {
+        historyAudit(AuditAction::CaseDraftSaved, $this->case, $this->vendor, "2026-12-02 {$time}");
+    }
+    foreach (['12:00:00', '12:00:40', '12:10:00'] as $time) {
+        historyAudit(AuditAction::DocumentUploadReceived, $this->case, $this->vendor, "2026-12-03 {$time}");
     }
 
-    // 03:30 UTC on 2 December is still 1 December in Port of Spain.
-    expect(array_map(fn (array $r) => $r['time_label'].' '.$r['count'], historyRows($this->vendor)))->toBe(['9:00 am 1', '11:30 pm 3']);
+    expect(array_map(fn (array $r) => $r['time_label'].' '.$r['count'], historyRows($this->vendor)))
+        ->toBe(['8:10 am 1', '8:00 am 2', '12:05 am 1', '11:55 pm 1']);
 });
 
 it('filters by activity: submitted, queries, replies, documents, drafts, withdrawn and printed', function (string $topic, array $labels) {
@@ -142,12 +156,12 @@ it('filters by activity: submitted, queries, replies, documents, drafts, withdra
     $topics = pageProps($this->actingAs($this->vendor)->get(route('history.index')))['topics'];
     expect(array_column($topics, 'count', 'key')[$topic])->toBe(1);
 })->with([
-    ['submitted', ['Request Submitted']],
+    ['submitted', ['Application Submitted']],
     ['queries', ['New Query on X']],
     ['replies', ['Replied To A Query']],
     ['documents', ['Document Uploaded']],
     ['drafts', ['Draft Created']],
-    ['withdrawn', ['Request Retracted']],
+    ['withdrawn', ['Application Retracted']],
     ['printed', ['Application Form Printed']],
 ]);
 
@@ -175,7 +189,8 @@ it('narrows to one application and lists the applications on the right', functio
     $props = pageProps($this->actingAs($this->vendor)->get(route('history.index', ['app' => $second->id]))->assertOk());
     expect($props['history']['total'])->toBe(1)
         ->and(array_column($props['applications'], 'number'))->toBe([$second->reference_no, $this->case->reference_no])
-        ->and(array_column($props['applications'], 'active'))->toBe([true, false]);
+        ->and(array_column($props['applications'], 'active'))->toBe([true, false])
+        ->and($props['allApplications']['count'])->toBe(2);
 
     // Another organisation's application, or none at all, is not found.
     $otherOrg = vendorOrg();
@@ -183,6 +198,22 @@ it('narrows to one application and lists the applications on the right', functio
     $this->actingAs($this->vendor)->get(route('history.index', ['app' => $theirs->id]))->assertNotFound();
     $this->actingAs($this->vendor)->get(route('history.index', ['app' => (string) Str::ulid()]))->assertNotFound();
 });
+
+it('lists named applications before unnamed drafts', function () {
+    $draft = ProcurementCase::withoutGlobalScopes()->findOrFail(makeCase(['org_id' => $this->org->id, 'created_by' => $this->vendor->id, 'status' => S::DRAFT, 'reference_no' => null])->id);
+    historyAudit(AuditAction::CasePrinted, $this->case, $this->vendor, '2026-12-01 12:00:00');
+    historyAudit(AuditAction::CaseCreated, $draft, $this->vendor, '2026-12-02 12:00:00');
+
+    $apps = pageProps($this->actingAs($this->vendor)->get(route('history.index'))->assertOk())['applications'];
+    expect(array_column($apps, 'named'))->toBe([true, false])
+        ->and(array_column($apps, 'number'))->toBe([$this->case->reference_no, 'DRF-2026-001'])
+        ->and($apps[0]['status_tone'])->toBe(S::IN_REVIEW->vendorTone());
+});
+
+it('lights the tab an event type belongs to', function (string $show, string $tab) {
+    $props = pageProps($this->actingAs($this->vendor)->get(route('history.index', ['show' => $show]))->assertOk());
+    expect(collect($props['chips'])->firstWhere('active', true)['key'])->toBe($tab);
+})->with([['all', 'all'], ['documents', 'action'], ['queries', 'notification'], ['completed', 'completed']]);
 
 it('searches every word, with wildcards taken literally', function () {
     historyAudit(AuditAction::CasePrinted, $this->case, $this->vendor, '2026-12-01 12:00:00');
@@ -198,7 +229,7 @@ it('labels the vendor\'s retract, re-submit and withdraw from the status pair', 
         historyAudit(AuditAction::CaseTransitioned, $this->case, $this->vendor, "2026-12-01 12:0{$i}:00", ['from' => $from->value, 'to' => $to->value]);
     }
 
-    expect(array_column(historyRows($this->vendor), 'label'))->toBe(['Request Withdrawn', 'Request Re-submitted', 'Request Retracted']);
+    expect(array_column(historyRows($this->vendor), 'label'))->toBe(['Application Withdrawn', 'Application Re-submitted', 'Application Retracted']);
 });
 
 it('never shows another organisation\'s rows or a colleague\'s notifications', function () {
