@@ -71,14 +71,23 @@ final class RequestSections
         ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER => self::TEMPLATE_ORDER,
         // Kyle, 2026-11-30: Change of Price follows the same template.
         ProcurementTypeProfile::TENDER_VARIATION_PRICE => self::TEMPLATE_ORDER,
-        ProcurementTypeProfile::AD_HOC_NOT_AWARDED => self::NOT_AWARDED_ORDER,
+        ProcurementTypeProfile::AD_HOC_NOT_AWARDED => self::NO_AWARDS_ORDER,
+        // Kyle, 2026-12-16: Not Awarded with a ticked reason, and an Ad Hoc Price or Other Variation.
+        ProcurementTypeProfile::AD_HOC_EMERGENCY_NOT_AWARDED => self::NO_AWARDS_ORDER,
+        ProcurementTypeProfile::AD_HOC_UNABLE_NOT_AWARDED => self::NO_AWARDS_ORDER,
+        ProcurementTypeProfile::AD_HOC_EMERGENCY_UNABLE_NOT_AWARDED => self::NO_AWARDS_ORDER,
+        ProcurementTypeProfile::AD_HOC_VARIATION => self::NO_AWARDS_ORDER,
+        ProcurementTypeProfile::AD_HOC_VARIATION_FORMS[ProcurementTypeProfile::AD_HOC_EMERGENCY] => self::NO_AWARDS_ORDER,
+        ProcurementTypeProfile::AD_HOC_VARIATION_FORMS[ProcurementTypeProfile::AD_HOC_TENDER_UNABLE] => self::NO_AWARDS_ORDER,
+        ProcurementTypeProfile::AD_HOC_VARIATION_FORMS[ProcurementTypeProfile::AD_HOC_EMERGENCY_TENDER_UNABLE] => self::NO_AWARDS_ORDER,
     ];
 
     /**
      * Kyle, 2026-12-11: nothing was awarded, so Ad Hoc - Not Awarded has no
-     * Awarded Supplier and no orders. It is ORDER without those two.
+     * Awarded Supplier and no orders. It is ORDER without those two. Kyle,
+     * 2026-12-16: an Ad Hoc Price Variation or Other Variation has neither too.
      */
-    private const NOT_AWARDED_ORDER = [
+    private const NO_AWARDS_ORDER = [
         'request_type', 'item_tender', 'variation_details', 'stock', 'quotation_comparison',
         'variation_requested', 'variation_assessment', 'variation_recommendation', 'approval_sought',
         'additional_notes', 'documents',
@@ -104,8 +113,17 @@ final class RequestSections
         ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER => self::TEMPLATE_HIDDEN,
         ProcurementTypeProfile::TENDER_VARIATION_PRICE => self::TEMPLATE_HIDDEN,
         // Kyle, 2026-12-11: the hidden orders section's two notes.
-        ProcurementTypeProfile::AD_HOC_NOT_AWARDED => ['tender_issue_explanation', 'outstanding_order_note'],
+        ProcurementTypeProfile::AD_HOC_NOT_AWARDED => self::NO_AWARDS_HIDDEN,
+        ProcurementTypeProfile::AD_HOC_EMERGENCY_NOT_AWARDED => self::NO_AWARDS_HIDDEN,
+        ProcurementTypeProfile::AD_HOC_UNABLE_NOT_AWARDED => self::NO_AWARDS_HIDDEN,
+        ProcurementTypeProfile::AD_HOC_EMERGENCY_UNABLE_NOT_AWARDED => self::NO_AWARDS_HIDDEN,
+        ProcurementTypeProfile::AD_HOC_VARIATION => self::NO_AWARDS_HIDDEN,
+        ProcurementTypeProfile::AD_HOC_VARIATION_FORMS[ProcurementTypeProfile::AD_HOC_EMERGENCY] => self::NO_AWARDS_HIDDEN,
+        ProcurementTypeProfile::AD_HOC_VARIATION_FORMS[ProcurementTypeProfile::AD_HOC_TENDER_UNABLE] => self::NO_AWARDS_HIDDEN,
+        ProcurementTypeProfile::AD_HOC_VARIATION_FORMS[ProcurementTypeProfile::AD_HOC_EMERGENCY_TENDER_UNABLE] => self::NO_AWARDS_HIDDEN,
     ];
+
+    private const NO_AWARDS_HIDDEN = ['tender_issue_explanation', 'outstanding_order_note'];
 
     private const TEMPLATE_HIDDEN = [
         // Kyle, 2026-11-30 (the PDF letter): Clinical Importance, the award's Country of
@@ -186,6 +204,14 @@ final class RequestSections
         // Kyle, 2026-12-14: both reasons ticked: what each asks for, so as Tender Unable to Supply (the stricter).
         ProcurementTypeProfile::AD_HOC_EMERGENCY_TENDER_UNABLE => ['contract_reference' => true, 'awarded_supplier' => true, 'stock' => true, 'quotations' => true],
         ProcurementTypeProfile::AD_HOC_NOT_AWARDED => ['contract_reference' => false, 'awarded_supplier' => false, 'stock' => true, 'quotations' => true],
+        // Kyle, 2026-12-16: without awards; the contract reference is still asked for where Tender Unable to Supply is ticked.
+        ProcurementTypeProfile::AD_HOC_EMERGENCY_NOT_AWARDED => ['contract_reference' => false, 'awarded_supplier' => false, 'stock' => true, 'quotations' => true],
+        ProcurementTypeProfile::AD_HOC_UNABLE_NOT_AWARDED => ['contract_reference' => true, 'awarded_supplier' => false, 'stock' => true, 'quotations' => true],
+        ProcurementTypeProfile::AD_HOC_EMERGENCY_UNABLE_NOT_AWARDED => ['contract_reference' => true, 'awarded_supplier' => false, 'stock' => true, 'quotations' => true],
+        ProcurementTypeProfile::AD_HOC_VARIATION => ['contract_reference' => false, 'awarded_supplier' => false, 'stock' => true, 'quotations' => true],
+        ProcurementTypeProfile::AD_HOC_VARIATION_FORMS[ProcurementTypeProfile::AD_HOC_EMERGENCY] => ['contract_reference' => false, 'awarded_supplier' => false, 'stock' => true, 'quotations' => true],
+        ProcurementTypeProfile::AD_HOC_VARIATION_FORMS[ProcurementTypeProfile::AD_HOC_TENDER_UNABLE] => ['contract_reference' => true, 'awarded_supplier' => false, 'stock' => true, 'quotations' => true],
+        ProcurementTypeProfile::AD_HOC_VARIATION_FORMS[ProcurementTypeProfile::AD_HOC_EMERGENCY_TENDER_UNABLE] => ['contract_reference' => true, 'awarded_supplier' => false, 'stock' => true, 'quotations' => true],
         ProcurementTypeProfile::TENDER_EXCESS => ['contract_reference' => true, 'awarded_supplier' => true, 'stock' => true, 'quotations' => true],
         ProcurementTypeProfile::TENDER_VARIATION => ['contract_reference' => true, 'awarded_supplier' => true, 'stock' => false, 'quotations' => false],
         // Kyle, 2026-11-30: the template asks for the stock (Qty on Hand and Average Monthly Consumption).
@@ -282,12 +308,21 @@ final class RequestSections
     /** V2-5: the previous-request question (every type) must be answered to submit. */
     public const PREVIOUS_REQUEST_NEEDED = 'Answer whether a request was previously made in this tender cycle.';
 
-    private const VARIATION_KIND_REQUIRED = [ProcurementTypeProfile::TENDER_VARIATION, ...ProcurementTypeProfile::TEMPLATE_VARIATIONS];
+    private const VARIATION_KIND_REQUIRED = [
+        ProcurementTypeProfile::TENDER_VARIATION, ...ProcurementTypeProfile::TEMPLATE_VARIATIONS, ProcurementTypeProfile::AD_HOC_VARIATION,
+    ];
 
-    /** Kyle, 2026-12-15: the Ad Hoc types offer Price Variation and Other Variation; it is recorded and opens no other section. */
+    /**
+     * Kyle, 2026-12-15: the Ad Hoc types offer Price Variation and Other Variation; it is recorded and opens no
+     * other section. Kyle, 2026-12-16: one choice with Not Awarded, so never on a Not Awarded type; chosen, it
+     * leaves out Awarded Supplier and the orders (formCode).
+     */
     private const VARIATION_KIND_OPTIONAL = [
         ProcurementTypeProfile::AD_HOC_EMERGENCY, ProcurementTypeProfile::AD_HOC_TENDER_UNABLE,
-        ProcurementTypeProfile::AD_HOC_EMERGENCY_TENDER_UNABLE, ProcurementTypeProfile::AD_HOC_NOT_AWARDED,
+        ProcurementTypeProfile::AD_HOC_EMERGENCY_TENDER_UNABLE,
+        ProcurementTypeProfile::AD_HOC_VARIATION_FORMS[ProcurementTypeProfile::AD_HOC_EMERGENCY],
+        ProcurementTypeProfile::AD_HOC_VARIATION_FORMS[ProcurementTypeProfile::AD_HOC_TENDER_UNABLE],
+        ProcurementTypeProfile::AD_HOC_VARIATION_FORMS[ProcurementTypeProfile::AD_HOC_EMERGENCY_TENDER_UNABLE],
     ];
 
     /** Kyle, 2026-11-29: a Tender Variation names what changes. */
@@ -470,13 +505,15 @@ final class RequestSections
      * Kyle, 2026-11-30: the code the section rules read. A Tender Variation of
      * Change of Manufacturer/Country of Origin has its own layout; every other
      * type and kind (Change of Price, no kind yet) is its plain type code.
+     * Kyle, 2026-12-16: a ticked Ad Hoc type with a variation kind has its own
+     * too (no Awarded Supplier, no orders).
      */
     public static function formCode(string $code, VariationKind|string|null $variationKind): string
     {
         $kind = $variationKind instanceof VariationKind ? $variationKind->value : $variationKind;
 
         if ($code !== ProcurementTypeProfile::TENDER_VARIATION) {
-            return $code;
+            return $kind === null ? $code : (ProcurementTypeProfile::AD_HOC_VARIATION_FORMS[$code] ?? $code);
         }
 
         return match ($kind) {
@@ -644,7 +681,8 @@ final class RequestSections
      * Approved by MoH rows on record whatever the answer: until 2026-11-30 they
      * showed on every Tender Variation, so cases answered No (or never) may have them.
      * Kyle, 2026-12-11: the same for the awards and orders of a Not Awarded case
-     * submitted before those two sections left its form.
+     * submitted before those two sections left its form (2026-12-16: an Ad Hoc
+     * variation too).
      */
     public static function shownOnRecord(string $code, string $section, ?bool $previousRequest, bool $draft, bool $hasRows): bool
     {

@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Requests;
 
+use App\Enums\VariationKind;
 use App\Models\CasePurchaseOrder;
 use App\Models\CaseQuotation;
 use App\Models\CaseStockExpiry;
@@ -67,7 +68,8 @@ final class RequestFormView
                 RequestSections::caseFormCode($case),
                 $case->previous_request_in_cycle,
             ),
-            'layouts' => self::layouts($case),
+            'layouts' => self::layouts(),
+            'layout_codes' => self::layoutCodes(),
         ];
     }
 
@@ -75,31 +77,35 @@ final class RequestFormView
      * Kyle, 2026-12-09: the sections each request type would show, so the form
      * can switch them the moment a type is chosen and save in the background.
      * Nothing new is decided here: every list is RequestSections::visible for
-     * that type (with the case's variation kind), its documents rule and the
-     * previous-request answer, exactly as the form shows after the save. Keyed
-     * by type code (NOT_SELECTED, and '' for the Ad Hoc card with no reason yet,
-     * which saves as NOT_SELECTED), then "yes" (the previous-request answer is
+     * that type, its documents rule and the previous-request answer, exactly
+     * as the form shows after the save. Keyed by type code (NOT_SELECTED, and
+     * '' for the Ad Hoc card with no reason yet, which saves as NOT_SELECTED)
+     * and, Kyle, 2026-12-16, by the form code a variation kind gives a type
+     * (layoutCodes), so the kind switches them at once too; then "yes" (the previous-request answer is
      * Yes) or "other" (No or not answered).
      *
      * @return array<string, array{yes: array<string, mixed>, other: array<string, mixed>}>
      */
-    public static function layouts(ProcurementCase $case): array
+    public static function layouts(): array
     {
-        $kind = $case->requisition?->variation_kind;
         $none = ProcurementTypeProfile::NOT_SELECTED;
         $ids = ProcurementType::whereIn('code', [$none, ...ProcurementTypeProfile::REQUEST_TYPES])->pluck('id', 'code');
         $needsDocuments = ProcurementTypeDocument::whereIn('procurement_type_id', $ids->values())
             ->where('is_required', true)->distinct()->pluck('procurement_type_id')->all();
 
+        $types = ['' => $none, $none => $none, ...array_combine(ProcurementTypeProfile::REQUEST_TYPES, ProcurementTypeProfile::REQUEST_TYPES)];
+        foreach (self::layoutCodes() as $type => $codes) {
+            $types += array_fill_keys($codes, $type);
+        }
+
         $layouts = [];
-        foreach (['', $none, ...ProcurementTypeProfile::REQUEST_TYPES] as $type) {
-            $saved = $type === '' ? $none : $type;
-            $code = RequestSections::formCode($saved, $kind);
-            $documents = in_array($ids->get($saved), $needsDocuments, true);
+        foreach ($types as $key => $type) {
+            $code = $key === '' ? $none : $key;
+            $documents = in_array($ids->get($type), $needsDocuments, true);
             $required = RequestSections::requiredFields($code);
 
             foreach (['yes' => true, 'other' => null] as $answer => $previous) {
-                $layouts[$type][$answer] = [
+                $layouts[$key][$answer] = [
                     'sections' => array_map(fn (array $section) => [
                         ...$section,
                         'required' => $required[$section['key']],
@@ -110,6 +116,27 @@ final class RequestFormView
         }
 
         return $layouts;
+    }
+
+    /**
+     * Kyle, 2026-12-16: the layout of a type with a variation kind chosen, where it differs from the type's own
+     * (RequestSections::formCode): type => kind => key of layouts().
+     *
+     * @return array<string, array<string, string>>
+     */
+    public static function layoutCodes(): array
+    {
+        $codes = [];
+        foreach (ProcurementTypeProfile::REQUEST_TYPES as $type) {
+            foreach (VariationKind::cases() as $kind) {
+                $code = RequestSections::formCode($type, $kind);
+                if ($code !== $type) {
+                    $codes[$type][$kind->value] = $code;
+                }
+            }
+        }
+
+        return $codes;
     }
 
     /**

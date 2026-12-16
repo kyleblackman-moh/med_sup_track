@@ -48,6 +48,12 @@ const V2_REQUIRES = [
     'AD_HOC_EMERGENCY' => ['contract' => false, 'awards' => false, 'stock' => true, 'quotes' => true, 'bids' => true, 'variation' => false],
     'AD_HOC_TENDER_UNABLE' => ['contract' => true, 'awards' => true, 'stock' => true, 'quotes' => true, 'bids' => true, 'variation' => false],
     'AD_HOC_NOT_AWARDED' => ['contract' => false, 'awards' => false, 'stock' => true, 'quotes' => true, 'bids' => true, 'variation' => false],
+    'AD_HOC_EMERGENCY_TENDER_UNABLE' => ['contract' => true, 'awards' => true, 'stock' => true, 'quotes' => true, 'bids' => true, 'variation' => false],
+    // Kyle, 2026-12-16
+    'AD_HOC_EMERGENCY_NOT_AWARDED' => ['contract' => false, 'awards' => false, 'stock' => true, 'quotes' => true, 'bids' => true, 'variation' => false],
+    'AD_HOC_UNABLE_NOT_AWARDED' => ['contract' => true, 'awards' => false, 'stock' => true, 'quotes' => true, 'bids' => true, 'variation' => false],
+    'AD_HOC_EMERGENCY_UNABLE_NOT_AWARDED' => ['contract' => true, 'awards' => false, 'stock' => true, 'quotes' => true, 'bids' => true, 'variation' => false],
+    'AD_HOC_VARIATION' => ['contract' => false, 'awards' => false, 'stock' => true, 'quotes' => true, 'bids' => true, 'variation' => false],
     'TENDER_EXCESS' => ['contract' => true, 'awards' => true, 'stock' => true, 'quotes' => true, 'bids' => false, 'variation' => false],
     'TENDER_VARIATION' => ['contract' => true, 'awards' => true, 'stock' => false, 'quotes' => false, 'bids' => false, 'variation' => true],
     // Kyle, 2026-11-29: interim, as Ad Hoc - Emergency.
@@ -68,6 +74,9 @@ function v2Draft(string $code, ?Closure $mutate = null, bool $variation = true, 
         $payload['previous_request_in_cycle'] = true;
         $payload['variation_rows'] = [variationEntry()];
         $payload['requisition']['variation_kind'] = 'PRICE'; // Kyle, 2026-11-29
+    }
+    if ($code === 'AD_HOC_VARIATION') {
+        $payload['requisition']['variation_kind'] = 'PRICE'; // Kyle, 2026-12-16
     }
     saveDraft($case, $vendor, $mutate ? $mutate($payload) : $payload);
 
@@ -106,7 +115,7 @@ it('shows Subsequently Approved by MoH for a Yes only, and Approved Tender Exces
     // Kyle, 2026-11-30: Subsequently Approved by MoH shows on a Yes only, on every type.
     // Kyle, 2026-12-11: Not Awarded has no Awarded Supplier and no orders, whatever the answer.
     $variation = $answer === true;
-    $awarded = $code !== 'AD_HOC_NOT_AWARDED';
+    $awarded = ! in_array($code, ProcurementTypeProfile::WITHOUT_AWARDS, true);
     $previousOrders = $awarded && ($answer === true || $code === 'TENDER_EXCESS');
     $expected = array_values(array_filter([
         'request_type', 'item_tender', $variation ? 'variation_details' : null, $awarded ? 'awarded_supplier' : null,
@@ -133,8 +142,8 @@ it('marks a section optional exactly when the type requires nothing in it', func
     expect($optional['request_type'])->toBeFalse()
         ->and($optional['item_tender'])->toBeFalse()
         // Kyle, 2026-12-11: neither section is on Not Awarded.
-        ->and($optional['awarded_supplier'] ?? null)->toBe($code === 'AD_HOC_NOT_AWARDED' ? null : ! $r['awards'])
-        ->and($optional['existing_arrangement'] ?? null)->toBe($code === 'AD_HOC_NOT_AWARDED' ? null : true) // always optional
+        ->and($optional['awarded_supplier'] ?? null)->toBe(in_array($code, ProcurementTypeProfile::WITHOUT_AWARDS, true) ? null : ! $r['awards'])
+        ->and($optional['existing_arrangement'] ?? null)->toBe(in_array($code, ProcurementTypeProfile::WITHOUT_AWARDS, true) ? null : true) // always optional
         ->and($optional['stock'])->toBe(! $r['stock'])
         ->and($optional['quotation_comparison'])->toBe(! $r['quotes'])
         // Kyle, 2026-11-30: unanswered, it is hidden on every type; a Yes shows it, required.
@@ -156,8 +165,8 @@ it('sends the visible sections, in order, with anchors and issues to the form', 
         ->toContain('requisition.tender_cycle_start', 'requisition.tender_cycle_end', 'previous_request_in_cycle')
         ->and($byKey['item_tender']['complete'])->toBeFalse()
         // Optional and empty: optional, never complete. Kyle, 2026-12-11: not on Not Awarded.
-        ->and($byKey['existing_arrangement']['complete'] ?? null)->toBe($code === 'AD_HOC_NOT_AWARDED' ? null : false)
-        ->and($byKey['existing_arrangement']['state'] ?? null)->toBe($code === 'AD_HOC_NOT_AWARDED' ? null : 'optional');
+        ->and($byKey['existing_arrangement']['complete'] ?? null)->toBe(in_array($code, ProcurementTypeProfile::WITHOUT_AWARDS, true) ? null : false)
+        ->and($byKey['existing_arrangement']['state'] ?? null)->toBe(in_array($code, ProcurementTypeProfile::WITHOUT_AWARDS, true) ? null : 'optional');
 
     // Kyle, 2026-11-30: unanswered, Subsequently Approved by MoH is hidden on every type.
     expect($byKey->has('variation_details'))->toBeFalse();
@@ -253,7 +262,7 @@ it('needs every saved row complete, whatever the type', function (string $code, 
     }
 
     // Kyle, 2026-12-11: Not Awarded has no awards or orders, so their rows are not checked.
-    if ($code === 'AD_HOC_NOT_AWARDED') {
+    if (in_array($code, ProcurementTypeProfile::WITHOUT_AWARDS, true)) {
         $keys = array_values(array_filter($keys, fn (string $key) => ! str_starts_with($key, 'tender_awards') && ! str_starts_with($key, 'purchase_orders')));
     }
 
@@ -483,6 +492,26 @@ const SECTION_STATES_WHEN_EMPTY = [
         'request_type' => 'incomplete', 'item_tender' => 'incomplete', // Kyle, 2026-12-11: no awards, no orders
         'stock' => 'incomplete', 'quotation_comparison' => 'incomplete', 'additional_notes' => 'optional', 'documents' => 'incomplete',
     ],
+    'AD_HOC_EMERGENCY_TENDER_UNABLE' => [
+        'request_type' => 'incomplete', 'item_tender' => 'incomplete', 'awarded_supplier' => 'incomplete',
+        'existing_arrangement' => 'optional', 'stock' => 'incomplete', 'quotation_comparison' => 'incomplete', 'additional_notes' => 'optional', 'documents' => 'incomplete',
+    ],
+    'AD_HOC_EMERGENCY_NOT_AWARDED' => [
+        'request_type' => 'incomplete', 'item_tender' => 'incomplete',
+        'stock' => 'incomplete', 'quotation_comparison' => 'incomplete', 'additional_notes' => 'optional', 'documents' => 'incomplete',
+    ],
+    'AD_HOC_UNABLE_NOT_AWARDED' => [
+        'request_type' => 'incomplete', 'item_tender' => 'incomplete',
+        'stock' => 'incomplete', 'quotation_comparison' => 'incomplete', 'additional_notes' => 'optional', 'documents' => 'incomplete',
+    ],
+    'AD_HOC_EMERGENCY_UNABLE_NOT_AWARDED' => [
+        'request_type' => 'incomplete', 'item_tender' => 'incomplete',
+        'stock' => 'incomplete', 'quotation_comparison' => 'incomplete', 'additional_notes' => 'optional', 'documents' => 'incomplete',
+    ],
+    'AD_HOC_VARIATION' => [
+        'request_type' => 'incomplete', 'item_tender' => 'incomplete',
+        'stock' => 'incomplete', 'quotation_comparison' => 'incomplete', 'additional_notes' => 'optional', 'documents' => 'incomplete',
+    ],
     'TENDER_EXCESS' => [
         'request_type' => 'incomplete', 'item_tender' => 'incomplete', 'awarded_supplier' => 'incomplete',
         'existing_arrangement' => 'optional', 'stock' => 'incomplete', 'quotation_comparison' => 'incomplete', 'additional_notes' => 'optional', 'documents' => 'optional',
@@ -546,13 +575,13 @@ it('requires a Tender Variation to name what changes, offers it on Ad Hoc and hi
     $keys = v2Keys(v2Report($case->fresh()));
     $required = RequestSections::requiredFields($code)['request_type'];
 
-    if ($code === 'TENDER_VARIATION') {
+    if (in_array($code, ['TENDER_VARIATION', 'AD_HOC_VARIATION'], true)) {
         expect($keys)->toContain('requisition.variation_kind')
             ->and($required['variation_kind'])->toBeTrue();
 
         saveDraft($case, $vendor, ['requisition' => ['variation_kind' => 'MANUFACTURER_ORIGIN']]);
         expect(v2Keys(v2Report($case->fresh())))->not->toContain('requisition.variation_kind');
-    } elseif (str_starts_with($code, 'AD_HOC')) { // Kyle, 2026-12-15
+    } elseif (str_starts_with($code, 'AD_HOC') && ! in_array($code, ProcurementTypeProfile::WITHOUT_AWARDS, true)) { // Kyle, 2026-12-15; not on Not Awarded, 2026-12-16
         expect($keys)->not->toContain('requisition.variation_kind')
             ->and($required['variation_kind'])->toBeFalse();
     } else {

@@ -1,6 +1,6 @@
 import { TYPE_ICONS as ICONS } from '@/components/requests/type-icons';
 import { CheckOption, RadioOption, RadioStack } from '@/components/ui/radio-group';
-import { type RequestTypeOption } from '@/types/requests';
+import { type OptionList, type RequestTypeOption } from '@/types/requests';
 import { CircleAlert, type LucideIcon, ShoppingCart } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
@@ -14,24 +14,30 @@ import { type ReactNode, useState } from 'react';
 // (Variation Requested) opens underneath the same way. The options, their
 // order and their group come from the server (type_options); no type code is
 // known or checked here.
-// Kyle, 2026-12-14: Emergency and Tender Unable to Supply are checkboxes, so both can apply. The server
-// sends the combined type with the reasons it `combines`; it is never a card of its own. Ticking both
-// saves the combined type. A reason that combines with nothing (Not Awarded) stays a radio: choosing it
-// clears the ticks, and ticking a box replaces it. Every change goes through the page's changeType, an
-// Inertia request in the background (no page reload).
+// Kyle, 2026-12-16: under a group card the choices are two lines, as the server's `pick` says. Line 1 is
+// checkboxes (Emergency, Tender Unable to Supply): either, both or neither. Line 2 is one set of radios: Not
+// Awarded, then the variation kinds (Price Variation, Other Variation). The lines work together, and at least
+// one choice is needed. The server sends a type for every combination, with the reasons it `combines`; the
+// variation kind is saved beside the type. Every change goes through the page's changeType, an Inertia request
+// in the background (no page reload).
 
 interface TypeCardsProps {
     /** The draft's current type code. */
     value: string;
     options: RequestTypeOption[];
-    /** A type code, or '' to clear the type (a group card chosen before one of its types). */
-    onChange: (code: string) => void;
+    /**
+     * A type code, or '' to clear the type (a group card chosen before one of its types). `kind` is the
+     * variation kind saved with it ('' for none); left out, the saved kind stays as it is.
+     */
+    onChange: (code: string, kind?: string) => void;
     disabled: boolean;
     error?: string;
     /** Shown after a change that hid a section. */
     showHiddenNote: boolean;
-    /** Kyle, 2026-12-07: a follow-up question for the chosen type (Variation Requested), shown under the cards. Kyle, 2026-12-15: under the Ad Hoc reasons too. */
+    /** Kyle, 2026-12-07: a follow-up question for the chosen type (Variation Requested), shown under the cards. */
     followUp?: ReactNode;
+    /** Kyle, 2026-12-16: the variation kinds offered beside Not Awarded, the draft's current one, and the radios' id and error. */
+    variation: { id: string; options: OptionList; value: string; error?: ReactNode; describedBy?: string };
 }
 
 const ID = 'request-type';
@@ -53,15 +59,6 @@ function memberLabel(option: RequestTypeOption): string {
     const prefix = `${option.group} - `;
 
     return option.label.startsWith(prefix) ? option.label.slice(prefix.length) : option.label;
-}
-
-/** "Tick both Emergency and Tender Unable to Supply if both apply. Not Awarded is chosen on its own." */
-function combineHint(members: RequestTypeOption[], combinable: Set<string>): string {
-    const together = members.filter((option) => combinable.has(option.code)).map(memberLabel);
-    const alone = members.filter((option) => !combinable.has(option.code)).map(memberLabel);
-    const both = `Tick both ${together.slice(0, -1).join(', ')} and ${together[together.length - 1]} if both apply.`;
-
-    return alone.length > 0 ? `${both} ${alone.join(' and ')} is chosen on its own.` : both;
 }
 
 /** onShade: on a shaded row (Emergency, Tender Unable to Supply) the square is white so it still stands out. */
@@ -86,18 +83,20 @@ function iconSquare(Icon: LucideIcon | undefined, size: 'md' | 'sm', onShade = f
     );
 }
 
-/** The combined type for exactly these ticked reasons, if there is one. */
-function combinedFor(options: RequestTypeOption[], ticked: string[]): RequestTypeOption | undefined {
-    return options.find((option) => option.combines.length === ticked.length && option.combines.every((code) => ticked.includes(code)));
+/** The type for exactly these reasons: the one reason's own, else the combined type; undefined when there is none. */
+function typeFor(options: RequestTypeOption[], reasons: string[]): string | undefined {
+    if (reasons.length === 1) {
+        return reasons[0];
+    }
+
+    return options.find((option) => option.combines.length === reasons.length && option.combines.every((code) => reasons.includes(code)))?.code;
 }
 
-export function TypeCards({ value, options, onChange, disabled, error, showHiddenNote, followUp }: TypeCardsProps) {
-    // The reasons that can be ticked together (any combined type's), and the combined types themselves.
-    const combinable = new Set(options.flatMap((option) => option.combines));
+export function TypeCards({ value, options, onChange, disabled, error, showHiddenNote, followUp, variation }: TypeCardsProps) {
     const choices: MainChoice[] = [];
     for (const option of options) {
-        if (option.combines.length > 0) {
-            continue; // shown as its reasons ticked, never as a card
+        if (option.combines.length > 0 || option.pick === 'variation') {
+            continue; // shown as its reasons or its variation kind chosen, never as a card
         }
         if (option.group === null) {
             choices.push({ key: option.code, label: option.label, Icon: option.icon ? ICONS[option.icon] : undefined, members: [] });
@@ -115,11 +114,19 @@ export function TypeCards({ value, options, onChange, disabled, error, showHidde
     // A group card chosen before one of its types (nothing is saved until a type is chosen).
     const [openGroup, setOpenGroup] = useState<string | null>(null);
     const current = options.find((option) => option.code === value);
-    // The ticked reasons: a combined type's reasons, else the saved type.
-    const ticked = current === undefined ? [] : current.combines.length > 0 ? current.combines : [current.code];
     const savedKey = current ? (current.group === null ? current.code : `group-${current.group}`) : null;
     const selectedKey = openGroup ?? savedKey;
     const selected = choices.find((choice) => choice.key === selectedKey);
+
+    // The two lines under a group card, read from the saved type and its variation kind.
+    const checks = selected?.members.filter((option) => option.pick === 'check') ?? [];
+    const radios = selected?.members.filter((option) => option.pick !== 'check') ?? [];
+    const variationType = options.find((option) => option.pick === 'variation' && option.group === selected?.label)?.code;
+    const reasons = openGroup !== null || current === undefined ? [] : current.combines.length > 0 ? current.combines : [current.code];
+    const ticked = checks.map((option) => option.code).filter((code) => reasons.includes(code));
+    const reasonRadio = radios.find((option) => reasons.includes(option.code))?.code;
+    // Not Awarded and a variation kind are one choice: a kind left on a Not Awarded draft does not count.
+    const second = reasonRadio ?? (openGroup === null && current?.group === selected?.label ? variation.value : '');
 
     // A draft whose type is not one of the options has not chosen one yet.
     const unselected = current === undefined;
@@ -141,8 +148,8 @@ export function TypeCards({ value, options, onChange, disabled, error, showHidde
                 return;
             }
             setOpenGroup(key);
-            if (current !== undefined) {
-                onChange('');
+            if (current !== undefined || variation.value !== '') {
+                onChange('', '');
             }
 
             return;
@@ -151,30 +158,21 @@ export function TypeCards({ value, options, onChange, disabled, error, showHidde
         onChange(choice.key);
     };
 
-    const chooseMember = (code: string) => {
-        setOpenGroup(null);
-        onChange(code);
+    // Kyle, 2026-12-16: both lines together give the type; a variation kind is saved beside it. With nothing
+    // chosen the group stays open and the type is cleared, as a group card chosen before a reason.
+    const choose = (ticks: string[], line2: string) => {
+        const isReason = radios.some((option) => option.code === line2);
+        const wanted = isReason ? [...ticks, line2] : ticks;
+        const code = (wanted.length > 0 ? typeFor(options, wanted) : line2 !== '' ? variationType : undefined) ?? '';
+        setOpenGroup(code === '' ? selectedKey : null);
+        onChange(code, isReason || code === '' ? '' : line2);
     };
 
-    // A reason ticked or unticked. Only the reasons that combine stay ticked together: ticking one
-    // replaces a radio reason (Not Awarded). If the server sends no combined type for the ticked pair
-    // (not migrated yet), the box just ticked replaces the other, so a click always does something.
-    const toggleMember = (code: string, checked: boolean) => {
-        const kept = ticked.filter((c) => c !== code && combinable.has(c));
-        const wanted = checked ? [...kept, code] : kept;
-        const next = wanted.length > 1 && combinedFor(options, wanted) === undefined ? [code] : wanted;
-        if (next.length === 0) {
-            // Nothing ticked: the group stays open and the type is cleared, as a group card chosen before a reason.
-            setOpenGroup(selectedKey);
-            onChange('');
-
-            return;
-        }
-        const nextCode = next.length === 1 ? next[0] : combinedFor(options, next)?.code;
-        if (nextCode !== undefined) {
-            chooseMember(nextCode);
-        }
-    };
+    const toggle = (code: string, checked: boolean) =>
+        choose(
+            checks.map((option) => option.code).filter((c) => (c === code ? checked : ticked.includes(c))),
+            second,
+        );
 
     // The follow-up belongs to the saved type: hidden while a group card waits for its type.
     const showFollowUp = followUp && openGroup === null && selected;
@@ -209,59 +207,64 @@ export function TypeCards({ value, options, onChange, disabled, error, showHidde
             </RadioStack>
 
             {selected && selected.members.length > 0 && (
-                <fieldset className="fieldset border-primary/30 min-w-0 gap-2 border-l-2 py-0 pl-4">
+                <fieldset className="fieldset border-primary/30 min-w-0 gap-3 border-l-2 py-0 pl-4">
                     <legend className="fieldset-legend pt-0 text-sm capitalize">{selected.label} Reason</legend>
-                    {openGroup !== null && <p className="text-base-content/70 text-sm">Choose the reason for the {selected.label} request.</p>}
-                    {selected.members.some((option) => combinable.has(option.code)) ? (
-                        <>
-                            <p id={`${ID}-combine`} className="text-base-content/70 text-sm">
-                                {combineHint(selected.members, combinable)}
-                            </p>
-                            <RadioStack className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
-                                {selected.members.map((option) =>
-                                    combinable.has(option.code) ? (
-                                        <CheckOption
-                                            key={option.code}
-                                            id={`${ID}-${option.code}`}
-                                            value={option.code}
-                                            checked={ticked.includes(option.code)}
-                                            onChange={toggleMember}
-                                            describedBy={`${ID}-combine`}
-                                            label={<span className="capitalize">{memberLabel(option)}</span>}
-                                            icon={iconSquare(option.icon ? ICONS[option.icon] : undefined, 'sm', true)}
-                                        />
-                                    ) : (
-                                        <RadioOption
-                                            key={option.code}
-                                            id={`${ID}-${option.code}`}
-                                            name={ID}
-                                            value={option.code}
-                                            checked={value === option.code}
-                                            onChange={chooseMember}
-                                            label={<span className="capitalize">{memberLabel(option)}</span>}
-                                            icon={iconSquare(option.icon ? ICONS[option.icon] : undefined, 'sm')}
-                                        />
-                                    ),
-                                )}
-                            </RadioStack>
-                        </>
-                    ) : (
-                        <RadioStack className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
-                            {selected.members.map((option) => (
+                    <p id={`${ID}-combine`} className="text-base-content/70 text-sm">
+                        Tick all that apply, then choose one from the second line if it applies. At least one choice is needed.
+                    </p>
+                    {checks.length > 0 && (
+                        <RadioStack className="grid grid-cols-1 sm:grid-cols-2">
+                            {checks.map((option) => (
+                                <CheckOption
+                                    key={option.code}
+                                    id={`${ID}-${option.code}`}
+                                    value={option.code}
+                                    checked={ticked.includes(option.code)}
+                                    onChange={toggle}
+                                    describedBy={`${ID}-combine`}
+                                    label={<span className="capitalize">{memberLabel(option)}</span>}
+                                    icon={iconSquare(option.icon ? ICONS[option.icon] : undefined, 'sm', true)}
+                                />
+                            ))}
+                        </RadioStack>
+                    )}
+                    <fieldset id={variation.id} className="grid min-w-0 gap-2 outline-none" aria-describedby={variation.describedBy} tabIndex={-1}>
+                        <legend className="sr-only">Not Awarded or Variation</legend>
+                        <RadioStack className="grid grid-cols-1 sm:grid-cols-3">
+                            {radios.map((option) => (
                                 <RadioOption
                                     key={option.code}
                                     id={`${ID}-${option.code}`}
                                     name={ID}
                                     value={option.code}
-                                    checked={value === option.code}
-                                    onChange={chooseMember}
+                                    checked={second === option.code}
+                                    onChange={(code) => choose(ticked, code)}
                                     label={<span className="capitalize">{memberLabel(option)}</span>}
-                                    required
-                                    icon={iconSquare(option.icon ? ICONS[option.icon] : undefined, 'sm')}
+                                />
+                            ))}
+                            {variation.options.map((option) => (
+                                <RadioOption
+                                    key={option.value}
+                                    id={`${ID}-${option.value}`}
+                                    name={ID}
+                                    value={option.value}
+                                    checked={second === option.value}
+                                    onChange={(kind) => choose(ticked, kind)}
+                                    label={<span className="capitalize">{option.label}</span>}
                                 />
                             ))}
                         </RadioStack>
-                    )}
+                        {variation.error}
+                        {second !== '' && (
+                            <button
+                                type="button"
+                                className="btn btn-ghost btn-sm justify-self-start capitalize max-md:h-11"
+                                onClick={() => choose(ticked, '')}
+                            >
+                                Clear Choice
+                            </button>
+                        )}
+                    </fieldset>
                 </fieldset>
             )}
 

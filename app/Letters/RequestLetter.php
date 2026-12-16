@@ -90,6 +90,10 @@ final class RequestLetter
         Types::AD_HOC_TENDER_UNABLE => self::AD_HOC,
         Types::AD_HOC_EMERGENCY_TENDER_UNABLE => self::AD_HOC,
         Types::AD_HOC_NOT_AWARDED => self::AD_HOC,
+        Types::AD_HOC_EMERGENCY_NOT_AWARDED => self::AD_HOC, // Kyle, 2026-12-16, and the next three
+        Types::AD_HOC_UNABLE_NOT_AWARDED => self::AD_HOC,
+        Types::AD_HOC_EMERGENCY_UNABLE_NOT_AWARDED => self::AD_HOC,
+        Types::AD_HOC_VARIATION => self::AD_HOC,
         Types::SPECIAL_REQUEST => self::AD_HOC, // Kyle, 2026-11-29: the Ad Hoc template until the CMO's office gives one
         Types::AD_HOC => self::AD_HOC,
     ];

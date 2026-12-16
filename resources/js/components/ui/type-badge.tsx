@@ -13,6 +13,11 @@ export const TYPE_CLASSES: Record<string, string> = {
     'tender-unable': 'bg-type-tender-unable border-type-tender-unable text-type-content',
     'emergency-tender-unable': 'bg-type-emergency-tender-unable border-type-emergency-tender-unable text-type-content', // Kyle, 2026-12-14
     'not-awarded': 'bg-type-not-awarded border-type-not-awarded text-type-content',
+    // Kyle, 2026-12-16
+    'emergency-not-awarded': 'bg-type-emergency-not-awarded border-type-emergency-not-awarded text-type-content',
+    'unable-not-awarded': 'bg-type-unable-not-awarded border-type-unable-not-awarded text-type-content',
+    'emergency-unable-not-awarded': 'bg-type-emergency-unable-not-awarded border-type-emergency-unable-not-awarded text-type-content',
+    'ad-hoc-variation': 'bg-type-ad-hoc-variation border-type-ad-hoc-variation text-type-content',
     variation: 'bg-type-variation border-type-variation text-type-content',
     excess: 'bg-type-excess border-type-excess text-type-content',
     special: 'bg-type-special border-type-special text-type-content',

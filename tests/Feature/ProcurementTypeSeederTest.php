@@ -21,14 +21,20 @@ const EXPECTED_TYPES = [
     // code => [name, category, is_active, sort_order]
     'AD_HOC_EMERGENCY' => ['Ad Hoc - Emergency', 'AD_HOC', true, 10],
     'AD_HOC_TENDER_UNABLE' => ['Ad Hoc - Tender Unable to Supply', 'AD_HOC', true, 20],
-    'AD_HOC_NOT_AWARDED' => ['Ad Hoc - Not Awarded', 'AD_HOC', true, 30],
-    'TENDER_VARIATION' => ['Variation of Tender', null, true, 40], // Kyle, 2026-12-07
-    'TENDER_EXCESS' => ['Excess Tender', null, true, 50],
-    'SPECIAL_REQUEST' => ['Special Purchase', null, true, 60], // Kyle, 2026-12-11 (was Special Request)
-    'AD_HOC' => ['Ad Hoc Purchase', null, false, 70],
-    'AD_HOC_PHARM' => ['Ad Hoc Purchase (Pharm)', 'PHARM', false, 80],
-    'AD_HOC_NON_PHARM' => ['Ad Hoc Purchase (Non-Pharm)', 'NON_PHARM', false, 90],
-    'NOT_SELECTED' => ['Not Selected', null, false, 100], // V2-1b: a new draft's type until one is chosen
+    'AD_HOC_EMERGENCY_TENDER_UNABLE' => ['Ad Hoc - Emergency/Tender Unable to Supply', 'AD_HOC', true, 30], // Kyle, 2026-12-14
+    'AD_HOC_NOT_AWARDED' => ['Ad Hoc - Not Awarded', 'AD_HOC', true, 40],
+    // Kyle, 2026-12-16
+    'AD_HOC_EMERGENCY_NOT_AWARDED' => ['Ad Hoc - Emergency/Not Awarded', 'AD_HOC', true, 50],
+    'AD_HOC_UNABLE_NOT_AWARDED' => ['Ad Hoc - Tender Unable to Supply/Not Awarded', 'AD_HOC', true, 60],
+    'AD_HOC_EMERGENCY_UNABLE_NOT_AWARDED' => ['Ad Hoc - Emergency/Tender Unable to Supply/Not Awarded', 'AD_HOC', true, 70],
+    'AD_HOC_VARIATION' => ['Ad Hoc - Variation', 'AD_HOC', true, 80],
+    'TENDER_VARIATION' => ['Variation of Tender', null, true, 90], // Kyle, 2026-12-07
+    'TENDER_EXCESS' => ['Excess Tender', null, true, 100],
+    'SPECIAL_REQUEST' => ['Special Purchase', null, true, 110], // Kyle, 2026-12-11 (was Special Request)
+    'AD_HOC' => ['Ad Hoc Purchase', null, false, 120],
+    'AD_HOC_PHARM' => ['Ad Hoc Purchase (Pharm)', 'PHARM', false, 130],
+    'AD_HOC_NON_PHARM' => ['Ad Hoc Purchase (Non-Pharm)', 'NON_PHARM', false, 140],
+    'NOT_SELECTED' => ['Not Selected', null, false, 150], // V2-1b: a new draft's type until one is chosen
 ];
 
 const AD_HOC_REQUIRED = [
@@ -58,6 +64,11 @@ function expectedDocuments(): array
         'AD_HOC_EMERGENCY' => formDocuments(true),
         'AD_HOC_TENDER_UNABLE' => formDocuments(true),
         'AD_HOC_NOT_AWARDED' => formDocuments(true),
+        'AD_HOC_EMERGENCY_TENDER_UNABLE' => formDocuments(true),
+        'AD_HOC_EMERGENCY_NOT_AWARDED' => formDocuments(true),
+        'AD_HOC_UNABLE_NOT_AWARDED' => formDocuments(true),
+        'AD_HOC_EMERGENCY_UNABLE_NOT_AWARDED' => formDocuments(true),
+        'AD_HOC_VARIATION' => formDocuments(true),
         'TENDER_EXCESS' => formDocuments(false),
         'TENDER_VARIATION' => formDocuments(false),
         'SPECIAL_REQUEST' => formDocuments(true), // Kyle, 2026-11-29
@@ -93,7 +104,7 @@ function seededCounts(): array
     ];
 }
 
-it('seeds exactly the eight procurement types, five of them active', function () {
+it('seeds exactly the listed procurement types, the request types active', function () {
     $actual = ProcurementType::orderBy('sort_order')->get()->mapWithKeys(fn (ProcurementType $t) => [
         $t->code => [$t->name, $t->category?->value, $t->is_active, $t->sort_order],
     ])->all();

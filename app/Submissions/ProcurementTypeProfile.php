@@ -30,16 +30,60 @@ final readonly class ProcurementTypeProfile
     /**
      * Kyle, 2026-12-14: the types that are two ticked reasons together (combined type => its reasons).
      * The form shows the reasons as checkboxes and picks the combined type when both are ticked.
-     * Only Emergency and Tender Unable to Supply combine; Not Awarded is chosen on its own.
+     * Kyle, 2026-12-16: Not Awarded is chosen beside the ticks, so it combines with either or both.
      */
     public const COMBINED = [
         self::AD_HOC_EMERGENCY_TENDER_UNABLE => [self::AD_HOC_EMERGENCY, self::AD_HOC_TENDER_UNABLE],
+        self::AD_HOC_EMERGENCY_NOT_AWARDED => [self::AD_HOC_EMERGENCY, self::AD_HOC_NOT_AWARDED],
+        self::AD_HOC_UNABLE_NOT_AWARDED => [self::AD_HOC_TENDER_UNABLE, self::AD_HOC_NOT_AWARDED],
+        self::AD_HOC_EMERGENCY_UNABLE_NOT_AWARDED => [self::AD_HOC_EMERGENCY, self::AD_HOC_TENDER_UNABLE, self::AD_HOC_NOT_AWARDED],
+    ];
+
+    /**
+     * Kyle, 2026-12-16: how the form offers an Ad Hoc choice. Line 1 is checkboxes (Emergency, Tender Unable to
+     * Supply); line 2 is one set of radios: Not Awarded, then the variation kinds (Price, Other). AD_HOC_VARIATION
+     * is never shown itself: it is the type saved when a variation kind is chosen with nothing ticked.
+     */
+    public const PICKS = [
+        self::AD_HOC_EMERGENCY => 'check',
+        self::AD_HOC_TENDER_UNABLE => 'check',
+        self::AD_HOC_NOT_AWARDED => 'radio',
+        self::AD_HOC_VARIATION => 'variation',
     ];
 
     /** Kyle, 2026-12-14: the types that read as an emergency (the red badge, the Emergency tag). */
-    public const EMERGENCY_TYPES = [self::AD_HOC_EMERGENCY, self::AD_HOC_EMERGENCY_TENDER_UNABLE];
+    public const EMERGENCY_TYPES = [
+        self::AD_HOC_EMERGENCY, self::AD_HOC_EMERGENCY_TENDER_UNABLE,
+        self::AD_HOC_EMERGENCY_NOT_AWARDED, self::AD_HOC_EMERGENCY_UNABLE_NOT_AWARDED, // Kyle, 2026-12-16
+    ];
 
     public const AD_HOC_NOT_AWARDED = 'AD_HOC_NOT_AWARDED';
+
+    /* Kyle, 2026-12-16: Not Awarded with what is ticked. procurement_types.code holds 40 characters, hence UNABLE. */
+    public const AD_HOC_EMERGENCY_NOT_AWARDED = 'AD_HOC_EMERGENCY_NOT_AWARDED';
+
+    public const AD_HOC_UNABLE_NOT_AWARDED = 'AD_HOC_UNABLE_NOT_AWARDED';
+
+    public const AD_HOC_EMERGENCY_UNABLE_NOT_AWARDED = 'AD_HOC_EMERGENCY_UNABLE_NOT_AWARDED';
+
+    /** Kyle, 2026-12-16: an Ad Hoc Price or Other Variation with nothing ticked; variation_kind says which. */
+    public const AD_HOC_VARIATION = 'AD_HOC_VARIATION';
+
+    /**
+     * Kyle, 2026-12-16: not types. The form code of a ticked Ad Hoc type with a variation kind chosen
+     * (RequestSections::formCode): it has no Awarded Supplier and no orders. Type => form code.
+     */
+    public const AD_HOC_VARIATION_FORMS = [
+        self::AD_HOC_EMERGENCY => 'AD_HOC_EMERGENCY:VARIATION',
+        self::AD_HOC_TENDER_UNABLE => 'AD_HOC_TENDER_UNABLE:VARIATION',
+        self::AD_HOC_EMERGENCY_TENDER_UNABLE => 'AD_HOC_EMERGENCY_TENDER_UNABLE:VARIATION',
+    ];
+
+    /** The types whose form never has Awarded Supplier or orders (Kyle, 2026-12-11 and 2026-12-16). */
+    public const WITHOUT_AWARDS = [
+        self::AD_HOC_NOT_AWARDED, self::AD_HOC_EMERGENCY_NOT_AWARDED, self::AD_HOC_UNABLE_NOT_AWARDED,
+        self::AD_HOC_EMERGENCY_UNABLE_NOT_AWARDED, self::AD_HOC_VARIATION,
+    ];
 
     public const TENDER_EXCESS = 'TENDER_EXCESS';
 
@@ -81,6 +125,10 @@ final readonly class ProcurementTypeProfile
         self::AD_HOC_TENDER_UNABLE,
         self::AD_HOC_EMERGENCY_TENDER_UNABLE, // Kyle, 2026-12-14: both reasons ticked
         self::AD_HOC_NOT_AWARDED,
+        self::AD_HOC_EMERGENCY_NOT_AWARDED, // Kyle, 2026-12-16, and the next three
+        self::AD_HOC_UNABLE_NOT_AWARDED,
+        self::AD_HOC_EMERGENCY_UNABLE_NOT_AWARDED,
+        self::AD_HOC_VARIATION,
         // Kyle, 2026-12-07: Variation of Tender before Excess Tender.
         self::TENDER_VARIATION,
         self::TENDER_EXCESS,
@@ -101,6 +149,10 @@ final readonly class ProcurementTypeProfile
         self::AD_HOC_TENDER_UNABLE => [self::ALL_SECTIONS, []],
         self::AD_HOC_EMERGENCY_TENDER_UNABLE => [self::ALL_SECTIONS, []],
         self::AD_HOC_NOT_AWARDED => [self::ALL_SECTIONS, []],
+        self::AD_HOC_EMERGENCY_NOT_AWARDED => [self::ALL_SECTIONS, []],
+        self::AD_HOC_UNABLE_NOT_AWARDED => [self::ALL_SECTIONS, []],
+        self::AD_HOC_EMERGENCY_UNABLE_NOT_AWARDED => [self::ALL_SECTIONS, []],
+        self::AD_HOC_VARIATION => [self::ALL_SECTIONS, []],
         self::TENDER_EXCESS => [self::ALL_SECTIONS, []],
         self::TENDER_VARIATION => [self::ALL_SECTIONS, []],
         self::SPECIAL_REQUEST => [self::ALL_SECTIONS, []],
@@ -136,6 +188,10 @@ final readonly class ProcurementTypeProfile
         self::AD_HOC_TENDER_UNABLE => 'tender-unable',
         self::AD_HOC_EMERGENCY_TENDER_UNABLE => 'emergency-tender-unable', // Kyle, 2026-12-14
         self::AD_HOC_NOT_AWARDED => 'not-awarded',
+        self::AD_HOC_EMERGENCY_NOT_AWARDED => 'emergency-not-awarded', // Kyle, 2026-12-16, and the next three
+        self::AD_HOC_UNABLE_NOT_AWARDED => 'unable-not-awarded',
+        self::AD_HOC_EMERGENCY_UNABLE_NOT_AWARDED => 'emergency-unable-not-awarded',
+        self::AD_HOC_VARIATION => 'ad-hoc-variation',
         self::TENDER_VARIATION => 'variation',
         self::TENDER_EXCESS => 'excess',
         self::SPECIAL_REQUEST => 'special',

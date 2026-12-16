@@ -57,7 +57,7 @@ class RequestDetailResource extends JsonResource
      * group ("Ad Hoc" for the three Ad Hoc types, else null) and icon (V2-2c). NOT_SELECTED and
      * inactive types are never offered. Nothing for other cases.
      *
-     * @return array{request_type?: string, type_options?: list<array{code: string, label: string, group: string|null, icon: string|null, combines: list<string>}>}
+     * @return array{request_type?: string, type_options?: list<array{code: string, label: string, group: string|null, icon: string|null, combines: list<string>, pick: string|null}>}
      */
     private static function typeChoice(ProcurementCase $case): array
     {
@@ -78,6 +78,10 @@ class RequestDetailResource extends JsonResource
         ProcurementTypeProfile::AD_HOC_TENDER_UNABLE => 'package-x',
         ProcurementTypeProfile::AD_HOC_EMERGENCY_TENDER_UNABLE => 'siren',
         ProcurementTypeProfile::AD_HOC_NOT_AWARDED => 'file-x',
+        ProcurementTypeProfile::AD_HOC_EMERGENCY_NOT_AWARDED => 'siren', // Kyle, 2026-12-16
+        ProcurementTypeProfile::AD_HOC_UNABLE_NOT_AWARDED => 'package-x',
+        ProcurementTypeProfile::AD_HOC_EMERGENCY_UNABLE_NOT_AWARDED => 'siren',
+        ProcurementTypeProfile::AD_HOC_VARIATION => 'arrow-left-right',
         ProcurementTypeProfile::TENDER_EXCESS => 'trending-up',
         ProcurementTypeProfile::TENDER_VARIATION => 'arrow-left-right',
         ProcurementTypeProfile::SPECIAL_REQUEST => 'file-plus',
@@ -85,9 +89,10 @@ class RequestDetailResource extends JsonResource
 
     /**
      * Kyle, 2026-12-14: `combines` lists the reasons a combined type stands for (ProcurementTypeProfile::COMBINED),
-     * empty for the rest. The form shows the reasons as checkboxes and never the combined type as a card.
+     * empty for the rest. The form never shows the combined type as a card. Kyle, 2026-12-16: `pick` is how the
+     * form offers the choice (ProcurementTypeProfile::PICKS), null for a combined type and for a main card.
      *
-     * @return list<array{code: string, label: string, group: string|null, icon: string|null, combines: list<string>}>
+     * @return list<array{code: string, label: string, group: string|null, icon: string|null, combines: list<string>, pick: string|null}>
      */
     public static function typeOptions(): array
     {
@@ -102,6 +107,7 @@ class RequestDetailResource extends JsonResource
                     'group' => $type->category === ProcurementCategory::AD_HOC ? 'Ad Hoc' : null,
                     'icon' => self::TYPE_ICONS[$code] ?? null,
                     'combines' => ProcurementTypeProfile::COMBINED[$code] ?? [],
+                    'pick' => ProcurementTypeProfile::PICKS[$code] ?? null,
                 ];
             }
         }

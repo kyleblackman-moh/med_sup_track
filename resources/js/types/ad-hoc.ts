@@ -175,6 +175,8 @@ export interface RequestFormView {
      * then "yes" (previous request answered Yes) or "other".
      */
     layouts?: Record<string, Record<'yes' | 'other', FormLayout>>;
+    /** Kyle, 2026-12-16: type => variation kind => the key of `layouts` that pair uses, where it is not the type's own. */
+    layout_codes?: Record<string, Record<string, string>>;
 }
 
 /** One type's sections, in form order (RequestFormView::layouts). */

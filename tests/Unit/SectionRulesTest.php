@@ -13,7 +13,7 @@ use App\Submissions\RequisitionRules;
 
 $types = fn () => [
     ProcurementTypeProfile::AD_HOC_EMERGENCY, ProcurementTypeProfile::AD_HOC_TENDER_UNABLE, ProcurementTypeProfile::AD_HOC_EMERGENCY_TENDER_UNABLE,
-    ProcurementTypeProfile::AD_HOC_NOT_AWARDED, ProcurementTypeProfile::TENDER_EXCESS, ProcurementTypeProfile::TENDER_VARIATION, ProcurementTypeProfile::SPECIAL_REQUEST,
+    ...ProcurementTypeProfile::WITHOUT_AWARDS, ProcurementTypeProfile::TENDER_EXCESS, ProcurementTypeProfile::TENDER_VARIATION, ProcurementTypeProfile::SPECIAL_REQUEST,
 ];
 
 it('shows Subsequently Approved only on a Yes, Tender Variation included', function () use ($types) {

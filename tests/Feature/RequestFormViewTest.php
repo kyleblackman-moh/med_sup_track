@@ -57,7 +57,7 @@ it('lists every section in form order, numbering only the visible ones', functio
         'additional_notes' => true, 'documents' => true,
     ];
     $labels = RequestSections::LABELS;
-    if ($code === 'AD_HOC_NOT_AWARDED') { // Kyle, 2026-12-11: no Awarded Supplier and no orders
+    if (in_array($code, ProcurementTypeProfile::WITHOUT_AWARDS, true)) { // Kyle, 2026-12-11: no Awarded Supplier and no orders
         unset($visible['awarded_supplier'], $visible['existing_arrangement'], $labels['awarded_supplier'], $labels['existing_arrangement']);
     }
     $n = 0;
@@ -189,7 +189,7 @@ it('sends the field-level required flags of each type from the section rules', f
         ->and($sections['existing_arrangement']['required']['tender_issue_explanation'])->toBeFalse()
         ->and($sections['quotation_comparison']['required']['quotations.unit_price'])->toBeTrue()
         ->and($sections['quotation_comparison']['required']['quotations.remarks'])->toBeFalse();
-})->with(array_values(array_diff(ProcurementTypeProfile::REQUEST_TYPES, ['AD_HOC_NOT_AWARDED']))); // Kyle, 2026-12-11: no awards or orders there
+})->with(array_values(array_diff(ProcurementTypeProfile::REQUEST_TYPES, ProcurementTypeProfile::WITHOUT_AWARDS))); // Kyle, 2026-12-11: no awards or orders there
 
 // 3. Display strings ---------------------------------------------------------------------
 
@@ -318,7 +318,7 @@ it('renders the request form with the form prop for every type', function (strin
     $this->actingAs($vendor)->get(route('requests.edit', $case->id))->assertOk()
         ->assertInertia(fn ($page) => $page->component('requests/ad-hoc/edit')
             // Kyle, 2026-12-11: Not Awarded has no Awarded Supplier and no orders.
-            ->has('form.sections', count(RequestSections::ORDER) - ($code === 'AD_HOC_NOT_AWARDED' ? 2 : 0))
+            ->has('form.sections', count(RequestSections::ORDER) - (in_array($code, ProcurementTypeProfile::WITHOUT_AWARDS, true) ? 2 : 0))
             ->has('form.display.rows')
             ->has('form.expiry.at_risk')
             ->where('case.request_type', $code)
@@ -428,7 +428,7 @@ it('sends each type its sections exactly as the form shows them once that type i
     saveDraft($case, $vendor, ['previous_request_in_cycle' => $answer]);
     $layouts = formProp($this, $case, $vendor)['layouts'];
 
-    expect(array_keys($layouts))->toBe(['', ProcurementTypeProfile::NOT_SELECTED, ...ProcurementTypeProfile::REQUEST_TYPES])
+    expect(array_slice(array_keys($layouts), 0, 2 + count(ProcurementTypeProfile::REQUEST_TYPES)))->toBe(['', ProcurementTypeProfile::NOT_SELECTED, ...ProcurementTypeProfile::REQUEST_TYPES])
         ->and($layouts[''])->toBe($layouts[ProcurementTypeProfile::NOT_SELECTED]);
 
     foreach (ProcurementTypeProfile::REQUEST_TYPES as $to) {
@@ -455,3 +455,17 @@ it('changes the type without rebuilding the page, and shows the chosen card at o
         ->and($page)->toContain("const shownType = pendingType ?? detail.request_type ?? '';")
         ->and($page)->toContain('value: shownType,');
 });
+
+// Kyle, 2026-12-16: a ticked reason with Price or Other Variation switches the sections at once too.
+it('sends the sections of each type with a variation kind exactly as the form shows them once both are saved', function (string $type, string $kind) {
+    [$case, $vendor] = newDraft($type);
+    $form = formProp($this, $case, $vendor);
+    $promised = collect($form['layouts'][$form['layout_codes'][$type][$kind] ?? $type]['other']['sections']);
+
+    saveDraft($case, $vendor, ['requisition' => ['variation_kind' => $kind]]);
+    $shown = collect(formProp($this, $case->fresh(), $vendor)['sections'])->where('visible', true);
+
+    expect($promised->pluck('key')->all())->toBe($shown->pluck('key')->all())
+        ->and($promised->pluck('required', 'key')->all())->toBe($shown->pluck('required', 'key')->all());
+})->with(['AD_HOC_EMERGENCY', 'AD_HOC_TENDER_UNABLE', 'AD_HOC_EMERGENCY_TENDER_UNABLE', 'AD_HOC_VARIATION', 'TENDER_VARIATION', 'TENDER_EXCESS'])
+    ->with(['PRICE', 'MANUFACTURER_ORIGIN']);

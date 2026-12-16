@@ -340,7 +340,7 @@ it('no longer accepts the old delivery date and free-text status on the request 
 it('shows Orders Placed with Awarded Suppliers for every type', function (string $code) {
     expect(in_array('existing_arrangement', array_column(RequestSections::visible($code, previousRequest: true), 'key'), true))->toBeTrue()
         ->and(RequestSections::hiddenFields($code))->not->toContain('tender_issue_explanation');
-})->with([...ProcurementTypeProfile::REQUEST_TYPES, 'NOT_SELECTED']);
+})->with([...array_values(array_diff(ProcurementTypeProfile::REQUEST_TYPES, ProcurementTypeProfile::WITHOUT_AWARDS)), 'NOT_SELECTED']);
 
 it('checks orders on every type and keeps them at submit', function () {
     [$case, $vendor] = readyDraft('AD_HOC_TENDER_UNABLE');

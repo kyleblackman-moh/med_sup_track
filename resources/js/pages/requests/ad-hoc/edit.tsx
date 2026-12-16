@@ -169,8 +169,13 @@ export default function AdHocEdit({
 
     const visibleKeys = (view: RequestFormView) => view.sections.filter((section) => section.visible).map((section) => section.key);
 
-    /** The server's section list for a type and previous-request answer (undefined on an older page). */
-    const layoutFor = (code: string, previous: boolean | null) => form.layouts?.[code]?.[previous === true ? 'yes' : 'other'];
+    /**
+     * The server's section list for a type, variation kind and previous-request answer (undefined on an older page).
+     * Kyle, 2026-12-16: the kind counts as chosen, not as last saved: a ticked reason with a variation has no awards.
+     */
+    const layoutFor = (code: string, kind: string, previous: boolean | null) =>
+        form.layouts?.[form.layout_codes?.[code]?.[kind] ?? code]?.[previous === true ? 'yes' : 'other'];
+    const shownKind = String(state.requisition.variation_kind ?? '');
 
     /**
      * Kyle, 2026-12-09: the sections shown now: the server's list for the chosen type and answer
@@ -178,11 +183,13 @@ export default function AdHocEdit({
      * last save did not show starts as Not Complete, or Optional when nothing in it is required.
      */
     const shownType = pendingType ?? detail.request_type ?? '';
-    const layout = layoutFor(shownType, state.previousRequest);
+    const layout = layoutFor(shownType, shownKind, state.previousRequest);
     const savedByKey = new Map(form.sections.map((section) => [section.key, section]));
     // The rules the last save used, to tell whether a section's state still holds.
     const savedRules = new Map(
-        (layoutFor(detail.request_type ?? '', detail.previous_request_in_cycle)?.sections ?? []).map((section) => [section.key, section]),
+        (
+            layoutFor(detail.request_type ?? '', String(detail.requisition?.variation_kind ?? ''), detail.previous_request_in_cycle)?.sections ?? []
+        ).map((section) => [section.key, section]),
     );
     const sections: FormSectionView[] = layout
         ? [
@@ -222,9 +229,9 @@ export default function AdHocEdit({
      * failed (network or server) the type is still sent, with a notice that
      * the other edits are not saved yet.
      */
-    const changeType = (code: string) => {
+    const changeType = (code: string, kind: string) => {
         const before = shownKeys;
-        const after = layoutFor(code, state.previousRequest)?.sections.map((section) => section.key);
+        const after = layoutFor(code, kind, state.previousRequest)?.sections.map((section) => section.key);
         typeRequest.current = code;
         setPendingType(code);
         setTypeNotice(null);
@@ -238,7 +245,9 @@ export default function AdHocEdit({
             if (typeRequest.current !== code) {
                 return;
             }
-            const othersSaved = await autosave.flush();
+            // Kyle, 2026-12-16: a variation kind chosen with the type is in the payload after the next render.
+            await new Promise((resolve) => window.setTimeout(resolve, 0));
+            const othersSaved = await autosave.flush({ immediate: true });
             if (typeRequest.current !== code) {
                 return; // another type was chosen while this one waited for the save
             }
@@ -271,6 +280,28 @@ export default function AdHocEdit({
                 ),
             );
         });
+    };
+
+    /**
+     * Kyle, 2026-12-16: a choice on the type cards: the type, and the variation kind that goes with it. A kind
+     * chosen on the type already shown only needs a save. The note shows if a section was hidden.
+     */
+    const chooseType = (code: string, kind: string = shownKind) => {
+        const kindChanged = kind !== shownKind;
+        if (kindChanged) {
+            update((current) => ({ ...current, requisition: { ...current.requisition, variation_kind: kind } }));
+        }
+        if (code !== shownType) {
+            changeType(code, kind);
+
+            return;
+        }
+        if (kindChanged) {
+            const after = layoutFor(code, kind, state.previousRequest)?.sections.map((section) => section.key);
+            setTypeHidSections(after !== undefined && shownKeys.some((key) => !after.includes(key)));
+            // The kind is in the payload after the next render.
+            window.setTimeout(() => void autosave.flush({ immediate: true }), 0);
+        }
     };
 
     // Kyle, 2026-12-14: on a Tender Excess the quotations follow the awards (the server's list of types).
@@ -434,7 +465,7 @@ export default function AdHocEdit({
                     detail.type_options && {
                         value: shownType,
                         options: detail.type_options,
-                        onChange: changeType,
+                        onChange: chooseType,
                         disabled: false,
                         error: errors?.procurement_type,
                         showHiddenNote: typeHidSections,

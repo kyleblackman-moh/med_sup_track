@@ -142,7 +142,8 @@ final class RequestSummary
         return [self::fields([
             'Request Type' => (string) $case->procurementType?->name,
             // Kyle, 2026-11-29: what a Tender Variation changes (only where the type shows it).
-            ...(in_array('variation_kind', self::hidden($case), true)
+            // Kyle, 2026-12-16: kept on a submitted Not Awarded case that recorded one before the two became one choice.
+            ...(in_array('variation_kind', self::hidden($case), true) && ($case->status->isVendorEditable() || $r?->variation_kind === null)
                 ? [] : ['Variation Requested' => self::enumLabel($r?->variation_kind)]),
             'Tender Cycle Start' => self::date($r?->tender_cycle_start),
             'Tender Cycle End' => self::date($r?->tender_cycle_end),

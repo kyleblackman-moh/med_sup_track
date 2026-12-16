@@ -82,6 +82,11 @@ class ProcurementTypeSeeder extends Seeder
             // Kyle, 2026-12-14: both reasons ticked; the same documents (migration 2026_12_14_000005).
             ['AD_HOC_EMERGENCY_TENDER_UNABLE', 'Ad Hoc - Emergency/Tender Unable to Supply', ProcurementCategory::AD_HOC, true, $formDocuments(true)],
             ['AD_HOC_NOT_AWARDED', 'Ad Hoc - Not Awarded', ProcurementCategory::AD_HOC, true, $formDocuments(true)],
+            // Kyle, 2026-12-16: Not Awarded with a ticked reason, and an Ad Hoc variation (migration 2026_12_16_000002).
+            ['AD_HOC_EMERGENCY_NOT_AWARDED', 'Ad Hoc - Emergency/Not Awarded', ProcurementCategory::AD_HOC, true, $formDocuments(true)],
+            ['AD_HOC_UNABLE_NOT_AWARDED', 'Ad Hoc - Tender Unable to Supply/Not Awarded', ProcurementCategory::AD_HOC, true, $formDocuments(true)],
+            ['AD_HOC_EMERGENCY_UNABLE_NOT_AWARDED', 'Ad Hoc - Emergency/Tender Unable to Supply/Not Awarded', ProcurementCategory::AD_HOC, true, $formDocuments(true)],
+            ['AD_HOC_VARIATION', 'Ad Hoc - Variation', ProcurementCategory::AD_HOC, true, $formDocuments(true)],
             // Existing row, kept by code.
             // Kyle, 2026-12-07: renamed, and Variation of Tender before Excess Tender.
             ['TENDER_VARIATION', 'Variation of Tender', null, true, $formDocuments(false)],

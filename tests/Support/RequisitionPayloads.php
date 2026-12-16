@@ -217,6 +217,9 @@ function saveCompleteAdHoc(ProcurementCase $case, User $vendor): ProcurementCase
         $variation = ['previous_request_in_cycle' => true, 'variation_rows' => [variationEntry()]];
         $payload['requisition']['variation_kind'] = 'PRICE';
     }
+    if ($case->procurementType()->value('code') === 'AD_HOC_VARIATION') {
+        $payload['requisition']['variation_kind'] = 'PRICE'; // Kyle, 2026-12-16
+    }
     saveDraft($case, $vendor, [...$payload, ...$variation]);
 
     return saveDraft($case, $vendor, adHocOrdersFor($case));
@@ -279,7 +282,8 @@ function readyDraft(string $code = 'AD_HOC_TENDER_UNABLE', ?User $vendor = null)
 {
     [$case, $vendor] = draftOf($code, $vendor);
     match ($code) {
-        'AD_HOC_TENDER_UNABLE', 'AD_HOC_EMERGENCY', 'AD_HOC_EMERGENCY_TENDER_UNABLE', 'AD_HOC_NOT_AWARDED', 'TENDER_EXCESS', 'TENDER_VARIATION', 'SPECIAL_REQUEST' => saveCompleteAdHoc($case, $vendor),
+        'AD_HOC_TENDER_UNABLE', 'AD_HOC_EMERGENCY', 'AD_HOC_EMERGENCY_TENDER_UNABLE', 'AD_HOC_NOT_AWARDED', 'TENDER_EXCESS', 'TENDER_VARIATION', 'SPECIAL_REQUEST',
+        'AD_HOC_EMERGENCY_NOT_AWARDED', 'AD_HOC_UNABLE_NOT_AWARDED', 'AD_HOC_EMERGENCY_UNABLE_NOT_AWARDED', 'AD_HOC_VARIATION' => saveCompleteAdHoc($case, $vendor),
         'AD_HOC_PHARM' => saveDraft($case, $vendor, pharmPayload()),
         default => saveDraft($case, $vendor, nonPharmPayload()),
     };

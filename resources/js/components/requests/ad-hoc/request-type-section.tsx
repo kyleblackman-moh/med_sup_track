@@ -24,7 +24,8 @@ interface RequestTypeSectionProps {
     typeChoice?: {
         value: string;
         options: RequestTypeOption[];
-        onChange: (code: string) => void;
+        /** `kind`: the variation kind saved with the type ('' for none); left out, it stays. */
+        onChange: (code: string, kind?: string) => void;
         disabled: boolean;
         error?: string;
         showHiddenNote: boolean;
@@ -54,9 +55,12 @@ export function RequestTypeSection({ api, typeChoice, showVariationHiddenNote }:
     const kindError = api.fieldError('variation_kind');
     const kindErrorId = `${fieldId.requisition('variation_kind')}-error`;
 
+    // Kyle, 2026-12-16: under Ad Hoc the kinds are radios beside Not Awarded (TypeCards), not a question of their own.
+    const inCards = typeChoice?.options.find((option) => option.code === typeChoice.value)?.group != null;
+
     // Kyle, 2026-12-07: Variation Requested opens under the Variation of Tender card.
     const variationQuestion =
-        variationKind !== undefined ? (
+        variationKind !== undefined && !inCards ? (
             <RadioGroup
                 id={fieldId.requisition('variation_kind')}
                 name="variation_kind"
@@ -87,7 +91,21 @@ export function RequestTypeSection({ api, typeChoice, showVariationHiddenNote }:
 
     return (
         <div className="grid grid-cols-1 gap-4">
-            {typeChoice ? <TypeCards {...typeChoice} followUp={variationQuestion} /> : variationQuestion}
+            {typeChoice ? (
+                <TypeCards
+                    {...typeChoice}
+                    followUp={variationQuestion}
+                    variation={{
+                        id: fieldId.requisition('variation_kind'),
+                        options: api.config.options.variation_kind,
+                        value: text(api.state.requisition.variation_kind),
+                        error: <FieldError id={kindErrorId} message={kindError} />,
+                        describedBy: kindError ? kindErrorId : undefined,
+                    }}
+                />
+            ) : (
+                variationQuestion
+            )}
 
             {/* Kyle, 2026-12-14: Contract Reference was out of alignment: with the question on the same row the
                 row needed 13 of 12 columns at a 56rem card, so it dropped to a line of its own. The two dates (xs)

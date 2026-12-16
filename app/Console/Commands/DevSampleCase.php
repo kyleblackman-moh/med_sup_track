@@ -229,7 +229,7 @@ class DevSampleCase extends Command
             ? ['previous_request_in_cycle' => true, 'variation_rows' => self::variationRows()]
             : ['previous_request_in_cycle' => false];
         $payload = self::payload();
-        if ($this->typeCode === ProcurementTypeProfile::TENDER_VARIATION) {
+        if (in_array($this->typeCode, [ProcurementTypeProfile::TENDER_VARIATION, ProcurementTypeProfile::AD_HOC_VARIATION], true)) {
             $payload['requisition']['variation_kind'] = VariationKind::PRICE->value; // Kyle, 2026-11-29
         }
         $save([...$payload, ...$variation]);

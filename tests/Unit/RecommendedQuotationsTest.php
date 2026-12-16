@@ -36,12 +36,12 @@ it('costs each recommended quotation at its Qty Recommended, else its whole bid'
         ->and($case->quotations[0]->totalPrice())->toBe('2250.00');
 });
 
-it('offers the variation choice on every Ad Hoc type without requiring it', function (string $code) {
+it('offers the variation choice on the ticked Ad Hoc types without requiring it', function (string $code) {
     expect(RequestSections::hiddenFields($code))->not->toContain('variation_kind')
         ->and(RequestSections::requiredFields($code)['request_type']['variation_kind'])->toBeFalse();
 })->with([
     ProcurementTypeProfile::AD_HOC_EMERGENCY, ProcurementTypeProfile::AD_HOC_TENDER_UNABLE,
-    ProcurementTypeProfile::AD_HOC_EMERGENCY_TENDER_UNABLE, ProcurementTypeProfile::AD_HOC_NOT_AWARDED,
+    ProcurementTypeProfile::AD_HOC_EMERGENCY_TENDER_UNABLE,
 ]);
 
 it('keeps the variation choice required on a Tender Variation and hidden on a Tender Excess', function () {

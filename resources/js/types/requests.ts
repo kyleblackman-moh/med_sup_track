@@ -27,9 +27,14 @@ export interface RequestTypeOption {
     icon: string | null;
     /**
      * Kyle, 2026-12-14: the reasons a combined type stands for (Emergency and Tender Unable to Supply both
-     * ticked), empty for the rest. A combined type is never a card of its own: the reasons are checkboxes.
+     * ticked), empty for the rest. A combined type is never a card of its own: its reasons are chosen.
      */
     combines: string[];
+    /**
+     * Kyle, 2026-12-16: how the choice is offered under its group card: a checkbox, a radio, or 'variation' (the
+     * type saved when a variation kind is chosen with nothing ticked; never shown itself). Null for the rest.
+     */
+    pick: 'check' | 'radio' | 'variation' | null;
 }
 
 export interface RequestSummary {

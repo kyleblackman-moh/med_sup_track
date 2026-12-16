@@ -19,8 +19,8 @@ use Spatie\Permission\PermissionRegistrar;
 
 // Kyle, 2026-12-14: Emergency and Tender Unable to Supply are checkboxes, so a request can be both:
 // "Ad Hoc - Emergency/Tender Unable to Supply" (AD_HOC_EMERGENCY_TENDER_UNABLE), its own type with the
-// same documents, the requirements of Tender Unable to Supply, and read as an emergency. Only those two
-// combine; Not Awarded is chosen on its own. DatabaseTransactions only.
+// same documents, the requirements of Tender Unable to Supply, and read as an emergency. Kyle, 2026-12-16:
+// Not Awarded is chosen beside the ticks, so it combines with either or both. DatabaseTransactions only.
 
 const CT_COMBINED = ProcurementTypeProfile::AD_HOC_EMERGENCY_TENDER_UNABLE;
 
@@ -43,15 +43,40 @@ it('is an active Ad Hoc type named for both reasons, with the same documents as 
         ->and($documents(CT_COMBINED))->toBe($documents(ProcurementTypeProfile::AD_HOC_EMERGENCY));
 });
 
-it('combines only Emergency and Tender Unable to Supply', function () {
-    expect(ProcurementTypeProfile::COMBINED)->toBe([CT_COMBINED => [ProcurementTypeProfile::AD_HOC_EMERGENCY, ProcurementTypeProfile::AD_HOC_TENDER_UNABLE]])
-        ->and(ProcurementTypeProfile::REQUEST_TYPES)->toContain(CT_COMBINED);
-
+it('sends a type for every combination of the two ticks and Not Awarded, and how each choice is offered', function () {
     $options = collect(RequestDetailResource::typeOptions())->keyBy('code');
-    expect($options[CT_COMBINED]['combines'])->toBe([ProcurementTypeProfile::AD_HOC_EMERGENCY, ProcurementTypeProfile::AD_HOC_TENDER_UNABLE])
-        ->and($options[CT_COMBINED]['group'])->toBe('Ad Hoc')
-        ->and($options->except(CT_COMBINED)->pluck('combines')->flatten()->all())->toBe([]);
+
+    foreach (ProcurementTypeProfile::COMBINED as $code => $reasons) {
+        expect($options[$code]['combines'])->toBe($reasons)
+            ->and($options[$code]['group'])->toBe('Ad Hoc')
+            ->and($options[$code]['pick'])->toBeNull();
+    }
+    expect($options->pluck('pick', 'code')->filter()->all())->toBe(ProcurementTypeProfile::PICKS)
+        ->and($options->except(array_keys(ProcurementTypeProfile::COMBINED))->pluck('combines')->flatten()->all())->toBe([]);
 });
+
+it('submits Not Awarded with a ticked reason, and a variation alone or with one, without awards or orders', function (string $code, ?string $kind) {
+    [$case, $vendor] = readyDraft($code);
+    if ($kind !== null) {
+        saveDraft($case, $vendor, ['requisition' => ['variation_kind' => $kind]]);
+    }
+
+    app(SubmitCase::class)->handle(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id), $vendor);
+    $submitted = ProcurementCase::withoutGlobalScopes()->findOrFail($case->id);
+
+    expect($submitted->status)->toBe(CaseStatus::SUBMITTED)
+        ->and($submitted->procurementType->code)->toBe($code)
+        ->and(DB::table('case_tender_awards')->where('case_id', $case->id)->count())->toBe(0)
+        ->and(DB::table('case_purchase_orders')->where('case_id', $case->id)->count())->toBe(0)
+        ->and(DB::table('case_requisitions')->where('case_id', $case->id)->value('variation_kind'))->toBe($kind);
+})->with([
+    'emergency, not awarded' => ['AD_HOC_EMERGENCY_NOT_AWARDED', null],
+    'unable, not awarded' => ['AD_HOC_UNABLE_NOT_AWARDED', null],
+    'both, not awarded' => ['AD_HOC_EMERGENCY_UNABLE_NOT_AWARDED', null],
+    'price variation alone' => ['AD_HOC_VARIATION', 'PRICE'],
+    'emergency, other variation' => ['AD_HOC_EMERGENCY', 'MANUFACTURER_ORIGIN'],
+    'both, price variation' => ['AD_HOC_EMERGENCY_TENDER_UNABLE', 'PRICE'],
+]);
 
 it('asks for what Tender Unable to Supply asks for (the stricter of the two)', function () {
     expect(RequestSections::requiredFields(CT_COMBINED))->toBe(RequestSections::requiredFields(ProcurementTypeProfile::AD_HOC_TENDER_UNABLE))
@@ -107,11 +132,9 @@ it('shows Emergency and Tender Unable to Supply as checkboxes, Not Awarded as a 
     $rows = file_get_contents(resource_path('js/components/ui/radio-group.tsx'));
 
     expect($cards)->toContain('<CheckOption')
-        ->toContain('option.combines.length > 0')
-        ->toContain('combinedFor(options, next)')
-        ->toContain('is chosen on its own.')
-        // Kyle, 2026-12-14: Not Awarded stays a radio, and no reason is ever greyed out.
-        ->toContain('combinable.has(option.code) ? (')
+        ->toContain("option.combines.length > 0 || option.pick === 'variation'")
+        ->toContain("option.pick === 'check'")
+        ->toContain('variation.options.map(')
         ->toContain('<RadioOption')
         ->not->toContain('disabledMember')
         ->not->toContain('AD_HOC_EMERGENCY')
