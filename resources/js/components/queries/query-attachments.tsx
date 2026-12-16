@@ -1,7 +1,8 @@
 import InputError from '@/components/input-error';
+import { cn } from '@/lib/utils';
 import { type QueryAttachment } from '@/types/cases';
 import { Paperclip, X } from 'lucide-react';
-import { useRef } from 'react';
+import { useState } from 'react';
 
 /** QueryService::ATTACHMENTS_MAX. */
 export const ATTACHMENTS_MAX = 5;
@@ -49,8 +50,9 @@ export function QueryAttachmentList({ attachments }: { attachments: QueryAttachm
 /**
  * Kyle, 2026-12-16: "Attach Files" for a query message (the raise and every
  * reply, on either side). Up to ATTACHMENTS_MAX files; each chosen file can be
- * taken off again. The server checks the type, the size and the content, and
- * scans each file, as for any upload.
+ * taken off again, and files past the limit are named as not added. PDF only,
+ * as for any upload: the server checks the type, the size and the content, and
+ * scans each file. The label is the button; the input inside it takes the focus.
  */
 export function AttachmentPicker({
     id,
@@ -65,39 +67,46 @@ export function AttachmentPicker({
     errors: string[];
     disabled?: boolean;
 }) {
-    const input = useRef<HTMLInputElement>(null);
-    const full = files.length >= ATTACHMENTS_MAX;
+    const [leftOut, setLeftOut] = useState(0);
+    const off = disabled || files.length >= ATTACHMENTS_MAX;
 
     return (
-        <div className="space-y-1.5">
+        <div className="min-w-0 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-                <input
-                    ref={input}
-                    id={id}
-                    type="file"
-                    multiple
-                    className="sr-only"
-                    disabled={disabled || full}
-                    aria-describedby={`${id}-hint ${id}-error`}
-                    onChange={(e) => {
-                        const chosen = Array.from(e.target.files ?? []);
-                        onChange([...files, ...chosen].slice(0, ATTACHMENTS_MAX));
-                        e.target.value = '';
-                    }}
-                />
-                <button
-                    type="button"
-                    className="btn btn-ghost btn-sm capitalize max-md:h-11"
-                    disabled={disabled || full}
-                    onClick={() => input.current?.click()}
+                <label
+                    htmlFor={id}
+                    className={cn(
+                        'btn btn-ghost btn-sm has-focus-visible:ring-ring capitalize has-focus-visible:ring-2 max-md:h-11',
+                        off && 'btn-disabled',
+                    )}
                 >
+                    <input
+                        id={id}
+                        type="file"
+                        multiple
+                        accept="application/pdf,.pdf"
+                        className="sr-only"
+                        disabled={off}
+                        aria-describedby={`${id}-hint ${id}-error`}
+                        onChange={(e) => {
+                            const all = [...files, ...Array.from(e.target.files ?? [])];
+                            setLeftOut(Math.max(0, all.length - ATTACHMENTS_MAX));
+                            onChange(all.slice(0, ATTACHMENTS_MAX));
+                            e.target.value = ''; // so choosing the same file again fires onChange
+                        }}
+                    />
                     <Paperclip className="size-4" aria-hidden="true" />
                     Attach Files
-                </button>
+                </label>
                 <span id={`${id}-hint`} className="text-base-content/70 text-helper">
-                    Optional. Up to {ATTACHMENTS_MAX} files.
+                    Optional. Up to {ATTACHMENTS_MAX} PDF files.
                 </span>
             </div>
+            <p role="status" className="text-helper empty:hidden">
+                {leftOut > 0 &&
+                    files.length > 0 &&
+                    `${leftOut === 1 ? '1 file was' : `${leftOut} files were`} not added. The limit is ${ATTACHMENTS_MAX}.`}
+            </p>
             {files.length > 0 && (
                 <ul className="flex flex-wrap gap-2" aria-label="Files to send">
                     {files.map((file, i) => (
@@ -108,10 +117,13 @@ export function AttachmentPicker({
                             <span className="min-w-0 truncate">{file.name}</span>
                             <button
                                 type="button"
-                                className="btn btn-ghost btn-xs btn-square"
+                                className="btn btn-ghost btn-xs btn-square max-md:size-11"
                                 disabled={disabled}
                                 aria-label={`Remove ${file.name}`}
-                                onClick={() => onChange(files.filter((_, j) => j !== i))}
+                                onClick={() => {
+                                    setLeftOut(0);
+                                    onChange(files.filter((_, j) => j !== i));
+                                }}
                             >
                                 <X className="size-3.5" aria-hidden="true" />
                             </button>
