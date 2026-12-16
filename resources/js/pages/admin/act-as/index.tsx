@@ -80,7 +80,7 @@ const ROLE_ICONS: Record<string, LucideIcon> = {
 
 /**
  * Kyle, 2026-12-15 (his Act As Role design): one card per role, with its scope and
- * tier. Kyle, 2026-12-16: white cards on the slate-blue ground, each with a tonal
+ * tier. Kyle, 2026-12-16: no tinted page ground; white cards, each with a tonal
  * header and its own icon; a role with several accounts has one account list to pick
  * from, so every card stays the same height. A Ready role shows its account and Act As Role; a Missing
  * one offers Create & Act As (its test account). Filter All, Ready or Missing. The
@@ -124,7 +124,7 @@ export default function AdminActAsIndex({ roles, test_accounts: testAccounts }: 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Act As Role" />
-            <PageContent className="bg-base-200 flex-1 px-4 py-4 md:p-4 lg:px-6">
+            <PageContent className="flex-1 px-4 py-4 md:p-4 lg:px-6">
                 <PageHeader
                     title="Act As Role"
                     subtitle={
