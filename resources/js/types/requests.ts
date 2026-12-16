@@ -163,19 +163,37 @@ export interface ProgressMilestone {
     date_label: string;
 }
 
-/** Kyle, 2026-12-16: one row of the vendor's History tab: what their organisation did (all text from the server). */
+export type VendorHistoryKind = 'action' | 'notification' | 'completed';
+
+/** Kyle, 2026-12-16: one row of the vendor's History page (VendorHistory::days; all text from the server). */
 export interface VendorHistoryEntry {
-    id: number;
+    id: string;
+    kind: VendorHistoryKind;
     label: string;
-    /** The document's kind on an upload or removal; null otherwise. */
+    /** The document's kind, or how a completed application ended; null otherwise. */
     detail: string | null;
-    actor: string;
-    /** Consecutive draft saves by one person show once with their count. */
-    count: number;
+    /** Who in the vendor's organisation did it; null on a notification or a completion. */
+    actor: string | null;
+    reference: string | null;
+    item: string | null;
+    /** The application, or null when it no longer exists. */
+    url: string | null;
     /** UTC ISO 8601. */
     at: string;
     /** Port of Spain, for display. */
-    at_label: string;
+    time_label: string;
+}
+
+/** One page of History, its rows grouped by day. */
+export interface VendorHistoryPage {
+    days: { key: string; label: string; entries: VendorHistoryEntry[] }[];
+    current_page: number;
+    last_page: number;
+    total: number;
+    from: number | null;
+    to: number | null;
+    prev_page_url: string | null;
+    next_page_url: string | null;
 }
 
 /** OVERNIGHT-2 (D3): a query from the Ministry, as the vendor sees it (external, delivered messages only). */

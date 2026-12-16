@@ -9,6 +9,7 @@ import {
     FileBadge,
     FileText,
     FolderOpen,
+    History,
     Hourglass,
     KeyRound,
     LayoutDashboard,
@@ -99,6 +100,8 @@ export function AppSidebar() {
     const letterItems: NavItem[] = nav?.letters
         ? [{ title: 'Non Objection Granted Letter', url: route('letters.index'), icon: FileBadge, section: 'letters' }]
         : [];
+    // Kyle, 2026-12-16: everything the vendor's organisation did, their notifications and completed applications.
+    const historyItems: NavItem[] = nav?.history ? [{ title: 'History', url: route('history.index'), icon: History, section: 'history' }] : [];
     const navItems = [
         // Kyle, 2026-11-24: vendors' home is Requests, so the server hides Dashboard for them.
         ...(nav?.dashboard === false ? [] : mainNavItems),
@@ -107,6 +110,7 @@ export function AppSidebar() {
         ...queueItems,
         ...queriesItems,
         ...letterItems,
+        ...historyItems,
         ...analyticsItems,
     ];
     // Administration: Audit, then Users, Roles & Permissions and Health (ICT), each shown only when the server shares its flag.

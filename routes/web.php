@@ -29,6 +29,7 @@ use App\Http\Controllers\SendQueueController;
 use App\Http\Controllers\StaffCaseActionController;
 use App\Http\Controllers\StaffCaseController;
 use App\Http\Controllers\SubmitRequestController;
+use App\Http\Controllers\VendorHistoryController;
 use App\Models\ProcurementCase;
 use App\Queries\QueryAccess;
 use App\Support\LandingPage;
@@ -87,6 +88,12 @@ Route::middleware(['auth', 'case.area', 'can:'.Permission::CaseSubmit->value])
     ->get('letters', GrantedLetterController::class)
     ->middleware('throttle:60,1')
     ->name('letters.index');
+
+// Kyle, 2026-12-16: History, the vendor's own actions, notifications and completed applications (read only).
+Route::middleware(['auth', 'case.area', 'can:'.Permission::CaseSubmit->value])
+    ->get('history', VendorHistoryController::class)
+    ->middleware('throttle:60,1')
+    ->name('history.index');
 
 // Vendor requests. Hidden or missing cases are 404 (ProcurementCase's global
 // scope applies to route model binding).

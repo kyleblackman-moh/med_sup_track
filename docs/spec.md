@@ -759,6 +759,8 @@ The CMO is the router and gatekeeper, so the dashboard is an **action-first inbo
 
 **Non Objection Granted Letter [Decided 2026-12-11, Kyle].** Vendor sidebar page (`/letters`, `letters.index`, `case.submit`): the organisation's own applications with a granted non-objection, latest letter first, with View and Download Letter. They also stay in Requests.
 
+**History [Decided 2026-12-16, Kyle].** Vendor sidebar page (`/history`, `history.index`, `case.submit`): one list, newest first and grouped by day, of what the vendor's own organisation did on its applications (`audit_logs`, fixed labels), the signed-in user's own notifications, and the organisation's applications that completed (letter issued, or not approved). Filters: All, Actions, Notifications, Completed. The Ministry's actions and people are never shown. One person's draft saves on one request show once a day.
+
 All metrics derive from `case_transitions` and `queries` timestamps; no extra capture is needed.
 
 ### 12.3 Design notes

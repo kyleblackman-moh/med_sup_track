@@ -126,6 +126,8 @@ class HandleInertiaRequests extends Middleware
                 'queries' => self::queriesNav($user),
                 // Kyle, 2026-12-11: Non Objection Granted Letter, for whoever submits requests. Same check as the /letters route.
                 'letters' => $user?->can(Permission::CaseSubmit->value) ?? false,
+                // Kyle, 2026-12-16: the vendor's History page. Same check as its route.
+                'history' => $user !== null && $user->isVendor() && $user->org_id !== null && $user->can(Permission::CaseSubmit->value),
                 // Kyle, 2026-12-11: Applications in Queue, for whoever answers the vendor under the short process.
                 'queue' => SendQueueController::nav($user),
                 'section' => self::navSection($request),
@@ -183,7 +185,7 @@ class HandleInertiaRequests extends Middleware
     }
 
     /** The sidebar sections, by the first segment of the URL path. */
-    private const NAV_SECTIONS = ['dashboard', 'analytics', 'requests', 'letters', 'cases', 'queue', 'queries', 'admin', 'audit'];
+    private const NAV_SECTIONS = ['dashboard', 'analytics', 'requests', 'letters', 'history', 'cases', 'queue', 'queries', 'admin', 'audit'];
 
     /** QUERIES-1: show the Queries item (display only; the route authorises itself). */
     public static function queriesNav(?User $user): bool
