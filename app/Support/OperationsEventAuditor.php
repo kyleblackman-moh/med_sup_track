@@ -17,6 +17,7 @@ use Throwable;
  *
  * - A queued notification or mailable that has failed for good (JobFailed).
  * - A channel that reported a failure (NotificationFailed).
+ * - Any other queued job that has failed for good is job.failed (Kyle, 2026-12-16).
  * - AccountActivations records its own synchronous send failures.
  */
 final class OperationsEventAuditor
@@ -38,6 +39,11 @@ final class OperationsEventAuditor
         }
 
         if (! in_array($command, [SendQueuedNotifications::class, SendQueuedMailable::class], true)) {
+            Audit::recordBestEffort(AuditAction::JobFailed, null, [
+                'job' => (string) $event->job->resolveName(),
+                'exception' => get_debug_type($event->exception),
+            ], Audit::ACTOR_SYSTEM);
+
             return;
         }
 

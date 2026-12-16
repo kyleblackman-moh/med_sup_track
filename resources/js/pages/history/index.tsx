@@ -1,5 +1,6 @@
 import { PageContent, PageHeader } from '@/components/page-header';
 import { FlashMessages } from '@/components/requests/flash-messages';
+import { DatePicker, todayInPortOfSpain } from '@/components/ui/date-picker';
 import { EmptyState } from '@/components/ui/empty-state';
 import { type FilterChip, FilterChips } from '@/components/ui/filter-chips';
 import { PageNumbers } from '@/components/ui/join-pagination';
@@ -11,19 +12,15 @@ import { type BreadcrumbItem } from '@/types';
 import { type VendorHistoryApplication, type VendorHistoryEntry, type VendorHistoryFilters, type VendorHistoryPage } from '@/types/requests';
 import { Head, Link, router } from '@inertiajs/react';
 import {
-    ArrowLeftRight,
     BadgeCheck,
     Bell,
     ChevronRight,
     FileDown,
-    FilePlus,
     FileUp,
-    FoldVertical,
     type LucideIcon,
     MessageCircleQuestion,
     Printer,
     Reply,
-    Save,
     Search,
     Send,
     Trash2,
@@ -53,9 +50,6 @@ const WARNING = 'bg-status-warning text-status-warning-foreground';
 
 /** The entry's icon (a key from the server) and the circle behind it. */
 const ICONS: Record<string, { icon: LucideIcon; className: string }> = {
-    created: { icon: FilePlus, className: NEUTRAL },
-    saved: { icon: Save, className: NEUTRAL },
-    type: { icon: ArrowLeftRight, className: NEUTRAL },
     deleted: { icon: Trash2, className: NEUTRAL },
     uploaded: { icon: FileUp, className: INFO },
     downloaded: { icon: FileDown, className: NEUTRAL },
@@ -71,12 +65,13 @@ const ICONS: Record<string, { icon: LucideIcon; className: string }> = {
 const visitOptions = { preserveState: true, preserveScroll: true, replace: true } as const;
 
 /** The page's address with these filters; page 1 again. */
-function historyUrl({ show, app, q, grouped }: VendorHistoryFilters): string {
+function historyUrl({ show, app, q, from, to }: VendorHistoryFilters): string {
     const params = new URLSearchParams();
     if (show !== 'all') params.set('show', show);
     if (app) params.set('app', app);
     if (q) params.set('q', q);
-    if (!grouped) params.set('grouped', '0');
+    if (from) params.set('from', from);
+    if (to) params.set('to', to);
     const query = params.toString();
 
     return query ? `/history?${query}` : '/history';
@@ -114,15 +109,15 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 /**
  * Kyle, 2026-12-16: the vendor's History (sidebar). What their organisation
  * did, the notifications they received and the applications completed, newest
- * first, one card a day. Kyle, 2026-12-15: one filter card (search, event type,
- * Group Repeated Edits, the four tabs); edits of one session fold into one row;
- * applications on the right, the named ones first. All text, counts and links
- * are from the server; counts are events, not rows.
+ * first, one card a day, one row an event. One filter card (search, event type,
+ * dates, the four tabs); applications on the right, the named ones first. All
+ * text, counts and links are from the server.
  */
 export default function HistoryIndex({ filters, searchMax, chips, topics, allApplications, applications, history }: Props) {
     const search = useHistorySearch(filters);
-    const filtered = filters.show !== 'all' || filters.app !== null || filters.q !== '';
-    const entries = history.days.reduce((n, day) => n + day.entries.length, 0);
+    const filtered = filters.show !== 'all' || filters.app !== null || filters.q !== '' || filters.from !== null || filters.to !== null;
+    const today = todayInPortOfSpain();
+    const setDay = (key: 'from' | 'to', day: string) => router.get(historyUrl({ ...filters, [key]: day || null }), {}, visitOptions);
     const named = applications.filter((a) => a.named);
     const unnamed = applications.filter((a) => !a.named);
 
@@ -138,7 +133,7 @@ export default function HistoryIndex({ filters, searchMax, chips, topics, allApp
                             {plural(chips.find((c) => c.key === 'all')?.count ?? 0, 'event', 'events')}
                         </span>
                     }
-                    subtitle="Your organisation's actions, notifications, and completed applications with session-level edit grouping."
+                    subtitle="Your organisation's actions, notifications and completed applications."
                 />
 
                 <FlashMessages />
@@ -146,7 +141,7 @@ export default function HistoryIndex({ filters, searchMax, chips, topics, allApp
                 <section aria-label="Filters" className="card card-border border-base-300 border-t-secondary bg-base-100 border-t-2">
                     <div className="card-body gap-3 p-4">
                         <div className="grid gap-3 lg:grid-cols-12">
-                            <label className="input w-full lg:col-span-5">
+                            <label className="input w-full self-end lg:col-span-5">
                                 <span className="sr-only">Search History</span>
                                 <Search className="text-base-content/70 size-4 shrink-0" aria-hidden="true" />
                                 <input
@@ -159,7 +154,7 @@ export default function HistoryIndex({ filters, searchMax, chips, topics, allApp
                                     onChange={(e) => search.change(e.target.value)}
                                 />
                             </label>
-                            <div className="lg:col-span-3">
+                            <div className="self-end lg:col-span-3">
                                 <Select
                                     aria-label="Event Type"
                                     value={(topics.find((t) => t.active) ?? topics[0]).href}
@@ -172,18 +167,34 @@ export default function HistoryIndex({ filters, searchMax, chips, topics, allApp
                                     ))}
                                 </Select>
                             </div>
-                            <button
-                                type="button"
-                                aria-pressed={filters.grouped}
-                                className={cn(
-                                    'btn w-full whitespace-nowrap lg:col-span-4',
-                                    filters.grouped ? 'border-secondary bg-secondary/10' : 'border-base-300 bg-base-100',
-                                )}
-                                onClick={() => router.get(historyUrl({ ...filters, grouped: !filters.grouped }), {}, visitOptions)}
-                            >
-                                <FoldVertical className="size-4" aria-hidden="true" />
-                                Group Repeated Edits: {filters.grouped ? 'On' : 'Off'}
-                            </button>
+                            <fieldset className="grid grid-cols-2 gap-3 lg:col-span-4">
+                                <legend className="sr-only">Dates</legend>
+                                <div className="min-w-0 space-y-1">
+                                    <label htmlFor="history-from" className="text-xs font-semibold">
+                                        From Date
+                                    </label>
+                                    <DatePicker
+                                        id="history-from"
+                                        value={filters.from ?? ''}
+                                        max={filters.to ?? today}
+                                        placeholder="Any Day"
+                                        onChange={(day) => setDay('from', day)}
+                                    />
+                                </div>
+                                <div className="min-w-0 space-y-1">
+                                    <label htmlFor="history-to" className="text-xs font-semibold">
+                                        To Date
+                                    </label>
+                                    <DatePicker
+                                        id="history-to"
+                                        value={filters.to ?? ''}
+                                        min={filters.from}
+                                        max={today}
+                                        placeholder="Any Day"
+                                        onChange={(day) => setDay('to', day)}
+                                    />
+                                </div>
+                            </fieldset>
                         </div>
 
                         <Select
@@ -199,11 +210,16 @@ export default function HistoryIndex({ filters, searchMax, chips, topics, allApp
 
                         <div className="border-base-300 flex flex-wrap items-center justify-between gap-3 border-t pt-3">
                             <FilterChips label="Filter by kind" chips={chips} />
-                            <p className="text-base-content/70 grow-0 font-mono text-xs capitalize" role="status">
-                                {filters.grouped
-                                    ? `Showing ${plural(entries, 'grouped entry', 'grouped entries')} (${plural(history.events, 'event', 'events')})`
-                                    : `Showing ${plural(history.events, 'event', 'events')}`}
-                            </p>
+                            <div className="flex flex-wrap items-center gap-3">
+                                <p className="text-base-content/70 font-mono text-xs capitalize" role="status">
+                                    {plural(history.total, 'event', 'events')} found
+                                </p>
+                                {filtered && (
+                                    <Link href="/history" preserveState onClick={search.clear} className="btn btn-sm">
+                                        Clear Filters
+                                    </Link>
+                                )}
+                            </div>
                         </div>
                     </div>
                 </section>
@@ -219,18 +235,11 @@ export default function HistoryIndex({ filters, searchMax, chips, topics, allApp
                                             ? 'Nothing in your history matches these filters.'
                                             : 'Nothing recorded yet. What your organisation does on its applications will show here.'
                                     }
-                                    action={
-                                        filtered && (
-                                            <Link href="/history" preserveState onClick={search.clear} className="btn btn-sm">
-                                                Clear Filters
-                                            </Link>
-                                        )
-                                    }
                                 />
                             </div>
                         )}
 
-                        {history.days.map((day, i) => (
+                        {history.days.map((day) => (
                             <section
                                 key={day.key}
                                 aria-labelledby={`day-${day.key}`}
@@ -240,9 +249,6 @@ export default function HistoryIndex({ filters, searchMax, chips, topics, allApp
                                     <h2 id={`day-${day.key}`} className="text-base font-semibold capitalize">
                                         {day.label}
                                     </h2>
-                                    {i === 0 && filters.grouped && (
-                                        <p className="text-base-content/70 text-xs capitalize">Consecutive draft edits collapsed per session</p>
-                                    )}
                                 </div>
                                 <ol className="divide-base-300 divide-y">
                                     {day.entries.map((entry) => (
@@ -378,11 +384,6 @@ function Entry({ entry }: { entry: VendorHistoryEntry }) {
                     </span>
                     {entry.number && (
                         <span className="badge badge-sm bg-base-200 border-transparent font-mono font-medium whitespace-nowrap">{entry.number}</span>
-                    )}
-                    {entry.count > 1 && (
-                        <span className="badge badge-sm bg-status-warning text-status-warning-foreground border-transparent font-mono font-medium whitespace-nowrap">
-                            {entry.count}× Collapsed
-                        </span>
                     )}
                 </p>
                 <p className="text-base-content/70 wrap-break-word text-xs">

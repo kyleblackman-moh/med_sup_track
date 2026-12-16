@@ -4,6 +4,7 @@ namespace App\Accounts;
 
 use App\Enums\AuditAction;
 use App\Enums\Permission;
+use App\Enums\Role;
 use App\Models\User;
 use App\Support\Audit;
 use Illuminate\Auth\SessionGuard;
@@ -41,6 +42,14 @@ final class UserSwitch
         $id = self::active($request) ? $request->session()->get(self::SESSION) : null;
 
         return $id === null ? null : User::query()->find($id);
+    }
+
+    /** Kyle, 2026-12-16: who is acted as, "Name - Role" (every role, for staff with several). Display only. */
+    public static function label(User $user): string
+    {
+        $roles = $user->roles->map(fn ($r) => Role::tryFrom($r->name)?->label())->filter()->sort()->implode(', ');
+
+        return $roles === '' ? $user->name : "{$user->name} - {$roles}";
     }
 
     /** May $actor act as $user? (No reasons; UserPolicy::switchTo and start() use it.) */

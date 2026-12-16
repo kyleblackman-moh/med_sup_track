@@ -21,7 +21,7 @@ final class AuditLogView
     /** @return array<string, mixed> */
     public static function row(AuditLog $row): array
     {
-        $denied = AuditCatalogue::isDenied($row->action);
+        [$outcome, $tone] = AuditCatalogue::OUTCOMES[AuditCatalogue::outcome($row->action)];
 
         return [
             'id' => (int) $row->id,
@@ -38,8 +38,8 @@ final class AuditLogView
             'action' => $row->action,
             'description' => self::description($row),
             'category' => AuditCatalogue::categoryLabel($row->action),
-            'outcome_label' => $denied ? 'Denied' : 'Allowed',
-            'outcome_tone' => $denied ? 'error' : 'success',
+            'outcome_label' => $outcome,
+            'outcome_tone' => $tone,
             'subject' => $row->subject_type === null ? null : $row->subject_type.' #'.$row->subject_id,
             'case_reference' => $row->case_reference ?? ($row->case_id === null ? null : 'Draft (no reference)'),
             'ip_address' => $row->ip_address,

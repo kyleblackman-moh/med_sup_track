@@ -109,15 +109,14 @@ it('has no GET /requests/create any more', function () {
 
 // 2. Choosing the type ----------------------------------------------------------------
 
-it('changes an unselected draft to each of the five types, audited with codes only', function (string $code) {
+it('changes an unselected draft to each of the five types, without an audit row', function (string $code) {
     [$case, $vendor] = unselectedDraft();
 
     $changed = app(ChangeRequestType::class)->handle($case, $vendor, $code);
 
-    $audit = DB::table('audit_logs')->where('case_id', $case->id)->where('action', AuditAction::DraftTypeChanged->value)->sole();
     expect($changed->procurementType->code)->toBe($code)
         ->and($changed->title)->toBe(procurementTypeByCode($code)->name)
-        ->and(json_decode($audit->metadata, true))->toBe(['from' => 'NOT_SELECTED', 'to' => $code]);
+        ->and(DB::table('audit_logs')->where('case_id', $case->id)->where('action', AuditAction::DraftTypeChanged->value)->exists())->toBeFalse();
 })->with(ProcurementTypeProfile::offered());
 
 it('never changes a draft to NOT_SELECTED', function (?string $from) {
@@ -129,11 +128,10 @@ it('never changes a draft to NOT_SELECTED', function (?string $from) {
         ->put(route('requests.type', $case->id), ['procurement_type' => 'NOT_SELECTED'])
         ->assertSessionHasErrors('procurement_type');
 
-    expect(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id)->procurementType->code)->toBe($from ?? 'NOT_SELECTED')
-        ->and(DB::table('audit_logs')->where('case_id', $case->id)->where('action', AuditAction::DraftTypeChanged->value)->exists())->toBeFalse();
+    expect(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id)->procurementType->code)->toBe($from ?? 'NOT_SELECTED');
 })->with([null, 'AD_HOC_EMERGENCY', 'TENDER_VARIATION']);
 
-it('clears the type on an empty procurement_type (the Ad Hoc card, no reason yet), audited with codes only', function () {
+it('clears the type on an empty procurement_type (the Ad Hoc card, no reason yet)', function () {
     // Kyle, 2026-12-07: from Variation of Tender (11 steps) back to the plain layout (the Ad Hoc steps).
     [$case, $vendor] = newDraft('TENDER_VARIATION');
 
@@ -141,9 +139,7 @@ it('clears the type on an empty procurement_type (the Ad Hoc card, no reason yet
         ->assertRedirect(route('requests.edit', $case->id));
 
     $fresh = ProcurementCase::withoutGlobalScopes()->findOrFail($case->id);
-    $audit = DB::table('audit_logs')->where('case_id', $case->id)->where('action', AuditAction::DraftTypeChanged->value)->sole();
     expect($fresh->procurementType->code)->toBe('NOT_SELECTED')
-        ->and(json_decode($audit->metadata, true))->toBe(['from' => 'TENDER_VARIATION', 'to' => 'NOT_SELECTED'])
         ->and(collect(unselectedReport($fresh))->contains(fn (array $e) => $e['message'] === RequestSections::REQUEST_TYPE_NEEDED))->toBeTrue();
 });
 

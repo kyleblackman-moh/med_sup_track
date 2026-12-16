@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\AuditAction;
 use App\Enums\CaseStatus;
 use App\Enums\Role;
 use App\Http\Resources\Requests\RequestDetailResource;
@@ -103,7 +102,7 @@ it('reads as an emergency, in its own colour', function () {
         ->and($row['type_tone'])->toBe('emergency-tender-unable');
 });
 
-it('changes a draft from Emergency to both and back, audited with codes only', function () {
+it('changes a draft from Emergency to both and back', function () {
     [$case, $vendor] = newDraft(ProcurementTypeProfile::AD_HOC_EMERGENCY);
 
     $this->actingAs($vendor)->put(route('requests.type', $case->id), ['procurement_type' => CT_COMBINED])->assertSessionHasNoErrors();
@@ -111,13 +110,8 @@ it('changes a draft from Emergency to both and back, audited with codes only', f
     expect($fresh()->procurementType->code)->toBe(CT_COMBINED);
 
     app(ChangeRequestType::class)->handle($fresh(), $vendor, ProcurementTypeProfile::AD_HOC_TENDER_UNABLE);
-    $audits = DB::table('audit_logs')->where('case_id', $case->id)->where('action', AuditAction::DraftTypeChanged->value)->orderBy('id')->pluck('metadata')
-        ->map(fn ($m) => json_decode($m, true))->all();
 
-    expect($audits)->toBe([
-        ['from' => ProcurementTypeProfile::AD_HOC_EMERGENCY, 'to' => CT_COMBINED],
-        ['from' => CT_COMBINED, 'to' => ProcurementTypeProfile::AD_HOC_TENDER_UNABLE],
-    ]);
+    expect($fresh()->procurementType->code)->toBe(ProcurementTypeProfile::AD_HOC_TENDER_UNABLE);
 });
 
 it('submits a complete request that is both', function () {

@@ -183,17 +183,6 @@ it('lets the vendor choose a request type while a quotation cell is bad', functi
     expect($case->fresh()->procurementType->code)->toBe('AD_HOC_EMERGENCY');
 });
 
-it('audits a partial save with section names and counts only', function () {
-    [$case, $vendor] = newDraft();
-
-    putDraft($case, $vendor, ['requisition' => ['item_description' => 'Secret Drug Name', 'quantity_requested' => 'lots']]);
-
-    $row = DB::table('audit_logs')->where('case_id', $case->id)->where('action', 'case.draft_saved')->latest('id')->first();
-    expect(json_decode($row->metadata, true))->toBe(['sections' => ['requisition'], 'counts' => [], 'not_saved' => 1])
-        ->and($row->metadata)->not->toContain('Secret')
-        ->and($row->metadata)->not->toContain('lots');
-});
-
 it('keeps the older form strict', function () {
     [$case, $vendor] = legacyDraft('AD_HOC_PHARM');
 

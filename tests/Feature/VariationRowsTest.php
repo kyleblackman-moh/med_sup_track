@@ -108,15 +108,6 @@ it('refuses a row id that is not a variation row of this case', function () {
     expect(variationRowsOf($other)[0]['variation_type'])->toBe('MANUFACTURER');
 });
 
-it('audits a save of the variation rows by count only, never their text', function () {
-    [$case, $vendor] = newDraft();
-    saveDraft($case, $vendor, ['variation_rows' => [variationEntry()]]);
-
-    $audit = DB::table('audit_logs')->where('case_id', $case->id)->where('action', AuditAction::CaseDraftSaved->value)->latest('id')->first();
-    expect(json_decode($audit->metadata, true))->toBe(['sections' => ['variation_rows'], 'counts' => ['variation_rows' => 1]])
-        ->and($audit->metadata)->not->toContain('Sandoz')->not->toContain('Supplier D')->not->toContain('PO-2207');
-});
-
 // 2. Rules: cap, lengths, old types ---------------------------------------------------------
 
 it('caps the variation rows at the award rows\' cap', function () {

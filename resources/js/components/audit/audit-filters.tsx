@@ -113,7 +113,7 @@ export function AuditFiltersForm({ filters, options, errors, onApply }: Props) {
                         aria-describedby="audit-case-hint"
                     />
                     <p id="audit-case-hint" className="label text-helper">
-                        Any status, drafts included.
+                        Any status.
                     </p>
                 </fieldset>
 
@@ -199,7 +199,7 @@ export function AuditFiltersForm({ filters, options, errors, onApply }: Props) {
                         onChange={(e) => set('outcome', e.target.value)}
                         aria-invalid={invalid('outcome')}
                     >
-                        <option value="">Allowed and denied</option>
+                        <option value="">All outcomes</option>
                         {options.outcomes.map((o) => (
                             <option key={o.value} value={o.value}>
                                 {o.label}

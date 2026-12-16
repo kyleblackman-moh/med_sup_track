@@ -278,22 +278,13 @@ it('refuses when the case left DRAFT after it was loaded', function () {
     ))->toThrow(DraftNotEditable::class);
 });
 
-it('audits a save with section names and counts but no field values', function () {
+// Kyle, 2026-12-16: saving a draft is not recorded.
+it('does not audit a draft save', function () {
     [$case, $vendor] = newDraft();
 
     saveDraft($case, $vendor, adHocPayload());
 
-    $audit = auditFor($case->id, 'case.draft_saved')->sole();
-    expect(json_decode($audit->metadata, true))->toBe([
-        'sections' => ['requisition', 'previous_request_in_cycle', 'quotations', 'tender_awards', 'stock_expiries'],
-        'counts' => ['quotations' => 2, 'tender_awards' => 2, 'stock_expiries' => 2],
-    ])->and((int) $audit->actor_user_id)->toBe($vendor->id)
-        ->and($audit->metadata)->not->toContain('Infant feeding tube')
-        ->and($audit->metadata)->not->toContain('Supplier')
-        // Typed text (reasons, notes) never reaches the audit payload.
-        ->and($audit->metadata)->not->toContain('No registration')
-        ->and($audit->metadata)->not->toContain('Neonatal')
-        ->and($audit->metadata)->not->toContain('expected range');
+    expect(auditFor($case->id, 'case.draft_saved')->count())->toBe(0);
 });
 
 it('rolls back the save when the audit write fails', function () {

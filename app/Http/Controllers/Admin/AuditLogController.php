@@ -34,7 +34,8 @@ use Inertia\Response;
  *
  * Filters (each validated; a bad one is reported, never ignored): actor (a
  * user id, an email, "system" or "anonymous"), category or action, case
- * reference, date range (Port of Spain days), outcome (allowed/denied).
+ * reference, date range (Port of Spain days), outcome (allowed/denied/failed).
+ * Draft bookkeeping (AuditCatalogue::HIDDEN) shows only when its action is chosen.
  * Newest first, cursor-paginated on (occurred_at, id) so a page costs the
  * same at any depth; each filter maps onto an existing index ((actor_user_id,
  * occurred_at), (action, occurred_at), (case_id, occurred_at), occurred_at).
@@ -60,7 +61,7 @@ class AuditLogController extends Controller
             'case' => ['nullable', 'string', 'max:40'],
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
-            'outcome' => ['nullable', 'string', Rule::in(['allowed', 'denied'])],
+            'outcome' => ['nullable', 'string', Rule::in(array_keys(AuditCatalogue::OUTCOMES))],
             'cursor' => ['nullable', 'string', 'max:500'],
         ], [
             'to.after_or_equal' => 'The end date must be on or after the start date.',
@@ -176,7 +177,9 @@ class AuditLogController extends Controller
             // A category is a fixed list of actions: an IN on the indexed column, never a LIKE.
             ->when(isset($f['category']) && ! isset($f['action']), fn ($q) => $q->whereIn('audit_logs.action', AuditCatalogue::actionsIn($f['category']) ?: ['']))
             ->when(($f['outcome'] ?? null) === 'denied', fn ($q) => $q->whereIn('audit_logs.action', AuditCatalogue::deniedActions()))
-            ->when(($f['outcome'] ?? null) === 'allowed', fn ($q) => $q->whereNotIn('audit_logs.action', AuditCatalogue::deniedActions()))
+            ->when(($f['outcome'] ?? null) === 'allowed', fn ($q) => $q->whereNotIn('audit_logs.action', [...AuditCatalogue::deniedActions(), ...AuditCatalogue::failedActions()]))
+            ->when(($f['outcome'] ?? null) === 'failed', fn ($q) => $q->whereIn('audit_logs.action', AuditCatalogue::failedActions()))
+            ->when(! isset($f['action']), fn ($q) => $q->whereNotIn('audit_logs.action', AuditCatalogue::hiddenActions()))
             ->when(isset($f['from']), fn ($q) => $q->where('audit_logs.occurred_at', '>=', $f['from']->format('Y-m-d H:i:s.v')))
             ->when(isset($f['to']), fn ($q) => $q->where('audit_logs.occurred_at', '<', $f['to']->format('Y-m-d H:i:s.v')))
             ->orderByDesc('audit_logs.occurred_at')

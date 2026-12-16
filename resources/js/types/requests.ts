@@ -181,8 +181,6 @@ export interface VendorHistoryEntry {
     detail: string | null;
     /** Who in the vendor's organisation did it; null on a notification or a completion. */
     actor: string | null;
-    /** How many identical events this row stands for (Group Repeated Edits); 1 when it is one event. */
-    count: number;
     /** The reference, or the draft's number (DRF-2026-019) before it is submitted. */
     number: string | null;
     /** The application, or null when it no longer exists. */
@@ -190,7 +188,7 @@ export interface VendorHistoryEntry {
     url_label: string;
     /** UTC ISO 8601. */
     at: string;
-    /** Port of Spain, for display; a session's span when the row stands for several ("2:32–2:53 pm"). */
+    /** Port of Spain, for display ("2:53 pm"). */
     time_label: string;
 }
 
@@ -199,7 +197,9 @@ export interface VendorHistoryFilters {
     show: string;
     app: string | null;
     q: string;
-    grouped: boolean;
+    /** The first and last day shown, Y-m-d in Port of Spain. */
+    from: string | null;
+    to: string | null;
 }
 
 /** One draft or application in History's "Filter By Application" list. */
@@ -211,7 +211,6 @@ export interface VendorHistoryApplication {
     named: boolean;
     status_label: string;
     status_tone: StatusTone;
-    /** Events, not rows. */
     count: number;
     href: string;
     active: boolean;
@@ -223,8 +222,6 @@ export interface VendorHistoryPage {
     current_page: number;
     last_page: number;
     total: number;
-    /** The events this page's rows stand for. */
-    events: number;
     from: number | null;
     to: number | null;
     prev_page_url: string | null;

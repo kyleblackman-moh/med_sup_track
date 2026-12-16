@@ -28,12 +28,9 @@ use Illuminate\Support\Facades\DB;
  * named. Every label is fixed text: audit metadata is read for system values
  * only (the status pair of a transition, a document's purpose), and none is sent.
  *
- * Grouping, search, filters, counts and pages all read the same query (rows()),
- * so they always agree. Grouped (Kyle, 2026-12-15), the same thing done to the
- * same application by the same person in one session is one row with a count and
- * its time span: a draft's edits at most SESSION_SECONDS apart, anything else at
- * most REPEAT_SECONDS apart, never across midnight (Port of Spain). Ungrouped,
- * every event shows. Counts are always of events, not of rows.
+ * Search, dates, filters, counts and pages all read the same query (rows()), so
+ * they always agree. Every row is one event (Kyle, 2026-12-16: no collapsed rows).
+ * Starting, saving and changing the type of a draft are not shown; deleting one is.
  */
 final class VendorHistory
 {
@@ -43,12 +40,6 @@ final class VendorHistory
 
     /** The most applications the "Filter By Application" list holds (the latest active; search finds the rest). */
     public const RAIL_MAX = 50;
-
-    /** A draft edit this long after the last one like it starts a new session. */
-    private const SESSION_SECONDS = 1800;
-
-    /** The same for everything that is not a draft edit: only a double press folds. */
-    private const REPEAT_SECONDS = 60;
 
     public const ACTION = 'action';
 
@@ -70,16 +61,13 @@ final class VendorHistory
         'queries' => 'Queries Received',
         'replies' => 'Replies Sent',
         'documents' => 'Documents',
-        'drafts' => 'Draft Changes',
+        'drafts' => 'Drafts Deleted',
         'withdrawn' => 'Retracted Or Withdrawn',
         'printed' => 'Printed Or Downloaded',
     ];
 
     /** Action => [topic, label, icon key]. A transition takes both from its status pair (TRANSITIONS). */
     private const ACTIONS = [
-        AuditAction::CaseCreated->value => ['drafts', 'Draft Created', 'created'],
-        AuditAction::CaseDraftSaved->value => ['drafts', 'Draft Saved', 'saved'],
-        AuditAction::DraftTypeChanged->value => ['drafts', 'Request Type Changed', 'type'],
         AuditAction::DraftDeleted->value => ['drafts', 'Draft Deleted', 'deleted'],
         AuditAction::DocumentUploadReceived->value => ['documents', 'Document Uploaded', 'uploaded'],
         AuditAction::DocumentWithdrawn->value => ['documents', 'Document Removed', 'deleted'],
@@ -115,34 +103,35 @@ final class VendorHistory
         private readonly string $show = 'all',
         private readonly ?string $caseId = null,
         private readonly string $search = '',
-        private readonly bool $grouped = true,
+        /** The first and last day shown, Y-m-d in Port of Spain. */
+        private readonly ?string $from = null,
+        private readonly ?string $to = null,
     ) {}
 
     /**
-     * Per filter, for the chosen application and search: its events, and the rows they make.
+     * Per filter, for the chosen application, dates and search: its events.
      *
-     * @return array{events: array<string, int>, rows: array<string, int>}
+     * @return array<string, int>
      */
     public function counts(): array
     {
-        $events = $rows = array_fill_keys([...array_keys(self::KINDS), ...array_keys(self::TOPICS)], 0);
+        $events = array_fill_keys([...array_keys(self::KINDS), ...array_keys(self::TOPICS)], 0);
 
         $totals = $this->forCase($this->rows())->groupBy('kind', 'topic')
-            ->selectRaw('kind, topic, count(*) as total, sum(times) as events')->get();
+            ->selectRaw('kind, topic, count(*) as total')->get();
         foreach ($totals as $total) {
             foreach (['all', $total->kind, ...(isset(self::TOPICS[$total->topic]) ? [$total->topic] : [])] as $key) {
-                $events[$key] += (int) $total->events;
-                $rows[$key] += (int) $total->total;
+                $events[$key] += (int) $total->total;
             }
         }
 
-        return ['events' => $events, 'rows' => $rows];
+        return $events;
     }
 
     /** The events of every application together, under the chosen filter and search. */
     public function allApplicationsCount(): int
     {
-        return (int) $this->forShow($this->rows())->sum('times');
+        return $this->forShow($this->rows())->count();
     }
 
     /** The kind a filter belongs to: the tab that is lit. */
@@ -176,7 +165,7 @@ final class VendorHistory
     {
         $rows = $this->forShow($this->rows())->whereNotNull('case_id')
             ->groupBy('case_id')
-            ->selectRaw("case_id, sum(times) as total, max(happened_at) as latest, max(case when reference_no is not null or nullif(item_description, '') is not null then 1 else 0 end) as named")
+            ->selectRaw("case_id, count(*) as total, max(happened_at) as latest, max(case when reference_no is not null or nullif(item_description, '') is not null then 1 else 0 end) as named")
             ->orderByDesc('named')
             ->orderByDesc('latest')
             ->limit(self::RAIL_MAX)
@@ -184,7 +173,7 @@ final class VendorHistory
             ->mapWithKeys(fn (object $r) => [strtolower($r->case_id) => (int) $r->total]);
 
         if ($this->caseId !== null && ! $rows->has($this->caseId)) {
-            $rows->put($this->caseId, (int) $this->forShow($this->forCase($this->rows()))->sum('times'));
+            $rows->put($this->caseId, $this->forShow($this->forCase($this->rows()))->count());
         }
 
         $cases = self::cases($rows->keys()->all());
@@ -247,7 +236,6 @@ final class VendorHistory
                     default => null,
                 },
                 'actor' => $row->kind === self::ACTION ? ($row->actor_name ?? 'A Colleague') : null,
-                'count' => (int) $row->times,
                 'number' => $row->reference_no ?? $row->draft_no ?? ($row->case_id === null ? null : 'Draft'),
                 // A draft or retracted request opens its form, as on the Requests list.
                 'url' => $case === null ? null
@@ -258,7 +246,7 @@ final class VendorHistory
                     default => 'View Application',
                 },
                 'at' => $at->toIso8601ZuluString(),
-                'time_label' => self::timeLabel(CarbonImmutable::parse($row->started_at, 'UTC')->setTimezone(self::TIMEZONE), $local),
+                'time_label' => $local->format('g:i a'),
             ];
         }
 
@@ -315,27 +303,12 @@ final class VendorHistory
         };
     }
 
-    /** Every row of the list with its application and person, narrowed by the search (each word must match somewhere). */
+    /** Every row of the list with its application and person, narrowed by the days and the search (each word must match somewhere). */
     private function rows(): Builder
     {
         $events = $this->actions()->unionAll($this->notifications())->unionAll($this->completions());
 
-        // What may fold together; each session in it starts where the gap before an event is too long.
-        $same = 'partition by kind, topic, label, detail, actor_id, case_id, '.self::localDay('happened_at').' order by happened_at, num, uid';
-        $starts = $this->grouped
-            ? "case when kind = '".self::ACTION."' and datediff(second, previous_at, happened_at) <= case when topic = 'drafts' then "
-                .self::SESSION_SECONDS.' else '.self::REPEAT_SECONDS.' end then 0 else 1 end'
-            : '1';
-        $gaps = DB::query()->fromSub($events, 'e')->selectRaw("e.*, lag(happened_at) over ({$same}) as previous_at");
-        $sessions = DB::query()->fromSub($gaps, 'p')
-            ->selectRaw('p.*, '.self::localDay('happened_at')." as local_day, sum({$starts}) over ({$same} rows unbounded preceding) as session_no");
-
-        $grouped = DB::query()->fromSub($sessions, 's')
-            ->selectRaw('kind, topic, label, detail, actor_id, case_id, max(num) as num, max(uid) as uid, '
-                .'min(happened_at) as started_at, max(happened_at) as happened_at, count(*) as times')
-            ->groupBy('kind', 'topic', 'label', 'detail', 'actor_id', 'case_id', 'local_day', 'session_no');
-
-        $rows = DB::query()->fromSub($grouped, 'g')
+        $rows = DB::query()->fromSub($events, 'g')
             // Another organisation's case is never named.
             ->leftJoin('cases as c', fn ($join) => $join->on('c.id', '=', 'g.case_id')->where('c.org_id', $this->vendor->org_id))
             ->leftJoin('case_requisitions as r', 'r.case_id', '=', 'c.id')
@@ -343,7 +316,9 @@ final class VendorHistory
             ->leftJoinSub($this->drafts(), 'd', 'd.case_id', '=', 'g.case_id')
             ->selectRaw('g.*, c.reference_no, r.item_description, u.name as actor_name, d.draft_no');
 
-        $query = DB::query()->fromSub($rows, 'history');
+        $query = DB::query()->fromSub($rows, 'history')
+            ->when($this->from !== null, fn (Builder $q) => $q->where('happened_at', '>=', self::startOfDay($this->from)))
+            ->when($this->to !== null, fn (Builder $q) => $q->where('happened_at', '<', self::startOfDay($this->to, 1)));
 
         foreach (preg_split('/\s+/', $this->search, -1, PREG_SPLIT_NO_EMPTY) as $word) {
             $query->where(function (Builder $q) use ($word) {
@@ -409,9 +384,10 @@ final class VendorHistory
         return "dateadd(hour, -4, {$column})";
     }
 
-    private static function localDay(string $column): string
+    /** Midnight in Port of Spain at the start of a day (or $add days later), as the log stores it (UTC). */
+    private static function startOfDay(string $day, int $add = 0): string
     {
-        return 'cast('.self::local($column).' as date)';
+        return CarbonImmutable::parse($day, self::TIMEZONE)->startOfDay()->addDays($add)->utc()->format('Y-m-d H:i:s');
     }
 
     /** The icon's name for the page: the action's own, else what the row was about. */
@@ -420,18 +396,6 @@ final class VendorHistory
         $own = $row->kind === self::ACTION ? collect(self::ACTIONS)->first(fn (array $a) => $a[1] === $row->label) : null;
 
         return $own[2] ?? $row->topic;
-    }
-
-    /** "2:53 pm", or a session's span: "2:32–2:53 pm", "11:50 am–12:10 pm". */
-    private static function timeLabel(CarbonImmutable $from, CarbonImmutable $to): string
-    {
-        $end = $to->format('g:i a');
-
-        return match (true) {
-            $from->format('g:i a') === $end => $end,
-            $from->format('a') === $to->format('a') => $from->format('g:i').'–'.$end,
-            default => $from->format('g:i a').'–'.$end,
-        };
     }
 
     private static function dayLabel(CarbonImmutable $local): string

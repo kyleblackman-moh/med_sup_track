@@ -13,6 +13,7 @@ use App\Http\Middleware\KeepSignInToItsMethod;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SessionTimeout;
 use App\Support\AccessDenials;
+use App\Support\ApplicationFailures;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -53,6 +54,11 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
+        // Kyle, 2026-12-16: unexpected errors are audited as app.error. The normal logging still follows.
+        $exceptions->report(function (Throwable $e): void {
+            ApplicationFailures::record($e);
+        });
+
         // Final review, 2026-12-14: a sign-in code posted after the session
         // expired (CSRF mismatch) goes back to sign-in with a plain message,
         // not a 419 "Page Expired".

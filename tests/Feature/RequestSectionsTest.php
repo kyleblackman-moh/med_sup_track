@@ -395,31 +395,18 @@ it('saves and returns the new V2-1 fields', function () {
 
 // 5. ChangeRequestType ----------------------------------------------------------------
 
-it('changes the type of a draft and audits the two codes only', function () {
+it('changes the type of a draft', function () {
     [$case, $vendor] = v2Draft('TENDER_VARIATION');
-    $typed = CaseRequisition::withoutGlobalScopes()->where('case_id', $case->id)->value('item_description');
 
     $this->actingAs($vendor)->put(route('requests.type', $case->id), ['procurement_type' => 'AD_HOC_EMERGENCY'])
         ->assertRedirect(route('requests.edit', $case->id));
 
     $fresh = ProcurementCase::withoutGlobalScopes()->findOrFail($case->id);
-    $audit = DB::table('audit_logs')->where('case_id', $case->id)->where('action', 'draft.type_changed')->sole();
 
     expect($fresh->procurementType->code)->toBe('AD_HOC_EMERGENCY')
         ->and($fresh->status)->toBe(CaseStatus::DRAFT)
-        ->and(json_decode($audit->metadata, true))->toBe(['from' => 'TENDER_VARIATION', 'to' => 'AD_HOC_EMERGENCY'])
-        ->and((int) $audit->actor_user_id)->toBe($vendor->id)
-        ->and($audit->metadata)->not->toContain($typed)
         // V2-5: the variation rows depend on the answer, not the type; kept (and still shown).
         ->and(CaseVariationRow::withoutGlobalScopes()->where('case_id', $case->id)->exists())->toBeTrue();
-});
-
-it('writes nothing when the type does not change', function () {
-    [$case, $vendor] = newDraft('TENDER_EXCESS');
-
-    app(ChangeRequestType::class)->handle($case, $vendor, 'TENDER_EXCESS');
-
-    expect(DB::table('audit_logs')->where('case_id', $case->id)->where('action', 'draft.type_changed')->exists())->toBeFalse();
 });
 
 it('refuses an inactive or unknown type and changes nothing', function (string $code) {
@@ -429,8 +416,7 @@ it('refuses an inactive or unknown type and changes nothing', function (string $
         ->put(route('requests.type', $case->id), ['procurement_type' => $code])
         ->assertSessionHasErrors('procurement_type');
 
-    expect(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id)->procurementType->code)->toBe('AD_HOC_EMERGENCY')
-        ->and(DB::table('audit_logs')->where('case_id', $case->id)->where('action', 'draft.type_changed')->exists())->toBeFalse();
+    expect(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id)->procurementType->code)->toBe('AD_HOC_EMERGENCY');
 })->with(['AD_HOC', 'AD_HOC_PHARM', 'AD_HOC_NON_PHARM', 'NOT_A_TYPE', '']);
 
 it('refuses an active type that is not one of the five', function () {

@@ -29,7 +29,8 @@ class VendorHistoryController extends Controller
             'show' => ['nullable', 'string', Rule::in([...array_keys(VendorHistory::KINDS), ...array_keys(VendorHistory::TOPICS)])],
             'app' => ['nullable', 'string', 'ulid'],
             'q' => ['nullable', 'string', 'max:'.self::SEARCH_MAX],
-            'grouped' => ['nullable', 'boolean'],
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
             'page' => ['nullable', 'integer', 'min:1'],
         ]);
 
@@ -42,24 +43,25 @@ class VendorHistoryController extends Controller
         $show = $input['show'] ?? 'all';
         $app = isset($input['app']) ? strtolower($input['app']) : null;
         $search = trim($input['q'] ?? '');
-        $grouped = (bool) ($input['grouped'] ?? true);
+        $from = $input['from'] ?? null;
+        $to = $input['to'] ?? null;
 
-        $history = new VendorHistory($user, $show, $app, $search, $grouped);
+        $history = new VendorHistory($user, $show, $app, $search, $from, $to);
         abort_if($app !== null && ! $history->knowsCase($app), 404);
 
         $counts = $history->counts();
-        $page = $history->page($counts['rows'][$show]);
+        $page = $history->page($counts[$show]);
 
         // A link to this page with the other filters kept; page 1 again.
         $href = fn (array $change) => route('history.index', array_filter(
-            [...['show' => $show, 'app' => $app, 'q' => $search, 'grouped' => $grouped ? null : '0'], ...$change],
+            [...['show' => $show, 'app' => $app, 'q' => $search, 'from' => $from, 'to' => $to], ...$change],
             fn (?string $value, string $key) => $value !== null && $value !== '' && ! ($key === 'show' && $value === 'all'),
             ARRAY_FILTER_USE_BOTH,
         ), false);
         $chips = fn (array $filters, string $active) => collect($filters)->map(fn (string $label, string $key) => [
             'key' => $key,
             'label' => $label,
-            'count' => $counts['events'][$key],
+            'count' => $counts[$key],
             'href' => $href(['show' => $key]),
             'active' => $key === $active,
         ])->values()->all();
@@ -67,16 +69,16 @@ class VendorHistoryController extends Controller
         $tab = isset(VendorHistory::KINDS[$show]) ? $show : 'all';
 
         return Inertia::render('history/index', [
-            'filters' => ['show' => $show, 'app' => $app, 'q' => $search, 'grouped' => $grouped],
+            'filters' => ['show' => $show, 'app' => $app, 'q' => $search, 'from' => $from, 'to' => $to],
             'searchMax' => self::SEARCH_MAX,
             'chips' => $chips(VendorHistory::KINDS, VendorHistory::kindOf($show)),
             'topics' => [
-                ['key' => 'all', 'label' => 'All Event Types', 'count' => $counts['events'][$tab], 'href' => $href(['show' => $tab]), 'active' => $tab === $show],
+                ['key' => 'all', 'label' => 'All Event Types', 'count' => $counts[$tab], 'href' => $href(['show' => $tab]), 'active' => $tab === $show],
                 ...$chips(VendorHistory::TOPICS, $show),
             ],
             'allApplications' => [
                 'href' => $href(['app' => null]),
-                'count' => $app === null ? $counts['events'][$show] : $history->allApplicationsCount(),
+                'count' => $app === null ? $counts[$show] : $history->allApplicationsCount(),
             ],
             'applications' => array_map(
                 fn (array $a) => [...$a, 'href' => $href(['app' => $a['id']]), 'active' => $a['id'] === $app],
@@ -87,7 +89,6 @@ class VendorHistoryController extends Controller
                 'current_page' => $page->currentPage(),
                 'last_page' => $page->lastPage(),
                 'total' => $page->total(),
-                'events' => (int) $page->getCollection()->sum('times'),
                 'from' => $page->firstItem(),
                 'to' => $page->lastItem(),
                 'prev_page_url' => $page->previousPageUrl(),

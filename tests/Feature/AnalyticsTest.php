@@ -184,5 +184,5 @@ it('shares nav.analytics only with case.view_all holders, never under can', func
     [Role::LegalOfficer, false],
     [Role::CmoRegistry, false],
     [Role::VendorApplicant, false],
-    [Role::SystemAdmin, true], // Kyle, 2026-12-13
+    [Role::SystemAdmin, false], // Kyle, 2026-12-16: opens the page, no sidebar item
 ]);

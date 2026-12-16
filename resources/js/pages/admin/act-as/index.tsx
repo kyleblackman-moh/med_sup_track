@@ -1,13 +1,33 @@
-import { initials } from '@/components/admin/users/user-table';
 import InputError from '@/components/input-error';
 import { PageContent, PageHeader } from '@/components/page-header';
 import { FlashMessages } from '@/components/requests/flash-messages';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Select } from '@/components/ui/select';
 import AppLayout from '@/layouts/app-layout';
+import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
-import { CircleCheck, CircleDashed, LoaderCircle, LogIn, Trash2, TriangleAlert, UserPlus } from 'lucide-react';
-import { useRef, useState } from 'react';
+import {
+    Calculator,
+    ChevronDown,
+    CircleCheck,
+    CircleDashed,
+    ClipboardList,
+    Eye,
+    Landmark,
+    LoaderCircle,
+    LogIn,
+    type LucideIcon,
+    Scale,
+    Stethoscope,
+    Store,
+    Trash2,
+    TriangleAlert,
+    UserPlus,
+    UserRound,
+    UsersRound,
+} from 'lucide-react';
+import { useId, useRef, useState } from 'react';
 
 interface Account {
     id: number;
@@ -46,9 +66,23 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Act As Role', href: '/admin/act-as' },
 ];
 
+/** Each role's icon on its card (display only); a role without one gets the person. */
+const ROLE_ICONS: Record<string, LucideIcon> = {
+    vendor_applicant: Store,
+    cmo_registry: ClipboardList,
+    cmo: Stethoscope,
+    technocrat: UsersRound,
+    cab_officer: Calculator,
+    legal_officer: Scale,
+    ps_office: Landmark,
+    auditor: Eye,
+};
+
 /**
- * Kyle, 2026-12-15 (his Act As Role design): one card per role, in a two-column grid,
- * with its scope and tier. A Ready role shows its account and Act As Role; a Missing
+ * Kyle, 2026-12-15 (his Act As Role design): one card per role, with its scope and
+ * tier. Kyle, 2026-12-16: white cards on the slate-blue ground, each with a tonal
+ * header and its own icon; a role with several accounts has one account list to pick
+ * from, so every card stays the same height. A Ready role shows its account and Act As Role; a Missing
  * one offers Create & Act As (its test account). Filter All, Ready or Missing. The
  * Acting As bar with Return To Super Admin is on every page (SwitchBanner). Every
  * action authorises itself on the server.
@@ -90,7 +124,7 @@ export default function AdminActAsIndex({ roles, test_accounts: testAccounts }: 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Act As Role" />
-            <PageContent>
+            <PageContent className="bg-base-200 flex-1 px-4 py-4 md:p-4 lg:px-6">
                 <PageHeader
                     title="Act As Role"
                     subtitle={
@@ -101,7 +135,12 @@ export default function AdminActAsIndex({ roles, test_accounts: testAccounts }: 
                     actions={
                         testAccounts &&
                         creatable > 0 && (
-                            <button type="button" className="btn btn-sm capitalize" onClick={() => setConfirming('create')} disabled={busy !== null}>
+                            <button
+                                type="button"
+                                className="btn btn-sm bg-base-100 border-base-300 capitalize"
+                                onClick={() => setConfirming('create')}
+                                disabled={busy !== null}
+                            >
                                 <UserPlus className="size-4" aria-hidden="true" />
                                 Create Missing Test Accounts
                             </button>
@@ -130,7 +169,7 @@ export default function AdminActAsIndex({ roles, test_accounts: testAccounts }: 
                             key={f.key}
                             type="radio"
                             name="act-as-show"
-                            className="join-item btn btn-sm capitalize"
+                            className="join-item btn btn-sm border-base-300 not-checked:bg-base-100 capitalize"
                             aria-label={`${f.label} (${f.count})`}
                             checked={show === f.key}
                             onChange={() => setShow(f.key)}
@@ -147,7 +186,7 @@ export default function AdminActAsIndex({ roles, test_accounts: testAccounts }: 
                             {show === 'ready' ? 'No role has an account yet.' : 'Every role has an account.'}
                         </p>
                     ) : (
-                        <ul className="grid gap-4 md:grid-cols-2">
+                        <ul className="grid gap-4 md:grid-cols-2 2xl:grid-cols-4">
                             {shown.map((role) => (
                                 <li key={role.value} className="min-w-0">
                                     <RoleCardView
@@ -238,117 +277,157 @@ interface RoleCardViewProps {
     onCreate: () => void;
 }
 
-/** One role: its name, tier and scope, then its account and Act As Role, or Create & Act As. */
+/**
+ * One role: a tonal header (icon, name, tier, Ready or Missing), its scope, then one
+ * account row. Act As Role always acts as the account shown beside it.
+ */
 function RoleCardView({ role, busy, anyBusy, onActAs, onCreate }: RoleCardViewProps) {
-    const [first, ...others] = role.users;
-    const isReady = first !== undefined;
+    const [chosenId, setChosenId] = useState<number | null>(null);
+    const [showAll, setShowAll] = useState(false);
+    const listId = useId();
+    // The test account is first, so it is the one offered until another is picked.
+    const chosen = role.users.find((u) => u.id === chosenId) ?? role.users[0];
+    const several = role.users.length > 1;
     const headingId = `act-as-role-${role.value}`;
+    const Icon = ROLE_ICONS[role.value] ?? UserRound;
     const spinner = <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />;
 
     return (
-        <article aria-labelledby={headingId} className="card card-border bg-base-100 h-full">
-            <div className="card-body gap-3 p-4">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                    <h3 id={headingId} className="card-title text-base capitalize">
-                        {role.label}
-                    </h3>
-                    <div className="flex flex-wrap gap-1">
-                        <span className="badge badge-ghost badge-sm capitalize">{role.tier}</span>
-                        {isReady ? (
-                            <span className="badge badge-soft badge-success badge-sm capitalize">
-                                <CircleCheck className="size-3" aria-hidden="true" />
-                                Ready
-                            </span>
-                        ) : (
-                            <span className="badge badge-soft badge-warning badge-sm capitalize">
-                                <CircleDashed className="size-3" aria-hidden="true" />
-                                Missing
-                            </span>
-                        )}
-                    </div>
+        <article aria-labelledby={headingId} className="card card-border border-base-300 bg-base-100 h-full overflow-hidden">
+            <div className="bg-secondary/10 border-base-300 flex items-center gap-3 border-b px-4 py-2.5">
+                <span className="bg-secondary text-secondary-content rounded-field grid size-8 shrink-0 place-items-center">
+                    <Icon className="size-4" aria-hidden="true" />
+                </span>
+                <h3 id={headingId} className="min-w-0 grow text-base font-semibold capitalize">
+                    {role.label}
+                </h3>
+                <div className="flex shrink-0 flex-wrap justify-end gap-1">
+                    <span className="badge badge-sm bg-base-100 border-base-300 capitalize">{role.tier}</span>
+                    {chosen ? (
+                        <span className="badge badge-soft badge-success badge-sm capitalize">
+                            <CircleCheck className="size-3" aria-hidden="true" />
+                            Ready
+                        </span>
+                    ) : (
+                        <span className="badge badge-soft badge-warning badge-sm capitalize">
+                            <CircleDashed className="size-3" aria-hidden="true" />
+                            Missing
+                        </span>
+                    )}
                 </div>
-                <p className="text-base-content/70 text-sm">{role.description}</p>
+            </div>
 
-                {isReady ? (
-                    <>
-                        <AccountLine user={first} />
-                        {others.length > 0 && (
-                            <ul className="list border-base-300 rounded-box border" aria-label={`Other ${role.label} accounts`}>
-                                {others.map((user) => (
-                                    <li key={user.id} className="list-row items-center py-2">
-                                        <AccountLine user={user} compact />
-                                        <button
-                                            type="button"
-                                            className="btn btn-sm capitalize"
-                                            onClick={() => onActAs(user)}
-                                            disabled={anyBusy}
-                                            aria-label={`Act as ${user.name}, ${role.label}`}
-                                        >
-                                            {busy === `user-${user.id}` ? spinner : <LogIn className="size-4" aria-hidden="true" />}
-                                            Act As
-                                        </button>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                        <div className="card-actions mt-auto justify-end">
+            <div className="card-body gap-3 p-4">
+                <p className="text-base-content/70 text-helper grow-0">{role.description}</p>
+
+                <div className="space-y-1">
+                    <div className="flex items-center gap-3">
+                        <div className="min-w-0 grow">
+                            {several ? (
+                                <Select
+                                    aria-label={`${role.label} account`}
+                                    className="select-sm"
+                                    value={chosen.id}
+                                    onChange={(e) => setChosenId(Number(e.target.value))}
+                                    disabled={anyBusy}
+                                >
+                                    {role.users.map((user) => (
+                                        <option key={user.id} value={user.id}>
+                                            {user.name}
+                                        </option>
+                                    ))}
+                                </Select>
+                            ) : (
+                                <p className={cn('truncate text-sm', chosen ? 'font-semibold' : 'text-base-content/70')}>
+                                    {chosen?.name ?? 'No account has this role yet.'}
+                                </p>
+                            )}
+                        </div>
+                        {chosen ? (
                             <button
                                 type="button"
-                                className="btn btn-primary btn-sm capitalize"
-                                onClick={() => onActAs(first)}
+                                className="btn btn-primary btn-sm shrink-0 capitalize"
+                                onClick={() => onActAs(chosen)}
                                 disabled={anyBusy}
-                                aria-label={`Act as ${role.label} (${first.name})`}
+                                aria-label={`Act As Role: ${chosen.name} - ${role.label}`}
                             >
-                                {busy === `user-${first.id}` ? spinner : <LogIn className="size-4" aria-hidden="true" />}
+                                {busy === `user-${chosen.id}` ? spinner : <LogIn className="size-4" aria-hidden="true" />}
                                 Act As Role
                             </button>
-                        </div>
-                    </>
-                ) : (
-                    <>
-                        <p className="text-base-content/70 text-sm">
-                            {role.can_create ? 'No account has this role yet.' : 'No account has this role yet. Create one on Users.'}
-                        </p>
-                        {role.can_create && (
-                            <div className="card-actions mt-auto justify-end">
+                        ) : (
+                            role.can_create && (
                                 <button
                                     type="button"
-                                    className="btn btn-sm capitalize"
+                                    className="btn btn-sm shrink-0 capitalize"
                                     onClick={onCreate}
                                     disabled={anyBusy}
-                                    aria-label={`Create a ${role.label} test account and act as it`}
+                                    aria-label={`Create & Act As: a ${role.label} test account`}
                                 >
                                     {busy === `role-${role.value}` ? spinner : <UserPlus className="size-4" aria-hidden="true" />}
                                     Create &amp; Act As
                                 </button>
-                            </div>
+                            )
                         )}
-                    </>
+                    </div>
+
+                    <div className="flex min-h-6 items-center gap-2 text-xs">
+                        {chosen ? (
+                            <p className="text-base-content/70 min-w-0 grow truncate" title={chosen.email}>
+                                <span className="font-mono">{chosen.email}</span>
+                                {chosen.organisation && ` · ${chosen.organisation}`}
+                            </p>
+                        ) : (
+                            <p className="text-base-content/70">{role.can_create ? 'Uses a test account.' : 'Create one on Users.'}</p>
+                        )}
+                        {chosen?.is_test && <span className="badge badge-ghost badge-sm shrink-0 capitalize">Test</span>}
+                        {several && (
+                            <button
+                                type="button"
+                                className="btn btn-ghost btn-xs shrink-0"
+                                aria-expanded={showAll}
+                                aria-controls={listId}
+                                aria-label={`All ${role.users.length} ${role.label} accounts`}
+                                onClick={() => setShowAll(!showAll)}
+                            >
+                                All {role.users.length}
+                                <ChevronDown
+                                    className={cn('size-3.5 motion-safe:transition-transform', showAll && 'rotate-180')}
+                                    aria-hidden="true"
+                                />
+                            </button>
+                        )}
+                    </div>
+                </div>
+
+                {several && (
+                    // About three rows, then it scrolls.
+                    <ul
+                        id={listId}
+                        hidden={!showAll}
+                        aria-label={`${role.label} accounts`}
+                        className="border-base-300 divide-base-300 rounded-box max-h-44 divide-y overflow-y-auto border"
+                    >
+                        {role.users.map((user) => (
+                            <li key={user.id} className="flex items-center gap-3 px-3 py-2">
+                                <div className="min-w-0 grow">
+                                    <p className="truncate text-sm font-medium">{user.name}</p>
+                                    <p className="text-base-content/70 truncate font-mono text-xs">{user.email}</p>
+                                </div>
+                                <button
+                                    type="button"
+                                    className="btn btn-sm w-24 shrink-0 capitalize"
+                                    onClick={() => onActAs(user)}
+                                    disabled={anyBusy}
+                                    aria-label={`Act As ${user.name} - ${role.label}`}
+                                >
+                                    {busy === `user-${user.id}` ? spinner : <LogIn className="size-4" aria-hidden="true" />}
+                                    Act As
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
                 )}
             </div>
         </article>
-    );
-}
-
-/** An account: initials, name (with Test), email and organisation. */
-function AccountLine({ user, compact = false }: { user: Account; compact?: boolean }) {
-    return (
-        <div className="flex min-w-0 items-center gap-3">
-            <div className="avatar avatar-placeholder">
-                <div className="bg-base-300 text-base-content w-8 rounded-full">
-                    <span className="text-xs" aria-hidden="true">
-                        {initials(user.name)}
-                    </span>
-                </div>
-            </div>
-            <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                    {user.name}
-                    {user.is_test && <span className="badge badge-ghost badge-sm capitalize">Test</span>}
-                </div>
-                <div className="text-base-content/70 truncate font-mono text-xs">{user.email}</div>
-                {!compact && user.organisation && <div className="text-base-content/70 truncate text-xs">{user.organisation}</div>}
-            </div>
-        </div>
     );
 }

@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\AuditAction;
 use App\Models\ProcurementCase;
 use App\Submissions\ProcurementTypeProfile;
 use App\Submissions\RequestSections;
@@ -63,14 +62,6 @@ it('leaves the answer alone when a save does not send it', function () {
     saveDraft($case, $vendor, ['requisition' => ['item_description' => 'Feeding tube']]);
 
     expect(previousAnswer($case))->toBeTrue();
-});
-
-it('audits the save of the answer by name only', function () {
-    [$case, $vendor] = newDraft();
-    saveDraft($case, $vendor, ['previous_request_in_cycle' => true]);
-
-    $audit = DB::table('audit_logs')->where('case_id', $case->id)->where('action', AuditAction::CaseDraftSaved->value)->latest('id')->first();
-    expect(json_decode($audit->metadata, true))->toBe(['sections' => ['previous_request_in_cycle'], 'counts' => []]);
 });
 
 it('refuses an answer that is not a yes/no value, and refuses it for the old types', function (string $code, mixed $value) {

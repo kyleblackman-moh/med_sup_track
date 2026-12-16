@@ -20,7 +20,7 @@ import { Menu } from 'lucide-react';
  * live clock until 2026-12-08). Hidden in print.
  */
 export function AppSidebarHeader() {
-    const { name } = usePage<SharedData>().props;
+    const { name, nav } = usePage<SharedData>().props;
     const { id, open } = useAppDrawer();
     const desktop = useIsDesktop();
 
@@ -34,7 +34,11 @@ export function AppSidebarHeader() {
             >
                 <Menu className="size-5" aria-hidden="true" />
             </label>
-            <Link href="/dashboard" prefetch className="rounded-field flex min-w-0 items-center gap-2 outline-none focus-visible:ring-2">
+            <Link
+                href={nav?.home ?? '/dashboard'}
+                prefetch
+                className="rounded-field flex min-w-0 items-center gap-2 outline-none focus-visible:ring-2"
+            >
                 <AppLogoMark />
                 <span className="grid min-w-0 leading-tight">
                     <span className="truncate text-lg font-semibold capitalize">{APP_BRAND.name}</span>

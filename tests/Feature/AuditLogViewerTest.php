@@ -133,6 +133,22 @@ it('filters by category, action, outcome and date range', function () {
         ->and($ids(['to' => '2026-11-10']))->toBe([$failed]);
 });
 
+// Kyle, 2026-12-16: application failures have their own outcome, and draft bookkeeping stays out of the way.
+it('filters failures, and shows draft bookkeeping only when its action is chosen', function () {
+    $actor = caseUser(Role::Cmo);
+    $error = auditRow(['actor_user_id' => $actor->id, 'action' => 'app.error']);
+    $login = auditRow(['actor_user_id' => $actor->id, 'action' => 'auth.login.success']);
+    $saved = auditRow(['actor_user_id' => $actor->id, 'action' => 'case.draft_saved']);
+
+    $rows = fn (array $q = []) => collect(auditViewerRows(caseUser(Role::SystemAdmin), ['actor' => (string) $actor->id, ...$q]));
+
+    expect($rows()->pluck('id')->sort()->values()->all())->toBe([$error, $login])
+        ->and($rows(['outcome' => 'allowed'])->pluck('id')->all())->toBe([$login])
+        ->and($rows(['category' => 'app'])->pluck('id')->all())->toBe([$error])
+        ->and($rows(['outcome' => 'failed'])->sole())->toMatchArray(['id' => $error, 'outcome_label' => 'Failed', 'outcome_tone' => 'warning', 'category' => 'Application failures'])
+        ->and($rows(['action' => 'case.draft_saved'])->pluck('id')->all())->toBe([$saved]);
+});
+
 it('filters by case reference, whatever the case status', function () {
     $draft = makeCase(['org_id' => vendorOrg()->id, 'status' => CaseStatus::SUBMITTED, 'submitted_at' => now(), 'reference_no' => 'NR-AUD-'.Str::upper(Str::random(6))]);
     $row = auditRow(['action' => 'case.transitioned', 'case_id' => $draft->id]);

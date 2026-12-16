@@ -511,7 +511,7 @@ class RequestController extends Controller
             : [RequisitionData::validate($payload, $procurementCase->procurementType), []];
 
         try {
-            $saved = $save->handle($procurementCase, $request->user(), $data, lenient: $adHocForm, alreadyDropped: count($dropped));
+            $saved = $save->handle($procurementCase, $request->user(), $data, lenient: $adHocForm);
         } catch (DraftNotEditable) {
             return $this->notEditable($procurementCase);
         }

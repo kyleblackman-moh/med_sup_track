@@ -14,7 +14,7 @@ export interface AuditRow {
     action: string;
     category: string;
     outcome_label: string;
-    outcome_tone: 'error' | 'success';
+    outcome_tone: 'error' | 'warning' | 'success';
     subject: string | null;
     case_reference: string | null;
     /** Kyle, 2026-12-08: a plain line for some actions ("NR-0001 Has Been Retracted"); null otherwise. */

@@ -58,7 +58,8 @@ final class CreateDraftCase
 
             (new CaseRequisition)->forceFill(['case_id' => $case->getKey()])->save();
 
-            // Fail closed: if this throws, the case and requisition roll back.
+            // Fail closed: if this throws, the case and requisition roll back. This one row is kept
+            // (Kyle, 2026-12-16: no other draft tracking) because draft numbers are counted from it (VendorHistory).
             Audit::record(
                 AuditAction::CaseCreated,
                 ['type' => 'case', 'id' => $case->getKey()],

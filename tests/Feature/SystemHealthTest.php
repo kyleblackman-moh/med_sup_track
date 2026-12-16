@@ -14,6 +14,7 @@ use Illuminate\Notifications\SendQueuedNotifications;
 use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role as SpatieRole;
 use Spatie\Permission\PermissionRegistrar;
@@ -62,9 +63,9 @@ function failedJobRow(string $displayName = 'App\\Notifications\\MfaSecurityNoti
 it('shows the IT health page to the System Admin', function () {
     $this->actingAs(caseUser(Role::SystemAdmin))->get(route('admin.dashboard'))->assertOk()
         ->assertInertia(fn ($page) => $page->component('admin/health', false)
-            ->has('users', 5)->has('security', 5)->has('operations', 6)
+            ->has('users', 5)->has('security', 5)->has('operations', 7)
             ->has('failed_logins_by_day', 14)
-            ->has('watchlist', 4)
+            ->has('watchlist', 5)
             ->has('tracking.active_7d')->has('tracking.quiet')->has('tracking.mfa_missing')->has('tracking.failures_24h')
             ->where('audit_seal.label', 'Not configured')
             ->where('clamav.status', 'not_used'));
@@ -320,13 +321,36 @@ it('records a queued notification that failed for good as mail.send_failed', fun
         ->and(json_decode($rows[1]->metadata, true))->toBe(['notification' => AccountActivation::class, 'channel' => 'mail', 'via' => 'channel']);
 });
 
-it('ignores a failed job that is not an email', function () {
+// Kyle, 2026-12-16: every other failed job is recorded as job.failed, class names only.
+it('records a failed job that is not an email as job.failed', function () {
     $job = Mockery::mock(Job::class);
     $job->shouldReceive('payload')->andReturn(['data' => ['commandName' => 'App\\Documents\\Scanning\\ScanDocumentJob']]);
+    $job->shouldReceive('resolveName')->andReturn('App\\Documents\\Scanning\\ScanDocumentJob');
 
     event(new JobFailed('database', $job, new RuntimeException('x')));
 
     expect(DB::table('audit_logs')->where('id', '>', $this->auditStart)->where('action', 'mail.send_failed')->count())->toBe(0);
+    $row = DB::table('audit_logs')->where('id', '>', $this->auditStart)->where('action', 'job.failed')->sole();
+    expect(json_decode($row->metadata, true))->toBe(['job' => 'App\\Documents\\Scanning\\ScanDocumentJob', 'exception' => RuntimeException::class]);
+});
+
+// Kyle, 2026-12-16: application failures.
+it('records an unexpected error on a page once a minute cap allows, without its message', function () {
+    config(['admin.audit.error_log_per_minute' => 2]);
+    $name = 'test.breaks.'.Str::lower(Str::random(8));
+    Route::middleware('web')->get('/'.$name, fn () => throw new RuntimeException('secret someone@example.test'))->name($name);
+    $user = caseUser(Role::Cmo);
+
+    foreach (range(1, 3) as $i) {
+        $this->actingAs($user)->get('/'.$name.'?q=typed')->assertStatus(500);
+    }
+    $this->actingAs($user)->get('/no-such-page-'.$name)->assertNotFound();
+
+    $rows = DB::table('audit_logs')->where('id', '>', $this->auditStart)->where('action', 'app.error')->get();
+    expect($rows)->toHaveCount(2)
+        ->and((int) $rows[0]->actor_user_id)->toBe($user->id)
+        ->and(json_decode($rows[0]->metadata, true))->toBe(['exception' => RuntimeException::class, 'route' => $name, 'method' => 'GET'])
+        ->and($rows[0]->metadata)->not->toContain('someone@example.test');
 });
 
 // Kyle, 2026-12-13: the Sign-Ins & Failures chart counts successful sign-ins beside the failed ones.

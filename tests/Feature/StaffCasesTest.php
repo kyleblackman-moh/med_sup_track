@@ -90,12 +90,12 @@ it('refuses vendors, auditor and users without a case permission', function (str
         : expect(pageProps($this->actingAs($user)->get('/dashboard'))['can']['cases'])->toBeFalse();
 })->with(['vendor', 'auditor', 'no_role']);
 
-// Kyle, 2026-12-13: the Super Admin reads every case (case.view_all), with the sidebar item.
+// Kyle, 2026-12-13: the Super Admin reads every case (case.view_all). Kyle, 2026-12-16: without the sidebar item.
 it('lets the system_admin open the case list', function () {
     $admin = caseUser(Role::SystemAdmin);
 
     $this->actingAs($admin)->get(route('cases.index'))->assertOk();
-    expect(pageProps($this->actingAs($admin)->get(route('cases.index')))['nav']['cases'])->toBeTrue();
+    expect(pageProps($this->actingAs($admin)->get(route('cases.index')))['nav']['cases'])->toBeFalse();
 });
 
 it('refuses a vendor on the staff view of its own submitted case (403)', function () {

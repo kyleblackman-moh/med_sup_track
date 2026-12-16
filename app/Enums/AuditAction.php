@@ -28,13 +28,13 @@ enum AuditAction: string
     // Case workflow
     case CaseTransitioned = 'case.transitioned';
     case CaseCreated = 'case.created';
-    case CaseDraftSaved = 'case.draft_saved';
+    case CaseDraftSaved = 'case.draft_saved'; // no longer written (Kyle, 2026-12-16); old rows keep the name
     case CaseDraftRowsDiscarded = 'case.draft_rows_discarded';
     case CaseDraftFieldsDiscarded = 'case.draft_fields_discarded';
     case CasePrinted = 'case.printed'; // 2026-11-24: the printable request form was opened (audience only) // 2026-11-23: fields the type hides, cleared at submit (names only)
     case CaseLetterExported = 'case.letter_exported'; // 2026-11-24: the request letter PDF was downloaded (audience and draft flag only)
     case DraftDeleted = 'draft.deleted'; // LIST-1: a vendor erased its own DRAFT (CaseEraser)
-    case DraftTypeChanged = 'draft.type_changed'; // V2-1: a vendor changed its DRAFT's request type (ChangeRequestType)
+    case DraftTypeChanged = 'draft.type_changed'; // no longer written (Kyle, 2026-12-16); old rows keep the name
     case CaseReferenceAssigned = 'case.reference_assigned';
     case CaseAssignedToPool = 'case.assigned_to_pool';
     case CaseAssignmentCompleted = 'case.assignment_completed';
@@ -103,6 +103,9 @@ enum AuditAction: string
     case AccessDenied = 'access.denied'; // a signed-in user was refused (403, or 404 for the admin console and case area)
     case MailSendFailed = 'mail.send_failed';
     case LogViewed = 'log.viewed'; // the audit log was viewed (once per filter change, capped)
+    // Kyle, 2026-12-16: application failures. Class names, the route name and the method only (ApplicationFailures).
+    case AppError = 'app.error'; // a page or action ended in an unexpected error
+    case JobFailed = 'job.failed'; // a background job failed for good (a failed email is mail.send_failed)
     case JobRetried = 'job.retried'; // a failed queue job was pushed back onto its queue (jobs.retry)
     case OrganisationCreated = 'organisation.created';
 }

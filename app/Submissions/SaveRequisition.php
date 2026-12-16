@@ -2,7 +2,6 @@
 
 namespace App\Submissions;
 
-use App\Enums\AuditAction;
 use App\Enums\CaseStatus;
 use App\Enums\OrderKind;
 use App\Enums\Permission;
@@ -18,7 +17,6 @@ use App\Models\CaseVariationRow;
 use App\Models\ProcurementCase;
 use App\Models\User;
 use App\Submissions\Exceptions\DraftNotEditable;
-use App\Support\Audit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -65,7 +63,7 @@ final class SaveRequisition
      * this case is left out (unchanged, or empty on a new row). They are
      * returned in SavedDraft::$dropped. Strict (the default) still throws.
      */
-    public function handle(ProcurementCase $case, User $user, RequisitionData $data, bool $lenient = false, int $alreadyDropped = 0): SavedDraft
+    public function handle(ProcurementCase $case, User $user, RequisitionData $data, bool $lenient = false): SavedDraft
     {
         $gate = Gate::forUser($user);
 
@@ -83,7 +81,7 @@ final class SaveRequisition
         $rowIds = [];
         $dropped = [];
 
-        DB::transaction(function () use ($case, $user, $data, $lenient, $alreadyDropped, &$idMap, &$rowIds, &$dropped) {
+        DB::transaction(function () use ($case, $data, $lenient, &$idMap, &$rowIds, &$dropped) {
             $locked = ProcurementCase::withoutGlobalScopes()->whereKey($case->getKey())->lockForUpdate()->firstOrFail();
 
             if (! $locked->status->isVendorEditable()) {
@@ -91,8 +89,6 @@ final class SaveRequisition
             }
 
             $caseId = $locked->getKey();
-            $saved = [];
-            $counts = [];
 
             if ($data->requisition !== null) {
                 $requisition = CaseRequisition::withoutGlobalScopes()->where('case_id', $caseId)->first()
@@ -109,13 +105,11 @@ final class SaveRequisition
                     unset($values['previous_case_id']);
                 }
                 $requisition->fill($values)->save();
-                $saved[] = 'requisition';
             }
 
             // V2-5: the previous-request answer lives on the case (not mass assignable).
             if ($data->hasPreviousRequest) {
                 $locked->forceFill(['previous_request_in_cycle' => $data->previousRequest])->save();
-                $saved[] = 'previous_request_in_cycle';
             }
 
             foreach (self::SECTIONS as $section => [$model, $hasSortOrder]) {
@@ -124,18 +118,7 @@ final class SaveRequisition
                 }
 
                 $rowIds[$section] = $this->saveSection($caseId, $section, $model, $hasSortOrder, $data->sections[$section], $idMap, $lenient, $dropped);
-
-                $counts[$section] = count($rowIds[$section]);
             }
-
-            // Audit sections in their usual order, whatever order they were saved in.
-            $order = [...ProcurementTypeProfile::SECTIONS, ...RequisitionRules::FORM_SECTIONS];
-            $counts = array_filter(
-                array_map(fn (string $s) => $counts[$s] ?? null, array_combine($order, $order)),
-                fn ($count) => $count !== null,
-            );
-
-            $saved = [...$saved, ...array_keys($counts)];
 
             // Kyle, 2026-11-23: "no stock on hand" follows the batch total (request form only).
             if (ProcurementTypeProfile::for((string) $locked->procurementType()->value('code'))->isAdHocForm()) {
@@ -154,18 +137,8 @@ final class SaveRequisition
             // Kyle, 2026-12-02: each quotation's Qty is the Qty Requested.
             QuotationQuantity::sync($locked);
 
+            // Saving a draft is not audited (Kyle, 2026-12-16); submitting it is.
             $locked->touch();
-
-            // Names and counts only; never field values. Fail closed.
-            // FORM-SAVE-1: a partial draft save also records how many fields were not saved.
-            $notSaved = $alreadyDropped + count($dropped);
-            Audit::record(
-                AuditAction::CaseDraftSaved,
-                ['type' => 'case', 'id' => $caseId],
-                $caseId,
-                ['sections' => $saved, 'counts' => $counts, ...($notSaved > 0 ? ['not_saved' => $notSaved] : [])],
-                $user,
-            );
         });
 
         // Slice V2-1: days on hand and the expiry warning on what was saved.

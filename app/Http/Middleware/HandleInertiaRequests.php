@@ -11,6 +11,8 @@ use App\Models\ProcurementCase;
 use App\Models\User;
 use App\Notifications\Bell;
 use App\Queries\QueryInbox;
+use App\Support\LandingPage;
+use App\Support\WorkQueue;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -58,6 +60,7 @@ class HandleInertiaRequests extends Middleware
         [$message, $author] = str(Inspiring::quotes()->random())->explode('-');
 
         $user = $request->user();
+        $console = self::consoleOnly($user);
 
         return array_merge(parent::share($request), [
             ...parent::share($request),
@@ -78,10 +81,10 @@ class HandleInertiaRequests extends Middleware
             ],
             // Kyle, 2026-12-13: the ICT Super Admin is acting as this user (the banner
             // and Return To Super Admin), else null. Display only; DELETE /switch authorises.
-            // Kyle, 2026-12-15: with the role acted as ("Acting As CMO").
+            // Kyle, 2026-12-16: named "Name - Role" ("Test 2 - Vendor").
             'switched' => fn () => ($by = UserSwitch::by($request)) === null ? null : [
                 'by' => $by->name,
-                'role' => ($name = $user?->roles->first()?->name) !== null ? Role::tryFrom($name)?->label() : null,
+                'label' => UserSwitch::label($user),
             ],
             // Feature flags for navigation (show/hide only; routes authorise).
             'can' => [
@@ -103,7 +106,9 @@ class HandleInertiaRequests extends Middleware
              */
             'nav' => [
                 // Kyle, 2026-11-24: vendors' home is Requests (/dashboard sends them there), so no Dashboard item.
-                'dashboard' => $user !== null && ! DashboardController::requestsHome($user),
+                'dashboard' => $user !== null && ! $console && ! DashboardController::requestsHome($user),
+                // Where the crest goes: the page the user lands on after sign-in.
+                'home' => LandingPage::for($user),
                 'cmo_office' => $user !== null && ! $user->isVendor() && $user->can(Permission::FilePrepare->value),
                 // ADMIN-1: the Administration group (Users). Same check as the /admin/users routes (UserPolicy::viewAny).
                 'users' => $user !== null && Gate::forUser($user)->allows('viewAny', User::class),
@@ -115,12 +120,12 @@ class HandleInertiaRequests extends Middleware
                 // IT-ADMIN: where the Audit item goes: the console's copy for console users, /audit for the CMO and Legal.
                 'audit_url' => self::auditUrl($user),
                 // ANALYTICS: the Analytics page. Same checks as the /analytics route.
-                'analytics' => $user !== null && ! $user->isVendor()
+                'analytics' => $user !== null && ! $console && ! $user->isVendor()
                     && Gate::forUser($user)->allows('viewStaffCases', ProcurementCase::class)
                     && $user->can(Permission::CaseViewAll->value)
                     && $user->can(Permission::AnalyticsView->value),
                 // 2026-11-24: the Cases item. Same checks as its route. (File Tracking left 2026-11-29.)
-                'cases' => $user !== null && Gate::forUser($user)->allows('viewStaffCases', ProcurementCase::class)
+                'cases' => $user !== null && ! $console && Gate::forUser($user)->allows('viewStaffCases', ProcurementCase::class)
                     && $user->can(Permission::CasesList->value),
                 // QUERIES-1: the Queries item, for users who submit requests or see staff cases.
                 'queries' => self::queriesNav($user),
@@ -187,10 +192,23 @@ class HandleInertiaRequests extends Middleware
     /** The sidebar sections, by the first segment of the URL path. */
     private const NAV_SECTIONS = ['dashboard', 'analytics', 'requests', 'letters', 'history', 'cases', 'queue', 'queries', 'admin', 'audit'];
 
+    /**
+     * Kyle, 2026-12-16: whoever acts as other accounts and has no case work of their own (the ICT Super
+     * Admin) sees the Administration items only: no To Do, Application Requests, Queries or Analytics.
+     * They reach those by acting as a role. Display only; the routes still authorise.
+     */
+    public static function consoleOnly(?User $user): bool
+    {
+        return $user !== null
+            && $user->can(Permission::AdminAccess->value)
+            && $user->can(Permission::UsersSwitch->value)
+            && ! WorkQueue::appliesTo($user);
+    }
+
     /** QUERIES-1: show the Queries item (display only; the route authorises itself). */
     public static function queriesNav(?User $user): bool
     {
-        return $user !== null && ($user->can(Permission::CaseSubmit->value)
+        return $user !== null && ! self::consoleOnly($user) && ($user->can(Permission::CaseSubmit->value)
             || Gate::forUser($user)->allows('viewStaffCases', ProcurementCase::class));
     }
 

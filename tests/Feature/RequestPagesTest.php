@@ -230,8 +230,7 @@ it('saves a valid payload and redirects back with the saved row ids', function (
         ->assertSessionHas('saved', fn (array $saved) => count((array) $saved['row_ids']->quotations) === 2);
 
     expect(requisitionOf($case)->item_description)->toBe('Infant feeding tube, size 6Fr')
-        ->and(DB::table('case_quotations')->where('case_id', $case->id)->count())->toBe(2)
-        ->and(DB::table('audit_logs')->where('case_id', $case->id)->where('action', 'case.draft_saved')->count())->toBe(1);
+        ->and(DB::table('case_quotations')->where('case_id', $case->id)->count())->toBe(2);
 
     // Rows missing from the payload are deleted: a second save with one new quotation leaves one.
     $this->actingAs($vendor)->put("/requests/{$case->id}", ['quotations' => array_slice(adHocPayload()['quotations'], 0, 1)]);
@@ -356,8 +355,7 @@ it('keeps the latest of two quick saves', function () {
     $this->actingAs($vendor)->put("/requests/{$case->id}", ['requisition' => ['strength' => 'FIRST']]);
     $this->actingAs($vendor)->put("/requests/{$case->id}", ['requisition' => ['strength' => 'SECOND']]);
 
-    expect(requisitionOf($case)->strength)->toBe('SECOND')
-        ->and(DB::table('audit_logs')->where('case_id', $case->id)->where('action', 'case.draft_saved')->count())->toBe(2);
+    expect(requisitionOf($case)->strength)->toBe('SECOND');
 });
 
 // 6. Privacy --------------------------------------------------------------------

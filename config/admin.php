@@ -32,6 +32,8 @@ return [
         'viewed_log_decay_minutes' => (int) env('ADMIN_AUDIT_VIEWED_LOG_DECAY_MINUTES', 10),
         // access.denied: at most this many rows per user (or IP) a minute.
         'denied_log_per_minute' => (int) env('ADMIN_AUDIT_DENIED_LOG_PER_MINUTE', 30),
+        // app.error: at most this many rows a minute for the same error on the same route.
+        'error_log_per_minute' => (int) env('ADMIN_AUDIT_ERROR_LOG_PER_MINUTE', 10),
     ],
 
     'health' => [

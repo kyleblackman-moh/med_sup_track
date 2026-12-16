@@ -47,3 +47,19 @@ it('shares a nav flag per sidebar item, matching the routes', function (string $
     'ps_office' => ['ps_office', ['cases' => true, 'queries' => true, 'analytics' => true, 'audit' => false, 'users' => false, 'it_health' => false]],
     'vendor' => ['vendor_applicant', ['cases' => false, 'queries' => true, 'analytics' => false, 'audit' => false, 'users' => false, 'it_health' => false]],
 ]);
+
+// Kyle, 2026-12-16: the ICT Super Admin's sidebar is Administration only; a second, working role brings the rest back.
+it('shows the Super Admin no To Do, Application Requests, Queries or Analytics', function () {
+    $admin = caseUser(Role::SystemAdmin);
+    $nav = fn ($user) => pageProps($this->actingAs($user)->get(route('profile.edit'))->assertOk())['nav'];
+
+    expect($nav($admin))->toMatchArray([
+        'dashboard' => false, 'cases' => false, 'queries' => false, 'analytics' => false, 'queue' => false,
+        'users' => true, 'act_as' => true, 'audit' => true, 'it_health' => true, 'home' => '/admin',
+    ]);
+    $this->actingAs($admin)->get(route('analytics'))->assertOk(); // hidden, not refused
+
+    $both = caseUser(Role::SystemAdmin);
+    $both->assignRole(Role::Cmo->value);
+    expect($nav($both))->toMatchArray(['dashboard' => true, 'cases' => true, 'queries' => true, 'analytics' => true, 'home' => '/dashboard']);
+});

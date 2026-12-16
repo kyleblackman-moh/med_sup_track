@@ -36,10 +36,12 @@ export interface SharedData {
     auth: Auth;
     can: { requests: boolean; cases: boolean };
     /** Kyle, 2026-12-13: the ICT Super Admin is acting as this user (who switched in), else null. Display only. */
-    switched: { by: string; role: string | null } | null;
+    switched: { by: string; label: string } | null;
     /** Sidebar sections (show/hide only). Separate from `can`, which a page prop can replace. */
     nav: {
-        /** Kyle, 2026-11-24: false for vendors (their home is Requests). */
+        /** The page the user lands on after sign-in (the crest's link). */
+        home?: string;
+        /** False for vendors (their home is Requests) and the ICT Super Admin (Administration only). */
         dashboard?: boolean;
         cmo_office: boolean;
         users: boolean;

@@ -22,7 +22,7 @@ class UserSwitchController extends Controller
 
         UserSwitch::start($request, $request->user(), $user);
 
-        return redirect(LandingPage::for($user))->with('success', "You are acting as {$user->name}. Everything you do is recorded as done by you on their behalf.");
+        return redirect(LandingPage::for($user))->with('success', 'You are acting as '.UserSwitch::label($user).'. Everything you do is recorded as done by you on their behalf.');
     }
 
     public function destroy(Request $request): RedirectResponse

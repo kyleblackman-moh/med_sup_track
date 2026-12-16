@@ -103,7 +103,7 @@ export function AppSidebar() {
     // Kyle, 2026-12-16: everything the vendor's organisation did, their notifications and completed applications.
     const historyItems: NavItem[] = nav?.history ? [{ title: 'History', url: route('history.index'), icon: History, section: 'history' }] : [];
     const navItems = [
-        // Kyle, 2026-11-24: vendors' home is Requests, so the server hides Dashboard for them.
+        // Kyle, 2026-11-24: vendors' home is Requests, so the server hides this for them; Kyle, 2026-12-16: for the ICT Super Admin too.
         ...(nav?.dashboard === false ? [] : mainNavItems),
         ...(can?.requests ? [requestsNavItem] : []),
         ...(nav?.cases ? [casesNavItem] : []),
@@ -141,7 +141,11 @@ export function AppSidebar() {
             </div>
             {/* Kyle, 2026-12-07: the collapse button sits in the sidebar, beside the brand; in the icon rail it is the only thing in the row. */}
             <div className="border-sidebar-border is-drawer-close:justify-center is-drawer-close:px-2 hidden shrink-0 items-center justify-between gap-2 border-b px-4 py-3 lg:flex">
-                <Link href="/dashboard" prefetch className="rounded-field is-drawer-close:hidden min-w-0 outline-none focus-visible:ring-2">
+                <Link
+                    href={nav?.home ?? '/dashboard'}
+                    prefetch
+                    className="rounded-field is-drawer-close:hidden min-w-0 outline-none focus-visible:ring-2"
+                >
                     <SidebarBrand logo={brand?.logo} />
                 </Link>
                 <label
