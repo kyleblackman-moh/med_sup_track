@@ -283,7 +283,7 @@ final class RequestSections
     public const PREVIOUS_REQUEST_NEEDED = 'Answer whether a request was previously made in this tender cycle.';
 
     /** Kyle, 2026-11-29: a Tender Variation names what changes. */
-    public const VARIATION_KIND_NEEDED = 'Choose Price Variation or Change of Manufacturer/Country of Manufacture.';
+    public const VARIATION_KIND_NEEDED = 'Choose Price Variation or Other Variation.';
 
     /** Section states (the form's progress strip and section headers): see state(). */
     public const COMPLETE = 'complete';
@@ -401,10 +401,11 @@ final class RequestSections
 
     public const CYCLE_END_BEFORE_START = 'The tender cycle end cannot be before its start.';
 
-    /** Kyle, 2026-11-24: neither date of the tender cycle may be in the future (Port of Spain). */
+    /**
+     * Kyle, 2026-11-24: the tender cycle may not start in the future (Port of Spain).
+     * Kyle, 2026-12-16: no limit on the end date (it was capped at today); it only stays on or after the start.
+     */
     public const CYCLE_START_AFTER_TODAY = 'The tender cycle cannot start after today.';
-
-    public const CYCLE_END_AFTER_TODAY = 'The tender cycle end cannot be in the future.';
 
     /**
      * The sections a type shows, in form order, with whether each is optional
@@ -904,7 +905,7 @@ final class RequestSections
     /** V2-5: the tender cycle and the previous-request answer, required for every type. */
     private function requestType(CaseRequisition $r, ?bool $previousRequest, callable $add): void
     {
-        // Kyle, 2026-11-24: no date of the cycle in the future (the end is today at the latest).
+        // Kyle, 2026-11-24: the start is today at the latest. Kyle, 2026-12-16: the end has no limit.
         $today = CarbonImmutable::now('America/Port_of_Spain')->toDateString();
 
         if ($r->tender_cycle_start === null) {
@@ -917,10 +918,6 @@ final class RequestSections
             $add('requisition.tender_cycle_end', 'Enter the end of the tender cycle.');
         } elseif ($r->tender_cycle_start !== null && $r->tender_cycle_end->lt($r->tender_cycle_start)) {
             $add('requisition.tender_cycle_end', self::CYCLE_END_BEFORE_START);
-        } elseif ($r->tender_cycle_end->toDateString() > $today
-            // A start after today already says it: the end (not before the start) is then in the future too.
-            && ! ($r->tender_cycle_start !== null && $r->tender_cycle_start->toDateString() > $today)) {
-            $add('requisition.tender_cycle_end', self::CYCLE_END_AFTER_TODAY);
         }
 
         if ($previousRequest === null) {

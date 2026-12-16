@@ -50,7 +50,7 @@ export function ItemTenderSection({ api }: { api: FormApi }) {
                     width="sm"
                     label="Qty Requested"
                     maxLength={100}
-                    hint="The total quantity required, with the number in digits (e.g. 500 Boxes of 10)."
+                    hint="The total quantity required, with the number in digits."
                 />
             )}
             <TextField

@@ -55,5 +55,5 @@ it('fills each quotation Qty from the Qty Requested', function () use ($root) {
     expect($quote)->toContain('readOnly')->toContain(': requested,')
         ->and($root('app/Submissions/SaveRequisition.php'))->toContain('QuotationQuantity::sync($locked);')
         ->and($root('app/Submissions/SubmitCase.php'))->toContain('QuotationQuantity::sync($case);')
-        ->and($root('resources/js/components/requests/ad-hoc/item-tender-section.tsx'))->toContain('(e.g. 500 Boxes of 10)'); // Kyle, 2026-12-15: text with the number in digits
+        ->and($root('resources/js/components/requests/ad-hoc/item-tender-section.tsx'))->toContain('with the number in digits.')->not->toContain('(e.g. 500 Boxes of 10)'); // Kyle, 2026-12-16: no example in the hint
 });

@@ -104,7 +104,7 @@ it('completes section 1 only when a type is chosen, the cycle is valid and the q
     ]);
 })->with(ProcurementTypeProfile::REQUEST_TYPES);
 
-it('refuses a tender cycle date in the future (Port of Spain)', function () {
+it('refuses a tender cycle start in the future, but not an end (Port of Spain)', function () {
     [$case, $vendor] = newDraft('AD_HOC_EMERGENCY');
     $today = CarbonImmutable::now('America/Port_of_Spain')->startOfDay();
     $messages = function () use ($case): array {
@@ -117,9 +117,9 @@ it('refuses a tender cycle date in the future (Port of Spain)', function () {
     saveDraft($case, $vendor, ['requisition' => ['tender_cycle_start' => $today->addDay()->toDateString(), 'tender_cycle_end' => $today->addDays(2)->toDateString()]]);
     expect($messages())->toBe(['requisition.tender_cycle_start' => RequestSections::CYCLE_START_AFTER_TODAY]);
 
-    // Started in the past but ends tomorrow.
-    saveDraft($case, $vendor, ['requisition' => ['tender_cycle_start' => $today->subYear()->toDateString(), 'tender_cycle_end' => $today->addDay()->toDateString()]]);
-    expect($messages())->toBe(['requisition.tender_cycle_end' => RequestSections::CYCLE_END_AFTER_TODAY]);
+    // Kyle, 2026-12-16: started in the past and ends in the future is fine (no limit on the end).
+    saveDraft($case, $vendor, ['requisition' => ['tender_cycle_start' => $today->subYear()->toDateString(), 'tender_cycle_end' => $today->addYears(2)->toDateString()]]);
+    expect($messages())->toBe([]);
 
     // A past cycle, and one ending today, both count.
     saveDraft($case, $vendor, ['requisition' => ['tender_cycle_start' => $today->subYear()->toDateString(), 'tender_cycle_end' => $today->subMonth()->toDateString()]]);
@@ -127,7 +127,7 @@ it('refuses a tender cycle date in the future (Port of Spain)', function () {
     saveDraft($case, $vendor, ['requisition' => ['tender_cycle_start' => $today->toDateString(), 'tender_cycle_end' => $today->toDateString()]]);
     expect($messages())->toBe([])
         ->and(RequestSections::CYCLE_START_AFTER_TODAY)->toBe('The tender cycle cannot start after today.')
-        ->and(RequestSections::CYCLE_END_AFTER_TODAY)->toBe('The tender cycle end cannot be in the future.');
+        ->and(defined(RequestSections::class.'::CYCLE_END_AFTER_TODAY'))->toBeFalse();
 });
 
 it('keeps section 1 incomplete while no type is chosen', function () {

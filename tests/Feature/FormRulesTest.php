@@ -500,12 +500,14 @@ it('keeps hidden prices in the draft and clears them at submit, auditing names o
 
 it('refuses to submit while any of these rules fails, and submits once it is fixed', function () {
     [$case, $vendor] = readyDraft();
-    saveDraft($case, $vendor, ['requisition' => ['tender_cycle_end' => CarbonImmutable::now('America/Port_of_Spain')->addDay()->toDateString()]]);
+    // Kyle, 2026-12-16: the end has no limit now, so a start in the future is the failing rule.
+    $tomorrow = CarbonImmutable::now('America/Port_of_Spain')->addDay();
+    saveDraft($case, $vendor, ['requisition' => ['tender_cycle_start' => $tomorrow->toDateString(), 'tender_cycle_end' => $tomorrow->addYear()->toDateString()]]);
 
     expect(fn () => app(SubmitCase::class)->handle($case, $vendor))->toThrow(SubmissionNotReady::class)
         ->and(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id)->status)->toBe(CaseStatus::DRAFT);
 
-    saveDraft($case, $vendor, ['requisition' => ['tender_cycle_end' => '2026-10-31']]);
+    saveDraft($case, $vendor, ['requisition' => ['tender_cycle_start' => '2026-01-01']]);
     app(SubmitCase::class)->handle($case, $vendor);
 
     expect(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id)->status)->toBe(CaseStatus::CMO_INTAKE);

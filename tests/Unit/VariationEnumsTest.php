@@ -15,9 +15,10 @@ it('lists the variation types in the agreed order', function () {
 });
 
 // Kyle, 2026-12-14: the Variation of Tender buttons read Price Variation and Change of Manufacturer/Country of Manufacture.
+// Kyle, 2026-12-16: the second now reads Other Variation.
 it('labels the Variation of Tender buttons', function () {
     expect(array_map(fn (VariationKind $k) => $k->label(), VariationKind::cases()))
-        ->toBe(['Price Variation', 'Change of Manufacturer/Country of Manufacture']);
+        ->toBe(['Price Variation', 'Other Variation']);
 });
 
 it('keeps Subsequently Approved and Details of Variation Requested rows apart by kind', function () {

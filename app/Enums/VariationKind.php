@@ -12,7 +12,8 @@ enum VariationKind: string
     {
         return match ($this) {
             self::PRICE => 'Price Variation',
-            self::MANUFACTURER_ORIGIN => 'Change of Manufacturer/Country of Manufacture',
+            // Kyle, 2026-12-16: the button reads Other Variation (was Change of Manufacturer/Country of Manufacture).
+            self::MANUFACTURER_ORIGIN => 'Other Variation',
         };
     }
 }

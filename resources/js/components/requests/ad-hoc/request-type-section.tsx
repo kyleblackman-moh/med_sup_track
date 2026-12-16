@@ -83,9 +83,10 @@ export function RequestTypeSection({ api, typeChoice, showVariationHiddenNote }:
                 row needed 13 of 12 columns at a 56rem card, so it dropped to a line of its own. The two dates (xs)
                 and the Contract Reference (sm) now share one row (9 of 12 columns), the question below. */}
             <FieldGrid>
-                {/* Kyle, 2026-11-24: neither date may be in the future (the server checks it too). */}
+                {/* Kyle, 2026-11-24: the start may not be in the future (the server checks it too).
+                    Kyle, 2026-12-16: no limit on the end. */}
                 <TextField {...field('tender_cycle_start')} width="xs" label="Tender Cycle Start" type="date" max={today} />
-                <TextField {...field('tender_cycle_end')} width="xs" label="Tender Cycle End" type="date" max={today} />
+                <TextField {...field('tender_cycle_end')} width="xs" label="Tender Cycle End" type="date" />
                 {/* Kyle, 2026-12-10: swapped with Is the drug registered? (now in Item Details). */}
                 <TextField {...field('tender_reference')} width="sm" label="Contract Reference" maxLength={120} hint="For example TENDER-2026-14." />
                 <PreviousRequestQuestion
