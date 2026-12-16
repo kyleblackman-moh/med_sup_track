@@ -5,7 +5,8 @@ import { type StatusTone } from '@/types/cases';
 
 export interface SummaryFieldsBlock {
     type: 'fields';
-    items: { label: string; value: string }[];
+    /** Kyle, 2026-12-16: href opens the linked application, where this viewer may see it. */
+    items: { label: string; value: string; href?: string }[];
 }
 
 export interface SummaryTableBlock {

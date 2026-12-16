@@ -217,6 +217,9 @@ final class AccountEraser
                     DB::table('case_assignments')->whereIn('case_id', $erase())->update(['reassigned_from_id' => null]);
                     DB::table('case_purchase_orders')->whereIn('case_id', $erase())->update(['award_id' => null]);
 
+                    // Kyle, 2026-12-16: a request left behind loses its link to an erased previous purchase.
+                    DB::table('case_requisitions')->whereIn('previous_case_id', $erase())->update(['previous_case_id' => null]);
+
                     // Audit rows first: they read the case set, not the case rows.
                     $rows += self::auditRows($users, $erase())->delete();
 

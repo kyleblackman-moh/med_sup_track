@@ -152,6 +152,9 @@ final class CaseEraser
                 DB::table($table)->where('case_id', $caseId)->delete();
             }
 
+            // Kyle, 2026-12-16: a draft is never a previous purchase; a case cleared by dev:clear-cases may be.
+            DB::table('case_requisitions')->where('previous_case_id', $caseId)->update(['previous_case_id' => null]);
+
             DB::table('cases')->where('id', $caseId)->delete();
 
             if ($inTransaction !== null) {

@@ -1,7 +1,7 @@
 // Props of the AD_HOC single-page form (slice F2). Display only: the server
 // validates every save, computes every figure and decides what is complete.
 
-import { type DocumentGroup, type OptionList, type RequestDetail, type Row, type UploadRules } from './requests';
+import { type ApplicationOption, type DocumentGroup, type OptionList, type RequestDetail, type Row, type UploadRules } from './requests';
 
 export type ChildSection = 'tender_awards' | 'purchase_orders' | 'stock_expiries' | 'quotations' | 'variation_rows' | 'requested_variations';
 
@@ -96,6 +96,9 @@ export interface AdHocPageProps {
     form: RequestFormView;
     config: AdHocConfig;
     documents: DocumentGroup[];
+    /** Kyle, 2026-12-16: the vendor's own sent Ad Hoc applications, and the upload of an earlier one (null: the type has none). */
+    previous_purchases: ApplicationOption[];
+    previous_upload: DocumentGroup | null;
     saved: SavedFlash | null;
     hardcopy_notice: string;
     /** Kyle, 2026-12-15: DRF-2026-019, until the request has a reference number. */
@@ -111,6 +114,8 @@ export type FormSectionKey =
     | 'variation_details'
     | 'awarded_supplier'
     | 'existing_arrangement'
+    // Kyle, 2026-12-16: an Ad Hoc Price or Other Variation, instead of the awards and the orders.
+    | 'previous_purchase'
     | 'stock'
     | 'quotation_comparison'
     // Kyle, 2026-11-30: Tender Variation, Change of Manufacturer/Country of Origin.

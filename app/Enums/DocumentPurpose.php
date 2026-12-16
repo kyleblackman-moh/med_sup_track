@@ -31,6 +31,9 @@ enum DocumentPurpose: string
     case outstanding_order_status = 'outstanding_order_status';
     case other_supporting = 'other_supporting';
 
+    // Kyle, 2026-12-16: an earlier Ad Hoc application, uploaded in Previous Ad Hoc Purchase.
+    case previous_application = 'previous_application';
+
     // Kyle, 2026-12-10: uploaded by the CMO's Office, never part of the vendor's request.
     case non_objection_letter = 'non_objection_letter';
     case hardcopy_request = 'hardcopy_request';

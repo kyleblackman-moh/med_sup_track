@@ -75,6 +75,7 @@ class CaseRequisition extends Model
         'basis_of_recommendation',
         'rfq_number',
         'variation_kind', // Kyle, 2026-11-29: Tender Variation only
+        'previous_case_id', // Kyle, 2026-12-16: an Ad Hoc variation's previous purchase (PreviousPurchase checks it)
     ];
 
     /** Mirrors the database default. */

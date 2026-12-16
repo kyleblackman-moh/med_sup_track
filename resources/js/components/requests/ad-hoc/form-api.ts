@@ -21,6 +21,8 @@ export interface FormApi {
      * manufacturer and countries copied from the award and read-only; no Add or Remove.
      */
     quotationsFromAwards: boolean;
+    /** Kyle, 2026-12-16: whether the form shows Awarded Supplier now (not on an Ad Hoc variation). */
+    awardsShown: boolean;
     /** Marks one quotation as recommended and clears the others (exactly one). */
     /**
      * The server's required map, inverted: true where the field may stay empty,

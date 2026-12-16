@@ -63,13 +63,15 @@ class ProcurementTypeSeeder extends Seeder
 
         // Slice V2-1: the three drop-zone categories of the request form. Hints are
         // guidance only and enforce nothing (open question for the CMO's office).
-        $formDocuments = fn (bool $bidsRequired) => [
+        $formDocuments = fn (bool $bidsRequired, bool $previous = false) => [
             // Kyle, 2026-12-08: the descriptions show under each heading (FormDocumentText holds the wording).
             [D::bids, 'Bids', $bidsRequired, FormDocumentText::HINTS['bids']],
             [D::regulatory, 'Regulatory Documents', false, FormDocumentText::HINTS['regulatory']],
             [D::evidence, 'Evidence', false, FormDocumentText::HINTS['evidence']],
             // Kyle, 2026-11-24: a block for anything else the vendor wants to add. Kyle, 2026-12-08: Additional Documents.
             [D::other_supporting, 'Additional Documents', false, FormDocumentText::HINTS['other_supporting']],
+            // Kyle, 2026-12-16: shown in Previous Ad Hoc Purchase (an Ad Hoc Price or Other Variation).
+            ...($previous ? [[D::previous_application, FormDocumentText::PREVIOUS_LABEL, false, FormDocumentText::HINTS['previous_application']]] : []),
             // Kyle, 2026-12-09: the signed request, its own upload.
             [D::signed_request, FormDocumentText::SIGNED_LABEL, false, FormDocumentText::HINTS['signed_request']],
         ];
@@ -77,16 +79,16 @@ class ProcurementTypeSeeder extends Seeder
         return [
             // Slice V2-1: the five request types, all on the one request form.
             // Bids is required for the three Ad Hoc types; no file for Excess or Variation.
-            ['AD_HOC_EMERGENCY', 'Ad Hoc - Emergency', ProcurementCategory::AD_HOC, true, $formDocuments(true)],
-            ['AD_HOC_TENDER_UNABLE', 'Ad Hoc - Tender Unable to Supply', ProcurementCategory::AD_HOC, true, $formDocuments(true)],
+            ['AD_HOC_EMERGENCY', 'Ad Hoc - Emergency', ProcurementCategory::AD_HOC, true, $formDocuments(true, previous: true)],
+            ['AD_HOC_TENDER_UNABLE', 'Ad Hoc - Tender Unable to Supply', ProcurementCategory::AD_HOC, true, $formDocuments(true, previous: true)],
             // Kyle, 2026-12-14: both reasons ticked; the same documents (migration 2026_12_14_000005).
-            ['AD_HOC_EMERGENCY_TENDER_UNABLE', 'Ad Hoc - Emergency/Tender Unable to Supply', ProcurementCategory::AD_HOC, true, $formDocuments(true)],
+            ['AD_HOC_EMERGENCY_TENDER_UNABLE', 'Ad Hoc - Emergency/Tender Unable to Supply', ProcurementCategory::AD_HOC, true, $formDocuments(true, previous: true)],
             ['AD_HOC_NOT_AWARDED', 'Ad Hoc - Not Awarded', ProcurementCategory::AD_HOC, true, $formDocuments(true)],
             // Kyle, 2026-12-16: Not Awarded with a ticked reason, and an Ad Hoc variation (migration 2026_12_16_000002).
             ['AD_HOC_EMERGENCY_NOT_AWARDED', 'Ad Hoc - Emergency/Not Awarded', ProcurementCategory::AD_HOC, true, $formDocuments(true)],
             ['AD_HOC_UNABLE_NOT_AWARDED', 'Ad Hoc - Tender Unable to Supply/Not Awarded', ProcurementCategory::AD_HOC, true, $formDocuments(true)],
             ['AD_HOC_EMERGENCY_UNABLE_NOT_AWARDED', 'Ad Hoc - Emergency/Tender Unable to Supply/Not Awarded', ProcurementCategory::AD_HOC, true, $formDocuments(true)],
-            ['AD_HOC_VARIATION', 'Ad Hoc - Variation', ProcurementCategory::AD_HOC, true, $formDocuments(true)],
+            ['AD_HOC_VARIATION', 'Ad Hoc - Variation', ProcurementCategory::AD_HOC, true, $formDocuments(true, previous: true)],
             // Existing row, kept by code.
             // Kyle, 2026-12-07: renamed, and Variation of Tender before Excess Tender.
             ['TENDER_VARIATION', 'Variation of Tender', null, true, $formDocuments(false)],

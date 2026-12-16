@@ -1,4 +1,5 @@
 import { type RequestSummaryView, type SummaryBlock } from '@/types/summary';
+import { Link } from '@inertiajs/react';
 import { TriangleAlert } from 'lucide-react';
 import { useId } from 'react';
 
@@ -45,6 +46,17 @@ function Section({ id, section }: { id: string; section: SummarySection }) {
     );
 }
 
+/** A field's value; a link where the server sends one (the previous Ad Hoc application). */
+export function SummaryValue({ item }: { item: { value: string; href?: string } }) {
+    return item.href ? (
+        <Link href={item.href} className="link">
+            {item.value}
+        </Link>
+    ) : (
+        item.value
+    );
+}
+
 function Block({ block }: { block: SummaryBlock }) {
     if (block.type === 'fields') {
         // Kyle, 2026-12-08 (his spec, "Field list"): a light-blue rule before each field.
@@ -53,7 +65,9 @@ function Block({ block }: { block: SummaryBlock }) {
                 {block.items.map((item) => (
                     <div key={item.label} className="border-base-300 min-w-0 border-l-2 pl-2">
                         <dt className="text-base-content/70 text-xs font-semibold tracking-wide uppercase">{item.label}</dt>
-                        <dd className="mt-0.5 text-sm break-words whitespace-pre-line tabular-nums">{item.value}</dd>
+                        <dd className="mt-0.5 text-sm break-words whitespace-pre-line tabular-nums">
+                            <SummaryValue item={item} />
+                        </dd>
                     </div>
                 ))}
             </dl>

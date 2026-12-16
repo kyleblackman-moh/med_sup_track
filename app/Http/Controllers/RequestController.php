@@ -31,6 +31,7 @@ use App\Submissions\Exceptions\DraftAlreadyDeleted;
 use App\Submissions\Exceptions\DraftNotEditable;
 use App\Submissions\ExpiryRisk;
 use App\Submissions\FormWording;
+use App\Submissions\PreviousPurchase;
 use App\Submissions\ProcurementTypeProfile;
 use App\Submissions\RequestSections;
 use App\Submissions\RequisitionData;
@@ -647,6 +648,9 @@ class RequestController extends Controller
             },
             'config' => fn () => [...AdHocFormConfig::for(), 'uploads' => RequestDocuments::uploadRules()],
             'documents' => fn () => RequestDocuments::for($case, $request->user()),
+            // Kyle, 2026-12-16: Previous Ad Hoc Purchase: the vendor's own sent Ad Hoc applications, and the upload.
+            'previous_purchases' => fn () => PreviousPurchase::options($case->loadMissing('requisition')),
+            'previous_upload' => fn () => RequestDocuments::previousUpload($case, $request->user()),
             'saved' => fn () => $request->session()->get('saved'),
             // Kyle, 2026-12-15: named at the top of the submit pop-up until there is a reference number.
             'draft_number' => fn () => $case->reference_no === null ? VendorHistory::draftNumber($request->user(), (string) $case->getKey()) : null,

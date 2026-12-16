@@ -340,6 +340,9 @@ final class RequisitionRules
             // Kyle, 2026-11-29: what a Tender Variation changes. Shown and required for Tender
             // Variation only (RequestSections::FIELDS_FOR_TYPES); SubmitCase clears it for other types.
             'variation_kind' => ['type' => 'enum', 'enum' => VariationKind::class],
+            // Kyle, 2026-12-16: an Ad Hoc variation's previous purchase: one of the vendor's own sent
+            // Ad Hoc applications (PreviousPurchase, checked by SaveRequisition). Cleared at submit elsewhere.
+            'previous_case_id' => ['type' => 'caseid'],
         ];
     }
 
@@ -508,6 +511,7 @@ final class RequisitionRules
             // trimmed, and empty stored as null (RequisitionData).
             'din' => ['string', 'max:32'],
             'rowid' => ['integer', 'min:1'],
+            'caseid' => ['string', 'ulid'],
             'date' => ['date_format:Y-m-d'],
             'enum' => [Rule::enum($spec['enum'])],
             'qty' => ['numeric', 'regex:'.self::QTY],

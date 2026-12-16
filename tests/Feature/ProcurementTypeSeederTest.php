@@ -47,13 +47,15 @@ const AD_HOC_REQUIRED = [
 ];
 
 /** The request form's three categories; Bids required or not. */
-function formDocuments(bool $bidsRequired): array
+function formDocuments(bool $bidsRequired, bool $previous = false): array
 {
     return [
         ['bids', 'Bids', $bidsRequired],
         ['regulatory', 'Regulatory Documents', false],
         ['evidence', 'Evidence', false],
         ['other_supporting', 'Additional Documents', false],
+        ...($previous ? [['previous_application', 'Previous Application', false]] : []), // Kyle, 2026-12-16
+        ['signed_request', 'Upload Signed Documents', false], // Kyle, 2026-12-09
     ];
 }
 
@@ -61,14 +63,14 @@ function formDocuments(bool $bidsRequired): array
 function expectedDocuments(): array
 {
     return [
-        'AD_HOC_EMERGENCY' => formDocuments(true),
-        'AD_HOC_TENDER_UNABLE' => formDocuments(true),
+        'AD_HOC_EMERGENCY' => formDocuments(true, previous: true),
+        'AD_HOC_TENDER_UNABLE' => formDocuments(true, previous: true),
         'AD_HOC_NOT_AWARDED' => formDocuments(true),
-        'AD_HOC_EMERGENCY_TENDER_UNABLE' => formDocuments(true),
+        'AD_HOC_EMERGENCY_TENDER_UNABLE' => formDocuments(true, previous: true),
         'AD_HOC_EMERGENCY_NOT_AWARDED' => formDocuments(true),
         'AD_HOC_UNABLE_NOT_AWARDED' => formDocuments(true),
         'AD_HOC_EMERGENCY_UNABLE_NOT_AWARDED' => formDocuments(true),
-        'AD_HOC_VARIATION' => formDocuments(true),
+        'AD_HOC_VARIATION' => formDocuments(true, previous: true),
         'TENDER_EXCESS' => formDocuments(false),
         'TENDER_VARIATION' => formDocuments(false),
         'SPECIAL_REQUEST' => formDocuments(true), // Kyle, 2026-11-29

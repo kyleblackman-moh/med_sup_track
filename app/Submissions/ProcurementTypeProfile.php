@@ -70,13 +70,23 @@ final readonly class ProcurementTypeProfile
     public const AD_HOC_VARIATION = 'AD_HOC_VARIATION';
 
     /**
-     * Kyle, 2026-12-16: not types. The form code of a ticked Ad Hoc type with a variation kind chosen
-     * (RequestSections::formCode): it has no Awarded Supplier and no orders. Type => form code.
+     * Kyle, 2026-12-16: not types. The form code of an Ad Hoc type with a variation kind chosen
+     * (RequestSections::formCode): no Awarded Supplier and no orders, but Previous Ad Hoc Purchase.
+     * Type => form code. Price Variation keeps the Ad Hoc form.
      */
-    public const AD_HOC_VARIATION_FORMS = [
-        self::AD_HOC_EMERGENCY => 'AD_HOC_EMERGENCY:VARIATION',
-        self::AD_HOC_TENDER_UNABLE => 'AD_HOC_TENDER_UNABLE:VARIATION',
-        self::AD_HOC_EMERGENCY_TENDER_UNABLE => 'AD_HOC_EMERGENCY_TENDER_UNABLE:VARIATION',
+    public const AD_HOC_PRICE_FORMS = [
+        self::AD_HOC_EMERGENCY => 'AD_HOC_EMERGENCY:PRICE',
+        self::AD_HOC_TENDER_UNABLE => 'AD_HOC_TENDER_UNABLE:PRICE',
+        self::AD_HOC_EMERGENCY_TENDER_UNABLE => 'AD_HOC_EMERGENCY_TENDER_UNABLE:PRICE',
+        self::AD_HOC_VARIATION => 'AD_HOC_VARIATION:PRICE',
+    ];
+
+    /** Kyle, 2026-12-16: Other Variation under Ad Hoc: the Change of Manufacturer/Country of Origin form. */
+    public const AD_HOC_OTHER_FORMS = [
+        self::AD_HOC_EMERGENCY => 'AD_HOC_EMERGENCY:MANUFACTURER_ORIGIN',
+        self::AD_HOC_TENDER_UNABLE => 'AD_HOC_TENDER_UNABLE:MANUFACTURER_ORIGIN',
+        self::AD_HOC_EMERGENCY_TENDER_UNABLE => 'AD_HOC_EMERGENCY_TENDER_UNABLE:MANUFACTURER_ORIGIN',
+        self::AD_HOC_VARIATION => 'AD_HOC_VARIATION:MANUFACTURER_ORIGIN',
     ];
 
     /** The types whose form never has Awarded Supplier or orders (Kyle, 2026-12-11 and 2026-12-16). */
@@ -103,8 +113,23 @@ final readonly class ProcurementTypeProfile
      */
     public const TENDER_VARIATION_PRICE = 'TENDER_VARIATION:PRICE';
 
-    /** Kyle, 2026-11-30: the form codes that follow the Tender Variation template. */
-    public const TEMPLATE_VARIATIONS = [self::TENDER_VARIATION_MANUFACTURER, self::TENDER_VARIATION_PRICE];
+    /**
+     * Kyle, 2026-11-30: the form codes that follow the Tender Variation template. Kyle, 2026-12-16: an Ad Hoc
+     * Other Variation too (without the awards and the orders).
+     */
+    public const TEMPLATE_VARIATIONS = [
+        self::TENDER_VARIATION_MANUFACTURER, self::TENDER_VARIATION_PRICE,
+        'AD_HOC_EMERGENCY:MANUFACTURER_ORIGIN', 'AD_HOC_TENDER_UNABLE:MANUFACTURER_ORIGIN',
+        'AD_HOC_EMERGENCY_TENDER_UNABLE:MANUFACTURER_ORIGIN', 'AD_HOC_VARIATION:MANUFACTURER_ORIGIN',
+    ];
+
+    /** Kyle, 2026-12-16: the form codes that ask for the previous Ad Hoc purchase (a link, a PDF, or both). */
+    public const PREVIOUS_PURCHASE_FORMS = [
+        self::AD_HOC_VARIATION,
+        'AD_HOC_EMERGENCY:PRICE', 'AD_HOC_TENDER_UNABLE:PRICE', 'AD_HOC_EMERGENCY_TENDER_UNABLE:PRICE', 'AD_HOC_VARIATION:PRICE',
+        'AD_HOC_EMERGENCY:MANUFACTURER_ORIGIN', 'AD_HOC_TENDER_UNABLE:MANUFACTURER_ORIGIN',
+        'AD_HOC_EMERGENCY_TENDER_UNABLE:MANUFACTURER_ORIGIN', 'AD_HOC_VARIATION:MANUFACTURER_ORIGIN',
+    ];
 
     /** Kyle, 2026-11-29: offered next to Tender Variation. Interim rules (RequestSections) until the CMO's office confirms. */
     public const SPECIAL_REQUEST = 'SPECIAL_REQUEST';
@@ -137,6 +162,13 @@ final readonly class ProcurementTypeProfile
 
     /** The old Pharm / Non-Pharm ad hoc types (inactive; old form, old rules). */
     private const OLD_AD_HOC = ['AD_HOC_PHARM', 'AD_HOC_NON_PHARM'];
+
+    /** Kyle, 2026-12-16: every Ad Hoc type, old ones too: what a Previous Ad Hoc Purchase may be. */
+    public const AD_HOC_TYPES = [
+        self::AD_HOC, self::AD_HOC_EMERGENCY, self::AD_HOC_TENDER_UNABLE, self::AD_HOC_EMERGENCY_TENDER_UNABLE,
+        self::AD_HOC_NOT_AWARDED, self::AD_HOC_EMERGENCY_NOT_AWARDED, self::AD_HOC_UNABLE_NOT_AWARDED,
+        self::AD_HOC_EMERGENCY_UNABLE_NOT_AWARDED, self::AD_HOC_VARIATION, ...self::OLD_AD_HOC,
+    ];
 
     private const ALL_SECTIONS = ['quotations', 'tender_awards', 'purchase_orders', 'stock_expiries'];
 

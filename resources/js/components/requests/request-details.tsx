@@ -1,3 +1,4 @@
+import { SummaryValue } from '@/components/requests/request-summary';
 import { StatusPill } from '@/components/ui/status-pill';
 import { cn } from '@/lib/utils';
 import { type StatusTone } from '@/types/cases';
@@ -189,14 +190,14 @@ function Block({ block, captioned }: { block: SummaryBlock; captioned: boolean }
 }
 
 /** Three columns with thin light-blue dividers between them; an empty value is muted. */
-function FieldGrid({ items }: { items: { label: string; value: string }[] }) {
+function FieldGrid({ items }: { items: { label: string; value: string; href?: string }[] }) {
     return (
         <dl className="border-accent/60 grid gap-y-4 border-b px-6 py-5 last:border-b-0 sm:grid-cols-3">
             {items.map((item) => (
                 <div key={item.label} className="border-accent/60 min-w-0 sm:px-4 sm:not-nth-[3n]:border-r sm:nth-[3n+1]:ps-0">
                     <dt className={LABEL}>{item.label}</dt>
                     <dd className={cn('mt-1 text-sm break-words whitespace-pre-line tabular-nums', !present(item.value) && 'text-base-content/60')}>
-                        {item.value}
+                        <SummaryValue item={item} />
                     </dd>
                 </div>
             ))}

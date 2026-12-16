@@ -19,6 +19,7 @@ use App\Models\ProcurementCase;
 use App\Models\ProcurementTypeDocument;
 use App\Models\User;
 use App\Submissions\ExpiryRisk;
+use App\Submissions\PreviousPurchase;
 use App\Submissions\ProcurementTypeProfile as Types;
 use App\Submissions\RequestSections;
 use App\Support\Audit;
@@ -346,7 +347,10 @@ final class RequestLetter
         return match ($this->kind) {
             self::EXCESS => 'Re: Request for the Approval to Purchase in Excess of Tender- '.$this->itemWithDin(' – '),
             self::VARIATION => 'Re: Request for Variation of Tender'.$this->variationPhrase(' – ').' for '.$this->itemWithDin(' – '),
-            default => 'Re: Request for the Approval of an Ad Hoc Purchase of '.$this->itemWithDin(' - '),
+            // Kyle, 2026-12-16: an Ad Hoc Other Variation.
+            self::AD_HOC => ($this->isPlain()
+                ? 'Re: Request for Variation of an Ad Hoc Purchase'.$this->variationPhrase(' – ').' for '.$this->itemWithDin(' – ')
+                : 'Re: Request for the Approval of an Ad Hoc Purchase of '.$this->itemWithDin(' - ')),
         };
     }
 
@@ -367,7 +371,8 @@ final class RequestLetter
         $phrase = $this->variationPhrase(' – ');
 
         return [
-            $this->paragraph('Your approval is sought for the Request for Variation of Tender'.$phrase.' for '.$this->itemWithDin(' – ')),
+            $this->paragraph('Your approval is sought for the Request for Variation of '.($this->kind === self::AD_HOC ? 'an Ad Hoc Purchase' : 'Tender').$phrase.' for '.$this->itemWithDin(' – ')),
+            ...$this->previousPurchase(),
             ...$this->plainAwards(),
             ...$this->plainOrders($this->case->purchaseOrders, 'Orders were placed with the awarded '
                 .($this->case->suppliersAwarded() > 1 ? 'suppliers' : 'supplier').'. The details are summarized in the table below:'),
@@ -378,6 +383,19 @@ final class RequestLetter
             ...$this->plainRequest(),
             ...$this->plainAttached(),
         ];
+    }
+
+    /**
+     * Kyle, 2026-12-16: the earlier application an Ad Hoc variation is about, by its reference number. An
+     * uploaded one is attached like the other documents.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function previousPurchase(): array
+    {
+        $previous = PreviousPurchase::for($this->case);
+
+        return $previous === null ? [] : [$this->paragraph('This request relates to the previous ad hoc purchase application, reference '.PreviousPurchase::describe($previous).'.')];
     }
 
     /** "the 2023/2025 Tender", or "the tender" without a cycle. */
@@ -562,7 +580,7 @@ final class RequestLetter
         $opening = $prices->count() === $rows->count()
             ? $this->priceOpening($by, $prices->first())
             : "{$by} by correspondence, submitted a request for ".($phrase === '' ? 'a variation ' : $phrase)
-                .'for '.$this->item().' which was awarded at '.$this->tenderName().'.';
+                .'for '.$this->item().($this->kind === self::AD_HOC ? '.' : ' which was awarded at '.$this->tenderName().'.');
 
         return [
             $this->paragraph($opening),
@@ -816,7 +834,7 @@ final class RequestLetter
         // Kept from the old letter (2026-11-25): the vendor's Issues Affecting the Tender Qty, after the tables.
         $issues = $this->text($this->req('tender_issue_explanation'));
 
-        return [...$subsections, ...($issues === null ? [] : [$this->paragraph($issues)])];
+        return [...$this->previousPurchase(), ...$subsections, ...($issues === null ? [] : [$this->paragraph($issues)])];
     }
 
     /** 3.1, or null without an award row. */
@@ -1254,7 +1272,7 @@ final class RequestLetter
     /** Kyle, 2026-11-27: the Approved Tender Excesses table as the form shows it (RequestSections). */
     private function showsPreviousOrders(): bool
     {
-        return RequestSections::showsPreviousOrders((string) $this->case->procurementType?->code, $this->case->previous_request_in_cycle);
+        return RequestSections::showsPreviousOrders(RequestSections::caseFormCode($this->case), $this->case->previous_request_in_cycle);
     }
 
     /** Variation rows, only where the form shows them (Tender Variation). */

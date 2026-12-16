@@ -70,6 +70,14 @@ final class SubmissionReadiness
             $code = RequestSections::formCode($type->code, $requisition->variation_kind);
             $this->errors = $this->sections->errors($code, $requisition, $rows, self::previousRequest($case));
 
+            // Kyle, 2026-12-16: an Ad Hoc variation names its previous purchase (a link or a PDF).
+            $previous = RequestSections::isVisible($code, 'previous_purchase')
+                ? RequestSections::previousPurchaseProblem($code, $requisition, RequestSections::previousUploads($caseId))
+                : null;
+            if ($previous !== null) {
+                $this->error('requisition.previous_case_id', $previous);
+            }
+
             foreach ($rows['quotations'] as $i => $q) {
                 if ($q->technical_status !== TechnicalStatus::PENDING) {
                     $this->warning("quotations.{$i}.technical_status", 'MOH has already assessed this quotation.');

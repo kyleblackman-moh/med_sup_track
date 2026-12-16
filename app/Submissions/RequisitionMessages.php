@@ -67,6 +67,7 @@ final class RequisitionMessages
         'purpose_summary' => 'Purpose Summary',
         'outstanding_order_note' => 'Outstanding Order Note',
         'additional_notes' => 'Additional Notes',
+        'previous_case_id' => 'Previous Ad Hoc Application', // Kyle, 2026-12-16
         'variation_reason' => 'Reason Provided by Supplier', // Kyle, 2026-11-30
         'variation_assessment' => 'Assessment of the Proposed Variation',
         'variation_recommendation' => "NIPDEC's Recommendation",

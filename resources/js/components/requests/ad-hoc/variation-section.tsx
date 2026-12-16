@@ -127,7 +127,8 @@ export function VariationTable({ api, rowsKey, sectionKey, caption, rowWord, fro
         option.value === 'OTHER' ? offersOther : priceTypes === undefined || Boolean(option.is_price) === priceTypes,
     );
     const rows = api.state.rows[rowsKey];
-    const awards = api.state.rows.tender_awards;
+    // Kyle, 2026-12-16: awards left over in a draft do not count where the form has no Awarded Supplier.
+    const awards = api.awardsShown ? api.state.rows.tender_awards : NO_ROWS;
     // Kyle, 2026-12-01: earlier approved changes count only while that table shows (answer Yes).
     const approved = api.state.previousRequest === true ? api.state.rows.variation_rows : NO_ROWS;
     const derived = (row: (typeof rows)[number]) => {
@@ -245,7 +246,7 @@ export function VariationTable({ api, rowsKey, sectionKey, caption, rowWord, fro
                             errorsId={errorsId}
                             remove={<RemoveRowButton label={`Remove ${rowLabel}`} onClick={() => api.removeRow(rowsKey, row.key)} />}
                         >
-                            {fromAward ? (
+                            {fromAward && api.awardsShown ? (
                                 <SupplierSelect {...cell('supplier_name')} suppliers={suppliers} />
                             ) : (
                                 <EntryInput {...cell('supplier_name')} />

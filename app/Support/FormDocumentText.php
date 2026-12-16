@@ -20,10 +20,17 @@ final class FormDocumentText
         'other_supporting' => 'Anything else that supports the request.',
         // Kyle, 2026-12-09.
         'signed_request' => 'The request signed by the applicant.',
+        // Kyle, 2026-12-16: in Previous Ad Hoc Purchase.
+        'previous_application' => 'For a purchase made before this system, or any supporting copy.',
     ];
 
     /** Kyle, 2026-12-09: the signed request's heading on the request form (was "Signed Document"). */
     public const SIGNED_LABEL = 'Upload Signed Documents';
+
+    /** Kyle, 2026-12-16: the upload in Previous Ad Hoc Purchase, on the Ad Hoc types that offer a variation. */
+    public const PREVIOUS_LABEL = 'Previous Application';
+
+    public const PREVIOUS_TYPES = ['AD_HOC_EMERGENCY', 'AD_HOC_TENDER_UNABLE', 'AD_HOC_EMERGENCY_TENDER_UNABLE', 'AD_HOC_VARIATION'];
 
     /** The heading it had before (2026_12_09_000003 renames it). */
     public const OLD_SIGNED_LABEL = 'Signed Document';

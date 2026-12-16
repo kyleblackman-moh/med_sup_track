@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ScanStatus;
 use App\Http\Resources\Requests\RequestFormView;
 use App\Models\CaseRequisition;
 use App\Submissions\ProcurementTypeProfile as Types;
@@ -40,9 +41,13 @@ it('leaves out Awarded Supplier and the orders for Not Awarded and for an Ad Hoc
             // A submitted case keeps what it has on record.
             ->and(RequestSections::shownOnRecord($code, $section, true, draft: false, hasRows: true))->toBeTrue();
     }
+    // Other Variation is the Change of Manufacturer/Country of Origin form; a variation asks for the previous purchase.
     expect($keys)->toContain('stock', 'quotation_comparison', 'documents')
-        ->not->toContain('variation_requested', 'variation_assessment')
-        ->and(RequestSections::showsPreviousOrders($code, true))->toBe($shown);
+        ->and(in_array('previous_purchase', $keys, true))->toBe($kind !== null);
+    foreach (['variation_requested', 'variation_assessment', 'variation_recommendation', 'approval_sought'] as $section) {
+        expect(in_array($section, $keys, true))->toBe($kind === 'MANUFACTURER_ORIGIN');
+    }
+    expect(RequestSections::showsPreviousOrders($code, true))->toBe($shown);
 
     // A hidden section is never an error, and the contract reference is asked for where Tender Unable is ticked.
     $none = collect();
@@ -83,14 +88,43 @@ it('leaves the other cards as they were', function () {
         ->and(array_column(RequestSections::visible(Types::TENDER_VARIATION_PRICE), 'key'))->toContain('awarded_supplier', 'existing_arrangement');
 });
 
-it('gives the form its own layout for each ticked reason with a variation, whichever kind', function () {
+it('gives the form its own layout for each Ad Hoc variation, one per kind', function () {
     $codes = RequestFormView::layoutCodes();
 
-    expect(array_keys($codes))->toBe([Types::AD_HOC_EMERGENCY, Types::AD_HOC_TENDER_UNABLE, Types::AD_HOC_EMERGENCY_TENDER_UNABLE, Types::TENDER_VARIATION]);
-    foreach (Types::AD_HOC_VARIATION_FORMS as $type => $code) {
-        expect($codes[$type])->toBe(['PRICE' => $code, 'MANUFACTURER_ORIGIN' => $code])
-            ->and(array_column(RequestSections::visible($code), 'key'))->not->toContain('awarded_supplier', 'existing_arrangement');
+    expect(array_keys($codes))->toBe([Types::AD_HOC_EMERGENCY, Types::AD_HOC_TENDER_UNABLE, Types::AD_HOC_EMERGENCY_TENDER_UNABLE, Types::AD_HOC_VARIATION, Types::TENDER_VARIATION]);
+    foreach (Types::AD_HOC_PRICE_FORMS as $type => $code) {
+        expect($codes[$type])->toBe(['PRICE' => $code, 'MANUFACTURER_ORIGIN' => Types::AD_HOC_OTHER_FORMS[$type]]);
     }
+    expect(Types::PREVIOUS_PURCHASE_FORMS)->toBe([Types::AD_HOC_VARIATION, ...array_values(Types::AD_HOC_PRICE_FORMS), ...array_values(Types::AD_HOC_OTHER_FORMS)])
+        ->and(array_values(array_intersect(Types::TEMPLATE_VARIATIONS, Types::AD_HOC_OTHER_FORMS)))->toBe(array_values(Types::AD_HOC_OTHER_FORMS));
+});
+
+it('asks for quotations on an Ad Hoc Price Variation, and not on Other Variation', function () {
+    $none = collect();
+    $rows = array_fill_keys(['quotations', 'tender_awards', 'purchase_orders', 'previous_orders', 'stock_expiries', 'variation_rows'], $none);
+    $keys = fn (string $kind) => array_column((new RequestSections)->errors(
+        RequestSections::formCode(Types::AD_HOC_VARIATION, $kind), new CaseRequisition(['variation_kind' => $kind]), $rows, false), 'key');
+
+    expect($keys('PRICE'))->toContain('quotations')->not->toContain('requested_variations')
+        ->and($keys('MANUFACTURER_ORIGIN'))->not->toContain('quotations')
+        ->toContain('requested_variations', 'requisition.variation_reason', 'requisition.variation_assessment', 'requisition.variation_recommendation');
+});
+
+it('needs a linked application or a checked PDF for the previous purchase', function () {
+    $code = Types::AD_HOC_PRICE_FORMS[Types::AD_HOC_EMERGENCY];
+    $problem = fn (?string $link, array $uploads, ?string $form = null) => RequestSections::previousPurchaseProblem(
+        $form ?? $code, new CaseRequisition(['previous_case_id' => $link]), collect($uploads));
+
+    expect($problem(null, []))->toBe(RequestSections::PREVIOUS_PURCHASE_NEEDED)
+        ->and($problem(null, [ScanStatus::INFECTED]))->toBe(RequestSections::PREVIOUS_PURCHASE_NEEDED)
+        ->and($problem(null, [ScanStatus::PENDING]))->toBe(RequestSections::PREVIOUS_PURCHASE_SCANNING)
+        ->and($problem(null, [ScanStatus::CLEAN]))->toBeNull()
+        ->and($problem('01jf0000000000000000000000', []))->toBeNull()
+        // Not on this form: never asked for, and the link is cleared at submit.
+        ->and($problem(null, [], Types::AD_HOC_EMERGENCY))->toBeNull()
+        ->and(RequestSections::hiddenFields(Types::AD_HOC_EMERGENCY))->toContain('previous_case_id')
+        ->and(RequestSections::hiddenFields($code))->not->toContain('previous_case_id')
+        ->and(RequestSections::sectionOf('requisition.previous_case_id'))->toBe('previous_purchase');
 });
 
 it('shows the sections for the variation just chosen, not the one last saved', function () {

@@ -97,7 +97,18 @@ final class SaveRequisition
             if ($data->requisition !== null) {
                 $requisition = CaseRequisition::withoutGlobalScopes()->where('case_id', $caseId)->first()
                     ?? (new CaseRequisition)->forceFill(['case_id' => $caseId]);
-                $requisition->fill($data->requisition)->save();
+                $values = $data->requisition;
+                // Kyle, 2026-12-16: the previous purchase must be one of the vendor's own sent Ad Hoc applications.
+                // One neutral message for every other id. The link already saved stays valid.
+                $previous = $values['previous_case_id'] ?? null;
+                if ($previous !== null && $previous !== $requisition->previous_case_id && ! PreviousPurchase::allows($locked, $previous)) {
+                    if (! $lenient) {
+                        throw ValidationException::withMessages(['requisition.previous_case_id' => PreviousPurchase::NOT_AVAILABLE]);
+                    }
+                    $dropped['requisition.previous_case_id'] = PreviousPurchase::NOT_AVAILABLE;
+                    unset($values['previous_case_id']);
+                }
+                $requisition->fill($values)->save();
                 $saved[] = 'requisition';
             }
 

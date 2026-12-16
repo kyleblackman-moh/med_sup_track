@@ -2,6 +2,7 @@ import InputError from '@/components/input-error';
 import { pageBandSecondaryButton } from '@/components/page-band';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
+import { applicationLabel, type ApplicationOption } from '@/types/requests';
 import { router } from '@inertiajs/react';
 import { Undo2 } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
@@ -10,13 +11,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 const REASON_MAX = 2000;
 
 /** One entry of the page prop `retractable` (RequestController::retractable). */
-export interface RetractableCase {
-    id: string;
-    reference: string | null;
-    item: string | null;
-    din: string | null;
-    vendor_status_label: string;
-}
+export type RetractableCase = ApplicationOption;
 
 type Step = 'form' | 'confirm';
 
@@ -26,11 +21,6 @@ const FOOTER = 'border-accent border-t px-6 py-4 sm:justify-end';
 type Errors = Partial<Record<'case' | 'reason', string>>;
 
 const EMPTY = { caseId: '', reason: '' };
-
-/** "{reference} – {item}", with " (DIN {din})" when the application has one. */
-function optionLabel(c: RetractableCase): string {
-    return `${c.reference ?? 'No reference'} – ${c.item ?? 'Not described yet'}${c.din ? ` (DIN ${c.din})` : ''}`;
-}
 
 /**
  * Kyle, 2026-12-04: the vendor takes an application back from the Ministry by
@@ -170,7 +160,7 @@ export function RetractRequestDialog({
                                             <option value="">Choose an application</option>
                                             {retractable.map((c) => (
                                                 <option key={c.id} value={c.id}>
-                                                    {optionLabel(c)}
+                                                    {applicationLabel(c)}
                                                 </option>
                                             ))}
                                         </select>

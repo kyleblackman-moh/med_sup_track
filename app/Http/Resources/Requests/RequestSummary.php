@@ -3,6 +3,7 @@
 namespace App\Http\Resources\Requests;
 
 use App\Enums\DeliveryState;
+use App\Enums\DocumentPurpose;
 use App\Enums\DocumentVisibility;
 use App\Enums\RfqAudience;
 use App\Enums\ScanStatus;
@@ -16,6 +17,7 @@ use App\Models\ProcurementCase;
 use App\Models\ProcurementTypeDocument;
 use App\Models\User;
 use App\Submissions\ExpiryRisk;
+use App\Submissions\PreviousPurchase;
 use App\Submissions\ProcurementTypeProfile;
 use App\Submissions\RequestSections;
 use App\Support\CostImpact;
@@ -98,6 +100,7 @@ final class RequestSummary
                     'variation_details' => self::variation($case),
                     'awarded_supplier' => self::awards($case),
                     'existing_arrangement' => self::orders($case),
+                    'previous_purchase' => self::previousPurchase($case, $viewer, $forStaff, $forPrint), // Kyle, 2026-12-16
                     'stock' => self::stock($case),
                     'quotation_comparison' => self::quotations($case),
                     // Kyle, 2026-11-30: the Tender Variation template's sections.
@@ -587,6 +590,35 @@ final class RequestSummary
 
     /** Current documents the viewer may see (vendor: the document gate; staff: CLEAN only too, as StaffCaseDetail). */
     /** $forPrint (2026-11-24): the request as filled, so external documents only, for staff too, and no Visibility column. */
+    /**
+     * Kyle, 2026-12-16: the earlier Ad Hoc application an Ad Hoc variation is about. The linked one opens
+     * where the viewer may see it; an uploaded one is named here and opens from Documents.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function previousPurchase(ProcurementCase $case, User $viewer, bool $forStaff, bool $forPrint): array
+    {
+        $gate = Gate::forUser($viewer);
+        $previous = PreviousPurchase::for($case);
+        $uploads = Document::withoutGlobalScopes()->current()
+            ->where('case_id', $case->getKey())
+            ->where('purpose', DocumentPurpose::previous_application->value)
+            ->when($forStaff || $forPrint, fn ($q) => $q->where('scan_status', ScanStatus::CLEAN->value))
+            ->orderBy('uploaded_at')->orderBy('id')->get()
+            ->filter(fn (Document $d) => $gate->allows('view', $d))
+            ->map(fn (Document $d) => (string) $d->original_name);
+
+        $block = self::fields([
+            'Previous Ad Hoc Application' => $previous === null ? Display::EMPTY : PreviousPurchase::describe($previous),
+            'Uploaded Previous Application' => $uploads->isEmpty() ? Display::EMPTY : $uploads->implode("\n"),
+        ]);
+        if ($previous !== null && ! $forPrint && $gate->allows('view', $previous)) {
+            $block['items'][0]['href'] = route($forStaff ? 'cases.show' : 'requests.show', $previous, false);
+        }
+
+        return [$block];
+    }
+
     private static function documents(ProcurementCase $case, User $viewer, bool $forStaff, bool $forPrint = false): array
     {
         $gate = Gate::forUser($viewer);

@@ -4,6 +4,7 @@ namespace App\Http\Resources\Requests;
 
 use App\Documents\DocumentAccess;
 use App\Enums\CaseStatus;
+use App\Enums\DocumentPurpose;
 use App\Models\Document;
 use App\Models\ProcurementCase;
 use App\Models\ProcurementTypeDocument;
@@ -19,7 +20,25 @@ use Illuminate\Support\Facades\Gate;
  */
 final class RequestDocuments
 {
+    /**
+     * Kyle, 2026-12-16: the Previous Application upload is listed only while it holds a file; the form asks for it
+     * in its own section (previousUpload).
+     */
     public static function for(ProcurementCase $case, User $user): array
+    {
+        return array_values(array_filter(
+            self::groups($case, $user),
+            fn (array $group) => $group['purpose'] !== DocumentPurpose::previous_application->value || $group['documents'] !== [],
+        ));
+    }
+
+    /** The Previous Application upload for the form's own section; null where the type has none. */
+    public static function previousUpload(ProcurementCase $case, User $user): ?array
+    {
+        return collect(self::groups($case, $user))->firstWhere('purpose', DocumentPurpose::previous_application->value);
+    }
+
+    private static function groups(ProcurementCase $case, User $user): array
     {
         $gate = Gate::forUser($user);
         $canChange = DocumentAccess::canChange($case, $user);

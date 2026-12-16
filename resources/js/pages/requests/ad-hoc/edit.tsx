@@ -7,6 +7,7 @@ import { errorLookups, type FormApi } from '@/components/requests/ad-hoc/form-ap
 import { FormPanel } from '@/components/requests/ad-hoc/form-panel';
 import { fieldId, initialState, mergeSaved, newRow, quotationsFromAwards, toPayload, type FormState } from '@/components/requests/ad-hoc/form-state';
 import { ItemTenderSection } from '@/components/requests/ad-hoc/item-tender-section';
+import { PreviousPurchaseSection } from '@/components/requests/ad-hoc/previous-purchase-section';
 import { QuotationSection } from '@/components/requests/ad-hoc/quotation-section';
 import { RequestTypeSection } from '@/components/requests/ad-hoc/request-type-section';
 import { IssuesPanel, SubmitDialog, summaryItems } from '@/components/requests/ad-hoc/review';
@@ -44,7 +45,10 @@ import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode 
 type Review = 'none' | 'issues';
 
 /** The props a save, a type change or a review reloads (never the whole page). */
-const FORM_PROPS = ['case', 'request_sections', 'form', 'documents'];
+const FORM_PROPS = ['case', 'request_sections', 'form', 'documents', 'previous_upload'];
+
+/** What an upload reloads while its file is checked. */
+const UPLOAD_PROPS = ['documents', 'previous_upload', 'request_sections', 'form'];
 
 /** The action bar's two button styles (daisyUI btn): the one primary action, and the outline secondary actions. */
 const BAR_BUTTON = {
@@ -89,6 +93,7 @@ const STEP_NAME: Record<FormSectionKey, string> = {
     variation_details: 'MoH Approval',
     awarded_supplier: 'Supplier',
     existing_arrangement: 'Orders',
+    previous_purchase: 'Previous',
     stock: 'Stock',
     quotation_comparison: 'Quotations',
     variation_requested: 'Variation',
@@ -105,6 +110,8 @@ export default function AdHocEdit({
     form,
     config,
     documents,
+    previous_purchases,
+    previous_upload,
     errors,
     hardcopy_notice,
     draft_number,
@@ -369,6 +376,7 @@ export default function AdHocEdit({
         addRow,
         removeRow,
         quotationsFromAwards: fromAwards,
+        awardsShown: shownKeys.includes('awarded_supplier'),
         optional: (section, field) => {
             const required = sectionByKey.get(section)?.required[field];
 
@@ -478,6 +486,9 @@ export default function AdHocEdit({
         variation_details: <VariationSection api={api} />,
         awarded_supplier: <AwardedSupplierSection api={api} />,
         existing_arrangement: <ExistingArrangementSection api={api} />,
+        previous_purchase: (
+            <PreviousPurchaseSection api={api} applications={previous_purchases ?? []} upload={previous_upload ?? null} reloadProps={UPLOAD_PROPS} />
+        ),
         stock: <StockSection api={api} />,
         quotation_comparison: <QuotationSection api={api} />,
         additional_notes: <AdditionalNotesSection api={api} />,
@@ -494,9 +505,10 @@ export default function AdHocEdit({
             >
                 <SupportingDocuments
                     caseId={detail.id}
-                    groups={documents}
+                    // Kyle, 2026-12-16: the previous application shows in its own section, when the form has one.
+                    groups={documents.filter((group) => group.purpose !== 'previous_application' || !shownKeys.includes('previous_purchase'))}
                     rules={config.uploads}
-                    reloadProps={['documents', 'request_sections', 'form']}
+                    reloadProps={UPLOAD_PROPS}
                     embedded
                 />
             </div>

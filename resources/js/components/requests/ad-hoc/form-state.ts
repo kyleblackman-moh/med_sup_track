@@ -63,6 +63,8 @@ export const REQUISITION_FIELDS = [
     'price_note',
     // Kyle, 2026-11-29: Tender Variation only (the server says whether it shows).
     'variation_kind',
+    // Kyle, 2026-12-16: an Ad Hoc Price or Other Variation's linked earlier application (the server says whether it shows).
+    'previous_case_id',
     // Kyle, 2026-11-30: every type.
     'additional_notes',
     // Kyle, 2026-11-30: Change of Manufacturer only (the server says whether it shows).

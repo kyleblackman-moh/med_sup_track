@@ -241,3 +241,17 @@ export interface VendorQuery {
     /** `mine`: written by the vendor's organisation (Kyle, 2026-12-13: drawn apart from the Ministry's). */
     messages: { id: string; from_label: string; body: string; sent_on: string | null; mine: boolean; attachments: QueryAttachment[] }[];
 }
+
+/** One of the vendor's own applications in a list to choose from (Retract, Previous Ad Hoc Purchase). */
+export interface ApplicationOption {
+    id: string;
+    reference: string | null;
+    item: string | null;
+    din: string | null;
+    vendor_status_label: string;
+}
+
+/** "{reference} – {item}", with " (DIN {din})" when the application has one. */
+export function applicationLabel(c: ApplicationOption): string {
+    return `${c.reference ?? 'No reference'} – ${c.item ?? 'Not described yet'}${c.din ? ` (DIN ${c.din})` : ''}`;
+}
