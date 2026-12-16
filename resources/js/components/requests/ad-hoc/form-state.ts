@@ -254,18 +254,37 @@ export const fieldId = {
 };
 
 /**
- * Kyle, 2026-12-14: a Tender Excess's quotations are its awards': one per award, in order, with
- * the locked columns copied from it (quotation column => award column; Unit Price is the award's
- * Unit Cost). With one award its quotation is recommended. The server does the same on every
- * save (ExcessQuotations). Kyle, 2026-12-15: no Tender Price any more (no Price Comparison).
+ * Kyle, 2026-12-14: a Tender Excess's quotations are its awards': one per award, with the locked
+ * columns copied from it (quotation column => award column; Unit Price is the award's Unit Cost).
+ * With one award its quotation is recommended. The server does the same on every save
+ * (ExcessQuotations). Kyle, 2026-12-15: no Tender Price any more (no Price Comparison).
+ *
+ * Kyle, 2026-12-16: a quotation belongs to its supplier, not to a position: first the award with all
+ * the same copied values, then the same supplier name, then whichever is left (a renamed supplier).
  */
 export function quotationsFromAwards(state: FormState, locked: Record<string, string>): FormState {
-    const awards = state.rows.tender_awards;
-    const single = awards.length === 1;
-    const quotations = awards.map((award, index) => {
-        const row = state.rows.quotations[index] ?? newRow('quotations');
+    const columns = Object.entries(locked);
+    const free = [...state.rows.tender_awards];
+    const single = free.length === 1;
+    const textOf = (value: Value | undefined) => String(value ?? '');
+    const nameOf = (row: LocalRow) => textOf(row.values.supplier_name).trim().toLowerCase();
+    const rules: ((quotation: LocalRow, award: LocalRow) => boolean)[] = [
+        (quotation, award) => columns.every(([column, from]) => textOf(quotation.values[column]) === textOf(award.values[from])),
+        (quotation, award) => nameOf(quotation) !== '' && nameOf(quotation) === nameOf(award),
+        () => true,
+    ];
+    const awardOf = new Map<string, LocalRow>();
+    for (const matches of rules) {
+        for (const quotation of state.rows.quotations) {
+            if (awardOf.has(quotation.key)) continue;
+            const at = free.findIndex((award) => matches(quotation, award));
+            if (at >= 0) awardOf.set(quotation.key, free.splice(at, 1)[0]);
+        }
+    }
+
+    const copy = (row: LocalRow, award: LocalRow): LocalRow => {
         const values: Values = { ...row.values };
-        for (const [column, from] of Object.entries(locked)) {
+        for (const [column, from] of columns) {
             values[column] = award.values[from] ?? '';
         }
         if (single) {
@@ -273,6 +292,29 @@ export function quotationsFromAwards(state: FormState, locked: Record<string, st
         }
 
         return { ...row, values };
+    };
+    const quotations = [
+        ...state.rows.quotations.flatMap((row) => {
+            const award = awardOf.get(row.key);
+
+            return award ? [copy(row, award)] : [];
+        }),
+        ...free.map((award) => copy(newRow('quotations'), award)),
+    ];
+
+    return { ...state, rows: { ...state.rows, quotations } };
+}
+
+/** Kyle, 2026-12-16: choosing another awarded supplier on a Tender Excess quotation swaps the two suppliers; what was typed stays in place. */
+export function swapSuppliers(state: FormState, locked: Record<string, string>, key: string, otherKey: string): FormState {
+    const one = state.rows.quotations.find((row) => row.key === key);
+    const other = state.rows.quotations.find((row) => row.key === otherKey);
+    if (!one || !other || one === other) return state;
+    const take = (row: LocalRow, from: LocalRow): LocalRow => ({
+        ...row,
+        values: { ...row.values, ...Object.fromEntries(Object.keys(locked).map((column) => [column, from.values[column] ?? ''])) },
     });
+    const quotations = state.rows.quotations.map((row) => (row === one ? take(one, other) : row === other ? take(other, one) : row));
+
     return { ...state, rows: { ...state.rows, quotations } };
 }

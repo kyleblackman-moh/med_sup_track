@@ -7,7 +7,7 @@ import { quotationPrice } from '@/lib/quotation-price';
 import { cn } from '@/lib/utils';
 import { type ReactNode } from 'react';
 import { collectRowErrors, EntryInlineCheck } from './entry-fields';
-import { FieldGrid, FieldHint, Figure, GridRow, inputClass, TableError, TextAreaField, TextField } from './fields';
+import { FieldGrid, FieldHint, Figure, GridRow, inputClass, selectClass, TableError, TextAreaField, TextField } from './fields';
 import { text, type FormApi } from './form-api';
 import { fieldId } from './form-state';
 import { MoneyInput } from './money-input';
@@ -106,6 +106,17 @@ export function QuotationSection({ api }: { api: FormApi }) {
     // (Kyle, 2026-12-10: the Tender Variation template has no Qty Requested, so it is typed there too).
     const qtyTyped = !fromAwards || api.optional('item_tender', 'quantity_requested') === undefined;
     const lockedHintId = 'quotations-locked-hint';
+    // Kyle, 2026-12-16: the awarded suppliers, one quotation each; the brand tells two awards of one supplier apart.
+    const supplierOf = (row: (typeof rows)[number]) => text(row.values.supplier_name).trim();
+    const supplierOptions = rows
+        .map((row) => {
+            const name = supplierOf(row) || 'Not named yet';
+            const brand = text(row.values.brand).trim();
+            const repeated = rows.filter((other) => supplierOf(other).toLowerCase() === supplierOf(row).toLowerCase()).length > 1;
+
+            return { key: row.key, label: repeated && brand ? `${name} (${brand})` : name };
+        })
+        .sort((a, b) => a.label.localeCompare(b.label));
     const isLocked = (name: string) => fromAwards && name in config.quotations_from_awards.locked;
 
     return (
@@ -140,7 +151,8 @@ export function QuotationSection({ api }: { api: FormApi }) {
                     </FieldHint>
                     {fromAwards && (
                         <FieldHint hintId={lockedHintId}>
-                            Supplier, Unit Price, Brand, Manufacturer and both countries come from Awarded Supplier. Change them there.
+                            Unit Price, Brand, Manufacturer and both countries come from Awarded Supplier. Change them there. Each awarded supplier
+                            has one block; choosing another supplier swaps the two.
                         </FieldHint>
                     )}
                     <FieldHint hintId={qtyHintId}>
@@ -257,7 +269,24 @@ export function QuotationSection({ api }: { api: FormApi }) {
                                             <label htmlFor={id('supplier_name')} className="shrink-0 text-sm font-semibold capitalize">
                                                 Supplier
                                             </label>
-                                            {input('supplier_name', 'text', 200)}
+                                            {fromAwards ? (
+                                                <select
+                                                    id={id('supplier_name')}
+                                                    className={selectClass(false)}
+                                                    value={row.key}
+                                                    aria-label={`Supplier, ${rowLabel}`}
+                                                    aria-describedby={lockedHintId}
+                                                    onChange={(e) => api.swapQuotationSuppliers(row.key, e.target.value)}
+                                                >
+                                                    {supplierOptions.map((option) => (
+                                                        <option key={option.key} value={option.key}>
+                                                            {option.label}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            ) : (
+                                                input('supplier_name', 'text', 200)
+                                            )}
                                         </>
                                     }
                                     controls={

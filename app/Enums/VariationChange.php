@@ -7,6 +7,7 @@ enum VariationChange: string
 {
     case MANUFACTURER = 'MANUFACTURER';
     case COUNTRY_OF_ORIGIN = 'COUNTRY_OF_ORIGIN';
+    case COUNTRY_OF_MANUFACTURE = 'COUNTRY_OF_MANUFACTURE'; // Kyle, 2026-12-16
     case BRAND = 'BRAND';
     // Kyle, 2026-11-30: Change of Price (the Bryden Pi letter: "Price Increase - from $80.00 to $83.00").
     case PRICE_INCREASE = 'PRICE_INCREASE';
@@ -23,6 +24,7 @@ enum VariationChange: string
         return match ($this) {
             self::MANUFACTURER => 'Change of Manufacturer',
             self::COUNTRY_OF_ORIGIN => 'Change of Country of Origin',
+            self::COUNTRY_OF_MANUFACTURE => 'Change of Country of Manufacture',
             self::BRAND => 'Change of Brand',
             self::PRICE_INCREASE => 'Price Increase',
             self::PRICE_DECREASE => 'Price Decrease',

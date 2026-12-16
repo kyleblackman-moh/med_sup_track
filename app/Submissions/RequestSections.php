@@ -93,13 +93,14 @@ final class RequestSections
     ];
 
     /**
-     * Section labels that differ on a form code. Kyle, 2026-11-30: none at the
-     * moment; the Change of Manufacturer form shows the orders table again
-     * under its own name, so the award rows are "Awarded Supplier" there too.
+     * Section labels that differ on a form code. Kyle, 2026-12-16: a Tender Excess asks for the
+     * excess quantity from each awarded supplier, so its quotations have their own heading.
      *
      * @var array<string, array<string, string>>
      */
-    private const LABELS_FOR = [];
+    private const LABELS_FOR = [
+        ProcurementTypeProfile::TENDER_EXCESS => ['quotation_comparison' => 'Excess Quantity Required'],
+    ];
 
     /**
      * Kyle, 2026-11-30: the fields (and row columns, as "<section>.<column>", or
@@ -374,6 +375,7 @@ final class RequestSections
     public const AWARD_COLUMN_FOR_TYPE = [
         'MANUFACTURER' => 'manufacturer',
         'COUNTRY_OF_ORIGIN' => 'country_of_origin',
+        'COUNTRY_OF_MANUFACTURE' => 'country_of_manufacture', // Kyle, 2026-12-16
         'BRAND' => 'brand',
         // Kyle, 2026-11-30: a price change starts from the awarded unit cost ("$80.00").
         'PRICE_INCREASE' => 'unit_cost',
@@ -424,9 +426,6 @@ final class RequestSections
     public const QUOTE_QUANTITY_NOT_REQUESTED = 'Qty must be the Qty Requested (:n).';
 
     public const ORDERED_IN_FUTURE = 'Date ordered must be today or earlier.';
-
-    /** Kyle, 2026-12-08: Details of Variation Requested no longer offers Other. */
-    public const REQUESTED_TYPE_OTHER = 'Choose a Variation Type from the list. Other is no longer available.';
 
     /** Kyle, 2026-12-08. */
     public const PO_NUMBER_REPEATED = 'This P.O # is already used on another order. Each P.O # must be unique.';
@@ -960,12 +959,10 @@ final class RequestSections
             $priceForm = $code === ProcurementTypeProfile::TENDER_VARIATION_PRICE;
             foreach ($requested as $i => $v) {
                 $type = VariationChange::tryFrom((string) $v->variation_type);
-                // Kyle, 2026-12-08: Other is no longer a Variation Type here (a row saved with it must pick a type).
-                if ($type === VariationChange::OTHER) {
-                    $add("requested_variations.{$i}.variation_type", RequisitionMessages::rowLabel('requested_variations', (int) $i).': '.self::REQUESTED_TYPE_OTHER);
-                } elseif ($type !== null && $type->isPrice() !== $priceForm) {
+                // Kyle, 2026-12-16: Other is back on the manufacturer/origin form (its description is checked above).
+                if ($type !== null && $type->isPrice() !== $priceForm) {
                     $add("requested_variations.{$i}.variation_type", RequisitionMessages::rowLabel('requested_variations', (int) $i).': '
-                        .strtr(self::TYPE_NOT_FOR_KIND, [':kind' => $priceForm ? 'price' : 'manufacturer, country of origin or brand']));
+                        .strtr(self::TYPE_NOT_FOR_KIND, [':kind' => $priceForm ? 'price' : 'manufacturer, country of origin, country of manufacture, brand or other']));
                 }
             }
             if (self::blank($r->variation_reason)) {

@@ -5,7 +5,16 @@ import { AwardedSupplierSection } from '@/components/requests/ad-hoc/awarded-sup
 import { ExistingArrangementSection } from '@/components/requests/ad-hoc/existing-arrangement-section';
 import { errorLookups, type FormApi } from '@/components/requests/ad-hoc/form-api';
 import { FormPanel } from '@/components/requests/ad-hoc/form-panel';
-import { fieldId, initialState, mergeSaved, newRow, quotationsFromAwards, toPayload, type FormState } from '@/components/requests/ad-hoc/form-state';
+import {
+    fieldId,
+    initialState,
+    mergeSaved,
+    newRow,
+    quotationsFromAwards,
+    swapSuppliers,
+    toPayload,
+    type FormState,
+} from '@/components/requests/ad-hoc/form-state';
 import { ItemTenderSection } from '@/components/requests/ad-hoc/item-tender-section';
 import { PreviousPurchaseSection } from '@/components/requests/ad-hoc/previous-purchase-section';
 import { QuotationSection } from '@/components/requests/ad-hoc/quotation-section';
@@ -376,6 +385,8 @@ export default function AdHocEdit({
         addRow,
         removeRow,
         quotationsFromAwards: fromAwards,
+        swapQuotationSuppliers: (rowKey, otherKey) =>
+            update((current) => swapSuppliers(current, config.quotations_from_awards.locked, rowKey, otherKey)),
         awardsShown: shownKeys.includes('awarded_supplier'),
         optional: (section, field) => {
             const required = sectionByKey.get(section)?.required[field];
@@ -537,7 +548,8 @@ export default function AdHocEdit({
     const progress: ProgressItem[] = visible.map((section) => ({
         key: section.key,
         label: section.label,
-        short: STEP_NAME[section.key],
+        // Kyle, 2026-12-16: on a Tender Excess this section is Excess Quantity Required.
+        short: fromAwards && section.key === 'quotation_comparison' ? 'Excess Qty' : STEP_NAME[section.key],
         number: section.number ?? undefined,
         href: `#section-${section.key}`,
         done: section.state === 'complete',

@@ -33,6 +33,7 @@ type VariationRows = Extract<ChildSection, 'variation_rows' | 'requested_variati
 const AWARD_COLUMN: Record<string, string> = {
     MANUFACTURER: 'manufacturer',
     COUNTRY_OF_ORIGIN: 'country_of_origin',
+    COUNTRY_OF_MANUFACTURE: 'country_of_manufacture', // Kyle, 2026-12-16
     BRAND: 'brand',
     // Kyle, 2026-11-30: a price change starts from the awarded unit cost ("$80.00").
     PRICE_INCREASE: 'unit_cost',
@@ -121,8 +122,8 @@ interface VariationTableProps {
  * their row id.
  */
 export function VariationTable({ api, rowsKey, sectionKey, caption, rowWord, fromAward = false, priceTypes }: VariationTableProps) {
-    // Kyle, 2026-12-08: Details of Variation Requested has no Other (Subsequently Approved by MoH keeps it).
-    const offersOther = sectionKey !== 'variation_requested';
+    // Kyle, 2026-12-16: Details of Variation Requested offers Other again, except on a Price Variation.
+    const offersOther = priceTypes !== true;
     const typeOptions = api.config.options.variation_type.filter((option) =>
         option.value === 'OTHER' ? offersOther : priceTypes === undefined || Boolean(option.is_price) === priceTypes,
     );
@@ -190,6 +191,12 @@ export function VariationTable({ api, rowsKey, sectionKey, caption, rowWord, fro
                     const errors = collectRowErrors(['id', ...columns.map((c) => c.key), 'variation_type_other'], errorOf);
                     const set = (name: string, value: string) => {
                         api.setCell(rowsKey, row.key, name, value);
+                        // Kyle, 2026-12-16: a detail filled in for the last type or supplier goes when the new choice has none of its own.
+                        if ((name === 'variation_type' || name === 'supplier_name') && derived(row) !== null) {
+                            if (derived({ ...row, values: { ...row.values, [name]: value } }) === null) {
+                                api.setCell(rowsKey, row.key, 'existing_detail', '');
+                            }
+                        }
                         // Kyle, 2026-12-11: only one supplier was awarded, so the row is about them.
                         if (fromAward && name !== 'supplier_name' && value !== '' && suppliers.length === 1 && supplier.trim() === '') {
                             api.setCell(rowsKey, row.key, 'supplier_name', suppliers[0]);

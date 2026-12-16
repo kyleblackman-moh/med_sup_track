@@ -6,16 +6,20 @@ use App\Enums\TechnicalStatus;
 use App\Models\CaseQuotation;
 use App\Models\CaseTenderAward;
 use App\Models\ProcurementCase;
+use Illuminate\Support\Collection;
 
 /**
  * Kyle, 2026-12-14: on a Tender Excess the quotations are the awarded
- * suppliers' quotations: one per award, in the awards' order. Each one's
+ * suppliers' quotations: one per award. Each one's
  * Supplier, Unit Price (the award's Unit Cost), Brand, Manufacturer, Country of
  * Origin and Country of Manufacture are copied from its award and cannot be
  * edited; there is no Add Quotation and no Remove. The rest (VAT %, Ex Stock,
  * Lead Time, Remarks, Recommended and its justification) is typed as before.
  * With one award its quotation is the recommended one. Kyle, 2026-12-15: no Tender
  * Price any more (the Price Comparison is gone from Tender Excess).
+ *
+ * Kyle, 2026-12-16: the Supplier is a list of the awarded suppliers, one quotation each. Choosing
+ * another swaps the two, so a quotation belongs to its supplier, not to a position (pair()).
  *
  * Run by SaveRequisition after every save and by SubmitCase under its lock, so
  * whatever the browser sent, the saved rows match the awards. The CALLER has
@@ -52,9 +56,10 @@ final class ExcessQuotations
         $quotations = CaseQuotation::withoutGlobalScopes()->where('case_id', $caseId)->orderBy('sort_order')->orderBy('id')->get()->values();
         $single = $awards->count() === 1;
 
-        foreach ($awards as $i => $award) {
-            /** @var CaseQuotation $quotation */
-            $quotation = $quotations->get($i) ?? (new CaseQuotation)->forceFill([
+        [$pairs, $extra] = self::pair($quotations, $awards);
+
+        foreach ($pairs as $i => [$quotation, $award]) {
+            $quotation ??= (new CaseQuotation)->forceFill([
                 'case_id' => $caseId,
                 'considered' => true,
                 'technical_status' => TechnicalStatus::PENDING,
@@ -74,9 +79,59 @@ final class ExcessQuotations
         }
 
         // A quotation with no award left is removed (a draft's own rows, as Remove did).
-        $extra = $quotations->slice($awards->count())->map(fn (CaseQuotation $q) => $q->getKey())->values()->all();
         if ($extra !== []) {
-            CaseQuotation::withoutGlobalScopes()->where('case_id', $caseId)->whereIn('id', $extra)->delete();
+            CaseQuotation::withoutGlobalScopes()->where('case_id', $caseId)->whereIn('id', array_map(fn (CaseQuotation $q) => $q->getKey(), $extra))->delete();
         }
+    }
+
+    /**
+     * Kyle, 2026-12-16: each award with its quotation, in the quotations' order: first the one whose
+     * copied columns are all the award's, then the one with its supplier's name, then whichever is left
+     * (a renamed supplier). Awards with no quotation yet come last, with null. The form pairs them the
+     * same way (form-state.ts, quotationsFromAwards).
+     *
+     * @param  Collection<int, CaseQuotation>  $quotations
+     * @param  Collection<int, CaseTenderAward>  $awards
+     * @return array{0: list<array{0: ?CaseQuotation, 1: CaseTenderAward}>, 1: list<CaseQuotation>} the pairs, and the quotations left over
+     */
+    public static function pair(Collection $quotations, Collection $awards): array
+    {
+        $name = fn (mixed $value) => mb_strtolower(trim((string) $value));
+        $rules = [
+            fn (CaseQuotation $q, CaseTenderAward $a) => collect(self::LOCKED)
+                ->every(fn (string $from, string $column) => (string) $q->getAttribute($column) === (string) $a->getAttribute($from)),
+            fn (CaseQuotation $q, CaseTenderAward $a) => $name($q->supplier_name) !== '' && $name($q->supplier_name) === $name($a->supplier_name),
+            fn () => true,
+        ];
+
+        $quotations = $quotations->values()->all();
+        $free = $awards->values()->all();
+        $awardOf = [];
+        foreach ($rules as $matches) {
+            foreach ($quotations as $i => $quotation) {
+                if (isset($awardOf[$i])) {
+                    continue;
+                }
+                foreach ($free as $key => $award) {
+                    if ($matches($quotation, $award)) {
+                        $awardOf[$i] = $award;
+                        unset($free[$key]);
+                        break;
+                    }
+                }
+            }
+        }
+
+        $pairs = [];
+        $extra = [];
+        foreach ($quotations as $i => $quotation) {
+            if (isset($awardOf[$i])) {
+                $pairs[] = [$quotation, $awardOf[$i]];
+            } else {
+                $extra[] = $quotation;
+            }
+        }
+
+        return [[...$pairs, ...array_map(fn (CaseTenderAward $a) => [null, $a], array_values($free))], $extra];
     }
 }

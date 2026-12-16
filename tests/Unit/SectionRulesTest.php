@@ -252,10 +252,11 @@ it('lists what was not saved in the order of the form code', function () {
 it('takes the existing detail from the award of the same supplier, else the only award', function () {
     $award = fn (array $a) => new CaseTenderAward($a);
     $one = collect([$award(['supplier_name' => 'Aventa Health Ltd', 'manufacturer' => 'Allergan Inc.', 'country_of_origin' => 'United States', 'brand' => 'Lumigan'])]);
-    $two = $one->push($award(['supplier_name' => 'Smith Robertson', 'manufacturer' => 'Bausch', 'country_of_origin' => 'Canada']));
+    $two = $one->push($award(['supplier_name' => 'Smith Robertson', 'manufacturer' => 'Bausch', 'country_of_origin' => 'Canada', 'country_of_manufacture' => 'Mexico']));
 
     expect(RequestSections::awardDetail('MANUFACTURER', 'anyone', collect([$one->first()])))->toBe('Allergan Inc.')
         ->and(RequestSections::awardDetail('COUNTRY_OF_ORIGIN', ' smith robertson ', $two))->toBe('Canada')
+        ->and(RequestSections::awardDetail('COUNTRY_OF_MANUFACTURE', 'Smith Robertson', $two))->toBe('Mexico') // Kyle, 2026-12-16
         ->and(RequestSections::awardDetail('BRAND', 'Aventa Health Ltd', $two))->toBe('Lumigan')
         ->and(RequestSections::awardDetail('MANUFACTURER', 'Nobody', $two))->toBeNull() // two awards, no match
         ->and(RequestSections::awardDetail('BRAND', 'Smith Robertson', $two))->toBeNull() // blank on the award
@@ -298,9 +299,11 @@ it('starts a price change from the awarded unit cost and keeps types to their ki
         ->and($errors(ProcurementTypeProfile::TENDER_VARIATION_PRICE, $row('MANUFACTURER'))['requested_variations.0.variation_type'] ?? null)
         ->toBe('Requested Variation Row 1: Variation Type must be a price change.')
         ->and($errors(ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER, $row('PRICE_INCREASE')))->toHaveKey('requested_variations.0.variation_type')
-        // Kyle, 2026-12-08: Other is no longer a Variation Type in Details of Variation Requested.
+        // Kyle, 2026-12-16: Other is back on the manufacturer/origin form (with its description), not on Price Variation.
         ->and($errors(ProcurementTypeProfile::TENDER_VARIATION_PRICE, $row('OTHER'))['requested_variations.0.variation_type'] ?? null)
-        ->toBe('Requested Variation Row 1: '.RequestSections::REQUESTED_TYPE_OTHER);
+        ->toBe('Requested Variation Row 1: Variation Type must be a price change.')
+        ->and($errors(ProcurementTypeProfile::TENDER_VARIATION_MANUFACTURER, $row('OTHER', 'Box of 10')))->not->toHaveKey('requested_variations.0.variation_type')
+        ->toHaveKey('requested_variations.0.variation_type_other');
 });
 
 it('takes the existing detail from the latest approved change of the same kind, else the award', function () {
