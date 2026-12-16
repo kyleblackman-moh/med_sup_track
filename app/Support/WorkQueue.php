@@ -10,6 +10,7 @@ use App\Http\Resources\Cases\StaffCaseSummary;
 use App\Models\CaseTransition;
 use App\Models\ProcurementCase;
 use App\Models\User;
+use App\Policies\CaseAccess;
 use App\Queries\QueryAccess;
 use App\Queries\QueryInbox;
 use App\Submissions\ExpiryRisk;
@@ -20,6 +21,7 @@ use App\Workflow\ShortProcess;
 use App\Workflow\TrackCalculator;
 use App\Workflow\TransitionRules;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 
@@ -178,10 +180,12 @@ final class WorkQueue
         $statuses = collect($steps)->flatMap(fn (array $step) => array_map(fn (CaseStatus $s) => $s->value, $step[3]))->unique()->values()->all();
 
         // Visible cases only: ProcurementCase's global scope applies for the signed-in user.
-        $cases = ActionOwner::withOpenVendorQuery(ProcurementCase::query())
+        // select() first: after withOpenVendorQuery it would drop the flag, and every row would ask for it again.
+        $cases = ActionOwner::withOpenVendorQuery(ProcurementCase::query()->select('cases.*'))
             ->with(['organisation:id,name,short_name', 'requisition:id,case_id,item_description,'.implode(',', ExpiryRisk::REQUISITION_COLUMNS), 'stockExpiries:'.implode(',', ExpiryRisk::BATCH_COLUMNS)])
             ->whereIn('cases.status', $statuses)
-            ->select('cases.*')
+            // Without case.view_all an action needs an active assignment (CasePolicy::act), so finished work never fills the cap.
+            ->when(! $user->can(Permission::CaseViewAll->value), fn ($q) => $q->whereIn('cases.id', CaseAccess::activeAssignments($user)->select('case_id')))
             ->addSelect(['entered_status_at' => CaseTransition::query()
                 ->selectRaw('MAX(case_transitions.created_at)')
                 ->whereColumn('case_transitions.case_id', 'cases.id')
@@ -194,6 +198,7 @@ final class WorkQueue
         $truncated = $cases->count() > self::MAX_CASES;
         $today = CarbonImmutable::now(StaffCaseSummary::TIMEZONE)->startOfDay();
         $gate = Gate::forUser($user);
+        self::loadChecks($cases, $steps, $user);
         $items = [];
 
         foreach ($cases->take(self::MAX_CASES) as $case) {
@@ -314,6 +319,31 @@ final class WorkQueue
             // The same flag as the case rows (query rows are few: only queries waiting on this user).
             'expiry_flag' => ExpiryRisk::flag($d['case']),
         ], $due));
+    }
+
+    /**
+     * Kyle, 2026-12-16: what the steps' checks read, loaded for all the cases together (a few queries, however many rows).
+     *
+     * @param  Collection<int, ProcurementCase>  $cases
+     * @param  array<string, array<int, mixed>>  $steps
+     */
+    private static function loadChecks(Collection $cases, array $steps, User $user): void
+    {
+        $in = fn (CaseStatus $status) => $cases->filter(fn (ProcurementCase $c) => $c->status === $status);
+
+        CaseAccess::load($user, $cases);
+        if (isset($steps['technical'])) {
+            TrackCalculator::load($in(CaseStatus::IN_REVIEW), ReviewDesk::Technical);
+        }
+        if (isset($steps['funding'])) {
+            TrackCalculator::load($in(CaseStatus::IN_REVIEW), ReviewDesk::Funding);
+        }
+        if (isset($steps['legal_decision'])) {
+            RecordLegalDecision::loadAssigned($in(CaseStatus::WITH_LEGAL), $user);
+        }
+        if (isset($steps['returned'])) {
+            RouteReturnedCase::loadReturns($in(CaseStatus::RETURNED_TO_CMO));
+        }
     }
 
     /**

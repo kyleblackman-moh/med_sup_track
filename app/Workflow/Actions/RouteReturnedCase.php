@@ -11,6 +11,7 @@ use App\Models\CaseTransition;
 use App\Models\ProcurementCase;
 use App\Models\User;
 use App\Support\Audit;
+use App\Support\CaseMemo;
 use App\Workflow\AssignmentRound;
 use App\Workflow\CaseTransitionService;
 use App\Workflow\EligibleReviewers;
@@ -80,11 +81,31 @@ final class RouteReturnedCase
     /** The latest move into RETURNED_TO_CMO (the banner's row). */
     public static function latestReturn(ProcurementCase $case): ?CaseTransition
     {
-        return CaseTransition::query()
+        return CaseMemo::get($case, 'latest_return', fn () => CaseTransition::query()
             ->where('case_id', $case->getKey())
             ->where('to_status', CaseStatus::RETURNED_TO_CMO->value)
             ->orderByDesc('id')
-            ->first();
+            ->first());
+    }
+
+    /**
+     * Kyle, 2026-12-16: latestReturn() for a whole list, in one query, kept for these case objects only (CaseMemo).
+     *
+     * @param  iterable<ProcurementCase>  $cases
+     */
+    public static function loadReturns(iterable $cases): void
+    {
+        foreach (collect($cases)->chunk(500) as $chunk) {
+            $latest = CaseTransition::query()
+                ->whereIn('case_id', $chunk->map(fn (ProcurementCase $c) => (string) $c->getKey())->values()->all())
+                ->where('to_status', CaseStatus::RETURNED_TO_CMO->value)
+                ->orderBy('id')
+                ->get()
+                ->keyBy(fn (CaseTransition $t) => strtolower((string) $t->case_id)); // the latest return wins
+            foreach ($chunk as $case) {
+                CaseMemo::put($case, 'latest_return', $latest->get(strtolower((string) $case->getKey())));
+            }
+        }
     }
 
     /**

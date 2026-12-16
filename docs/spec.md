@@ -444,7 +444,7 @@ Every query message and attachment has `visibility = internal | external`. Vendo
 
 ### 7.7 Queries page **[Decided 2026-12-11, Kyle]**
 
-`/queries` (staff and vendor) lists every query the user takes part in, not only those waiting on them. The staff filters are All, To Answer, To Forward, Awaiting Response and Response Received. Sent and answered queries stay on the page; only those waiting on the user count in the sidebar badge. Staff reply in the row itself. A vendor's Reply opens the application with "Queries From the Ministry" moved to the top, tinted and open for typing, and Progress below it.
+`/queries` (staff and vendor) lists every query the user takes part in, not only those waiting on them. The staff filters are All, To Answer, To Forward, Awaiting Response and Response Received. Sent and answered queries stay on the page; only those waiting on the user count in the sidebar badge. The list shows 25 at a time (Kyle, 2026-12-16), and the user's own queries are chosen before any limit applies, so another organisation's queries never push one off it. Staff reply in the row itself. A vendor's Reply opens the application with "Queries From the Ministry" moved to the top, tinted and open for typing, and Progress below it.
 
 ---
 

@@ -226,9 +226,20 @@ final class QueryAccess
      */
     public static function caseOpen(ProcurementCase $case): bool
     {
-        return $case->status !== CaseStatus::DRAFT
-            && $case->status !== CaseStatus::RETRACTED
-            && ! $case->status->isTerminal();
+        return self::openStatus($case->status);
+    }
+
+    private static function openStatus(CaseStatus $status): bool
+    {
+        return $status !== CaseStatus::DRAFT
+            && $status !== CaseStatus::RETRACTED
+            && ! $status->isTerminal();
+    }
+
+    /** The statuses caseOpen() accepts, for a list query. @return list<string> */
+    public static function openStatuses(): array
+    {
+        return array_values(array_map(fn (CaseStatus $s) => $s->value, array_filter(CaseStatus::cases(), self::openStatus(...))));
     }
 
     /**

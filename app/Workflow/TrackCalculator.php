@@ -10,6 +10,7 @@ use App\Models\CaseAssignment;
 use App\Models\CaseTrackEvent;
 use App\Models\ProcurementCase;
 use App\Models\User;
+use App\Support\CaseMemo;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 
@@ -46,8 +47,33 @@ final class TrackCalculator
      */
     public static function reviewers(ProcurementCase $case, ReviewDesk $desk): Collection
     {
-        $assignments = CaseAssignment::query()
-            ->where('case_id', $case->getKey())
+        return CaseMemo::get($case, "reviewers:{$desk->value}", fn () => self::reviewersOf([(string) $case->getKey()], $desk)
+            ->get(strtolower((string) $case->getKey()), collect()));
+    }
+
+    /**
+     * Kyle, 2026-12-16: reviewers() for a whole list, in two queries, kept for these case objects only (CaseMemo).
+     *
+     * @param  iterable<ProcurementCase>  $cases
+     */
+    public static function load(iterable $cases, ReviewDesk $desk): void
+    {
+        foreach (collect($cases)->chunk(500) as $chunk) {
+            $found = self::reviewersOf($chunk->map(fn (ProcurementCase $c) => (string) $c->getKey())->values()->all(), $desk);
+            foreach ($chunk as $case) {
+                CaseMemo::put($case, "reviewers:{$desk->value}", $found->get(strtolower((string) $case->getKey()), collect()));
+            }
+        }
+    }
+
+    /**
+     * @param  list<string>  $caseIds
+     * @return Collection<string, Collection<int, array{assignment: CaseAssignment, latest: CaseTrackEvent|null}>> by case id
+     */
+    private static function reviewersOf(array $caseIds, ReviewDesk $desk): Collection
+    {
+        $assigned = CaseAssignment::query()
+            ->whereIn('case_id', $caseIds)
             ->where('purpose', $desk->value)
             ->whereNotNull('user_id')
             ->whereNull('completed_at')
@@ -55,24 +81,25 @@ final class TrackCalculator
             ->with('user:id,name')
             ->orderBy('id')
             ->get()
-            ->keyBy(fn (CaseAssignment $a) => (int) $a->user_id) // later rows overwrite earlier ones
-            ->sortBy(fn (CaseAssignment $a) => (int) $a->getKey());
+            ->groupBy(fn (CaseAssignment $a) => strtolower((string) $a->case_id));
 
-        $events = $assignments->isEmpty() ? collect() : CaseTrackEvent::query()
-            ->where('case_id', $case->getKey())
+        $events = $assigned->isEmpty() ? collect() : CaseTrackEvent::query()
+            ->whereIn('case_id', $caseIds)
             ->where('track', $desk->value)
-            ->whereIn('actor_id', $assignments->keys()->all())
             ->orderBy('id')
             ->get()
-            ->groupBy(fn (CaseTrackEvent $e) => (int) $e->actor_id);
+            ->groupBy(fn (CaseTrackEvent $e) => strtolower((string) $e->case_id).':'.(int) $e->actor_id);
 
-        return $assignments->map(function (CaseAssignment $a, int $userId) use ($events) {
-            $since = $a->assigned_at;
-            $current = ($events->get($userId) ?? collect())
-                ->filter(fn (CaseTrackEvent $e) => $since === null || ($e->created_at !== null && $e->created_at->gte($since)));
+        return $assigned->map(fn (Collection $rows, string $caseId) => $rows
+            ->keyBy(fn (CaseAssignment $a) => (int) $a->user_id) // later rows overwrite earlier ones
+            ->sortBy(fn (CaseAssignment $a) => (int) $a->getKey())
+            ->map(function (CaseAssignment $a, int $userId) use ($events, $caseId) {
+                $since = $a->assigned_at;
+                $current = $events->get("{$caseId}:{$userId}", collect())
+                    ->filter(fn (CaseTrackEvent $e) => $since === null || ($e->created_at !== null && $e->created_at->gte($since)));
 
-            return ['assignment' => $a, 'latest' => $current->last()];
-        });
+                return ['assignment' => $a, 'latest' => $current->last()];
+            })->toBase())->toBase();
     }
 
     /**

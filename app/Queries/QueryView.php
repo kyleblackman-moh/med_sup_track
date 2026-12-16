@@ -47,13 +47,14 @@ final class QueryView
      * the one thing they do: answer (the reply route) or forward (the held
      * message's route and where it goes). The server checks both again.
      *
+     * @param  Collection<int, Document>|null  $documents  the files already loaded for a list (documentsOf)
      * @return array{messages: list<array<string, mixed>>, answer: array{url: string, label: string}|null, forward: array{url: string, label: string, to: string}|null}
      */
-    public static function inbox(ProcurementCase $case, CaseQuery $query, User $user, string $step): array
+    public static function inbox(ProcurementCase $case, CaseQuery $query, User $user, string $step, ?Collection $documents = null): array
     {
         $held = $step === QueryInbox::FORWARD ? QueryAccess::forwardable($user, $case, $query) : null;
         $messages = QueryAccess::visibleMessages($user, $case, $query)->take(-3);
-        $files = self::attachments($case, $query, $messages, $user, 'cases.queries.attachment');
+        $files = self::attachments($case, $query, $messages, $user, 'cases.queries.attachment', $documents);
 
         return [
             'messages' => $messages->map(fn (QueryMessage $m) => [
@@ -232,18 +233,17 @@ final class QueryView
      * @param  Collection<int, QueryMessage>  $messages
      * @return array<string, list<array{id: string, name: string, size_label: string, status_label: string|null, url: string|null}>>
      */
-    private static function attachments(ProcurementCase $case, CaseQuery $query, Collection $messages, User $user, string $route): array
+    private static function attachments(ProcurementCase $case, CaseQuery $query, Collection $messages, User $user, string $route, ?Collection $documents = null): array
     {
         if ($messages->isEmpty()) {
             return [];
         }
 
-        return Document::withoutGlobalScopes()
-            ->where('case_id', $case->getKey())
-            ->whereIn('query_message_id', $messages->map(fn (QueryMessage $m) => (string) $m->getKey())->values()->all())
-            ->whereNull('withdrawn_at')
-            ->orderBy('uploaded_at')->orderBy('id')
-            ->get()
+        $ids = $messages->map(fn (QueryMessage $m) => (string) $m->getKey())->values()->all();
+
+        // Only the messages this user may see, on this case, whoever loaded the files.
+        return ($documents ?? self::documentsOf($ids))
+            ->filter(fn (Document $d) => (string) $d->case_id === (string) $case->getKey() && in_array((string) $d->query_message_id, $ids, true))
             ->filter(fn (Document $d) => $d->scan_status === ScanStatus::CLEAN || (int) $d->uploaded_by === (int) $user->getKey())
             ->groupBy(fn (Document $d) => (string) $d->query_message_id)
             ->map(fn (Collection $docs) => $docs->map(fn (Document $d) => [
@@ -260,6 +260,21 @@ final class QueryView
                     : null,
             ])->values()->all())
             ->all();
+    }
+
+    /**
+     * The files sent with these messages. Not yet checked against a user: attachments() does that.
+     *
+     * @param  list<string>  $messageIds
+     * @return Collection<int, Document>
+     */
+    public static function documentsOf(array $messageIds): Collection
+    {
+        return collect($messageIds)->chunk(500)->flatMap(fn (Collection $ids) => Document::withoutGlobalScopes()
+            ->whereIn('query_message_id', $ids->values()->all())
+            ->whereNull('withdrawn_at')
+            ->orderBy('uploaded_at')->orderBy('id')
+            ->get())->values();
     }
 
     private static function size(int $bytes): string

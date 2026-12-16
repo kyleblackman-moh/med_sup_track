@@ -58,7 +58,7 @@ export function NavMain({ items = [], label, activeUrl }: NavMainProps) {
                                     {badgeText(count)}
                                 </span>
                             )}
-                            {count > 0 && <span className="sr-only">, {count} waiting</span>}
+                            {count > 0 && <span className="sr-only">, {badgeText(count)} waiting</span>}
                         </Link>
                     </li>
                 );

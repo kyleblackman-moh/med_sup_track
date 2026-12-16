@@ -7,9 +7,14 @@ use App\Enums\QueryStatus;
 use App\Http\Resources\Cases\StaffCaseSummary;
 use App\Models\CaseQuery;
 use App\Models\ProcurementCase;
+use App\Models\QueryMessage;
 use App\Models\User;
+use App\Policies\CaseAccess;
+use App\Submissions\ExpiryRisk;
 use App\Workflow\ActionOwner;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -42,21 +47,34 @@ final class QueryInbox
     /** Replied to, or (a vendor's) ended. */
     public const RESPONDED = 'query_responded';
 
-    /** The most open queries looked at in one pass (the work queue's case cap). */
-    public const LIMIT = 300;
+    /**
+     * The most of the user's own queries one list reads (each has well under SQL
+     * Server's 2,100 parameters). Kyle, 2026-12-16: was 300 of everyone's open
+     * queries, taken before the rows were matched to the user, so newer ones
+     * could go missing.
+     */
+    public const LIMIT = 1000;
+
+    /** The badge shows "99+" from 100: no need to read more than this for it. */
+    public const BADGE_LIMIT = 150;
+
+    /** Rows on one page of the Queries page. */
+    public const PER_PAGE = 25;
+
+    /** A message without its text: all the rules below need. */
+    private const MESSAGE_COLUMNS = ['id', 'query_id', 'author_id', 'author_role', 'recipient_role', 'visibility',
+        'requires_forward', 'forwarded_at', 'forwarded_to_user_id', 'created_at'];
 
     /**
+     * Oldest first. The database picks the queries that can wait on $user; the
+     * rules (QueryAccess) then decide, as they do on the case page.
+     *
      * @return list<array{case: ProcurementCase, query: CaseQuery, step: string, since: CarbonImmutable|null}>
      */
-    public static function due(User $user, bool $includeNamed = true): array
+    public static function due(User $user, bool $includeNamed = true, int $limit = self::LIMIT): array
     {
-        $queries = CaseQuery::withoutGlobalScopes()
-            ->whereNotIn('status', QueryStatus::endedValues())
-            ->with('messages')
-            ->orderBy('created_at')
-            ->limit(self::LIMIT)
-            ->get();
-        $cases = self::casesOf($queries);
+        $queries = self::dueQuery($user, $includeNamed)->orderBy('created_at')->limit($limit)->get();
+        $cases = self::casesOf($queries, $user);
 
         $due = [];
         foreach ($queries as $query) {
@@ -75,6 +93,61 @@ final class QueryInbox
         }
 
         return $due;
+    }
+
+    /**
+     * The queries that can wait on $user: on an open case they reach, and either
+     * held for their desk to forward, or open with their side as the recipient.
+     * Never narrower than waitingStep(), which has the last word.
+     *
+     * @return Builder<CaseQuery>
+     */
+    private static function dueQuery(User $user, bool $includeNamed): Builder
+    {
+        $roles = $user->getRoleNames()->all();
+        $openCases = ProcurementCase::withoutGlobalScopes()->select('cases.id')->whereIn('cases.status', QueryAccess::openStatuses());
+
+        return self::reachable($user, $includeNamed)
+            ->whereNotIn('status', QueryStatus::endedValues())
+            ->whereIn('case_id', $openCases)
+            ->where(function (Builder $w) use ($user, $roles) {
+                $w->where(fn (Builder $answer) => $answer
+                    ->where('status', QueryStatus::OPEN->value)
+                    ->where('raised_by_user_id', '<>', $user->getKey())
+                    ->whereNotIn('raised_by_role', $roles)
+                    ->where(fn (Builder $side) => $side
+                        ->whereIn('raised_to_role', $roles)
+                        ->orWhereIn('id', self::namedOn($user))));
+                if (QueryAccess::isCmoDesk($user)) {
+                    $w->orWhereIn('id', QueryMessage::query()->select('query_id')
+                        ->where('requires_forward', true)->whereNull('forwarded_at'));
+                }
+            });
+    }
+
+    /**
+     * Every query on a case $user may see and, for staff, those they were named on.
+     *
+     * @return Builder<CaseQuery>
+     */
+    private static function reachable(User $user, bool $includeNamed): Builder
+    {
+        return CaseQuery::withoutGlobalScopes()
+            ->with(['messages' => fn ($q) => $q->select(self::MESSAGE_COLUMNS)])
+            ->where(function (Builder $w) use ($user, $includeNamed) {
+                $w->whereIn('case_id', CaseAccess::visibleCases($user)->select('cases.id'));
+                if ($includeNamed && ! $user->isVendor()) {
+                    $w->orWhereIn('id', self::namedOn($user));
+                }
+            });
+    }
+
+    /** WORKFLOW-2: the queries with a message forwarded to $user by name. @return Builder<QueryMessage> */
+    private static function namedOn(User $user): Builder
+    {
+        return QueryMessage::query()->select('query_id')
+            ->where('forwarded_to_user_id', $user->getKey())
+            ->whereNotNull('forwarded_at');
     }
 
     /**
@@ -103,14 +176,19 @@ final class QueryInbox
     public static function following(User $user): array
     {
         $vendor = $user->isVendor();
-        $queries = CaseQuery::withoutGlobalScopes()
-            ->when($vendor, fn ($q) => $q->whereIn('case_id', ProcurementCase::withoutGlobalScopes()->select('id')->where('org_id', $user->org_id)))
+        $roles = $user->getRoleNames()->all();
+        $queries = self::reachable($user, true)
             ->when(! $vendor, fn ($q) => $q->whereNotIn('status', QueryStatus::endedValues()))
-            ->with('messages')
+            // A side of the query (QueryAccess::side); the CMO's desk follows every one.
+            ->when(! QueryAccess::isCmoDesk($user), fn ($q) => $q->where(fn (Builder $side) => $side
+                ->where('raised_by_user_id', $user->getKey())
+                ->orWhereIn('raised_by_role', $roles)
+                ->orWhereIn('raised_to_role', $roles)
+                ->orWhereIn('id', self::namedOn($user))))
             ->orderByDesc('created_at')
             ->limit(self::LIMIT)
             ->get();
-        $cases = self::casesOf($queries);
+        $cases = self::casesOf($queries, $user);
         $desk = QueryAccess::isCmoDesk($user);
 
         $following = [];
@@ -139,13 +217,26 @@ final class QueryInbox
         return $following;
     }
 
-    /** @param Collection<int, CaseQuery> $queries */
-    private static function casesOf(Collection $queries): Collection
+    /**
+     * The queries' cases by id, with who may see them already loaded (CaseAccess).
+     *
+     * @param  Collection<int, CaseQuery>  $queries
+     * @return Collection<string, ProcurementCase>
+     */
+    private static function casesOf(Collection $queries, User $user): Collection
     {
-        return ActionOwner::withOpenVendorQuery(ProcurementCase::withoutGlobalScopes())
-            ->with(['organisation:id,name,short_name', 'requisition:id,case_id,item_description'])
+        $cases = $queries->isEmpty() ? collect() : ActionOwner::withOpenVendorQuery(ProcurementCase::withoutGlobalScopes())
+            ->with([
+                'organisation:id,name,short_name',
+                // The expiry flag's columns too: the work queue shows it on query rows (ExpiryRisk::flag).
+                'requisition:id,case_id,item_description,'.implode(',', ExpiryRisk::REQUISITION_COLUMNS),
+                'stockExpiries:'.implode(',', ExpiryRisk::BATCH_COLUMNS),
+            ])
             ->whereIn('id', $queries->pluck('case_id')->unique()->values()->all())
             ->get()->keyBy('id');
+        CaseAccess::load($user, $cases, assignments: false);
+
+        return $cases;
     }
 
     private static function utc(mixed $at): ?CarbonImmutable
@@ -153,25 +244,42 @@ final class QueryInbox
         return $at !== null ? CarbonImmutable::parse($at)->utc() : null;
     }
 
-    /** The sidebar badge: how many queries wait on $user. */
+    /** The sidebar badge: how many queries wait on $user (it reads "99+" from 100, so counting stops at BADGE_LIMIT). */
     public static function count(User $user): int
     {
-        return count(self::due($user));
+        return count(self::due($user, limit: self::BADGE_LIMIT));
     }
 
     /**
-     * The Queries page rows: what waits on the user first, oldest first, then
-     * the rest (following), newest first. Vendors get the vendor wording only
+     * The Queries page's list: what waits on the user first, oldest first, then
+     * the rest (following), newest first. No row details yet (rows).
+     *
+     * @return list<array{case: ProcurementCase, query: CaseQuery, step: string, since: CarbonImmutable|null}>
+     */
+    public static function entries(User $user): array
+    {
+        return [...self::oldestFirst(self::due($user)), ...array_reverse(self::oldestFirst(self::following($user)))];
+    }
+
+    /**
+     * The rows of one page of entries(). Vendors get the vendor wording only
      * (QueryView::forVendor): no office names, no organisation, no message text.
      *
+     * @param  list<array{case: ProcurementCase, query: CaseQuery, step: string, since: CarbonImmutable|null}>  $entries
      * @return list<array<string, mixed>>
      */
-    public static function rows(User $user): array
+    public static function rows(User $user, array $entries): array
     {
         $vendor = $user->isVendor();
         $today = CarbonImmutable::now(StaffCaseSummary::TIMEZONE)->startOfDay();
+        $files = null;
+        if (! $vendor && $entries !== []) {
+            // The message text, its author and its files, for this page's queries only.
+            $queries = (new EloquentCollection(array_column($entries, 'query')))->load('messages.author:id,name');
+            $files = QueryView::documentsOf($queries->flatMap(fn (CaseQuery $q) => $q->messages->modelKeys())->all());
+        }
 
-        return array_map(function (array $d) use ($user, $vendor, $today) {
+        return array_map(function (array $d) use ($user, $vendor, $today, $files) {
             /** @var ProcurementCase $case */
             $case = $d['case'];
             /** @var CaseQuery $query */
@@ -200,9 +308,9 @@ final class QueryInbox
                     ? route('requests.show', $case->getKey()).'#vendor-query-'.$query->getKey()
                     : route('cases.show', [$case->getKey(), 'tab' => 'queries']),
                 // Kyle, 2026-11-27: staff answer or forward right here. Vendors keep the link (no message text on this page).
-                'respond' => $vendor ? null : QueryView::inbox($case, $query, $user, $d['step']),
+                'respond' => $vendor ? null : QueryView::inbox($case, $query, $user, $d['step'], $files),
             ];
-        }, [...self::oldestFirst(self::due($user)), ...array_reverse(self::oldestFirst(self::following($user)))]);
+        }, $entries);
     }
 
     /**

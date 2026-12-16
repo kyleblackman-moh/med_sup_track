@@ -32,6 +32,7 @@ class QueryInboxController extends Controller
 
         $validator = Validator::make($request->query(), [
             'filter' => ['nullable', 'string', Rule::in(self::FILTERS)],
+            'page' => ['nullable', 'integer', 'min:1'],
         ]);
         // A bad filter is reported, never silently ignored (as on the case list).
         if ($validator->fails()) {
@@ -39,18 +40,38 @@ class QueryInboxController extends Controller
         }
         $filter = $validator->validated()['filter'] ?? 'all';
 
-        $rows = QueryInbox::rows($user);
-        $of = fn (string $step) => array_values(array_filter($rows, fn (array $r) => $r['step'] === $step));
+        $entries = QueryInbox::entries($user);
+        $of = fn (string $step) => array_values(array_filter($entries, fn (array $e) => $e['step'] === $step));
         $groups = [
-            'all' => $rows,
+            'all' => $entries,
             'answer' => $of(QueryInbox::ANSWER),
             'forward' => $of(QueryInbox::FORWARD),
             'awaiting' => $of(QueryInbox::AWAITING),
             'responded' => $of(QueryInbox::RESPONDED),
         ];
 
+        // Kyle, 2026-12-16: a page at a time; only its rows are worked out in full.
+        $total = count($groups[$filter]);
+        $last = max(1, (int) ceil($total / QueryInbox::PER_PAGE));
+        $page = (int) ($validator->validated()['page'] ?? 1);
+        $url = fn (int $n) => route('queries.index', array_filter(['filter' => $filter === 'all' ? null : $filter, 'page' => $n === 1 ? null : $n]), false);
+        if ($page > $last) { // The last row of the last page was answered.
+            return redirect($url($last));
+        }
+        $offset = ($page - 1) * QueryInbox::PER_PAGE;
+        $rows = QueryInbox::rows($user, array_slice($groups[$filter], $offset, QueryInbox::PER_PAGE));
+
         return Inertia::render('queries/index', [
-            'queries' => $groups[$filter],
+            'queries' => $rows,
+            'page' => [
+                'current' => $page,
+                'last' => $last,
+                'total' => $total,
+                'from' => $rows === [] ? null : $offset + 1,
+                'to' => $rows === [] ? null : $offset + count($rows),
+                'prev_url' => $page > 1 ? $url($page - 1) : null,
+                'next_url' => $page < $last ? $url($page + 1) : null,
+            ],
             'filter' => $filter,
             'counts' => array_map(count(...), $groups),
             // Show/hide only: the To Forward filter is for the CMO's desk, Awaiting Response for staff.

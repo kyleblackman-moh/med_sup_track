@@ -8,6 +8,8 @@ use App\Models\QueryMessage;
 use App\Models\QueryRoute;
 use App\Models\User;
 use App\Queries\QueryAccess;
+use App\Queries\QueryInbox;
+use Carbon\CarbonInterface;
 use Database\Seeders\ProcurementTypeSeeder;
 use Database\Seeders\QueryRouteSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -90,7 +92,13 @@ function qpFollowing(User $user, ProcurementCase $case, array $query = []): arra
 
 function qpAll(User $user, ProcurementCase $case, array $query = []): array
 {
-    $rows = pageProps(test()->actingAs($user)->get(route('queries.index', $query))->assertOk())['queries'];
+    $rows = [];
+    $url = route('queries.index', $query);
+    while ($url !== null) { // a page at a time (Kyle, 2026-12-16)
+        $props = pageProps(test()->actingAs($user)->get($url)->assertOk());
+        $rows = [...$rows, ...$props['queries']];
+        $url = $props['page']['next_url'];
+    }
 
     return array_values(array_filter($rows, fn (array $r) => $r['case_id'] === (string) $case->id));
 }
@@ -238,4 +246,66 @@ it('shares the sidebar flag and the count with every page', function () {
         ->assertInertia(fn (Assert $page) => $page
             ->where('nav.queries', false)
             ->where('openQueriesCount', 0));
+});
+
+/** $count open queries to the vendor on $case, oldest first from $from, with one delivered message each. */
+function qpBulk(ProcurementCase $case, User $by, int $count, CarbonInterface $from): void
+{
+    foreach (range(0, $count - 1) as $i) {
+        $at = $from->copy()->addSeconds($i);
+        $query = new CaseQuery;
+        $query->forceFill([
+            'case_id' => $case->id, 'type' => 'TECHNICAL', 'subject' => 'Bulk query', 'status' => 'OPEN', 'via_cmo' => false,
+            'raised_by_user_id' => $by->id, 'raised_by_role' => Role::Technocrat->value, 'raised_to_role' => Role::VendorApplicant->value,
+            'created_at' => $at, 'updated_at' => $at,
+        ])->save();
+        (new QueryMessage)->forceFill([
+            'query_id' => $query->id, 'author_id' => $by->id, 'author_role' => Role::Technocrat->value,
+            'recipient_role' => Role::VendorApplicant->value, 'body' => "Bulk {$i}", 'visibility' => 'external',
+            'requires_forward' => false, 'created_at' => $at,
+        ])->save();
+    }
+}
+
+// Kyle, 2026-12-16: the limit was taken from everyone's queries, so a newer one could go missing.
+it('lists a vendor query however many older ones other organisations have open', function () {
+    $other = makeCase(['org_id' => $this->otherVendor->org_id, 'created_by' => $this->otherVendor->id, 'status' => S::WITH_LEGAL, 'submitted_at' => now()->subYears(6)]);
+    qpBulk($other, $this->tech, 305, now()->subYears(5));
+    qpBulk($this->case, $this->tech, 1, now());
+
+    expect(qpRows($this->vendor, $this->case))->toHaveCount(1)
+        ->and(QueryInbox::count($this->vendor))->toBe(1);
+});
+
+it('shows 25 queries a page, with the badge and totals counting them all', function () {
+    qpBulk($this->case, $this->tech, 30, now()->subDay());
+
+    $first = pageProps($this->actingAs($this->vendor)->get(route('queries.index'))->assertOk());
+    $second = pageProps($this->actingAs($this->vendor)->get($first['page']['next_url'])->assertOk());
+
+    expect($first['queries'])->toHaveCount(25)
+        ->and($first['page'])->toMatchArray(['current' => 1, 'last' => 2, 'total' => 30, 'from' => 1, 'to' => 25, 'prev_url' => null])
+        ->and($first['counts']['answer'])->toBe(30)
+        ->and($first['openQueriesCount'])->toBe(30)
+        ->and($second['queries'])->toHaveCount(5)
+        ->and(array_intersect(array_column($first['queries'], 'id'), array_column($second['queries'], 'id')))->toBe([]);
+
+    $this->actingAs($this->vendor)->get(route('queries.index', ['page' => 9]))->assertRedirect(route('queries.index', ['page' => 2]));
+});
+
+it('asks the database the same number of times for 5 queries and 50', function () {
+    $count = function (): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        QueryInbox::rows($this->vendor, QueryInbox::entries($this->vendor));
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+    qpBulk($this->case, $this->tech, 5, now()->subDays(2));
+    $count(); // roles and vendor roles are remembered after the first pass
+    $five = $count();
+    qpBulk($this->case, $this->tech, 45, now()->subDay());
+
+    expect($count())->toBe($five);
 });

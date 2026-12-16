@@ -3,6 +3,7 @@ import InputError from '@/components/input-error';
 import { PageContent, PageHeader } from '@/components/page-header';
 import { attachmentErrors, AttachmentPicker, QueryAttachmentList } from '@/components/queries/query-attachments';
 import { FlashMessages } from '@/components/requests/flash-messages';
+import { PageNumbers } from '@/components/ui/join-pagination';
 import { StatusPill } from '@/components/ui/status-pill';
 import AppLayout from '@/layouts/app-layout';
 import { fullTime } from '@/lib/notifications';
@@ -49,7 +50,17 @@ interface QueryRespond {
 }
 
 interface Props {
+    /** Kyle, 2026-12-16: one page of rows (25). */
     queries: QueryInboxRow[];
+    page: {
+        current: number;
+        last: number;
+        total: number;
+        from: number | null;
+        to: number | null;
+        prev_url: string | null;
+        next_url: string | null;
+    };
     filter: QueryFilter;
     counts: Record<QueryFilter, number>;
     forward_desk: boolean;
@@ -196,7 +207,7 @@ function waitingText(days: number | null): string {
  * its colour. A vendor's Reply opens the request page, where they answer.
  * The filter is kept in ?filter=.
  */
-export default function QueriesIndex({ queries, filter, counts, forward_desk, sends }: Props) {
+export default function QueriesIndex({ queries, page, filter, counts, forward_desk, sends }: Props) {
     const breadcrumbs: BreadcrumbItem[] = [{ title: 'Queries', href: route('queries.index') }];
     const filters = filtersFor(forward_desk, sends);
     const active = filters.find((f) => f.value === filter) ?? filters[0];
@@ -236,7 +247,7 @@ export default function QueriesIndex({ queries, filter, counts, forward_desk, se
                     <div className="border-base-300 flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
                         <h2 ref={headingRef} id="queries-list-heading" className="scroll-mt-24 text-base font-semibold capitalize">
                             {filter === 'all' ? 'All Queries' : active.label}
-                            <span className="text-base-content/70 ms-2 font-normal tabular-nums">{queries.length}</span>
+                            <span className="text-base-content/70 ms-2 font-normal tabular-nums">{page.total}</span>
                         </h2>
                         {/* A segmented toggle (aria-pressed), not radios: RadioGuardTest keeps radios to the shared RadioGroup. */}
                         <div role="group" aria-label="Show queries" className="flex max-w-full flex-wrap gap-2">
@@ -278,6 +289,18 @@ export default function QueriesIndex({ queries, filter, counts, forward_desk, se
                                 />
                             ))}
                         </ul>
+                    )}
+                    {page.last > 1 && (
+                        <PageNumbers
+                            label="Queries pages"
+                            from={page.from}
+                            to={page.to}
+                            total={page.total}
+                            current={page.current}
+                            last={page.last}
+                            prevUrl={page.prev_url}
+                            nextUrl={page.next_url}
+                        />
                     )}
                 </section>
             </PageContent>

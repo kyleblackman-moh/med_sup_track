@@ -57,16 +57,18 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
-        [$message, $author] = str(Inspiring::quotes()->random())->explode('-');
-
         $user = $request->user();
-        $console = self::consoleOnly($user);
 
-        return array_merge(parent::share($request), [
+        // Kyle, 2026-12-16: closures, so a partial refresh (only: [...]) works out none of what it did not ask for.
+        return [
             ...parent::share($request),
             'name' => config('app.name'),
-            'quote' => ['message' => trim($message), 'author' => trim($author)],
-            'auth' => [
+            'quote' => function () {
+                [$message, $author] = str(Inspiring::quotes()->random())->explode('-');
+
+                return ['message' => trim($message), 'author' => trim($author)];
+            },
+            'auth' => fn () => [
                 'user' => $user ? [
                     'id' => $user->id,
                     'name' => $user->name,
@@ -87,7 +89,7 @@ class HandleInertiaRequests extends Middleware
                 'label' => UserSwitch::label($user),
             ],
             // Feature flags for navigation (show/hide only; routes authorise).
-            'can' => [
+            'can' => fn () => [
                 'requests' => $user?->can(Permission::CaseSubmit->value) ?? false,
                 // Same policy as the /cases routes.
                 'cases' => $user !== null && Gate::forUser($user)->allows('viewStaffCases', ProcurementCase::class),
@@ -104,9 +106,9 @@ class HandleInertiaRequests extends Middleware
              * /requests/{id}/edit activates Requests and /cases/{id} the cases
              * item. Display only.
              */
-            'nav' => [
+            'nav' => fn () => [
                 // Kyle, 2026-11-24: vendors' home is Requests (/dashboard sends them there), so no Dashboard item.
-                'dashboard' => $user !== null && ! $console && ! DashboardController::requestsHome($user),
+                'dashboard' => $user !== null && ! self::consoleOnly($user) && ! DashboardController::requestsHome($user),
                 // Where the crest goes: the page the user lands on after sign-in.
                 'home' => LandingPage::for($user),
                 'cmo_office' => $user !== null && ! $user->isVendor() && $user->can(Permission::FilePrepare->value),
@@ -120,12 +122,12 @@ class HandleInertiaRequests extends Middleware
                 // IT-ADMIN: where the Audit item goes: the console's copy for console users, /audit for the CMO and Legal.
                 'audit_url' => self::auditUrl($user),
                 // ANALYTICS: the Analytics page. Same checks as the /analytics route.
-                'analytics' => $user !== null && ! $console && ! $user->isVendor()
+                'analytics' => $user !== null && ! self::consoleOnly($user) && ! $user->isVendor()
                     && Gate::forUser($user)->allows('viewStaffCases', ProcurementCase::class)
                     && $user->can(Permission::CaseViewAll->value)
                     && $user->can(Permission::AnalyticsView->value),
                 // 2026-11-24: the Cases item. Same checks as its route. (File Tracking left 2026-11-29.)
-                'cases' => $user !== null && ! $console && Gate::forUser($user)->allows('viewStaffCases', ProcurementCase::class)
+                'cases' => $user !== null && ! self::consoleOnly($user) && Gate::forUser($user)->allows('viewStaffCases', ProcurementCase::class)
                     && $user->can(Permission::CasesList->value),
                 // QUERIES-1: the Queries item, for users who submit requests or see staff cases.
                 'queries' => self::queriesNav($user),
@@ -142,7 +144,7 @@ class HandleInertiaRequests extends Middleware
              * supplied public/brand/coat-of-arms.png; null until then (the
              * sidebar shows the shield-plus tile). A top-level prop, never under `can`.
              */
-            'brand' => [
+            'brand' => fn () => [
                 'logo' => self::brandLogo(),
             ],
             // NOTIF-2: the bell's badge. A closure, so it is counted at render time
@@ -157,7 +159,7 @@ class HandleInertiaRequests extends Middleware
                 'error' => $request->session()->get('error'),
                 'info' => $request->session()->get('info'),
             ],
-        ]);
+        ];
     }
 
     /**
