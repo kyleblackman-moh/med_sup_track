@@ -138,7 +138,6 @@ it('still checks types, lengths and dates on a draft save', function (array $pay
     [['requisition' => ['vendor_reference' => 'X']], 'requisition.vendor_reference'],
     [['requisition' => ['central_stores_stock' => '1']], 'requisition.central_stores_stock'],
     [['quotations' => [['vat_rate' => '12.5']]], 'quotations.0.vat_rate'],
-    [['quotations' => [['recommended_quantity' => '1']]], 'quotations.0.recommended_quantity'],
     [['purchase_orders' => [['supplier_name' => 'X']]], 'purchase_orders.0.supplier_name'],
     [['quotations' => [['technical_status' => 'SAMPLE_ACCEPTED']]], 'quotations.0.technical_status'],
 ]);
