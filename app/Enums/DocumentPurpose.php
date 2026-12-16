@@ -35,9 +35,18 @@ enum DocumentPurpose: string
     case non_objection_letter = 'non_objection_letter';
     case hardcopy_request = 'hardcopy_request';
 
+    // Kyle, 2026-12-16: a file attached to a query message (documents.query_message_id), never part of the request.
+    case query_attachment = 'query_attachment';
+
     /** @return list<string> the purposes only the CMO's Office uploads */
     public static function ministry(): array
     {
         return [self::non_objection_letter->value, self::hardcopy_request->value];
+    }
+
+    /** @return list<string> the purposes that are not the vendor's request documents */
+    public static function notOfRequest(): array
+    {
+        return [...self::ministry(), self::query_attachment->value];
     }
 }

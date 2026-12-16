@@ -1,13 +1,14 @@
 import { MessageField } from '@/components/cases/queries-panel';
 import InputError from '@/components/input-error';
 import { PageContent, PageHeader } from '@/components/page-header';
+import { attachmentErrors, AttachmentPicker, QueryAttachmentList } from '@/components/queries/query-attachments';
 import { FlashMessages } from '@/components/requests/flash-messages';
 import { StatusPill } from '@/components/ui/status-pill';
 import AppLayout from '@/layouts/app-layout';
 import { fullTime } from '@/lib/notifications';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
-import { type StatusTone } from '@/types/cases';
+import { type QueryAttachment, type StatusTone } from '@/types/cases';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { ArrowRight, FilterX, Forward, MessageSquareText, Reply, Send } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
@@ -33,7 +34,16 @@ interface QueryInboxRow {
 }
 
 interface QueryRespond {
-    messages: { id: string; from_label: string; author: string | null; to_label: string; body: string; sent_on: string | null; held: boolean }[];
+    messages: {
+        id: string;
+        from_label: string;
+        author: string | null;
+        to_label: string;
+        body: string;
+        sent_on: string | null;
+        held: boolean;
+        attachments: QueryAttachment[];
+    }[];
     answer: { url: string; label: string } | null;
     forward: { url: string; label: string; to: string } | null;
 }
@@ -81,10 +91,11 @@ function respondButton(respond: QueryRespond): { label: string; icon: typeof Rep
  * with the box ready to type in.
  */
 function RespondHere({ id, row, respond, onClose }: { id: string; row: QueryInboxRow; respond: QueryRespond; onClose: () => void }) {
-    const answer = useForm({ body: '', from: 'queries' });
+    const answer = useForm<{ body: string; from: string; attachments: File[] }>({ body: '', from: 'queries', attachments: [] });
     const forward = useForm({ from: 'queries' });
+    const fileErrors = attachmentErrors(answer.errors as Record<string, string>);
     const errors = Object.values({ ...(answer.errors as Record<string, string>), ...(forward.errors as Record<string, string>) }).filter(
-        (m) => m !== answer.errors.body,
+        (m) => m !== answer.errors.body && !fileErrors.includes(m),
     );
     const sending = answer.processing || forward.processing;
     const options = { preserveScroll: true, onSuccess: onClose };
@@ -115,18 +126,29 @@ function RespondHere({ id, row, respond, onClose }: { id: string; row: QueryInbo
                             {m.sent_on && <span className="text-base-content/70 tabular-nums"> · {m.sent_on}</span>}
                         </p>
                         <p className="text-sm whitespace-pre-line">{m.body}</p>
+                        <QueryAttachmentList attachments={m.attachments} />
                     </li>
                 ))}
             </ol>
 
             {!respond.forward && respond.answer && (
-                <MessageField
-                    id={`inbox-answer-${row.id}`}
-                    autoFocus
-                    value={answer.data.body}
-                    onChange={(v) => answer.setData('body', v)}
-                    error={answer.errors.body}
-                />
+                <>
+                    <MessageField
+                        id={`inbox-answer-${row.id}`}
+                        autoFocus
+                        value={answer.data.body}
+                        onChange={(v) => answer.setData('body', v)}
+                        error={answer.errors.body}
+                    />
+                    {/* Kyle, 2026-12-16: files with every reply. */}
+                    <AttachmentPicker
+                        id={`inbox-answer-${row.id}-files`}
+                        files={answer.data.attachments}
+                        onChange={(files) => answer.setData('attachments', files)}
+                        errors={fileErrors}
+                        disabled={sending}
+                    />
+                </>
             )}
             {respond.forward && (
                 <p className="text-sm">The message goes to {respond.forward.to} as written. You are recorded as the person who forwarded it.</p>

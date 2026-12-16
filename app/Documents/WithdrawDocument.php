@@ -20,6 +20,11 @@ final class WithdrawDocument
 {
     public function handle(Document $document, User $user, ?string $reason = null): Document
     {
+        // Kyle, 2026-12-16: a file sent with a query message stays with it (messages are append-only).
+        if ($document->isQueryAttachment()) {
+            throw ValidationException::withMessages(['document' => 'A file sent with a query message cannot be removed.']);
+        }
+
         $case = ProcurementCase::withoutGlobalScopes()->findOrFail($document->case_id);
         DocumentAccess::authoriseChange($case, $user, $document);
 

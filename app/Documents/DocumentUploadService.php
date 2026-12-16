@@ -10,6 +10,7 @@ use App\Enums\ScanStatus;
 use App\Models\Document;
 use App\Models\ProcurementCase;
 use App\Models\ProcurementTypeDocument;
+use App\Models\QueryMessage;
 use App\Models\User;
 use App\Support\Audit;
 use Carbon\CarbonImmutable;
@@ -67,7 +68,24 @@ final class DocumentUploadService
         return $this->persist($case, $user, $purpose, $file, $current === null ? null : (string) $current, DocumentVisibility::INTERNAL);
     }
 
-    private function persist(ProcurementCase $case, User $user, DocumentPurpose $purpose, UploadedFile $file, ?string $supersedesId, DocumentVisibility $visibility): Document
+    /**
+     * Kyle, 2026-12-16: a file attached to a query message, by its author. The
+     * calling QueryService has already checked that the user may post the
+     * message. The file is visible exactly where its message is (EXTERNAL when
+     * the message is, so the vendor-side rules still hold if it is ever read
+     * elsewhere). Never versioned or replaced.
+     */
+    public function storeForQueryMessage(ProcurementCase $case, User $user, QueryMessage $message, UploadedFile $file): Document
+    {
+        if ((int) $message->author_id !== (int) $user->getKey()) {
+            throw new AuthorizationException;
+        }
+
+        return $this->persist($case, $user, DocumentPurpose::query_attachment, $file, null,
+            $message->isExternal() ? DocumentVisibility::EXTERNAL : DocumentVisibility::INTERNAL, (string) $message->getKey());
+    }
+
+    private function persist(ProcurementCase $case, User $user, DocumentPurpose $purpose, UploadedFile $file, ?string $supersedesId, DocumentVisibility $visibility, ?string $queryMessageId = null): Document
     {
         $this->enforceCaseLimits($case, (int) $file->getSize());
 
@@ -107,7 +125,7 @@ final class DocumentUploadService
             $sha256 = $this->hashStored($key);
             $size = $disk->size($key);
 
-            return DB::transaction(function () use ($case, $user, $purpose, $supersedesId, $visibility, $inspected, $id, $key, $sha256, $size) {
+            return DB::transaction(function () use ($case, $user, $purpose, $supersedesId, $visibility, $inspected, $id, $key, $sha256, $size, $queryMessageId) {
                 $version = 1;
 
                 if ($supersedesId !== null) {
@@ -139,6 +157,7 @@ final class DocumentUploadService
                     'sha256' => $sha256,
                     'scan_status' => ScanStatus::PENDING,
                     'visibility' => $visibility,
+                    'query_message_id' => $queryMessageId,
                     'uploaded_by' => $user->getKey(),
                     'uploaded_at' => CarbonImmutable::now('UTC'),
                 ])->save();
@@ -156,6 +175,7 @@ final class DocumentUploadService
                         'version' => $version,
                         'size_bytes' => $size,
                         'sha256' => $sha256,
+                        ...($queryMessageId !== null ? ['query_message_id' => $queryMessageId] : []),
                     ],
                     $user,
                 );

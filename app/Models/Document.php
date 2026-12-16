@@ -64,10 +64,20 @@ class Document extends Model
                 ->whereColumn('successor.supersedes_id', $this->qualifyColumn('id')));
     }
 
-    /** The vendor's own request documents, without the CMO's letter and hardcopy scan. */
+    /**
+     * The vendor's own request documents, without the CMO's letter and hardcopy scan
+     * and (Kyle, 2026-12-16) without files attached to query messages.
+     */
     public function scopeOfRequest(Builder $query): void
     {
-        $query->whereNotIn($this->qualifyColumn('purpose'), DocumentPurpose::ministry());
+        $query->whereNotIn($this->qualifyColumn('purpose'), DocumentPurpose::notOfRequest())
+            ->whereNull($this->qualifyColumn('query_message_id'));
+    }
+
+    /** Kyle, 2026-12-16: attached to a query message; served only through the query's own route. */
+    public function isQueryAttachment(): bool
+    {
+        return $this->query_message_id !== null;
     }
 
     public function isCurrent(): bool

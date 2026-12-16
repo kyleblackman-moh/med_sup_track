@@ -20,6 +20,7 @@ use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\GrantedLetterController;
 use App\Http\Controllers\HardcopyLookupController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\QueryAttachmentController;
 use App\Http\Controllers\QueryInboxController;
 use App\Http\Controllers\RequestController;
 use App\Http\Controllers\RequestLetterController;
@@ -124,6 +125,9 @@ Route::middleware(['auth', 'case.area', 'can:'.Permission::CaseSubmit->value])
         // OVERNIGHT-2 (D3): the vendor's text reply to a query from the Ministry.
         Route::post('{procurementCase}/queries/{query}/messages', [CaseQueryController::class, 'vendorReply'])
             ->middleware('throttle:20,1')->name('queries.reply');
+        // Kyle, 2026-12-16: a file sent with a query message the vendor can see.
+        Route::get('{procurementCase}/queries/{query}/attachments/{document}', [QueryAttachmentController::class, 'vendor'])
+            ->middleware('throttle:60,1')->name('queries.attachment');
     });
 
 // Request documents. {document} is bound through the case (scopeBindings), so a
@@ -214,6 +218,9 @@ Route::middleware(['auth', 'case.area', 'can:viewStaffCases,'.ProcurementCase::c
             Route::post('{queryCase}/queries/{query}/messages/{message}/forward', 'forward')->name('queries.forward');
             Route::post('{queryCase}/queries/{query}/close', 'close')->name('queries.close');
         });
+        // Kyle, 2026-12-16: a file sent with a query message (whoever can see the message; {queryCase} as for a reply).
+        Route::get('{queryCase}/queries/{query}/attachments/{document}', [QueryAttachmentController::class, 'staff'])
+            ->middleware('throttle:60,1')->name('queries.attachment');
     });
 
 // IT-ADMIN: creating an account sits outside the console so the CMO can invite

@@ -1,7 +1,7 @@
 // Shapes of the vendor request props (app/Http/Resources/Requests). Display only:
 // the server decides what is allowed and validates every save.
 
-import { type StatusTone } from './cases';
+import { type QueryAttachment, type StatusTone } from './cases';
 
 export type Section = 'quotations' | 'tender_awards' | 'purchase_orders' | 'stock_expiries';
 
@@ -186,5 +186,5 @@ export interface VendorQuery {
     raised_on: string | null;
     can_reply: boolean;
     /** `mine`: written by the vendor's organisation (Kyle, 2026-12-13: drawn apart from the Ministry's). */
-    messages: { id: string; from_label: string; body: string; sent_on: string | null; mine: boolean }[];
+    messages: { id: string; from_label: string; body: string; sent_on: string | null; mine: boolean; attachments: QueryAttachment[] }[];
 }

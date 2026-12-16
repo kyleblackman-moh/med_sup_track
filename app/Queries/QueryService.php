@@ -2,6 +2,7 @@
 
 namespace App\Queries;
 
+use App\Documents\DocumentUploadService;
 use App\Enums\AuditAction;
 use App\Enums\CaseStatus;
 use App\Enums\QueryStatus;
@@ -15,8 +16,11 @@ use App\Models\QueryRoute;
 use App\Models\User;
 use App\Support\Audit;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 /**
  * OVERNIGHT-2 (D2, D3): raise, reply, forward and close. Each re-checks
@@ -37,11 +41,15 @@ final class QueryService
     /** Kyle, 2026-12-08: the subject the raiser types (optional, up to SUBJECT_MAX); else the query type's name. */
     public const SUBJECT_MAX = 150;
 
-    public function raise(ProcurementCase $case, User $user, int $routeId, string $body, ?string $subject = null): CaseQuery
+    /** Kyle, 2026-12-16: files that may go with one message (each one an ordinary, scanned document). */
+    public const ATTACHMENTS_MAX = 5;
+
+    /** @param  list<UploadedFile>  $files  attached to the first message */
+    public function raise(ProcurementCase $case, User $user, int $routeId, string $body, ?string $subject = null, array $files = []): CaseQuery
     {
         $subject = trim((string) $subject);
 
-        return DB::transaction(function () use ($case, $user, $routeId, $body, $subject) {
+        return $this->withStoredFiles(fn (array &$stored) => DB::transaction(function () use ($case, $user, $routeId, $body, $subject, $files, &$stored) {
             $case = $this->lockCase($case);
 
             /** @var QueryRoute|null $route */
@@ -66,6 +74,7 @@ final class QueryService
             if ($message->isHeld()) {
                 $query->forceFill(['status' => QueryStatus::AWAITING_FORWARD])->save();
             }
+            $attached = $this->attach($case, $user, $message, $files, $stored);
 
             Audit::record(AuditAction::QueryRaised, ['type' => 'query', 'id' => $query->getKey()], $case->getKey(), [
                 'route_id' => $route->getKey(),
@@ -74,18 +83,23 @@ final class QueryService
                 'message_id' => $message->getKey(),
                 'body_length' => mb_strlen($body),
                 'subject_length' => mb_strlen($subject), // the text itself stays on the query, never in the audit
+                'attachments' => $attached,
             ], $user);
 
             $this->announce($case, $query, $message);
 
             return $query;
-        });
+        }));
     }
 
-    /** An answer or a follow-up from either side, addressed to the other side. */
-    public function reply(ProcurementCase $case, CaseQuery $query, User $user, string $body): QueryMessage
+    /**
+     * An answer or a follow-up from either side, addressed to the other side.
+     *
+     * @param  list<UploadedFile>  $files  Kyle, 2026-12-16: attached to this message
+     */
+    public function reply(ProcurementCase $case, CaseQuery $query, User $user, string $body, array $files = []): QueryMessage
     {
-        return DB::transaction(function () use ($case, $query, $user, $body) {
+        return $this->withStoredFiles(fn (array &$stored) => DB::transaction(function () use ($case, $query, $user, $body, $files, &$stored) {
             $case = $this->lockCase($case);
             $query = $this->lockQuery($query);
 
@@ -99,6 +113,7 @@ final class QueryService
                 : [$query->raised_to_role, $query->raised_by_role];
 
             $message = $this->append($query, $user, $from, $to, $body);
+            $attached = $this->attach($case, $user, $message, $files, $stored);
             $this->settle($query, $user);
 
             Audit::record(AuditAction::QueryMessagePosted, ['type' => 'query', 'id' => $query->getKey()], $case->getKey(), [
@@ -106,12 +121,63 @@ final class QueryService
                 'side' => $side,
                 'held' => $message->isHeld(),
                 'body_length' => mb_strlen($body),
+                'attachments' => $attached,
             ], $user);
 
             $this->announce($case, $query, $message);
 
             return $message;
-        });
+        }));
+    }
+
+    /**
+     * Kyle, 2026-12-16: stores each file as a document of $message (validated and
+     * scanned like any upload). Inside the message's transaction, so a refused
+     * file refuses the message too. Returns how many were attached.
+     *
+     * @param  list<UploadedFile>  $files
+     * @param  list<string>  $stored  storage keys written so far (removed if the transaction fails)
+     */
+    private function attach(ProcurementCase $case, User $user, QueryMessage $message, array $files, array &$stored): int
+    {
+        if (count($files) > self::ATTACHMENTS_MAX) {
+            throw ValidationException::withMessages(['attachments' => 'Attach up to '.self::ATTACHMENTS_MAX.' files to one message.']);
+        }
+
+        $uploads = app(DocumentUploadService::class);
+        foreach (array_values($files) as $i => $file) {
+            try {
+                $stored[] = $uploads->storeForQueryMessage($case, $user, $message, $file)->storage_key;
+            } catch (ValidationException $e) {
+                // The upload names its error `file`; say which attachment it was.
+                throw ValidationException::withMessages(['attachments.'.$i => collect($e->errors())->flatten()->first() ?? 'This file could not be attached.']);
+            }
+        }
+
+        return count($files);
+    }
+
+    /**
+     * Runs $work (a transaction that may store files) and, if it fails, removes
+     * the files it stored: the document rows went with the rollback.
+     *
+     * @template T
+     *
+     * @param  callable(list<string>&): T  $work
+     * @return T
+     */
+    private function withStoredFiles(callable $work): mixed
+    {
+        $stored = [];
+        try {
+            return $work($stored);
+        } catch (Throwable $e) {
+            foreach ($stored as $key) {
+                Storage::disk('documents')->delete($key);
+            }
+
+            throw $e;
+        }
     }
 
     /**

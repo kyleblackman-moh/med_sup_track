@@ -3,12 +3,15 @@
 namespace App\Queries;
 
 use App\Enums\QueryStatus;
+use App\Enums\ScanStatus;
 use App\Models\CaseQuery;
+use App\Models\Document;
 use App\Models\ProcurementCase;
 use App\Models\QueryMessage;
 use App\Models\User;
 use App\Workflow\StageWording;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Collection;
 
 /**
  * OVERNIGHT-2 (D2, D3): the query DTOs. Every label, status and button text is
@@ -49,9 +52,11 @@ final class QueryView
     public static function inbox(ProcurementCase $case, CaseQuery $query, User $user, string $step): array
     {
         $held = $step === QueryInbox::FORWARD ? QueryAccess::forwardable($user, $case, $query) : null;
+        $messages = QueryAccess::visibleMessages($user, $case, $query)->take(-3);
+        $files = self::attachments($case, $query, $messages, $user, 'cases.queries.attachment');
 
         return [
-            'messages' => QueryAccess::visibleMessages($user, $case, $query)->take(-3)->map(fn (QueryMessage $m) => [
+            'messages' => $messages->map(fn (QueryMessage $m) => [
                 'id' => (string) $m->getKey(),
                 'from_label' => QueryWording::office($m->author_role, $case),
                 'author' => $m->author?->name,
@@ -59,6 +64,7 @@ final class QueryView
                 'body' => $m->body,
                 'sent_on' => self::day($m->created_at),
                 'held' => $m->isHeld(),
+                'attachments' => $files[(string) $m->getKey()] ?? [],
             ])->values()->all(),
             // Kyle, 2026-12-11: also a further message on a query they take part in that waits on someone else.
             'answer' => $held === null && QueryAccess::canReply($user, $case, $query) ? [
@@ -77,6 +83,7 @@ final class QueryView
     private static function staffQuery(ProcurementCase $case, CaseQuery $query, User $user): array
     {
         $messages = QueryAccess::visibleMessages($user, $case, $query);
+        $files = self::attachments($case, $query, $messages, $user, 'cases.queries.attachment');
         $side = QueryAccess::side($user, $query);
         $from = QueryWording::office($query->raised_by_role, $case);
         $to = QueryWording::office($query->raised_to_role, $case);
@@ -102,12 +109,15 @@ final class QueryView
             'can_close' => QueryAccess::canClose($user, $case, $query),
             // WORKFLOW-2 (Step 4): the thread stated plainly. React only renders these.
             'thread' => self::thread($case, $query, $user),
-            'messages' => $messages->map(fn (QueryMessage $m) => self::staffMessage($case, $query, $m, $user))->all(),
+            'messages' => $messages->map(fn (QueryMessage $m) => self::staffMessage($case, $query, $m, $user, $files))->all(),
         ];
     }
 
-    /** @return array<string, mixed> */
-    private static function staffMessage(ProcurementCase $case, CaseQuery $query, QueryMessage $message, User $user): array
+    /**
+     * @param  array<string, list<array<string, mixed>>>  $files  attachments by message id
+     * @return array<string, mixed>
+     */
+    private static function staffMessage(ProcurementCase $case, CaseQuery $query, QueryMessage $message, User $user, array $files = []): array
     {
         $to = QueryWording::office($message->recipient_role, $case);
         $canForward = QueryAccess::canForward($user, $case, $query, $message);
@@ -126,6 +136,7 @@ final class QueryView
                 default => 'Sent to '.$to,
             },
             'external' => $message->isExternal(),
+            'attachments' => $files[(string) $message->getKey()] ?? [],
             // WORKFLOW-2 (Step 4): author's office, Internal or External, and a plain time.
             'author_office' => QueryWording::office($message->author_role, $case),
             'visibility_label' => $message->isExternal() ? 'External' : 'Internal',
@@ -191,6 +202,7 @@ final class QueryView
         return QueryAccess::visibleQueries($vendor, $case)
             ->map(function (CaseQuery $query) use ($case, $vendor) {
                 $messages = QueryAccess::visibleMessages($vendor, $case, $query);
+                $files = self::attachments($case, $query, $messages, $vendor, 'requests.queries.attachment');
 
                 return [
                     'id' => (string) $query->getKey(),
@@ -205,9 +217,58 @@ final class QueryView
                         'mine' => QueryAccess::isVendorRole($m->author_role),
                         'body' => $m->body,
                         'sent_on' => self::day($m->created_at),
+                        'attachments' => $files[(string) $m->getKey()] ?? [],
                     ])->all(),
                 ];
             })->values()->all();
+    }
+
+    /**
+     * Kyle, 2026-12-16: the files of $messages (already the ones $user may see), by
+     * message id. A file shows once scanned clean, with its link on $route; its
+     * uploader also sees it while it is checked or after it was refused, without
+     * a link. Withdrawn files never show.
+     *
+     * @param  Collection<int, QueryMessage>  $messages
+     * @return array<string, list<array{id: string, name: string, size_label: string, status_label: string|null, url: string|null}>>
+     */
+    private static function attachments(ProcurementCase $case, CaseQuery $query, Collection $messages, User $user, string $route): array
+    {
+        if ($messages->isEmpty()) {
+            return [];
+        }
+
+        return Document::withoutGlobalScopes()
+            ->where('case_id', $case->getKey())
+            ->whereIn('query_message_id', $messages->map(fn (QueryMessage $m) => (string) $m->getKey())->values()->all())
+            ->whereNull('withdrawn_at')
+            ->orderBy('uploaded_at')->orderBy('id')
+            ->get()
+            ->filter(fn (Document $d) => $d->scan_status === ScanStatus::CLEAN || (int) $d->uploaded_by === (int) $user->getKey())
+            ->groupBy(fn (Document $d) => (string) $d->query_message_id)
+            ->map(fn (Collection $docs) => $docs->map(fn (Document $d) => [
+                'id' => (string) $d->getKey(),
+                'name' => (string) $d->original_name,
+                'size_label' => self::size((int) $d->size_bytes),
+                'status_label' => match ($d->scan_status) {
+                    ScanStatus::CLEAN => null,
+                    ScanStatus::PENDING => 'Being checked',
+                    default => 'Not accepted',
+                },
+                'url' => $d->scan_status === ScanStatus::CLEAN
+                    ? route($route, [$case->getKey(), $query->getKey(), $d->getKey()])
+                    : null,
+            ])->values()->all())
+            ->all();
+    }
+
+    private static function size(int $bytes): string
+    {
+        return match (true) {
+            $bytes >= 1048576 => round($bytes / 1048576, 1).' MB',
+            $bytes >= 1024 => round($bytes / 1024).' KB',
+            default => $bytes.' B',
+        };
     }
 
     /**

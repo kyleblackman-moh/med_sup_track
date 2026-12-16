@@ -10,6 +10,7 @@ use App\Queries\QueryService;
 use App\Queries\QueryWording;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 
 /**
  * OVERNIGHT-2 (D2, D3): query actions. A query or message must belong to the
@@ -35,6 +36,7 @@ class CaseQueryController extends Controller
             'route' => ['required', 'integer'],
             'subject' => ['nullable', 'string', 'max:'.QueryService::SUBJECT_MAX],
             'body' => ['required', 'string', 'min:'.QueryService::BODY_MIN, 'max:'.QueryService::BODY_MAX],
+            ...self::attachmentRules(),
         ], self::messages() + [
             'route.required' => 'Choose who the query goes to.',
             'route.integer' => 'Choose who the query goes to from the list.',
@@ -43,7 +45,7 @@ class CaseQueryController extends Controller
 
         abort_if(QueryAccess::raisableRoutes($request->user(), $case)->isEmpty(), 403);
 
-        $service->raise($case, $request->user(), (int) $validated['route'], $validated['body'], $validated['subject'] ?? null);
+        $service->raise($case, $request->user(), (int) $validated['route'], $validated['body'], $validated['subject'] ?? null, self::files($request));
 
         return back()->with('success', 'Query raised.');
     }
@@ -54,9 +56,9 @@ class CaseQueryController extends Controller
     }
 
     /**
-     * D3: a vendor's text reply. Another organisation's case is 404 through the
+     * D3: a vendor's reply. Another organisation's case is 404 through the
      * binding; an internal, held or unknown query is 404; a closed case or a
-     * closed query is 403. Documents still go through the Documents tab.
+     * closed query is 403. Kyle, 2026-12-16: files may go with it (as with every reply).
      */
     public function vendorReply(Request $request, ProcurementCase $procurementCase, string $query, QueryService $service): RedirectResponse
     {
@@ -103,13 +105,14 @@ class CaseQueryController extends Controller
 
         $validated = $request->validate([
             'body' => ['required', 'string', 'min:'.QueryService::BODY_MIN, 'max:'.QueryService::BODY_MAX],
+            ...self::attachmentRules(),
         ], self::messages());
 
         // Kyle, 2026-11-27: a staff answer is that officer's part done, so back to To Do.
         // A follow-up message (and every vendor reply) stays on the page.
         $answering = ! $request->user()->isVendor() && QueryAccess::needsAnswer($request->user(), $case, $caseQuery);
 
-        $service->reply($case, $caseQuery, $request->user(), $validated['body']);
+        $service->reply($case, $caseQuery, $request->user(), $validated['body'], self::files($request));
 
         if ($answering) {
             return redirect()->route(self::doneRoute($request))->with('success', 'Answer sent on '.($case->reference_no ?? 'the case').'.');
@@ -133,10 +136,36 @@ class CaseQueryController extends Controller
         return $request->input('from') === 'queries' ? 'queries.index' : 'dashboard';
     }
 
+    /**
+     * Kyle, 2026-12-16: files with a message (the raise, and every reply on either
+     * side). Only the count and the size here; DocumentUploadService checks the
+     * type and content, and the scan follows, as for any upload.
+     *
+     * @return array<string, list<string>>
+     */
+    private static function attachmentRules(): array
+    {
+        return [
+            'attachments' => ['nullable', 'array', 'max:'.QueryService::ATTACHMENTS_MAX],
+            'attachments.*' => ['file', 'max:'.(int) config('documents.max_size_kb')],
+        ];
+    }
+
+    /** @return list<UploadedFile> */
+    private static function files(Request $request): array
+    {
+        $files = $request->file('attachments', []);
+
+        return array_values(array_filter(is_array($files) ? $files : [$files], fn ($f) => $f instanceof UploadedFile));
+    }
+
     /** @return array<string, string> */
     private static function messages(): array
     {
         return [
+            'attachments.max' => 'Attach up to '.QueryService::ATTACHMENTS_MAX.' files to one message.',
+            'attachments.*.file' => 'This attachment did not upload. Try again.',
+            'attachments.*.max' => 'Each attachment needs to be '.round((int) config('documents.max_size_kb') / 1024, 1).' MB or smaller.',
             'body.required' => 'Enter your message.',
             'body.min' => 'Enter your message.',
             'body.max' => 'The message can be at most '.QueryService::BODY_MAX.' characters.',

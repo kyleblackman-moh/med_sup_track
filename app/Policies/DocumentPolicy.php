@@ -18,12 +18,14 @@ use Illuminate\Support\Facades\Gate;
  * - Withdrawn documents are neither listed nor downloadable.
  * - PENDING, INFECTED and ERROR documents are listed only to their uploader.
  * - Only CLEAN documents can be downloaded.
+ * - Kyle, 2026-12-16: a file attached to a query message is never served here: its
+ *   visibility is its message's (QueryAttachmentController, QueryAccess::canSeeMessage).
  */
 class DocumentPolicy
 {
     public function view(User $user, Document $document): bool
     {
-        if ($document->isWithdrawn()) {
+        if ($document->isWithdrawn() || $document->isQueryAttachment()) {
             return false;
         }
 

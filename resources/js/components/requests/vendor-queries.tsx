@@ -1,8 +1,9 @@
 import InputError from '@/components/input-error';
+import { attachmentErrors, AttachmentPicker, QueryAttachmentList } from '@/components/queries/query-attachments';
 import { cn } from '@/lib/utils';
 import { type VendorQuery } from '@/types/requests';
 import { useForm } from '@inertiajs/react';
-import { MessageSquareText, Paperclip, Reply, Send } from 'lucide-react';
+import { MessageSquareText, Reply, Send } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 
 const BODY_MAX = 2000;
@@ -19,15 +20,17 @@ function initials(label: string): string {
 
 /**
  * The reply box, behind a Reply button until the vendor wants it. Kyle,
- * 2026-12-13: a compact box with a live count; the Documents reminder sits
- * on the left of the footer, Cancel and Send Reply on the right (Send turns
- * on once something is typed). On success the reply joins the thread above.
+ * 2026-12-13: a compact box with a live count; Cancel and Send Reply on the
+ * right of the footer (Send turns on once something is typed). On success the
+ * reply joins the thread above. Kyle, 2026-12-16: files can go with it (Attach
+ * Files on the left of the footer, in place of the "add it in Documents" note).
  */
 function ReplyForm({ caseId, queryId, open, onOpen }: { caseId: string; queryId: string; open: boolean; onOpen: (open: boolean) => void }) {
-    const form = useForm({ body: '' });
+    const form = useForm<{ body: string; attachments: File[] }>({ body: '', attachments: [] });
     const errors = form.errors as Record<string, string>;
     const id = `vendor-query-${queryId}-reply`;
     const error = errors.body ?? errors.reply;
+    const fileErrors = attachmentErrors(errors);
     const length = form.data.body.length;
 
     const submit = (e: FormEvent) => {
@@ -41,7 +44,7 @@ function ReplyForm({ caseId, queryId, open, onOpen }: { caseId: string; queryId:
         });
     };
 
-    if (!open && !error) {
+    if (!open && !error && fileErrors.length === 0) {
         return (
             <div className="flex justify-end">
                 <button type="button" className="btn btn-sm capitalize max-md:h-11" onClick={() => onOpen(true)}>
@@ -70,18 +73,21 @@ function ReplyForm({ caseId, queryId, open, onOpen }: { caseId: string; queryId:
                     value={form.data.body}
                     onChange={(e) => form.setData('body', e.target.value)}
                     aria-invalid={error ? true : undefined}
-                    aria-describedby={`${id}-count ${id}-hint ${id}-error`}
+                    aria-describedby={`${id}-count ${id}-error`}
                 />
                 <p id={`${id}-count`} className="text-base-content/70 text-helper text-right tabular-nums" aria-live="polite">
                     {count(length)} / {count(BODY_MAX)}
                 </p>
                 <InputError id={`${id}-error`} message={error} />
             </fieldset>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-                <p id={`${id}-hint`} className="text-base-content/70 text-helper flex items-center gap-1.5">
-                    <Paperclip className="size-3.5 shrink-0" aria-hidden="true" />
-                    Text only. To send a document, add it in Documents.
-                </p>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+                <AttachmentPicker
+                    id={`${id}-files`}
+                    files={form.data.attachments}
+                    onChange={(files) => form.setData('attachments', files)}
+                    errors={fileErrors}
+                    disabled={form.processing}
+                />
                 <div className="flex gap-2">
                     <button
                         type="button"
@@ -136,6 +142,7 @@ function Message({ message }: { message: VendorQuery['messages'][number] }) {
                     {message.sent_on && <span className="text-base-content/70 tabular-nums">{message.sent_on}</span>}
                 </p>
                 <p className="mt-1 text-sm whitespace-pre-line">{message.body}</p>
+                <QueryAttachmentList attachments={message.attachments} />
             </div>
         </li>
     );

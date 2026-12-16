@@ -413,6 +413,16 @@ export interface NextStepView {
     queries: { id: string; title: string; status_label: string; waiting_on: string | null; action: string | null }[];
 }
 
+/** Kyle, 2026-12-16: a file sent with a query message (QueryView::attachments). */
+export interface QueryAttachment {
+    id: string;
+    name: string;
+    size_label: string;
+    /** Null once checked; otherwise shown to its uploader only, with no link. */
+    status_label: string | null;
+    url: string | null;
+}
+
 /** OVERNIGHT-2 (D2): one query message as staff see it (all text from the server). */
 export interface StaffQueryMessage {
     id: string;
@@ -424,6 +434,7 @@ export interface StaffQueryMessage {
     held: boolean;
     state: string;
     external: boolean;
+    attachments: QueryAttachment[];
     /** WORKFLOW-2 (Step 4): the author's office, Internal or External, and a plain time. */
     author_office: string;
     visibility_label: 'Internal' | 'External';

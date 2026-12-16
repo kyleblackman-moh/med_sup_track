@@ -1,5 +1,6 @@
 import { actionTextareaClass } from '@/components/cases/action-panel';
 import InputError from '@/components/input-error';
+import { attachmentErrors, AttachmentPicker, QueryAttachmentList } from '@/components/queries/query-attachments';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { StatusPill } from '@/components/ui/status-pill';
@@ -78,10 +79,11 @@ export function RaiseQueryDialog({
     onOpenChange: (open: boolean) => void;
     onSent: (routeLabel: string) => void;
 }) {
-    const form = useForm<{ route: string; subject: string; body: string }>({
+    const form = useForm<{ route: string; subject: string; body: string; attachments: File[] }>({
         route: routes.length > 0 ? String(routes[0].id) : '',
         subject: '',
         body: '',
+        attachments: [],
     });
     const errors = form.errors as Record<string, string>;
 
@@ -99,7 +101,7 @@ export function RaiseQueryDialog({
         form.post(route('cases.queries.store', caseId), {
             preserveScroll: true,
             onSuccess: () => {
-                form.reset('subject', 'body');
+                form.reset('subject', 'body', 'attachments');
                 onOpenChange(false);
                 onSent(label);
             },
@@ -158,6 +160,14 @@ export function RaiseQueryDialog({
                         <InputError id="query-subject-error" message={errors.subject} />
                     </fieldset>
                     <MessageField id="query-body" value={form.data.body} onChange={(v) => form.setData('body', v)} error={errors.body} />
+                    {/* Kyle, 2026-12-16: files with the query. */}
+                    <AttachmentPicker
+                        id="query-files"
+                        files={form.data.attachments}
+                        onChange={(files) => form.setData('attachments', files)}
+                        errors={attachmentErrors(errors)}
+                        disabled={form.processing}
+                    />
                     <DialogFooter>
                         <Button
                             type="button"
@@ -244,7 +254,7 @@ const COLUMNS = 6;
  * by itself.
  */
 function QueryRow({ caseId, query }: { caseId: string; query: StaffQuery }) {
-    const reply = useForm({ body: '' });
+    const reply = useForm<{ body: string; attachments: File[] }>({ body: '', attachments: [] });
     const close = useForm({});
     const [confirmClose, setConfirmClose] = useState(false);
     // Kyle, 2026-11-27: only what waits on this user (the server's rule), not every query they could add to.
@@ -256,7 +266,8 @@ function QueryRow({ caseId, query }: { caseId: string; query: StaffQuery }) {
     const detailId = `query-${query.id}-detail`;
     const forwards = query.messages.filter((m) => m.forward);
     const replyError = reply.errors.body ?? (reply.errors as Record<string, string>).reply;
-    const showReply = query.can_reply && (replying || Boolean(replyError));
+    const replyFileErrors = attachmentErrors(reply.errors as Record<string, string>);
+    const showReply = query.can_reply && (replying || Boolean(replyError) || replyFileErrors.length > 0);
     const hasActions = query.can_close || query.can_reply || forwards.length > 0;
     const expanded = open || Boolean(replyError);
 
@@ -336,19 +347,30 @@ function QueryRow({ caseId, query }: { caseId: string; query: StaffQuery }) {
                                             {m.sent_on && <span className="text-base-content/70 tabular-nums"> · {m.sent_on}</span>}
                                         </p>
                                         <p className="text-sm whitespace-pre-line">{m.body}</p>
+                                        <QueryAttachmentList attachments={m.attachments} />
                                         <p className="text-base-content/70 text-xs">{m.state}</p>
                                     </li>
                                 ))}
                             </ol>
 
                             {showReply && (
-                                <MessageField
-                                    id={replyId}
-                                    autoFocus
-                                    value={reply.data.body}
-                                    onChange={(v) => reply.setData('body', v)}
-                                    error={replyError}
-                                />
+                                <>
+                                    <MessageField
+                                        id={replyId}
+                                        autoFocus
+                                        value={reply.data.body}
+                                        onChange={(v) => reply.setData('body', v)}
+                                        error={replyError}
+                                    />
+                                    {/* Kyle, 2026-12-16: files with every reply. */}
+                                    <AttachmentPicker
+                                        id={`${replyId}-files`}
+                                        files={reply.data.attachments}
+                                        onChange={(files) => reply.setData('attachments', files)}
+                                        errors={replyFileErrors}
+                                        disabled={reply.processing}
+                                    />
+                                </>
                             )}
 
                             {hasActions && (
