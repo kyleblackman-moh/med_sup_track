@@ -30,7 +30,7 @@ final readonly class ProcurementTypeProfile
     /**
      * Kyle, 2026-12-14: the types that are two ticked reasons together (combined type => its reasons).
      * The form shows the reasons as checkboxes and picks the combined type when both are ticked.
-     * Kyle, 2026-12-16: Not Awarded is chosen beside the ticks, so it combines with either or both.
+     * The three with Not Awarded are no longer offered (MIXED_AD_HOC); applications sent with them keep their type.
      */
     public const COMBINED = [
         self::AD_HOC_EMERGENCY_TENDER_UNABLE => [self::AD_HOC_EMERGENCY, self::AD_HOC_TENDER_UNABLE],
@@ -40,9 +40,9 @@ final readonly class ProcurementTypeProfile
     ];
 
     /**
-     * Kyle, 2026-12-16: how the form offers an Ad Hoc choice. Line 1 is checkboxes (Emergency, Tender Unable to
-     * Supply); line 2 is one set of radios: Not Awarded, then the variation kinds (Price, Other). AD_HOC_VARIATION
-     * is never shown itself: it is the type saved when a variation kind is chosen with nothing ticked.
+     * Kyle, 2026-12-16: how the form offers an Ad Hoc choice: the checkboxes (Emergency, Tender Unable to Supply,
+     * or both), OR one radio: Not Awarded, Price Variation or Other Variation. Never a tick with a radio.
+     * AD_HOC_VARIATION is never shown itself: it is the type saved when a variation kind is chosen.
      */
     public const PICKS = [
         self::AD_HOC_EMERGENCY => 'check',
@@ -50,6 +50,28 @@ final readonly class ProcurementTypeProfile
         self::AD_HOC_NOT_AWARDED => 'radio',
         self::AD_HOC_VARIATION => 'variation',
     ];
+
+    /**
+     * Kyle, 2026-12-16 (later that day): a ticked reason with Not Awarded is no longer a choice. The types stay for
+     * the applications that have them; a draft cannot change to one, and one that has it must choose again.
+     */
+    public const MIXED_AD_HOC = [
+        self::AD_HOC_EMERGENCY_NOT_AWARDED, self::AD_HOC_UNABLE_NOT_AWARDED, self::AD_HOC_EMERGENCY_UNABLE_NOT_AWARDED,
+    ];
+
+    /** @return list<string> the types a request can be given today: REQUEST_TYPES without MIXED_AD_HOC */
+    public static function offered(): array
+    {
+        return array_values(array_diff(self::REQUEST_TYPES, self::MIXED_AD_HOC));
+    }
+
+    /** Whether a form code is a ticked reason together with Not Awarded or a variation: no longer a choice. */
+    public static function mixesAdHocChoices(string $formCode): bool
+    {
+        return in_array($formCode, self::MIXED_AD_HOC, true)
+            || in_array(array_search($formCode, self::AD_HOC_PRICE_FORMS, true) ?: array_search($formCode, self::AD_HOC_OTHER_FORMS, true),
+                [self::AD_HOC_EMERGENCY, self::AD_HOC_TENDER_UNABLE, self::AD_HOC_EMERGENCY_TENDER_UNABLE], true);
+    }
 
     /** Kyle, 2026-12-14: the types that read as an emergency (the red badge, the Emergency tag). */
     public const EMERGENCY_TYPES = [

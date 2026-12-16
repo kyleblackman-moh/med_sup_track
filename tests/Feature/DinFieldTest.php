@@ -88,7 +88,7 @@ it('never requires the DIN to submit, for any type', function (string $code) {
     app(SubmitCase::class)->handle($fresh, $vendor);
     expect(dinOf($case))->toBeNull()
         ->and(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id)->reference_no)->not->toBeNull();
-})->with(ProcurementTypeProfile::REQUEST_TYPES);
+})->with(ProcurementTypeProfile::offered());
 
 it('shows a dash in the summary when there is no DIN, and finds a draft by its DIN', function () {
     [$case, $vendor] = newDraft();

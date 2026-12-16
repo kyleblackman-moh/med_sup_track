@@ -302,6 +302,9 @@ final class RequestSections
 
     public const REQUEST_TYPE_NEEDED = 'Choose a request type';
 
+    /** Kyle, 2026-12-16: a draft saved while the Ad Hoc ticks could go with Not Awarded or a variation. */
+    public const AD_HOC_ONE_CHOICE = 'Choose Emergency and/or Tender Unable to Supply, or Not Awarded, or Price Variation, or Other Variation.';
+
     /** V2-5: the previous-request question (every type) must be answered to submit. */
     public const PREVIOUS_REQUEST_NEEDED = 'Answer whether a request was previously made in this tender cycle.';
 
@@ -386,6 +389,9 @@ final class RequestSections
     public const TYPE_NOT_FOR_KIND = 'Variation Type must be a :kind change.';
 
     public const EXISTING_NOT_AWARD = 'Existing Detail must match the award (:value).';
+
+    /** Kyle, 2026-12-16: the manufacturer, brand and countries are never typed here; they come from the award. */
+    public const EXISTING_FROM_AWARD = 'Existing Detail comes from Awarded Supplier. Enter the supplier\'s :column there.';
 
     /** Kyle, 2026-12-01: an earlier approved change of the same kind sets what is true now. */
     public const EXISTING_NOT_APPROVED = 'Existing Detail must match the latest approved change (:value).';
@@ -924,6 +930,10 @@ final class RequestSections
             $requires = ['contract_reference' => false, 'awarded_supplier' => false, 'stock' => false, 'quotations' => false];
         }
 
+        if (ProcurementTypeProfile::mixesAdHocChoices($code)) {
+            $add('request_type', self::AD_HOC_ONE_CHOICE);
+        }
+
         $this->requestType($r, $previousRequest, $add);
         if (in_array($code, self::VARIATION_KIND_REQUIRED, true) && $r->variation_kind === null) {
             $add('requisition.variation_kind', self::VARIATION_KIND_NEEDED);
@@ -954,7 +964,7 @@ final class RequestSections
             // Kyle, 2026-12-01: an approved change counts only while Subsequently Approved by MoH shows.
             $approved = self::isVisible($code, 'variation_details', $previousRequest) ? $rows['variation_rows'] : collect();
             self::variations('requested_variations', $requested, $add,
-                self::isVisible($code, 'awarded_supplier', $previousRequest) ? $rows['tender_awards'] : collect(), $approved);
+                self::isVisible($code, 'awarded_supplier', $previousRequest) ? $rows['tender_awards'] : null, $approved);
             // Kyle, 2026-11-30: a Change of Price row is a price change; a Change of Manufacturer row is not.
             $priceForm = $code === ProcurementTypeProfile::TENDER_VARIATION_PRICE;
             foreach ($requested as $i => $v) {
@@ -1224,6 +1234,10 @@ final class RequestSections
             if ($current !== null && ! self::blank($v->existing_detail) && ! self::sameDetail((string) $v->existing_detail, $current)) {
                 $message = $latest !== null ? self::EXISTING_NOT_APPROVED : self::EXISTING_NOT_AWARD;
                 $add("{$section}.{$i}.existing_detail", $label.strtr($message, [':value' => $current]));
+            }
+            $column = self::AWARD_COLUMN_FOR_TYPE[(string) $v->variation_type] ?? null;
+            if ($awards !== null && $current === null && $column !== null && $column !== 'unit_cost' && ! self::blank($v->existing_detail)) {
+                $add("{$section}.{$i}.existing_detail", $label.strtr(self::EXISTING_FROM_AWARD, [':column' => RequisitionMessages::columnLabel('tender_awards', $column)]));
             }
             if ($v->variation_type === VariationChange::OTHER->value && self::blank($v->variation_type_other)) {
                 $add("{$section}.{$i}.variation_type_other", $label.RequisitionMessages::columnLabel($section, 'variation_type_other').' is required.');

@@ -15,10 +15,10 @@ import { type ReactNode, useState } from 'react';
 // order and their group come from the server (type_options); no type code is
 // known or checked here.
 // Kyle, 2026-12-16: under a group card the choices are two lines, as the server's `pick` says. Line 1 is
-// checkboxes (Emergency, Tender Unable to Supply): either, both or neither. Line 2 is one set of radios: Not
-// Awarded, then the variation kinds (Price Variation, Other Variation). The lines work together, and at least
-// one choice is needed. The server sends a type for every combination, with the reasons it `combines`; the
-// variation kind is saved beside the type. Every change goes through the page's changeType, an Inertia request
+// checkboxes (Emergency, Tender Unable to Supply): either or both. Line 2 is one set of radios: Not Awarded,
+// then the variation kinds (Price Variation, Other Variation). It is one line OR the other: a tick clears the
+// radio and a radio clears the ticks. The server sends a type for both ticks, with the reasons it `combines`;
+// the variation kind is saved beside the type. Every change goes through the page's changeType, an Inertia request
 // in the background (no page reload).
 
 interface TypeCardsProps {
@@ -123,10 +123,14 @@ export function TypeCards({ value, options, onChange, disabled, error, showHidde
     const radios = selected?.members.filter((option) => option.pick !== 'check') ?? [];
     const variationType = options.find((option) => option.pick === 'variation' && option.group === selected?.label)?.code;
     const reasons = openGroup !== null || current === undefined ? [] : current.combines.length > 0 ? current.combines : [current.code];
-    const ticked = checks.map((option) => option.code).filter((code) => reasons.includes(code));
+    const savedTicks = checks.map((option) => option.code).filter((code) => reasons.includes(code));
     const reasonRadio = radios.find((option) => reasons.includes(option.code))?.code;
     // Not Awarded and a variation kind are one choice: a kind left on a Not Awarded draft does not count.
-    const second = reasonRadio ?? (openGroup === null && current?.group === selected?.label ? variation.value : '');
+    const savedSecond = reasonRadio ?? (openGroup === null && current?.group === selected?.label ? variation.value : '');
+    // A draft saved while a tick could go with the second line: nothing shows as chosen until one is chosen again.
+    const mixed = savedTicks.length > 0 && savedSecond !== '';
+    const ticked = mixed ? [] : savedTicks;
+    const second = mixed ? '' : savedSecond;
 
     // A draft whose type is not one of the options has not chosen one yet.
     const unselected = current === undefined;
@@ -158,21 +162,20 @@ export function TypeCards({ value, options, onChange, disabled, error, showHidde
         onChange(choice.key);
     };
 
-    // Kyle, 2026-12-16: both lines together give the type; a variation kind is saved beside it. With nothing
-    // chosen the group stays open and the type is cleared, as a group card chosen before a reason.
-    const choose = (ticks: string[], line2: string) => {
-        const isReason = radios.some((option) => option.code === line2);
-        const wanted = isReason ? [...ticks, line2] : ticks;
-        const code = (wanted.length > 0 ? typeFor(options, wanted) : line2 !== '' ? variationType : undefined) ?? '';
-        setOpenGroup(code === '' ? selectedKey : null);
-        onChange(code, isReason || code === '' ? '' : line2);
+    // Kyle, 2026-12-16: the ticks alone give the type, and no variation kind. With nothing ticked the group
+    // stays open and the type is cleared, as a group card chosen before a reason.
+    const toggle = (code: string, checked: boolean) => {
+        const ticks = checks.map((option) => option.code).filter((c) => (c === code ? checked : ticked.includes(c)));
+        const type = (ticks.length > 0 ? typeFor(options, ticks) : undefined) ?? '';
+        setOpenGroup(type === '' ? selectedKey : null);
+        onChange(type, '');
     };
 
-    const toggle = (code: string, checked: boolean) =>
-        choose(
-            checks.map((option) => option.code).filter((c) => (c === code ? checked : ticked.includes(c))),
-            second,
-        );
+    // Not Awarded is its own type; a variation kind is saved beside the variation type. Either clears the ticks.
+    const chooseRadio = (type: string, kind: string) => {
+        setOpenGroup(null);
+        onChange(type, kind);
+    };
 
     // The follow-up belongs to the saved type: hidden while a group card waits for its type.
     const showFollowUp = followUp && openGroup === null && selected;
@@ -210,8 +213,14 @@ export function TypeCards({ value, options, onChange, disabled, error, showHidde
                 <fieldset className="fieldset border-primary/30 min-w-0 gap-3 border-l-2 py-0 pl-4">
                     <legend className="fieldset-legend pt-0 text-sm capitalize">{selected.label} Reason</legend>
                     <p id={`${ID}-combine`} className="text-base-content/70 text-sm">
-                        Tick all that apply, then choose one from the second line if it applies. At least one choice is needed.
+                        Tick one or both reasons, or choose one of the options under them instead.
                     </p>
+                    {mixed && (
+                        <p role="status" className="alert alert-warning alert-soft text-sm">
+                            <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
+                            <span>This draft has two choices that no longer go together. Choose again.</span>
+                        </p>
+                    )}
                     {checks.length > 0 && (
                         <RadioStack className="grid grid-cols-1 sm:grid-cols-2">
                             {checks.map((option) => (
@@ -228,6 +237,7 @@ export function TypeCards({ value, options, onChange, disabled, error, showHidde
                             ))}
                         </RadioStack>
                     )}
+                    {checks.length > 0 && <div className="divider my-0 text-sm">Or</div>}
                     <fieldset id={variation.id} className="grid min-w-0 gap-2 outline-none" aria-describedby={variation.describedBy} tabIndex={-1}>
                         <legend className="sr-only">Not Awarded or Variation</legend>
                         <RadioStack className="grid grid-cols-1 sm:grid-cols-3">
@@ -238,7 +248,7 @@ export function TypeCards({ value, options, onChange, disabled, error, showHidde
                                     name={ID}
                                     value={option.code}
                                     checked={second === option.code}
-                                    onChange={(code) => choose(ticked, code)}
+                                    onChange={(code) => chooseRadio(code, '')}
                                     label={<span className="capitalize">{memberLabel(option)}</span>}
                                 />
                             ))}
@@ -249,21 +259,12 @@ export function TypeCards({ value, options, onChange, disabled, error, showHidde
                                     name={ID}
                                     value={option.value}
                                     checked={second === option.value}
-                                    onChange={(kind) => choose(ticked, kind)}
+                                    onChange={(kind) => chooseRadio(variationType ?? '', kind)}
                                     label={<span className="capitalize">{option.label}</span>}
                                 />
                             ))}
                         </RadioStack>
                         {variation.error}
-                        {second !== '' && (
-                            <button
-                                type="button"
-                                className="btn btn-ghost btn-sm justify-self-start capitalize max-md:h-11"
-                                onClick={() => choose(ticked, '')}
-                            >
-                                Clear Choice
-                            </button>
-                        )}
                     </fieldset>
                 </fieldset>
             )}

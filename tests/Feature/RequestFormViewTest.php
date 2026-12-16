@@ -431,7 +431,7 @@ it('sends each type its sections exactly as the form shows them once that type i
     expect(array_slice(array_keys($layouts), 0, 2 + count(ProcurementTypeProfile::REQUEST_TYPES)))->toBe(['', ProcurementTypeProfile::NOT_SELECTED, ...ProcurementTypeProfile::REQUEST_TYPES])
         ->and($layouts[''])->toBe($layouts[ProcurementTypeProfile::NOT_SELECTED]);
 
-    foreach (ProcurementTypeProfile::REQUEST_TYPES as $to) {
+    foreach (ProcurementTypeProfile::offered() as $to) {
         $this->actingAs($vendor)->put(route('requests.type', $case->id), ['procurement_type' => $to])->assertSessionHasNoErrors();
         $form = formProp($this, $case->fresh(), $vendor);
         $shown = collect($form['sections'])->where('visible', true)->values();

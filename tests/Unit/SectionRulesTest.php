@@ -276,7 +276,11 @@ it('requires the existing detail and checks it against the award', function () {
         ->and($errors([])->keys())->toContain('requested_variations.0.existing_detail')
         ->and($errors(['existing_detail' => 'Pfizer'])['requested_variations.0.existing_detail'])
         ->toBe('Requested Variation Row 1: Existing Detail must match the award (Allergan Inc.).')
-        ->and($errors(['existing_detail' => 'allergan inc.'])->keys())->not->toContain('requested_variations.0.existing_detail');
+        ->and($errors(['existing_detail' => 'allergan inc.'])->keys())->not->toContain('requested_variations.0.existing_detail')
+        // Kyle, 2026-12-16: blank on the award: filled in there, never typed here; Other is typed.
+        ->and($errors(['variation_type' => 'BRAND', 'existing_detail' => 'Typed'])['requested_variations.0.existing_detail'])
+        ->toBe("Requested Variation Row 1: Existing Detail comes from Awarded Supplier. Enter the supplier's Brand there.")
+        ->and($errors(['variation_type' => 'OTHER', 'variation_type_other' => 'Pack size', 'existing_detail' => 'Box of 10'])->keys())->not->toContain('requested_variations.0.existing_detail');
 });
 
 it('starts a price change from the awarded unit cost and keeps types to their kind', function () {

@@ -6,8 +6,8 @@ use App\Models\CaseRequisition;
 use App\Submissions\ProcurementTypeProfile as Types;
 use App\Submissions\RequestSections;
 
-// Kyle, 2026-12-16: under Ad Hoc, Emergency and Tender Unable to Supply are ticked, and one of Not Awarded,
-// Price Variation or Other Variation may be chosen beside them. No DB.
+// Kyle, 2026-12-16: under Ad Hoc, Emergency and/or Tender Unable to Supply are ticked, OR one of Not Awarded,
+// Price Variation or Other Variation is chosen. Drafts and applications that mixed the two stay readable. No DB.
 
 it('has one type for every combination of the ticks and Not Awarded', function () {
     expect(array_values(Types::COMBINED))->toBe([
@@ -58,7 +58,8 @@ it('leaves out Awarded Supplier and the orders for Not Awarded and for an Ad Hoc
     expect(in_array('tender_awards', $errors, true))->toBe($shown && str_contains($type, 'UNABLE'))
         ->and(in_array('requisition.tender_reference', $errors, true))->toBe(str_contains($type, 'UNABLE'))
         ->and($errors)->not->toContain('requisition.variation_kind')
-        ->and($errors)->not->toContain('request_type');
+        // A tick with Not Awarded or a variation is no longer a choice: the draft must choose again.
+        ->and(in_array('request_type', $errors, true))->toBe(in_array($type, Types::MIXED_AD_HOC, true) || ($kind !== null && $type !== Types::AD_HOC_VARIATION));
 })->with([
     [Types::AD_HOC_EMERGENCY, null, true],
     [Types::AD_HOC_TENDER_UNABLE, null, true],

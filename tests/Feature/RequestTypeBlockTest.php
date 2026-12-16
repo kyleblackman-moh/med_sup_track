@@ -102,7 +102,7 @@ it('completes section 1 only when a type is chosen, the cycle is valid and the q
     expect(collect($form['sections'])->firstWhere('key', 'request_type'))->toMatchArray([
         'number' => 1, 'visible' => true, 'state' => 'complete', 'label' => 'Request Type',
     ]);
-})->with(ProcurementTypeProfile::REQUEST_TYPES);
+})->with(ProcurementTypeProfile::offered());
 
 it('refuses a tender cycle start in the future, but not an end (Port of Spain)', function () {
     [$case, $vendor] = newDraft('AD_HOC_EMERGENCY');

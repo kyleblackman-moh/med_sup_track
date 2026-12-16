@@ -207,7 +207,7 @@ it('reports the complete request of each type as ready', function (string $code)
 
     expect($report->errors)->toBe([])
         ->and($report->isReady())->toBeTrue();
-})->with(ProcurementTypeProfile::REQUEST_TYPES);
+})->with(ProcurementTypeProfile::offered());
 
 /*
  * Each requirement: [rule in V2_REQUIRES (null = every type), how the draft is
@@ -253,7 +253,7 @@ it('fails each required item in its own section, and passes it where the type do
     } else {
         expect($report->errors)->toBe([]);
     }
-})->with(ProcurementTypeProfile::REQUEST_TYPES)->with('requirements');
+})->with(ProcurementTypeProfile::offered())->with('requirements');
 
 it('needs every saved row complete, whatever the type', function (string $code, Closure $mutate, array $keys, ?Closure $orders = null) {
     [$case, $vendor] = v2Draft($code, $mutate);
@@ -277,7 +277,7 @@ it('needs every saved row complete, whatever the type', function (string $code, 
     }
 
     expect(v2Keys(v2Report($case)))->toBe($keys);
-})->with(ProcurementTypeProfile::REQUEST_TYPES)->with([
+})->with(ProcurementTypeProfile::offered())->with([
     'a partly filled award row' => [fn ($p) => [...$p, 'tender_awards' => [...$p['tender_awards'], ['brand' => 'Generic Brand']]],
         ['tender_awards.2.supplier_name', 'tender_awards.2.quantity_awarded', 'tender_awards.2.unit_cost']],
     'an order without supplier, PO number or quantity' => [fn ($p) => $p, ['purchase_orders.0.award_id', 'purchase_orders.0.po_number', 'purchase_orders.0.quantity_ordered', 'purchase_orders.0.delivery_state'],
@@ -310,7 +310,7 @@ it('accepts the optional parts left out', function (string $code, Closure $mutat
     [$case] = v2Draft($code, $mutate);
 
     expect(v2Report($case)->errors)->toBe([]);
-})->with(ProcurementTypeProfile::REQUEST_TYPES)->with([
+})->with(ProcurementTypeProfile::offered())->with([
     'strength, dosage form, clinical note, location, quantity on order, price comparison' => [fn ($p) => withRequisition($p, [
         'strength' => null, 'dosage_form' => null, 'clinical_note' => null, 'stock_location' => null, 'quantity_on_order' => null,
         'tender_price' => null, 'previous_price' => null, 'quoted_price_acceptable' => null, 'price_note' => null, 'rfq_audience' => null,
@@ -329,13 +329,13 @@ it('accepts a draft with no orders', function (string $code) {
     saveDraft($case, $vendor, ['purchase_orders' => []]);
 
     expect(v2Report($case)->errors)->toBe([]);
-})->with(ProcurementTypeProfile::REQUEST_TYPES);
+})->with(ProcurementTypeProfile::offered());
 
 it('fails a tender cycle that ends before it starts', function (string $code) {
     [$case] = v2Draft($code, fn ($p) => withRequisition($p, ['tender_cycle_start' => '2025-01-01', 'tender_cycle_end' => '2024-12-31']));
 
     expect(v2Report($case)->errors)->toBe([['key' => 'requisition.tender_cycle_end', 'message' => RequestSections::CYCLE_END_BEFORE_START]]);
-})->with(ProcurementTypeProfile::REQUEST_TYPES);
+})->with(ProcurementTypeProfile::offered());
 
 it('keeps the DIN as text with its leading zeros', function () {
     [$case, $vendor] = newDraft();
@@ -543,7 +543,7 @@ it('reports each section state per type, empty and filled', function (string $co
     $keys = array_keys(SECTION_STATES_WHEN_EMPTY[$code]);
 
     expect($states)->toBe($filled ? array_fill_keys($keys, 'complete') : SECTION_STATES_WHEN_EMPTY[$code]);
-})->with(ProcurementTypeProfile::REQUEST_TYPES)->with(['empty' => false, 'filled' => true]);
+})->with(ProcurementTypeProfile::offered())->with(['empty' => false, 'filled' => true]);
 
 it('keeps an optional section optional until it holds data, then complete', function () {
     // Emergency: the awarded supplier is optional. Empty: optional; one complete row: complete.

@@ -118,7 +118,7 @@ it('changes an unselected draft to each of the five types, audited with codes on
     expect($changed->procurementType->code)->toBe($code)
         ->and($changed->title)->toBe(procurementTypeByCode($code)->name)
         ->and(json_decode($audit->metadata, true))->toBe(['from' => 'NOT_SELECTED', 'to' => $code]);
-})->with(ProcurementTypeProfile::REQUEST_TYPES);
+})->with(ProcurementTypeProfile::offered());
 
 it('never changes a draft to NOT_SELECTED', function (?string $from) {
     [$case, $vendor] = $from === null ? unselectedDraft() : newDraft($from);

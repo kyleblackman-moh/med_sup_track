@@ -52,7 +52,8 @@ final class ChangeRequestType
         // The permission that allows editing a draft (RequestController::edit/update).
         $gate->authorize('act', [$case, Permission::CaseSubmit->value]);
 
-        $type = in_array($code, ProcurementTypeProfile::REQUEST_TYPES, true)
+        // Kyle, 2026-12-16: a ticked reason with Not Awarded is no longer offered.
+        $type = in_array($code, ProcurementTypeProfile::offered(), true)
             ? ProcurementType::where('code', $code)->where('is_active', true)->first()
             : null;
 

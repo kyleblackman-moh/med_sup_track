@@ -125,8 +125,8 @@ class DevSampleCase extends Command
         config(['workflow.cmo_only' => false]);
 
         $this->typeCode = (string) $this->option('type');
-        if (! in_array($this->typeCode, ProcurementTypeProfile::REQUEST_TYPES, true)) {
-            $this->error("Unknown type \"{$this->typeCode}\". Use one of: ".implode(', ', ProcurementTypeProfile::REQUEST_TYPES).'.');
+        if (! in_array($this->typeCode, ProcurementTypeProfile::offered(), true)) {
+            $this->error("Unknown type \"{$this->typeCode}\". Use one of: ".implode(', ', ProcurementTypeProfile::offered()).'.');
 
             return self::FAILURE;
         }

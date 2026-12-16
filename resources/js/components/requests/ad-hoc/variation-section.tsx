@@ -40,6 +40,14 @@ const AWARD_COLUMN: Record<string, string> = {
     PRICE_DECREASE: 'unit_cost',
 };
 
+/** What the award columns are called there (Awarded Supplier). */
+const AWARD_LABEL: Record<string, string> = {
+    manufacturer: 'Manufacturer',
+    country_of_origin: 'Country of Origin',
+    country_of_manufacture: 'Country of Manufacture',
+    brand: 'Brand',
+};
+
 /** "80" or "80.0000" → "$80.00", as the server's Display::money. */
 function priceText(value: string): string | null {
     const amount = Number(value.replace(/[$,\s]/g, ''));
@@ -140,21 +148,36 @@ export function VariationTable({ api, rowsKey, sectionKey, caption, rowWord, fro
         return approvedDetail(type, supplier, approved) ?? awardDetail(type, supplier, awards);
     };
 
+    // Kyle, 2026-12-11: the awarded suppliers entered above, once each, for the Supplier Name list.
+    const suppliers = awards
+        .map((award) => text(award.values.supplier_name).trim())
+        .filter((name, i, all) => name !== '' && all.findIndex((other) => sameSupplier(other, name)) === i);
+
+    // Kyle, 2026-12-16: the manufacturer, brand and countries are only ever pulled from above, never typed; Other is
+    // typed. What is still missing for a row to have its detail, or null when it has it or may be typed.
+    const pulledOnly = fromAward && api.awardsShown && priceTypes !== true;
+    const missing = (row: (typeof rows)[number]): string | null => {
+        const type = text(row.values.variation_type);
+        if (!pulledOnly || type === 'OTHER' || derived(row) !== null) return null;
+        if (type === '') return 'Choose the variation type first.';
+        const supplier = text(row.values.supplier_name).trim();
+        if (supplier === '' && suppliers.length > 1) return 'Choose the supplier first.';
+
+        return suppliers.length === 0
+            ? 'Add an awarded supplier first.'
+            : `Enter the ${AWARD_LABEL[AWARD_COLUMN[type]] ?? 'detail'} in Awarded Supplier.`;
+    };
+
     // Kyle, 2026-12-01: Existing Detail follows the latest approved change, else the award.
     useEffect(() => {
         for (const row of rows) {
-            const value = derived(row);
+            const value = derived(row) ?? (missing(row) !== null && text(row.values.variation_type) !== '' ? '' : null);
             if (value !== null && value !== text(row.values.existing_detail)) {
                 api.setCell(rowsKey, row.key, 'existing_detail', value);
             }
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [fromAward, rows, awards, approved]);
-
-    // Kyle, 2026-12-11: the awarded suppliers entered above, once each, for the Supplier Name list.
-    const suppliers = awards
-        .map((award) => text(award.values.supplier_name).trim())
-        .filter((name, i, all) => name !== '' && all.findIndex((other) => sameSupplier(other, name)) === i);
 
     const optional = (name: string) => api.optional(sectionKey, `${rowsKey}.${name}`);
     const cap = api.config.row_caps[rowsKey];
@@ -239,6 +262,7 @@ export function VariationTable({ api, rowsKey, sectionKey, caption, rowWord, fro
                     const otherId = fieldId.cell(rowsKey, row.key, 'variation_type_other');
                     const type = text(row.values.variation_type);
                     const isOther = type === 'OTHER';
+                    const typeText = typeOptions.find((option) => option.value === type)?.label ?? '';
                     const typeError = errorOf('variation_type');
                     const otherError = errorOf('variation_type_other');
 
@@ -319,10 +343,13 @@ export function VariationTable({ api, rowsKey, sectionKey, caption, rowWord, fro
                                         ))}
                                     </select>
                                 )}
+                                {/* Kyle, 2026-12-16: the two countries read the same when the list cuts them off, so the choice is written out. */}
+                                {typeText.length > 22 && <FieldHint>{typeText}</FieldHint>}
                             </EntryCell>
                             {(() => {
                                 const fixed = derived(row);
-                                if (fixed === null) {
+                                const needs = missing(row);
+                                if (fixed === null && needs === null) {
                                     return <EntryTextArea {...cell('existing_detail')} rows={2} />;
                                 }
                                 const id = fieldId.cell(rowsKey, row.key, 'existing_detail');
@@ -334,12 +361,17 @@ export function VariationTable({ api, rowsKey, sectionKey, caption, rowWord, fro
                                             id={id}
                                             type="text"
                                             readOnly
-                                            value={fixed}
-                                            title="From the award table"
+                                            value={fixed ?? ''}
+                                            title={needs ?? 'From the award table'}
                                             className={cn(inputClass(Boolean(errorOf('existing_detail'))), 'bg-base-200')}
                                             aria-label={`${label('existing_detail')} (from the latest approved change or the award), ${rowLabel}`}
-                                            aria-describedby={errorOf('existing_detail') ? errorsId : undefined}
+                                            aria-describedby={
+                                                [needs ? `${id}-hint` : null, errorOf('existing_detail') ? errorsId : null]
+                                                    .filter(Boolean)
+                                                    .join(' ') || undefined
+                                            }
                                         />
+                                        {needs && <FieldHint hintId={`${id}-hint`}>{needs}</FieldHint>}
                                     </EntryCell>
                                 );
                             })()}

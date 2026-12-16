@@ -20,7 +20,7 @@ use Spatie\Permission\PermissionRegistrar;
 // Kyle, 2026-12-14: Emergency and Tender Unable to Supply are checkboxes, so a request can be both:
 // "Ad Hoc - Emergency/Tender Unable to Supply" (AD_HOC_EMERGENCY_TENDER_UNABLE), its own type with the
 // same documents, the requirements of Tender Unable to Supply, and read as an emergency. Kyle, 2026-12-16:
-// Not Awarded is chosen beside the ticks, so it combines with either or both. DatabaseTransactions only.
+// the ticks, or Not Awarded, or a variation: never a tick with the others. DatabaseTransactions only.
 
 const CT_COMBINED = ProcurementTypeProfile::AD_HOC_EMERGENCY_TENDER_UNABLE;
 
@@ -55,10 +55,11 @@ it('sends a type for every combination of the two ticks and Not Awarded, and how
         ->and($options->except(array_keys(ProcurementTypeProfile::COMBINED))->pluck('combines')->flatten()->all())->toBe([]);
 });
 
-it('submits Not Awarded with a ticked reason, and a variation alone or with one, without awards or orders', function (string $code, ?string $kind) {
+it('submits Not Awarded and a variation, each on its own, without awards or orders', function (string $code, ?string $kind) {
     [$case, $vendor] = readyDraft($code);
     if ($kind !== null) {
         saveDraft($case, $vendor, ['requisition' => ['variation_kind' => $kind]]);
+        makeDocument($case, 'previous_application', ['uploaded_by' => $vendor->id, 'scan_status' => 'CLEAN']);
     }
 
     app(SubmitCase::class)->handle(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id), $vendor);
@@ -70,13 +71,16 @@ it('submits Not Awarded with a ticked reason, and a variation alone or with one,
         ->and(DB::table('case_purchase_orders')->where('case_id', $case->id)->count())->toBe(0)
         ->and(DB::table('case_requisitions')->where('case_id', $case->id)->value('variation_kind'))->toBe($kind);
 })->with([
-    'emergency, not awarded' => ['AD_HOC_EMERGENCY_NOT_AWARDED', null],
-    'unable, not awarded' => ['AD_HOC_UNABLE_NOT_AWARDED', null],
-    'both, not awarded' => ['AD_HOC_EMERGENCY_UNABLE_NOT_AWARDED', null],
-    'price variation alone' => ['AD_HOC_VARIATION', 'PRICE'],
-    'emergency, other variation' => ['AD_HOC_EMERGENCY', 'MANUFACTURER_ORIGIN'],
-    'both, price variation' => ['AD_HOC_EMERGENCY_TENDER_UNABLE', 'PRICE'],
+    'not awarded' => ['AD_HOC_NOT_AWARDED', null],
+    'price variation' => ['AD_HOC_VARIATION', 'PRICE'],
 ]);
+
+it('does not change a draft to a ticked reason with Not Awarded', function (string $code) {
+    [$case, $vendor] = newDraft(ProcurementTypeProfile::AD_HOC_EMERGENCY);
+
+    $this->actingAs($vendor)->put(route('requests.type', $case->id), ['procurement_type' => $code])->assertSessionHasErrors('procurement_type');
+    expect(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id)->procurementType->code)->toBe(ProcurementTypeProfile::AD_HOC_EMERGENCY);
+})->with(ProcurementTypeProfile::MIXED_AD_HOC);
 
 it('asks for what Tender Unable to Supply asks for (the stricter of the two)', function () {
     expect(RequestSections::requiredFields(CT_COMBINED))->toBe(RequestSections::requiredFields(ProcurementTypeProfile::AD_HOC_TENDER_UNABLE))

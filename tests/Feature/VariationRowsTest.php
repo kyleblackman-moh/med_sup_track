@@ -304,7 +304,7 @@ it('submits a No with no rows, Tender Variation included', function (string $cod
     app(SubmitCase::class)->handle($case, $vendor);
 
     expect(DB::table('cases')->where('id', $case->id)->value('status'))->toBe('CMO_INTAKE');
-})->with(ProcurementTypeProfile::REQUEST_TYPES);
+})->with(ProcurementTypeProfile::offered());
 
 it('discards hidden rows at submit when the answer is No, and audits the count only', function () {
     [$case, $vendor] = readyWithAnswer('TENDER_EXCESS', false, [variationEntry(), ['variation_type' => 'OTHER']]);
