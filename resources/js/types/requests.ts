@@ -174,14 +174,37 @@ export interface VendorHistoryEntry {
     detail: string | null;
     /** Who in the vendor's organisation did it; null on a notification or a completion. */
     actor: string | null;
-    reference: string | null;
+    /** How many identical events this row stands for (Group Repeated Edits); 1 when it is one event. */
+    count: number;
+    /** The reference, or the draft's number (DRF-2026-019) before it is submitted. */
+    number: string | null;
     item: string | null;
     /** The application, or null when it no longer exists. */
     url: string | null;
+    url_label: string;
     /** UTC ISO 8601. */
     at: string;
     /** Port of Spain, for display. */
     time_label: string;
+}
+
+/** The History page's filters, as the server read them from the address. */
+export interface VendorHistoryFilters {
+    show: string;
+    app: string | null;
+    q: string;
+    grouped: boolean;
+}
+
+/** One draft or application in History's "Filter By Application" list. */
+export interface VendorHistoryApplication {
+    id: string;
+    number: string;
+    item: string | null;
+    status_label: string;
+    count: number;
+    href: string;
+    active: boolean;
 }
 
 /** One page of History, its rows grouped by day. */

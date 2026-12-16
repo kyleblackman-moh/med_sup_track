@@ -49,11 +49,11 @@ function historyAudit(AuditAction $action, ProcurementCase $case, User $by, stri
     test()->travelBack();
 }
 
-function historyNotification(User $to, ProcurementCase $case, string $at, string $title): void
+function historyNotification(User $to, ProcurementCase $case, string $at, string $title, string $event = 'test'): void
 {
     DB::table('notifications')->insert([
         'id' => (string) Str::uuid(), 'type' => 'test', 'notifiable_type' => $to->getMorphClass(), 'notifiable_id' => $to->id,
-        'case_id' => $case->id, 'data' => json_encode(['title' => $title, 'kind' => 'info']), 'created_at' => $at, 'updated_at' => $at,
+        'case_id' => $case->id, 'data' => json_encode(['title' => $title, 'kind' => 'info', 'event' => $event]), 'created_at' => $at, 'updated_at' => $at,
     ]);
 }
 
@@ -87,7 +87,7 @@ it('lists actions, notifications and completed applications together, newest fir
         ->and(array_column($rows, 'actor'))->toBe([null, null, 'Colin Colleague', 'Vera Vendor'])
         ->and($rows[0]['detail'])->toBe('Non-Objection Granted')
         ->and($rows[3]['time_label'])->toBe('8:00 am')
-        ->and(array_unique(array_column($rows, 'reference')))->toBe([$this->case->reference_no])
+        ->and(array_unique(array_column($rows, 'number')))->toBe([$this->case->reference_no])
         ->and(json_encode($rows))->not->toContain('Hidden Cmo');
 });
 
@@ -105,15 +105,92 @@ it('filters with show and counts each kind', function () {
     $this->actingAs($this->vendor)->get(route('history.index', ['show' => 'nonsense']))->assertRedirect(route('history.index'));
 });
 
-it('shows one person\'s draft saves on a request once a day, the last one', function () {
+it('collapses repeated edits within a minute, and shows every event when grouping is off', function () {
+    foreach (['12:00:05', '12:00:20', '12:00:40', '12:01:10'] as $i => $time) {
+        // Each change goes to another type: the types are not part of what is repeated.
+        historyAudit(AuditAction::DraftTypeChanged, $this->case, $this->vendor, "2026-12-01 {$time}", ['from' => "T{$i}", 'to' => 'T'.($i + 1)]);
+    }
+    historyAudit(AuditAction::DraftTypeChanged, $this->case, $this->colleague, '2026-12-01 12:00:30');
+
+    $rows = historyRows($this->vendor);
+    expect(array_map(fn (array $r) => $r['actor'].' '.$r['count'], $rows))->toBe(['Vera Vendor 1', 'Vera Vendor 3', 'Colin Colleague 1']);
+
+    expect(array_column(historyRows($this->vendor, ['grouped' => '0']), 'count'))->toBe([1, 1, 1, 1, 1]);
+});
+
+it('collapses one person\'s draft saves on a request into one row a day, by Port of Spain days', function () {
     foreach (['2026-12-01 12:00:00', '2026-12-01 12:05:00', '2026-12-02 03:30:00', '2026-12-02 13:00:00'] as $at) {
         historyAudit(AuditAction::CaseDraftSaved, $this->case, $this->vendor, $at);
     }
-    historyAudit(AuditAction::CaseDraftSaved, $this->case, $this->colleague, '2026-12-01 12:06:00');
 
     // 03:30 UTC on 2 December is still 1 December in Port of Spain.
-    expect(array_map(fn (array $r) => $r['actor'].' '.$r['time_label'], historyRows($this->vendor)))
-        ->toBe(['Vera Vendor 9:00 am', 'Vera Vendor 11:30 pm', 'Colin Colleague 8:06 am']);
+    expect(array_map(fn (array $r) => $r['time_label'].' '.$r['count'], historyRows($this->vendor)))->toBe(['9:00 am 1', '11:30 pm 3']);
+});
+
+it('filters by activity: submitted, queries, replies, documents, drafts, withdrawn and printed', function (string $topic, array $labels) {
+    historyAudit(AuditAction::CaseTransitioned, $this->case, $this->vendor, '2026-12-01 12:00:00', ['from' => S::DRAFT->value, 'to' => S::SUBMITTED->value]);
+    historyAudit(AuditAction::CaseTransitioned, $this->case, $this->vendor, '2026-12-01 12:01:00', ['from' => S::IN_REVIEW->value, 'to' => S::RETRACTED->value]);
+    historyAudit(AuditAction::QueryMessagePosted, $this->case, $this->vendor, '2026-12-01 12:02:00');
+    historyAudit(AuditAction::DocumentUploadReceived, $this->case, $this->vendor, '2026-12-01 12:03:00');
+    historyAudit(AuditAction::CaseCreated, $this->case, $this->vendor, '2026-12-01 12:04:00');
+    historyAudit(AuditAction::CasePrinted, $this->case, $this->vendor, '2026-12-01 12:05:00');
+    historyNotification($this->vendor, $this->case, '2026-12-01 12:06:00', 'New Query on X', 'vendor_query_received');
+    historyNotification($this->vendor, $this->case, '2026-12-01 12:07:00', 'Response Sent on X', 'vendor_response_sent');
+
+    expect(array_column(historyRows($this->vendor, ['show' => $topic]), 'label'))->toBe($labels);
+
+    $topics = pageProps($this->actingAs($this->vendor)->get(route('history.index')))['topics'];
+    expect(array_column($topics, 'count', 'key')[$topic])->toBe(1);
+})->with([
+    ['submitted', ['Request Submitted']],
+    ['queries', ['New Query on X']],
+    ['replies', ['Replied To A Query']],
+    ['documents', ['Document Uploaded']],
+    ['drafts', ['Draft Created']],
+    ['withdrawn', ['Request Retracted']],
+    ['printed', ['Application Form Printed']],
+]);
+
+it('numbers the organisation\'s drafts by year in the order they were created', function () {
+    $drafts = collect(range(1, 3))->map(function (int $i) {
+        $draft = ProcurementCase::withoutGlobalScopes()->findOrFail(makeCase(['org_id' => $this->org->id, 'created_by' => $this->vendor->id, 'status' => S::DRAFT, 'reference_no' => null])->id);
+        // 03:30 UTC on 1 January 2027 is still 2026 in Port of Spain.
+        historyAudit(AuditAction::CaseCreated, $draft, $this->vendor, ['2026-12-01 12:00:00', '2027-01-01 03:30:00', '2027-01-01 12:00:00'][$i - 1]);
+
+        return $draft;
+    });
+
+    $rows = historyRows($this->vendor);
+    expect(array_column($rows, 'number'))->toBe(['DRF-2027-001', 'DRF-2026-002', 'DRF-2026-001'])
+        ->and($rows[0]['url_label'])->toBe('Open Draft');
+    expect(array_column(historyRows($this->vendor, ['q' => 'drf-2026-002']), 'number'))->toBe(['DRF-2026-002']);
+    expect(array_column(historyRows($this->vendor, ['app' => $drafts[0]->id]), 'number'))->toBe(['DRF-2026-001']);
+});
+
+it('narrows to one application and lists the applications on the right', function () {
+    $second = historyCase($this->org->id, $this->vendor);
+    historyAudit(AuditAction::CasePrinted, $this->case, $this->vendor, '2026-12-01 12:00:00');
+    historyAudit(AuditAction::CasePrinted, $second, $this->vendor, '2026-12-02 12:00:00');
+
+    $props = pageProps($this->actingAs($this->vendor)->get(route('history.index', ['app' => $second->id]))->assertOk());
+    expect($props['history']['total'])->toBe(1)
+        ->and(array_column($props['applications'], 'number'))->toBe([$second->reference_no, $this->case->reference_no])
+        ->and(array_column($props['applications'], 'active'))->toBe([true, false]);
+
+    // Another organisation's application, or none at all, is not found.
+    $otherOrg = vendorOrg();
+    $theirs = historyCase($otherOrg->id, vendorUser($otherOrg));
+    $this->actingAs($this->vendor)->get(route('history.index', ['app' => $theirs->id]))->assertNotFound();
+    $this->actingAs($this->vendor)->get(route('history.index', ['app' => (string) Str::ulid()]))->assertNotFound();
+});
+
+it('searches every word, with wildcards taken literally', function () {
+    historyAudit(AuditAction::CasePrinted, $this->case, $this->vendor, '2026-12-01 12:00:00');
+    historyAudit(AuditAction::CasePrinted, $this->case, $this->colleague, '2026-12-01 13:00:00');
+
+    expect(array_column(historyRows($this->vendor, ['q' => 'printed colin']), 'actor'))->toBe(['Colin Colleague'])
+        ->and(historyRows($this->vendor, ['q' => $this->case->reference_no]))->toHaveCount(2)
+        ->and(historyRows($this->vendor, ['q' => '%']))->toBe([]);
 });
 
 it('labels the vendor\'s retract, re-submit and withdraw from the status pair', function () {

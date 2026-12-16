@@ -18,13 +18,18 @@ use Inertia\Response;
  */
 class VendorHistoryController extends Controller
 {
+    private const SEARCH_MAX = 100;
+
     public function __invoke(Request $request): Response|RedirectResponse
     {
         $user = $request->user();
         abort_unless($user->isVendor() && $user->org_id !== null, 403);
 
         $validator = Validator::make($request->query(), [
-            'show' => ['nullable', 'string', Rule::in(array_keys(VendorHistory::FILTERS))],
+            'show' => ['nullable', 'string', Rule::in([...array_keys(VendorHistory::KINDS), ...array_keys(VendorHistory::TOPICS)])],
+            'app' => ['nullable', 'string', 'ulid'],
+            'q' => ['nullable', 'string', 'max:'.self::SEARCH_MAX],
+            'grouped' => ['nullable', 'boolean'],
             'page' => ['nullable', 'integer', 'min:1'],
         ]);
 
@@ -33,19 +38,43 @@ class VendorHistoryController extends Controller
             return to_route('history.index')->withErrors($validator);
         }
 
-        $show = $validator->validated()['show'] ?? 'all';
-        $counts = VendorHistory::counts($user);
-        $page = VendorHistory::page($user, $show, $counts[$show]);
+        $input = $validator->validated();
+        $show = $input['show'] ?? 'all';
+        $app = isset($input['app']) ? strtolower($input['app']) : null;
+        $search = trim($input['q'] ?? '');
+        $grouped = (bool) ($input['grouped'] ?? true);
+
+        $history = new VendorHistory($user, $show, $app, $search, $grouped);
+        abort_if($app !== null && ! $history->knowsCase($app), 404);
+
+        $counts = $history->counts();
+        $page = $history->page($counts[$show]);
+
+        // A link to this page with the other filters kept; page 1 again.
+        $href = fn (array $change) => route('history.index', array_filter(
+            [...['show' => $show, 'app' => $app, 'q' => $search, 'grouped' => $grouped ? null : '0'], ...$change],
+            fn (?string $value, string $key) => $value !== null && $value !== '' && ! ($key === 'show' && $value === 'all'),
+            ARRAY_FILTER_USE_BOTH,
+        ), false);
+        $chips = fn (array $filters) => collect($filters)->map(fn (string $label, string $key) => [
+            'key' => $key,
+            'label' => $label,
+            'count' => $counts[$key],
+            // A second press on a kind of activity takes it off again.
+            'href' => $href(['show' => $key === $show ? 'all' : $key]),
+            'active' => $key === $show,
+        ])->values()->all();
 
         return Inertia::render('history/index', [
-            'chips' => collect(VendorHistory::FILTERS)->map(fn (string $label, string $key) => [
-                'key' => $key,
-                'label' => $label,
-                'count' => $counts[$key],
-                'href' => route('history.index', $key === 'all' ? [] : ['show' => $key], false),
-                'active' => $key === $show,
-            ])->values()->all(),
-            'show' => $show,
+            'filters' => ['show' => $show, 'app' => $app, 'q' => $search, 'grouped' => $grouped],
+            'searchMax' => self::SEARCH_MAX,
+            'chips' => $chips(VendorHistory::KINDS),
+            'topics' => $chips(VendorHistory::TOPICS),
+            'allApplicationsHref' => $href(['app' => null]),
+            'applications' => array_map(
+                fn (array $a) => [...$a, 'href' => $href(['app' => $a['id']]), 'active' => $a['id'] === $app],
+                $history->applications(),
+            ),
             'history' => [
                 'days' => VendorHistory::days($page->getCollection()),
                 'current_page' => $page->currentPage(),
