@@ -4,6 +4,7 @@ import { FlashMessages } from '@/components/requests/flash-messages';
 import { NewRequestButton } from '@/components/requests/new-request-button';
 import { HEAD_ROW } from '@/components/requests/request-details';
 import { RetractRequestDialog, type RetractableCase } from '@/components/requests/retract-request-dialog';
+import { WithdrawRequestDialog, type WithdrawableCase } from '@/components/requests/withdraw-request-dialog';
 import { StatusPill } from '@/components/ui/status-pill';
 import { TypeBadge } from '@/components/ui/type-badge';
 import { useLiveSearch } from '@/hooks/use-live-search';
@@ -42,9 +43,11 @@ interface Props {
     };
     /** Kyle, 2026-12-09: the filter chips (All, Under Review, Hardcopy Due, Drafts, Granted); '' is All. */
     chips: RequestGroup[];
-    can: { create: boolean; retract: boolean };
+    can: { create: boolean; retract: boolean; withdraw: boolean };
     /** The Retract dialog's choices: this organisation's applications that can be retracted. */
     retractable: RetractableCase[];
+    /** Kyle, 2026-12-16: the Withdraw dialog's choices: completed applications that can be withdrawn. */
+    withdrawable: WithdrawableCase[];
 }
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Requests', href: '/requests' }];
@@ -117,7 +120,7 @@ function pageWindow(current: number, last: number): (number | null)[] {
  * server's fuzzy search (words in any order, then typos); the rows change in
  * place as you type, with no progress bar and no fading.
  */
-export default function Index({ title, filters, groups, chips, requests, can, retractable }: Props) {
+export default function Index({ title, filters, groups, chips, requests, can, retractable, withdrawable }: Props) {
     const [deleting, setDeleting] = useState<string | null>(null);
     const search = useLiveSearch({
         url: route('requests.index'),
@@ -140,7 +143,7 @@ export default function Index({ title, filters, groups, chips, requests, can, re
 
             {/* Full width beside the drawer: px-4 py-4, lg:px-6 (PageContent's md:p-6 reset to p-4 first). */}
             <PageContent className="space-y-4 px-4 py-4 md:p-4 lg:px-6">
-                {/* Kyle, 2026-12-09: the title and its line on the left; Retract and New Request together on the right (not on the rows). */}
+                {/* Kyle, 2026-12-09: the title and its line on the left; Retract, Withdraw and New Request together on the right (not on the rows). */}
                 <header className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
                         <h1 className="font-display text-2xl font-semibold capitalize">Vendor Requests</h1>
@@ -148,6 +151,8 @@ export default function Index({ title, filters, groups, chips, requests, can, re
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                         {can.retract && retractable.length > 0 && <RetractRequestDialog retractable={retractable} />}
+                        {/* Kyle, 2026-12-16: Withdraw beside Retract (completed applications only). */}
+                        {can.withdraw && withdrawable.length > 0 && <WithdrawRequestDialog withdrawable={withdrawable} />}
                         {can.create && <NewRequestButton />}
                     </div>
                 </header>

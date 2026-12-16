@@ -176,7 +176,10 @@ it('puts Retract beside New Request, not on the rows, in a dialog with stacked f
     $page = file_get_contents(resource_path('js/pages/requests/index.tsx'));
     $dialog = file_get_contents(resource_path('js/components/requests/retract-request-dialog.tsx'));
 
+    // Kyle, 2026-12-16: Withdraw sits between Retract and New Request.
     expect($page)->toContain('<RetractRequestDialog retractable={retractable} />}
+                        {/* Kyle, 2026-12-16: Withdraw beside Retract (completed applications only). */}
+                        {can.withdraw && withdrawable.length > 0 && <WithdrawRequestDialog withdrawable={withdrawable} />}
                         {can.create && <NewRequestButton />}')
         ->and(substr_count($page, '<RetractRequestDialog'))->toBe(1)
         ->and($dialog)->not->toContain('caseId')
@@ -188,4 +191,37 @@ it('puts Retract beside New Request, not on the rows, in a dialog with stacked f
         ->and($dialog)->toContain('fieldset w-full min-w-0')
         ->and($dialog)->toContain('className="select w-full max-w-full min-w-0"')
         ->and($dialog)->toContain('placeholder="For example, the quantity needs to change before the Ministry reviews it."');
+});
+
+it('lists only the own organisation\'s completed applications for Withdraw, beside Retract', function () {
+    // Kyle, 2026-12-16: the Withdraw dialog on the Requests list (T15V: granted or letter issued).
+    $granted = rcCase($this, S::NON_OBJECTION_GRANTED, '07', 'Amoxicillin', reference: 'ABC-700');
+    $issued = rcCase($this, S::LETTER_ISSUED, null, 'Bisoprolol', reference: 'ABC-600');
+    rcCase($this, S::IN_REVIEW, '03', 'Under review', reference: 'ABC-300'); // retract, not withdraw
+    rcCase($this, S::CLOSED, '04', 'Closed drug', reference: 'ABC-400');
+    rcCase($this, S::LETTER_ISSUED, '05', 'Other org drug', vendorOrg(), 'ABC-500');
+
+    $this->actingAs($this->vendor)->get(route('requests.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('can.withdraw', true)
+            ->has('withdrawable', 2)
+            ->where('withdrawable.0', [
+                'id' => $issued->id, 'reference' => 'ABC-600', 'item' => 'Bisoprolol', 'din' => null,
+                'vendor_status_label' => $issued->status->vendorLabel(),
+            ])
+            ->where('withdrawable.1', [
+                'id' => $granted->id, 'reference' => 'ABC-700', 'item' => 'Amoxicillin', 'din' => '07',
+                'vendor_status_label' => $granted->status->vendorLabel(),
+            ]));
+});
+
+it('withdraws an application chosen on the Requests list through the request page\'s route', function () {
+    $case = rcCase($this, S::LETTER_ISSUED, reference: 'ABC-800');
+
+    $this->actingAs($this->vendor)->from(route('requests.index'))
+        ->post(route('requests.withdraw', $case->id), ['reason' => RC_REASON])
+        ->assertRedirect(route('requests.show', $case));
+
+    expect(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id)->status)->toBe(S::WITHDRAWN);
 });

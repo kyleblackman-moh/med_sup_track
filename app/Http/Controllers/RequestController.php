@@ -41,6 +41,8 @@ use App\Support\RequestGroups;
 use App\Support\SqlLike;
 use App\Workflow\ActionOwner;
 use App\Workflow\Actions\EndCase;
+use App\Workflow\TransitionRule;
+use App\Workflow\TransitionRules;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -127,9 +129,13 @@ class RequestController extends Controller
             'can' => $this->can($request, [
                 'create' => $request->user()->can(self::PERMISSION->value),
                 'retract' => $request->user()->can(Permission::CaseRetractOwn->value),
+                // Kyle, 2026-12-16: Withdraw Request beside Retract (T15V, once the process is complete).
+                'withdraw' => $request->user()->can(Permission::CaseWithdrawOwn->value),
             ]),
             // The Retract dialog's dropdown; only for a user who may retract. Lazy, like `groups`: a partial reload that does not ask for it skips the query.
             'retractable' => fn () => $request->user()->can(Permission::CaseRetractOwn->value) ? $this->retractable($request) : [],
+            // Kyle, 2026-12-16: the Withdraw dialog's dropdown, the same way.
+            'withdrawable' => fn () => $request->user()->can(Permission::CaseWithdrawOwn->value) ? $this->withdrawable($request) : [],
         ]);
     }
 
@@ -335,6 +341,45 @@ class RequestController extends Controller
             ->get()
             // Backstop: the status list above and isRetractable() are the same list.
             ->filter(fn (ProcurementCase $case) => $case->status instanceof CaseStatus && $case->status->isRetractable())
+            ->map(fn (ProcurementCase $case) => [
+                'id' => $case->getKey(),
+                'reference' => $case->reference_no,
+                'item' => $case->requisition?->item_description,
+                'din' => ($din = trim((string) $case->requisition?->din)) !== '' ? $din : null,
+                'vendor_status_label' => $case->status->vendorLabel(),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Kyle, 2026-12-16: the Withdraw dialog's choices on the Requests list. The
+     * organisation's cases in a status the vendor's withdraw rule (T15V) leaves
+     * from, read from TransitionRules, then checked one by one with the same
+     * rule the request page uses (EndCase::canWithdraw). Same fields as Retract.
+     *
+     * @return list<array{id: string, reference: ?string, item: ?string, din: ?string, vendor_status_label: string}>
+     */
+    private function withdrawable(Request $request): array
+    {
+        $user = $request->user();
+        $statuses = collect(TransitionRules::all())
+            ->filter(fn (TransitionRule $rule) => $rule->to === CaseStatus::WITHDRAWN && $rule->permission === Permission::CaseWithdrawOwn->value)
+            ->flatMap(fn (TransitionRule $rule) => $rule->from)
+            ->map(fn (CaseStatus $status) => $status->value)
+            ->unique()->values()->all();
+
+        if ($statuses === []) {
+            return [];
+        }
+
+        return ProcurementCase::withoutGlobalScopes()
+            ->where('org_id', $user->org_id)
+            ->whereIn('status', $statuses)
+            ->with('requisition')
+            ->orderBy('reference_no')
+            ->get()
+            ->filter(fn (ProcurementCase $case) => EndCase::canWithdraw($user, $case))
             ->map(fn (ProcurementCase $case) => [
                 'id' => $case->getKey(),
                 'reference' => $case->reference_no,
