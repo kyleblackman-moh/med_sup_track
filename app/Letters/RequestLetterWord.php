@@ -30,7 +30,7 @@ final class RequestLetterWord
     private const HEAD_CELL = ['bgColor' => 'E6E6E6'];
 
     /** The Quotation Comparison columns, as letters/partials/annex prints them. */
-    public const ANNEX_HEADINGS = ['No.', 'Supplier', 'Qty', 'Unit Price', 'Subtotal', 'VAT', 'Total Price', 'Ex Stock', 'Lead Time', 'Brand', 'Manufacturer', 'Country of Origin', 'Country of Manufacture', 'Remarks'];
+    public const ANNEX_HEADINGS = ['No.', 'Supplier', 'Qty (Bid)', 'Unit Price', 'Subtotal', 'VAT', 'Total Price', 'Ex Stock', 'Lead Time (Days)', 'Brand', 'Manufacturer', 'Country of Origin', 'Country of Manufacture', 'Remarks'];
 
     /** @param  array<string, mixed>  $letter  RequestLetter::data() */
     public function __construct(private readonly array $letter) {}

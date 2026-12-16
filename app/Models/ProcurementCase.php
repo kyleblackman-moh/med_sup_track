@@ -338,23 +338,30 @@ class ProcurementCase extends Model
         return $this->receivedQuotations()->filter(fn (CaseQuotation $q) => $q->considered)->count();
     }
 
+    /** @return Collection<int, CaseQuotation> Kyle, 2026-12-15: any number of quotations may be recommended. */
+    public function recommendedQuotations()
+    {
+        return $this->quotations->filter(fn (CaseQuotation $q) => $q->is_recommended)->values();
+    }
+
     /** The recommended quotation; null when none or more than one is marked. */
     public function recommendedQuotation(): ?CaseQuotation
     {
-        $recommended = $this->quotations->filter(fn (CaseQuotation $q) => $q->is_recommended);
+        $recommended = $this->recommendedQuotations();
 
         return $recommended->count() === 1 ? $recommended->first() : null;
     }
 
     /**
      * Kyle, 2026-11-23: the recommended row(s)' Total Price (Subtotal + VAT,
-     * CaseQuotation::totalPrice), summed; null while no recommended row has one.
+     * at the Qty Recommended, CaseQuotation::recommendedPrice), summed; null
+     * while no recommended row has one.
      */
     public function totalCost(): ?string
     {
         $totals = $this->quotations
             ->filter(fn (CaseQuotation $q) => $q->is_recommended)
-            ->map(fn (CaseQuotation $q) => $q->totalPrice())
+            ->map(fn (CaseQuotation $q) => $q->recommendedPrice()['total'] ?? null)
             ->filter(fn (?string $t) => $t !== null);
 
         return $totals->isEmpty() ? null : Decimal::round2($totals->reduce(fn (string $sum, string $t) => Decimal::add($sum, $t), '0'));

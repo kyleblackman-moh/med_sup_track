@@ -17,6 +17,7 @@ use App\Http\Controllers\DocumentController;
 use App\Http\Resources\Requests\RequestDetailResource;
 use App\Http\Resources\Requests\RequestSummary;
 use App\Models\CaseAssignment;
+use App\Models\CaseQuotation;
 use App\Models\CaseRetractionSnapshot;
 use App\Models\CaseTrackEvent;
 use App\Models\CaseTransition;
@@ -316,20 +317,30 @@ final class StaffCaseDetail
     private static function fundingSummary(ProcurementCase $case): ?array
     {
         $case->loadMissing(['requisition', 'quotations']);
-        $q = $case->recommendedQuotation();
-        if ($q === null) {
+        $recommended = $case->recommendedQuotations();
+        if ($recommended->isEmpty()) {
             return null;
         }
+
+        // Kyle, 2026-12-15: more than one may be recommended; each then has its own numbered figures.
+        $quotes = $recommended->flatMap(function (CaseQuotation $q, int $i) use ($recommended) {
+            $n = $recommended->count() > 1 ? ' '.($i + 1) : '';
+            $price = $q->recommendedPrice();
+
+            return [
+                ['label' => 'Recommended Supplier'.$n, 'value' => Display::text($q->supplier_name)],
+                ['label' => 'Quantity'.$n, 'value' => Display::quantity($q->quantityToBuy())],
+                ['label' => 'Unit Price'.$n, 'value' => Display::price($q->unit_price)],
+                ['label' => 'Subtotal'.$n, 'value' => Display::money($price['subtotal'] ?? null)],
+                ['label' => 'VAT'.$n, 'value' => Display::money($price['vat'] ?? null)],
+            ];
+        })->all();
 
         return [
             'fields' => [
                 ['label' => 'Drug', 'value' => Display::text($case->requisition?->item_description)],
                 ['label' => 'DIN', 'value' => Display::text($case->requisition?->din)],
-                ['label' => 'Recommended Supplier', 'value' => Display::text($q->supplier_name)],
-                ['label' => 'Quantity', 'value' => Display::quantity($q->quantity_offered)],
-                ['label' => 'Unit Price', 'value' => Display::price($q->unit_price)],
-                ['label' => 'Subtotal', 'value' => Display::money($q->subtotal())],
-                ['label' => 'VAT', 'value' => Display::money($q->vatAmount())],
+                ...$quotes,
             ],
             'total' => ['label' => 'Total Cost Incl. VAT', 'value' => Display::money($case->totalCost())],
         ];

@@ -281,9 +281,21 @@ it('needs every saved row complete, whatever the type', function (string $code, 
     // Kyle, 2026-11-26: the recommended quotation needs its Reason for Justification; no reason is asked for any other.
     'recommended without a justification' => [fn ($p) => [...$p, 'quotations' => [adHocQuoteRow('Supplier C', '1.40', ['considered' => false]), adHocQuoteRow('Supplier D', '1.5975', ['is_recommended' => true])]],
         ['quotations.1.reason_accepted_excluded']],
-    'two recommended' => [fn ($p) => [...$p, 'quotations' => [adHocQuoteRow('Supplier C', '1.40', ['is_recommended' => true, 'reason_accepted_excluded' => 'Cheapest']), adHocQuoteRow('Supplier D', '1.5975', ['is_recommended' => true, 'reason_accepted_excluded' => 'Stock on hand'])]],
-        ['quotations.recommended']],
+    // Kyle, 2026-12-15: any number may be recommended, each for no more than its Qty (Bid).
+    'recommended for more than the bid' => [fn ($p) => [...$p, 'quotations' => [adHocQuoteRow('Supplier C', '1.40', ['is_recommended' => true, 'reason_accepted_excluded' => 'Cheapest', 'quantity_offered' => '100', 'recommended_quantity' => '101'])]],
+        ['quotations.0.recommended_quantity']],
 ]);
+
+// Kyle, 2026-12-15.
+it('accepts more than one recommended quotation', function () {
+    [$case] = v2Draft('AD_HOC_TENDER_UNABLE', fn (array $p) => [...$p, 'quotations' => [
+        adHocQuoteRow('Supplier C', '1.40', ['is_recommended' => true, 'reason_accepted_excluded' => 'Cheapest', 'quantity_offered' => '1000', 'recommended_quantity' => '400']),
+        adHocQuoteRow('Supplier D', '1.50', ['is_recommended' => true, 'reason_accepted_excluded' => 'Stock on hand', 'quantity_offered' => '1000', 'recommended_quantity' => '600']),
+    ]]);
+
+    expect(v2Keys(v2Report($case->fresh())))->not->toContain('quotations.recommended')
+        ->and(v2Keys(v2Report($case->fresh())))->not->toContain('quotations.0.recommended_quantity');
+});
 
 it('accepts the optional parts left out', function (string $code, Closure $mutate) {
     [$case] = v2Draft($code, $mutate);
@@ -529,7 +541,7 @@ it('applies the state rule in order: blocked, incomplete, optional, complete', f
 
 // Kyle, 2026-11-29: the Tender Variation buttons ----------------------------------------------
 
-it('requires a Tender Variation to name what changes, and only a Tender Variation', function (string $code) {
+it('requires a Tender Variation to name what changes, offers it on Ad Hoc and hides it elsewhere', function (string $code) {
     [$case, $vendor] = v2Draft($code, fn (array $p) => withRequisition($p, ['variation_kind' => null]));
     $keys = v2Keys(v2Report($case->fresh()));
     $required = RequestSections::requiredFields($code)['request_type'];
@@ -540,6 +552,9 @@ it('requires a Tender Variation to name what changes, and only a Tender Variatio
 
         saveDraft($case, $vendor, ['requisition' => ['variation_kind' => 'MANUFACTURER_ORIGIN']]);
         expect(v2Keys(v2Report($case->fresh())))->not->toContain('requisition.variation_kind');
+    } elseif (str_starts_with($code, 'AD_HOC')) { // Kyle, 2026-12-15
+        expect($keys)->not->toContain('requisition.variation_kind')
+            ->and($required['variation_kind'])->toBeFalse();
     } else {
         expect($keys)->not->toContain('requisition.variation_kind')
             ->and($required)->not->toHaveKey('variation_kind')

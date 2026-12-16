@@ -412,6 +412,7 @@ final class RequisitionRules
                 'vat_rate' => ['type' => 'rate'],
                 'reason_accepted_excluded' => self::str(500),
                 'is_recommended' => ['type' => 'bool', 'default' => true],
+                'recommended_quantity' => ['type' => 'qty'], // Kyle, 2026-12-15
                 // Kyle, 2026-11-24: Ex Stock is the quantity available from stock, a number, kept in
                 // the existing quantity_available_now column. The old ex_stock yes/no column is kept
                 // (dropped fields keep their columns) and no longer written by the request form.

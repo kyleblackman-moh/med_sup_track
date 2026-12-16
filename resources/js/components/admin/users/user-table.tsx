@@ -64,7 +64,7 @@ export function UserTable({ page, loading, filtersActive, onClearFilters, select
                 <span className="sr-only">Select {row.name}</span>
                 <input
                     type="checkbox"
-                    className={cn('checkbox checkbox-sm', extra)}
+                    className={cn('checkbox checkbox-sm rounded-none', extra)}
                     checked={selected.includes(row.id)}
                     onChange={(e) => onSelect([row.id], e.target.checked)}
                 />
@@ -103,7 +103,7 @@ export function UserTable({ page, loading, filtersActive, onClearFilters, select
                                                     <input
                                                         ref={allRef}
                                                         type="checkbox"
-                                                        className="checkbox checkbox-sm"
+                                                        className="checkbox checkbox-sm rounded-none"
                                                         checked={erasable.length > 0 && chosen === erasable.length}
                                                         disabled={erasable.length === 0}
                                                         onChange={(e) => onSelect(erasable, e.target.checked)}

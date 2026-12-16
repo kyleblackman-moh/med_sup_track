@@ -11,7 +11,7 @@ const Checkbox = React.forwardRef<HTMLInputElement, CheckboxProps>(({ className,
     <input
         ref={ref}
         type="checkbox"
-        className={cn('checkbox checkbox-primary checkbox-sm peer', className)}
+        className={cn('checkbox rounded-none checkbox-primary checkbox-sm peer', className)}
         onChange={(e) => {
             onChange?.(e);
             onCheckedChange?.(e.target.checked);

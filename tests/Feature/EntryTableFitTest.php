@@ -98,8 +98,8 @@ it('lays each quotation out as a supplier block of two table lines over its tota
         ->and($source)->toContain("input('quantity_available_now', 'decimal')")
         ->and($source)->toContain("input('remarks', 'text', 255)")
         ->and($source)->not->toContain("'ex_stock'")
-        // The block's header: Supplier, then the one Recommended radio (Kyle, 2026-11-26: no Considered tick).
-        ->and($source)->toMatch('/htmlFor=\{id\(\'supplier_name\'\)\}.*?<EntryInlineCheck\s+id=\{id\(\'is_recommended\'\)\}.*?type="radio"\s+name="recommended-quotation"/s')
+        // The block's header: Supplier, then the Recommended checkbox (Kyle, 2026-12-15: on every quotation).
+        ->and($source)->toMatch('/htmlFor=\{id\(\'supplier_name\'\)\}.*?<EntryInlineCheck\s+id=\{id\(\'is_recommended\'\)\}.*?type="checkbox"/s')
         ->and($source)->not->toContain("id('considered')")
         // The block is the shared EntrySheet (Kyle, 2026-12-09): no card of its own and never collapsed, a
         // numbered pill, lines of labelled fields; the list divides one entry from the next.
@@ -113,7 +113,7 @@ it('lays each quotation out as a supplier block of two table lines over its tota
         ->and($sheet)->toContain('<label htmlFor={field.htmlFor}')
         // Kyle, 2026-11-26: the Reason for Justification renders only for the recommended quotation;
         // every quotation is saved as considered.
-        ->and($source)->toContain('onChange={() => api.chooseRecommended(row.key)}')
+        ->and($source)->toContain("onChange={(checked) => api.setCell('quotations', row.key, 'is_recommended', checked)}")
         ->and($source)->toMatch('/recommended && \(\s*<TextAreaField/')
         ->and($source)->toContain('label="Reason for Justification"')
         ->and(file_get_contents(resource_path('js/components/requests/ad-hoc/form-state.ts')))->toMatch("/if \(section === 'quotations'\) \{\s*values\.considered = true;/")

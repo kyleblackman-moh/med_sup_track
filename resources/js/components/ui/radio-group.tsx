@@ -86,11 +86,11 @@ interface CheckOptionProps {
 /**
  * Kyle, 2026-12-14: the same row as RadioOption with a native checkbox, for a choice where more than one
  * option may apply (the Ad Hoc reasons Emergency and Tender Unable to Supply). The checked row gets the
- * same border and wash; the tick shows the choice too (never colour alone).
+ * same border; Kyle, 2026-12-15: the row is shaded light blue, deeper once ticked. The tick shows the choice too (never colour alone).
  */
 export function CheckOption({ id, value, checked, onChange, label, icon, disabled, describedBy }: CheckOptionProps) {
     return (
-        <label htmlFor={id} className={OPTION_ROW}>
+        <label htmlFor={id} className={cn(OPTION_ROW, 'bg-accent/30 has-[:checked]:bg-accent/70')}>
             <input
                 type="checkbox"
                 id={id}
@@ -99,7 +99,7 @@ export function CheckOption({ id, value, checked, onChange, label, icon, disable
                 disabled={disabled}
                 aria-describedby={describedBy}
                 onChange={(event) => onChange(value, event.target.checked)}
-                className="checkbox checkbox-sm mt-px shrink-0"
+                className="checkbox rounded-none checkbox-sm mt-px shrink-0"
             />
             {icon}
             <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{label}</span>

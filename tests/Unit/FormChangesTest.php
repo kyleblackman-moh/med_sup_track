@@ -67,7 +67,7 @@ it('asks for the new columns: quantity required on a stock item, the rest option
         ->and($required['quotation_comparison']['quotations.country_of_manufacture'])->toBeFalse()
         ->and($required['quotation_comparison']['quotations.vat_rate'])->toBeFalse()
         ->and($required['quotation_comparison'])->not->toHaveKey('quotations.charges_vat')
-        ->and(RequisitionMessages::columnLabel('stock_expiries', 'batch_number'))->toBe('Batch Number')
+        ->and(RequisitionMessages::columnLabel('stock_expiries', 'batch_number'))->toBe('Batch/Lot Number')
         ->and(RequisitionMessages::columnLabel('quotations', 'vat_rate'))->toBe('VAT %')
         ->and(RequisitionMessages::FIELD_LABELS['price_note'] ?? null)->toBe('Notes on Bid');
 });
@@ -86,7 +86,7 @@ it('shows the changes on the form', function () use ($source) {
 
     expect($item)->toContain('The smallest unit of issue')
         ->and($award)->toContain("label: 'Country of Manufacture'")->toContain("over ? 'alert alert-soft alert-error py-2 text-sm' : 'alert alert-soft alert-warning py-2 text-sm'")
-        ->and($stock)->toContain("label: 'Batch Number'")->toContain("label: 'Qty'")->toContain("label: 'Days to Expiry'")
+        ->and($stock)->toContain("label: 'Batch/Lot Number'")->toContain("label: 'Qty'")->toContain("label: 'Days to Expiry'")
         ->and($stock)->toContain('The quantities listed add up to')
         ->and($quote)->toContain("label: 'VAT %'")->toContain("label: 'Country of Manufacture'")
         ->and($quote)->not->toContain('charges_vat')->not->toContain('RadioGroupField')

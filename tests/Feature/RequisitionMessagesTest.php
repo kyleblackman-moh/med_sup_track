@@ -48,7 +48,7 @@ it('names the row and the column in the three quotation messages, exactly', func
     expect($errors)->toBe([
         'quotations.0.unit_price' => ['Quotation Row 1: Unit Price needs to be a number, for example 12.50.'],
         'quotations.0.quantity_offered' => ['Quotation Row 1: Quantity needs to be a number, for example 2800.'],
-        'quotations.0.lead_time_days' => ['Quotation Row 1: Lead Time needs to be 50 characters or fewer.'],
+        'quotations.0.lead_time_days' => ['Quotation Row 1: Lead Time (Days) needs to be 50 characters or fewer.'],
     ]);
 });
 
@@ -64,7 +64,7 @@ it('returns three separate messages for three bad fields in one row, each with t
         ->and($row->every(fn (string $m) => str_starts_with($m, 'Quotation Row 2: ')))->toBeTrue()
         ->and($row->contains(fn ($m) => str_contains($m, ': Quantity needs')))->toBeTrue()
         ->and($row->contains(fn ($m) => str_contains($m, ': Unit Price needs')))->toBeTrue()
-        ->and($row->contains(fn ($m) => str_contains($m, ': Lead Time needs')))->toBeTrue()
+        ->and($row->contains(fn ($m) => str_contains($m, ': Lead Time (Days) needs')))->toBeTrue()
         ->and(collect($errors)->keys()->filter(fn ($k) => str_starts_with($k, 'quotations.0.')))->toBeEmpty();
 });
 

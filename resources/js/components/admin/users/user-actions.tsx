@@ -145,7 +145,7 @@ export function RoleForm({ user, options, reasonMax }: { user: AdminUserDetail; 
                                     <input
                                         id={id}
                                         type="checkbox"
-                                        className="checkbox checkbox-primary checkbox-sm mt-0.5"
+                                        className="checkbox checkbox-primary checkbox-sm mt-0.5 rounded-none"
                                         checked={on}
                                         onChange={(e) => toggle(r.value, e.target.checked)}
                                     />

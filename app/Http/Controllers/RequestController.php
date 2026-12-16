@@ -18,6 +18,7 @@ use App\Http\Resources\Requests\RequestReceipt;
 use App\Http\Resources\Requests\RequestReview;
 use App\Http\Resources\Requests\RequestSummary;
 use App\Http\Resources\Requests\RequestSummaryResource;
+use App\Http\Resources\Requests\VendorHistory;
 use App\Http\Support\InertiaTab;
 use App\Models\Organisation;
 use App\Models\ProcurementCase;
@@ -647,6 +648,8 @@ class RequestController extends Controller
             'config' => fn () => [...AdHocFormConfig::for(), 'uploads' => RequestDocuments::uploadRules()],
             'documents' => fn () => RequestDocuments::for($case, $request->user()),
             'saved' => fn () => $request->session()->get('saved'),
+            // Kyle, 2026-12-15: named at the top of the submit pop-up until there is a reference number.
+            'draft_number' => fn () => $case->reference_no === null ? VendorHistory::draftNumber($request->user(), (string) $case->getKey()) : null,
             'hardcopy_notice' => RequestReceipt::HARDCOPY_NOTICE,
             'can' => fn () => $this->can($request, [
                 'edit' => true,

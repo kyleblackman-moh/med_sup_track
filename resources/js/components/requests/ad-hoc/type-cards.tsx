@@ -30,7 +30,7 @@ interface TypeCardsProps {
     error?: string;
     /** Shown after a change that hid a section. */
     showHiddenNote: boolean;
-    /** Kyle, 2026-12-07: a follow-up question for the chosen type (Variation Requested), shown under the cards. */
+    /** Kyle, 2026-12-07: a follow-up question for the chosen type (Variation Requested), shown under the cards. Kyle, 2026-12-15: under the Ad Hoc reasons too. */
     followUp?: ReactNode;
 }
 
@@ -64,7 +64,8 @@ function combineHint(members: RequestTypeOption[], combinable: Set<string>): str
     return alone.length > 0 ? `${both} ${alone.join(' and ')} is chosen on its own.` : both;
 }
 
-function iconSquare(Icon: LucideIcon | undefined, size: 'md' | 'sm') {
+/** onShade: on a shaded row (Emergency, Tender Unable to Supply) the square is white so it still stands out. */
+function iconSquare(Icon: LucideIcon | undefined, size: 'md' | 'sm', onShade = false) {
     if (!Icon) {
         return undefined;
     }
@@ -74,7 +75,9 @@ function iconSquare(Icon: LucideIcon | undefined, size: 'md' | 'sm') {
             className={
                 size === 'md'
                     ? 'bg-accent text-accent-content rounded-selector flex size-8 shrink-0 items-center justify-center'
-                    : 'bg-accent text-accent-content rounded-selector flex size-6 shrink-0 items-center justify-center'
+                    : onShade
+                      ? 'bg-base-100 text-accent-content rounded-selector flex size-6 shrink-0 items-center justify-center'
+                      : 'bg-accent text-accent-content rounded-selector flex size-6 shrink-0 items-center justify-center'
             }
             aria-hidden="true"
         >
@@ -174,7 +177,7 @@ export function TypeCards({ value, options, onChange, disabled, error, showHidde
     };
 
     // The follow-up belongs to the saved type: hidden while a group card waits for its type.
-    const showFollowUp = followUp && openGroup === null && selected && selected.members.length === 0;
+    const showFollowUp = followUp && openGroup === null && selected;
 
     // V2-5: inside section 1 "Request Type" (the numbered panel is the card); the legend repeats the title for screen readers.
     return (
@@ -225,7 +228,7 @@ export function TypeCards({ value, options, onChange, disabled, error, showHidde
                                             onChange={toggleMember}
                                             describedBy={`${ID}-combine`}
                                             label={<span className="capitalize">{memberLabel(option)}</span>}
-                                            icon={iconSquare(option.icon ? ICONS[option.icon] : undefined, 'sm')}
+                                            icon={iconSquare(option.icon ? ICONS[option.icon] : undefined, 'sm', true)}
                                         />
                                     ) : (
                                         <RadioOption

@@ -49,7 +49,7 @@ export function RequestTypeSection({ api, typeChoice, showVariationHiddenNote }:
         optional: api.optional('request_type', name),
     });
     const today = todayInPortOfSpain();
-    // Kyle, 2026-11-29: Tender Variation only. The server leaves it out of the section's map where hidden.
+    // Kyle, 2026-11-29: Tender Variation, required. Kyle, 2026-12-15: the Ad Hoc types too, optional. The server leaves it out of the section's map where hidden.
     const variationKind = api.optional('request_type', 'variation_kind');
     const kindError = api.fieldError('variation_kind');
     const kindErrorId = `${fieldId.requisition('variation_kind')}-error`;
@@ -70,8 +70,18 @@ export function RequestTypeSection({ api, typeChoice, showVariationHiddenNote }:
                 // Kyle, 2026-12-07: Change of Price and Change of Manufacturer side by side.
                 inline
                 className={FIELD_WIDTH.lg}
+                intro={variationKind ? <FieldHint>Optional. Choose one if this request also involves a variation.</FieldHint> : undefined}
             >
                 <FieldError id={kindErrorId} message={kindError} />
+                {variationKind && text(api.state.requisition.variation_kind) !== '' && (
+                    <button
+                        type="button"
+                        className="btn btn-ghost btn-sm justify-self-start capitalize max-md:h-11"
+                        onClick={() => api.setVariationKind('')}
+                    >
+                        Clear Choice
+                    </button>
+                )}
             </RadioGroup>
         ) : null;
 

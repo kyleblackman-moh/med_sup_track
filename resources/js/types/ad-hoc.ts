@@ -98,6 +98,8 @@ export interface AdHocPageProps {
     documents: DocumentGroup[];
     saved: SavedFlash | null;
     hardcopy_notice: string;
+    /** Kyle, 2026-12-15: DRF-2026-019, until the request has a reference number. */
+    draft_number: string | null;
     can: { edit: boolean; delete: boolean; submit: boolean; requests: boolean };
     errors: Record<string, string>;
 }

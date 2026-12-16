@@ -121,6 +121,7 @@ export const ROW_COLUMNS: Record<ChildSection, Record<string, Value>> = {
     quotations: {
         considered: true,
         is_recommended: false,
+        recommended_quantity: '', // Kyle, 2026-12-15
         supplier_name: '',
         quantity_offered: '',
         unit_price: '',

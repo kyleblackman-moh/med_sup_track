@@ -22,7 +22,6 @@ export interface FormApi {
      */
     quotationsFromAwards: boolean;
     /** Marks one quotation as recommended and clears the others (exactly one). */
-    chooseRecommended: (rowKey: string) => void;
     /**
      * The server's required map, inverted: true where the field may stay empty,
      * false where it must be filled in (the control then carries

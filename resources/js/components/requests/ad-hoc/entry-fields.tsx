@@ -222,7 +222,7 @@ export function EntryInlineCheck({ id, label, rowLabel, type, name, checked, onC
                 aria-label={`${label}, ${rowLabel}`}
                 // RADIO-1: a radio is the shared daisyUI radio-sm (one Recommended per quotation row, chosen across the rows);
                 // a checkbox is the daisyUI checkbox at the same size.
-                className={type === 'radio' ? 'radio radio-sm shrink-0' : 'checkbox checkbox-sm shrink-0'}
+                className={type === 'radio' ? 'radio radio-sm shrink-0' : 'checkbox checkbox-sm shrink-0 rounded-none'}
                 onChange={(e) => onChange(e.target.checked)}
             />
             <span className="capitalize">{label}</span>

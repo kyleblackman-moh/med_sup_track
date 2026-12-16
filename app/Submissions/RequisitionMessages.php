@@ -79,11 +79,12 @@ final class RequisitionMessages
     public const COLUMN_LABELS = [
         'quotations' => [
             'supplier_name' => 'Supplier',
-            'quantity_offered' => 'Qty',
+            'quantity_offered' => 'Qty (Bid)', // Kyle, 2026-12-15
             'unit_price' => 'Unit Price',
-            'lead_time_days' => 'Lead Time',
+            'lead_time_days' => 'Lead Time (Days)',
             'quantity_available_now' => 'Ex Stock',
             'is_recommended' => 'Recommended',
+            'recommended_quantity' => 'Qty Recommended', // Kyle, 2026-12-15
             'reason_accepted_excluded' => 'Reason for Justification', // Kyle, 2026-11-26: on the recommended quotation
             'vat_rate' => 'VAT %', // Kyle, 2026-12-02: typed per quotation
             'country_of_manufacture' => 'Country of Manufacture',
@@ -107,7 +108,7 @@ final class RequisitionMessages
             'quantity_ordered' => 'Qty Ordered',
             'quantity_delivered' => 'Qty Delivered',
         ],
-        'stock_expiries' => ['item_name' => 'Drug Name', 'expiry_date' => 'Expiry Date', 'quantity' => 'Qty', 'batch_number' => 'Batch Number'],
+        'stock_expiries' => ['item_name' => 'Drug Name', 'expiry_date' => 'Expiry Date', 'quantity' => 'Qty', 'batch_number' => 'Batch/Lot Number'],
         // Kyle, 2026-11-30: the template's columns (Details of Variation Requested has the same).
         'variation_rows' => [
             'supplier_name' => 'Supplier Name',

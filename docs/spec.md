@@ -659,13 +659,14 @@ The vendor's request letter is generated as a PDF from the saved application (`A
 | Order remarks [Decided 2026-12-11, Kyle] | The optional remarks line of an order row (`case_purchase_orders.remarks`, up to 255 characters) | All, when entered |
 | Issues paragraph | Issues affecting the tender quantity | All, when entered |
 | Clinical note | Clinical note | All |
+| Variation choice on Ad Hoc [Decided 2026-12-15, Kyle] | Price Variation or Other Variation, optional on every Ad Hoc type; recorded on the request and opens no other section | Not in the letter |
 | Variation table | Details of Variation Requested: type, existing detail, proposed detail, effective date / application P.O. | Tender Variation (always shown and required on the form, whatever the previous-request answer) |
 | Cost Impact Summary [Decided 2026-12-10, Kyle] | Change of Price only, after the change sought: a table and the paragraph of Kyle's template, one per price change. Worked out, never stored (`App\Support\CostImpact`; the form shows the same live, the review and case pages the table). Original cost = Qty Awarded × Existing Detail; purchased to date = the supplier's Qty Ordered on the original tender orders (not tender excesses) × Existing Detail; remaining = the rest × Proposed Variation Detail. The prices and Qty Ordered stay free text and are read only when they hold exactly one number; otherwise the form and the review say what is missing, the vendor can still submit, and the letter leaves the part out. The difference reads "Additional Expenditure Variance" and the section can be collapsed on the form (Kyle, 2026-12-11) | Tender Variation (Change of Price) |
 | Stock paragraph | Quantity on hand (or "no stock on hand"), stock location, average monthly consumption | Ad Hoc, Tender Excess |
 | Expiry table | Stock batches: expiry date (and quantity, where an old batch has one) | Ad Hoc, Tender Excess |
 | RFQ paragraph | RFQ sent to; number of quotations with a supplier | Ad Hoc, Tender Excess |
 | Not-considered reasons | Each quotation not considered, with its reason | Ad Hoc, Tender Excess |
-| Recommendation | The recommended quotation: quantity, supplier, unit price, Total Price (subtotal + VAT) | Ad Hoc, Tender Excess (wording per kind) |
+| Recommendation [Decided 2026-12-15, Kyle: any number of quotations may be recommended] | Each recommended quotation's supplier; the Qty Recommended (else the Qty (Bid)) added up; the Total Price at that quantity (subtotal + VAT) added up | Ad Hoc, Tender Excess (wording per kind) |
 | Price comparison | Tender price, previous price | Tender Excess only |
 | Lead time | The recommended quotation's lead time | Ad Hoc, Tender Excess |
 | Sign-off | Organisation name (capitals); the submitter's name, job title (`users.job_title`) and division (`users.division`) | All |
@@ -759,7 +760,7 @@ The CMO is the router and gatekeeper, so the dashboard is an **action-first inbo
 
 **Non Objection Granted Letter [Decided 2026-12-11, Kyle].** Vendor sidebar page (`/letters`, `letters.index`, `case.submit`): the organisation's own applications with a granted non-objection, latest letter first, with View and Download Letter. They also stay in Requests.
 
-**History [Decided 2026-12-16, Kyle].** Vendor sidebar page (`/history`, `history.index`, `case.submit`): one list, newest first and grouped by day, of what the vendor's own organisation did on its applications (`audit_logs`, fixed labels), the signed-in user's own notifications, and the organisation's applications that completed (letter issued, or not approved). Filters: All, Actions, Notifications, Completed. The Ministry's actions and people are never shown. One person's draft saves on one request show once a day.
+**History [Decided 2026-12-16, Kyle].** Vendor sidebar page (`/history`, `history.index`, `case.submit`): one list, newest first and grouped by day, of what the vendor's own organisation did on its applications (`audit_logs`, fixed labels), the signed-in user's own notifications, and the organisation's applications that completed (letter issued, or not approved). Filters: by kind (All, Actions, Notifications, Completed), by activity (Applications Submitted, Queries Received, Replies Sent, Documents, Draft Changes, Retracted Or Withdrawn, Printed Or Downloaded), by application, and a search. The Ministry's actions and people are never shown. "Group Repeated Edits" (on by default) folds the same action by one person on one application within a minute into one row with a count, and draft saves into one row a day; off, every event shows. A draft shows a number such as DRF-2026-019: the organisation's drafts of that year in the order created, counted from `audit_logs`, not stored.
 
 All metrics derive from `case_transitions` and `queries` timestamps; no extra capture is needed.
 

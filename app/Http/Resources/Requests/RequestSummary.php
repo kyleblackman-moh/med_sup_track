@@ -455,7 +455,7 @@ final class RequestSummary
                 // Kyle, 2026-11-26: a stock item is its drug name and expiry date. Kyle, 2026-12-02:
                 // with its batch number, the quantity expiring and the days left before it expires.
                 'item_name' => 'Drug Name',
-                'batch_number' => 'Batch Number',
+                'batch_number' => 'Batch/Lot Number',
                 'expiry_date' => 'Expiry Date',
                 'quantity' => 'Qty',
                 'days_remaining' => 'Days to Expiry',
@@ -492,7 +492,7 @@ final class RequestSummary
     {
         $r = $case->requisition;
         $unit = self::unit($case);
-        $recommended = $case->recommendedQuotation();
+        $recommended = $case->recommendedQuotations(); // Kyle, 2026-12-15: one or more
 
         // Kyle, 2026-12-10: optional on the Tender Variation template, so an RFQ is stated only once there is a quotation.
         $noRfq = $case->quotations->isEmpty()
@@ -513,8 +513,9 @@ final class RequestSummary
                 'RFQ Sent To' => $noRfq ? Display::EMPTY : self::enumLabel($r?->rfq_audience ?? RfqAudience::ALL_REGISTERED),
                 'No. of Quotations' => (string) $case->quotationsReceived(),
                 'Quotations Considered' => (string) $case->quotationsConsidered(),
-                'Recommended Quotation' => Display::text($recommended?->supplier_name),
-                'Recommended Unit Price' => Display::price($recommended?->unit_price),
+                'Recommended Quotation' => Display::text($recommended->pluck('supplier_name')->filter()->implode(', ')),
+                'Recommended Unit Price' => $recommended->isEmpty() ? Display::EMPTY
+                    : $recommended->map(fn (CaseQuotation $q) => Display::price($q->unit_price))->implode(', '),
                 // v0.4: the recommended quotations' Total Price, which includes VAT.
                 'Total Cost (incl. VAT)' => Display::money($case->totalCost()),
                 'Basis of Recommendation' => Display::text($r?->basis_of_recommendation), // Kyle, 2026-11-27
@@ -523,7 +524,8 @@ final class RequestSummary
                 // Kyle, 2026-11-26: no Considered column (the form no longer asks it).
                 'recommended' => 'Recommended',
                 'supplier_name' => 'Supplier',
-                'quantity_offered' => 'Qty',
+                'quantity_offered' => 'Qty (Bid)', // Kyle, 2026-12-15
+                'recommended_quantity' => 'Qty Recommended',
                 'unit_price' => 'Unit Price',
                 // 2026-11-23: computed, in the form's column order.
                 'subtotal' => 'Subtotal',
@@ -531,7 +533,7 @@ final class RequestSummary
                 'vat' => 'VAT',
                 'total_price' => 'Total Price Incl. VAT',
                 'ex_stock' => 'Ex Stock',
-                'lead_time_days' => 'Lead Time',
+                'lead_time_days' => 'Lead Time (Days)',
                 'brand' => 'Brand',
                 'manufacturer' => 'Manufacturer',
                 'country_of_origin' => 'Country of Origin',
@@ -542,6 +544,7 @@ final class RequestSummary
                 'recommended' => $q->is_recommended ? 'Yes' : Display::EMPTY,
                 'supplier_name' => Display::text($q->supplier_name),
                 'quantity_offered' => Display::quantity($q->quantity_offered),
+                'recommended_quantity' => $q->is_recommended ? Display::quantity($q->recommended_quantity) : Display::EMPTY,
                 'unit_price' => Display::price($q->unit_price),
                 'subtotal' => Display::money($q->subtotal()),
                 'vat_rate' => Display::percent($q->vat_rate === null ? null : (string) $q->vat_rate),

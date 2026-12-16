@@ -7,7 +7,7 @@ import { quotationPrice } from '@/lib/quotation-price';
 import { cn } from '@/lib/utils';
 import { type ReactNode } from 'react';
 import { collectRowErrors, EntryInlineCheck } from './entry-fields';
-import { FieldGrid, FieldHint, Figure, GridRow, inputClass, TableError, TextAreaField } from './fields';
+import { FieldGrid, FieldHint, Figure, GridRow, inputClass, TableError, TextAreaField, TextField } from './fields';
 import { text, type FormApi } from './form-api';
 import { fieldId } from './form-state';
 import { MoneyInput } from './money-input';
@@ -30,7 +30,10 @@ import { AddRowButton, RemoveRowButton, RowsNote } from './row-controls';
  * save sends it so). The recommended quotation asks for its Reason for
  * Justification under its totals, required by the server.
  *
- * Kyle, 2026-11-29: Lead Time is free text ("2-3 weeks").
+ * Kyle, 2026-11-29: Lead Time is free text ("2-3 weeks"); labelled Lead Time (Days) since 2026-12-15.
+ *
+ * Kyle, 2026-12-15: Recommended is a checkbox on every quotation, so more than one may be
+ * recommended; each then asks for its Qty Recommended and its reason.
  *
  * Kyle, 2026-12-02: VAT is typed as a percentage on each quotation (VAT %; the
  * tick is gone): VAT = Subtotal x VAT % / 100, none when blank. Country of
@@ -40,11 +43,11 @@ import { AddRowButton, RemoveRowButton, RowsNote } from './row-controls';
 const SHEET_LINES: { key: string; label: string; span: number }[][] = [
     // Kyle, 2026-12-09: one line: the narrow number columns, then where it is made; Remarks on its own line.
     [
-        { key: 'quantity_offered', label: 'Qty', span: 1 },
+        { key: 'quantity_offered', label: 'Qty (Bid)', span: 1 },
         { key: 'unit_price', label: 'Unit Price', span: 1 },
         { key: 'vat_rate', label: 'VAT %', span: 1 },
         { key: 'quantity_available_now', label: 'Ex Stock', span: 1 },
-        { key: 'lead_time_days', label: 'Lead Time', span: 1 },
+        { key: 'lead_time_days', label: 'Lead Time (Days)', span: 1 },
         { key: 'brand', label: 'Brand', span: 1 },
         { key: 'manufacturer', label: 'Manufacturer', span: 1 },
         { key: 'country_of_origin', label: 'Country of Origin', span: 1 },
@@ -67,6 +70,7 @@ const ERROR_ORDER = [
     'id',
     'supplier_name',
     'is_recommended',
+    'recommended_quantity',
     'quantity_offered',
     'unit_price',
     'vat_rate',
@@ -131,8 +135,8 @@ export function QuotationSection({ api }: { api: FormApi }) {
                 <div id={fieldId.table('quotations')} tabIndex={-1} className="grid gap-2 outline-none">
                     <FieldHint>
                         {fromAwards
-                            ? 'One block per awarded supplier. Choose the recommended quotation and give the reason for recommending it.'
-                            : 'One block per supplier. Choose the recommended quotation and give the reason for recommending it.'}
+                            ? 'One block per awarded supplier. Tick Recommended on each quotation you recommend, then give the quantity and the reason.'
+                            : 'One block per supplier. Tick Recommended on each quotation you recommend, then give the quantity and the reason.'}
                     </FieldHint>
                     {fromAwards && (
                         <FieldHint hintId={lockedHintId}>
@@ -155,7 +159,9 @@ export function QuotationSection({ api }: { api: FormApi }) {
                             // FORM-ERR-1 (A): every message of the entry in one list, at the bottom of its block.
                             const errorsId = fieldId.rowErrors('quotations', row.key);
                             const errors = collectRowErrors(ERROR_ORDER, (name) => api.cellError('quotations', row, index, name));
-                            const labelOf = (name: string) => SHEET_LINES.flat().find((c) => c.key === name)?.label ?? 'Supplier';
+                            const labelOf = (name: string) =>
+                                SHEET_LINES.flat().find((c) => c.key === name)?.label ??
+                                (name === 'recommended_quantity' ? 'Qty Recommended' : 'Supplier');
                             const input = (name: string, kind: 'text' | 'decimal' | 'integer' = 'text', maxLength?: number) => {
                                 const error = api.cellError('quotations', row, index, name);
                                 if (isLocked(name)) {
@@ -260,10 +266,9 @@ export function QuotationSection({ api }: { api: FormApi }) {
                                                 id={id('is_recommended')}
                                                 label="Recommended"
                                                 rowLabel={rowLabel}
-                                                type="radio"
-                                                name="recommended-quotation"
+                                                type="checkbox"
                                                 checked={recommended}
-                                                onChange={() => api.chooseRecommended(row.key)}
+                                                onChange={(checked) => api.setCell('quotations', row.key, 'is_recommended', checked)}
                                             />
                                         </div>
                                     }
@@ -289,20 +294,35 @@ export function QuotationSection({ api }: { api: FormApi }) {
                                             {
                                                 // Kyle, 2026-11-26: only for the recommended quotation; no space otherwise.
                                                 recommended && (
-                                                    <TextAreaField
-                                                        width="full"
-                                                        id={id('reason_accepted_excluded')}
-                                                        label="Reason for Justification"
-                                                        srLabelSuffix={`, ${rowLabel}`}
-                                                        rows={2}
-                                                        maxLength={config.max_lengths.reason_accepted_excluded}
-                                                        value={text(row.values.reason_accepted_excluded)}
-                                                        onChange={(value) => api.setCell('quotations', row.key, 'reason_accepted_excluded', value)}
-                                                        error={api.cellError('quotations', row, index, 'reason_accepted_excluded')}
-                                                        errorListId={errorsId}
-                                                        optional={optional('quotations.reason_accepted_excluded')}
-                                                        hint={`Why this quotation is recommended. Up to ${config.max_lengths.reason_accepted_excluded} characters.`}
-                                                    />
+                                                    <FieldGrid>
+                                                        <TextField
+                                                            width="sm"
+                                                            id={id('recommended_quantity')}
+                                                            label="Qty Recommended"
+                                                            inputMode="decimal"
+                                                            value={text(row.values.recommended_quantity)}
+                                                            onChange={(value) => api.setCell('quotations', row.key, 'recommended_quantity', value)}
+                                                            error={api.cellError('quotations', row, index, 'recommended_quantity')}
+                                                            optional={optional('quotations.recommended_quantity')}
+                                                            hint="Leave blank to recommend the whole Qty (Bid)."
+                                                        />
+                                                        <TextAreaField
+                                                            width="full"
+                                                            id={id('reason_accepted_excluded')}
+                                                            label="Reason for Justification"
+                                                            srLabelSuffix={`, ${rowLabel}`}
+                                                            rows={2}
+                                                            maxLength={config.max_lengths.reason_accepted_excluded}
+                                                            value={text(row.values.reason_accepted_excluded)}
+                                                            onChange={(value) =>
+                                                                api.setCell('quotations', row.key, 'reason_accepted_excluded', value)
+                                                            }
+                                                            error={api.cellError('quotations', row, index, 'reason_accepted_excluded')}
+                                                            errorListId={errorsId}
+                                                            optional={optional('quotations.reason_accepted_excluded')}
+                                                            hint={`Why this quotation is recommended. Up to ${config.max_lengths.reason_accepted_excluded} characters.`}
+                                                        />
+                                                    </FieldGrid>
                                                 )
                                             }
                                             {/* FORM-ERR-1 (A): the entry's one error list. */}

@@ -45,7 +45,7 @@ export function StockSection({ api }: { api: FormApi }) {
 
     const columns: EntryColumn[] = [
         { key: 'item_name', label: 'Drug Name' },
-        { key: 'batch_number', label: 'Batch Number', width: 'sm' },
+        { key: 'batch_number', label: 'Batch/Lot Number', width: 'sm' },
         { key: 'expiry_date', label: 'Expiry Date', width: 'date' },
         { key: 'quantity', label: 'Qty', width: 'num' },
         { key: 'days_remaining', label: 'Days to Expiry', width: 'value' },

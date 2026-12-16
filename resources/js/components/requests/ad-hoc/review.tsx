@@ -164,16 +164,40 @@ interface SubmitDialogProps {
     resubmit?: boolean;
     /** The case's reference, kept on a re-submission. */
     reference?: string | null;
+    /** Shown until the request has a reference number. */
+    draftNumber?: string | null;
 }
 
 /** Kyle, 2026-12-14: the line every submit confirmation carries (Kyle, 2026-12-15: reworded). */
 export const DOCUMENTS_REMINDER = 'Please ensure that all your documents are submitted.';
 
 /** Confirm before submitting. Reuses the server's hardcopy wording (no deadline). */
-export function SubmitDialog({ open, onOpenChange, hardcopyNotice, submitting, onConfirm, resubmit = false, reference = null }: SubmitDialogProps) {
+export function SubmitDialog({
+    open,
+    onOpenChange,
+    hardcopyNotice,
+    submitting,
+    onConfirm,
+    resubmit = false,
+    reference = null,
+    draftNumber = null,
+}: SubmitDialogProps) {
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent>
+                {/* Kyle, 2026-12-15: the number at the top. A first submission has none yet: the server gives it on submit. */}
+                <dl className="bg-base-200 rounded-box flex flex-wrap gap-x-8 gap-y-2 py-3 ps-4 pe-12 text-sm">
+                    <div>
+                        <dt className="text-base-content/70 text-xs capitalize">Reference Number</dt>
+                        <dd className="font-semibold capitalize">{reference ?? 'Given when you submit'}</dd>
+                    </div>
+                    {!reference && draftNumber && (
+                        <div>
+                            <dt className="text-base-content/70 text-xs capitalize">Draft Number</dt>
+                            <dd className="font-semibold tabular-nums">{draftNumber}</dd>
+                        </div>
+                    )}
+                </dl>
                 <DialogHeader>
                     <DialogTitle className="capitalize">{resubmit ? 'Re-submit this request?' : 'Submit this request?'}</DialogTitle>
                     <DialogDescription>

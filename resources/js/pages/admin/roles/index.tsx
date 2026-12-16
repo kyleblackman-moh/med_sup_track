@@ -228,7 +228,7 @@ export default function AdminRolesIndex({ roles, users, filters, reason_max: rea
                                                     <td key={r.value} className="text-center">
                                                         <input
                                                             type="checkbox"
-                                                            className="checkbox checkbox-primary checkbox-sm"
+                                                            className="checkbox checkbox-primary checkbox-sm rounded-none"
                                                             checked={on}
                                                             disabled={locked !== null}
                                                             title={locked ?? undefined}

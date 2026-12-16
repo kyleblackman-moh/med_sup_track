@@ -316,7 +316,7 @@ export function CheckboxField({ id, label, checked, onChange, hint, width }: Che
                     id={id}
                     type="checkbox"
                     checked={checked}
-                    className="checkbox checkbox-sm"
+                    className="checkbox checkbox-sm rounded-none"
                     aria-describedby={hint ? hintId : undefined}
                     onChange={(e) => onChange(e.target.checked)}
                 />

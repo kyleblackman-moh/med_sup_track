@@ -34,7 +34,7 @@ export function FieldInput({ id, field, value, error, config, onChange, compact 
                         aria-labelledby={labelId}
                         {...common}
                         type="checkbox"
-                        className={cn('checkbox checkbox-sm', error && 'checkbox-error')}
+                        className={cn('checkbox checkbox-sm rounded-none', error && 'checkbox-error')}
                         checked={value === true}
                         onChange={(e) => onChange(e.target.checked)}
                     />

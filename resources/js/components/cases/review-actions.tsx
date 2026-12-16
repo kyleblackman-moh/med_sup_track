@@ -152,7 +152,7 @@ export function ReviewOutcomeForm({ caseId, form: def }: { caseId: string; form:
                                 <input
                                     type="checkbox"
                                     id={`${id}-${box.key}`}
-                                    className="checkbox checkbox-sm mt-px shrink-0"
+                                    className="checkbox checkbox-sm mt-px shrink-0 rounded-none"
                                     checked={form.data[box.key]}
                                     onChange={(e) => form.setData(box.key, e.target.checked)}
                                 />

@@ -282,6 +282,14 @@ final class RequestSections
     /** V2-5: the previous-request question (every type) must be answered to submit. */
     public const PREVIOUS_REQUEST_NEEDED = 'Answer whether a request was previously made in this tender cycle.';
 
+    private const VARIATION_KIND_REQUIRED = [ProcurementTypeProfile::TENDER_VARIATION, ...ProcurementTypeProfile::TEMPLATE_VARIATIONS];
+
+    /** Kyle, 2026-12-15: the Ad Hoc types offer Price Variation and Other Variation; it is recorded and opens no other section. */
+    private const VARIATION_KIND_OPTIONAL = [
+        ProcurementTypeProfile::AD_HOC_EMERGENCY, ProcurementTypeProfile::AD_HOC_TENDER_UNABLE,
+        ProcurementTypeProfile::AD_HOC_EMERGENCY_TENDER_UNABLE, ProcurementTypeProfile::AD_HOC_NOT_AWARDED,
+    ];
+
     /** Kyle, 2026-11-29: a Tender Variation names what changes. */
     public const VARIATION_KIND_NEEDED = 'Choose Price Variation or Other Variation.';
 
@@ -361,8 +369,8 @@ final class RequestSections
         // Kyle, 2026-12-15: no Price Comparison on Tender Excess, its only type, so no type shows them.
         'tender_price' => [],
         'previous_price' => [],
-        // Kyle, 2026-11-29: what the variation changes, Tender Variation only.
-        'variation_kind' => [ProcurementTypeProfile::TENDER_VARIATION, ...ProcurementTypeProfile::TEMPLATE_VARIATIONS],
+        // Kyle, 2026-11-29: what the variation changes. Kyle, 2026-12-15: on the Ad Hoc types too, where it is optional.
+        'variation_kind' => [...self::VARIATION_KIND_REQUIRED, ...self::VARIATION_KIND_OPTIONAL],
         // Kyle, 2026-11-30: the Tender Variation template's text boxes (Change of Manufacturer only).
         'variation_reason' => ProcurementTypeProfile::TEMPLATE_VARIATIONS,
         'variation_assessment' => ProcurementTypeProfile::TEMPLATE_VARIATIONS,
@@ -395,9 +403,10 @@ final class RequestSections
 
     public const QUOTATION_NEEDED = 'Add at least one quotation.';
 
-    public const RECOMMEND_ONE = 'Choose the recommended quotation.';
+    public const RECOMMEND_ONE = 'Tick Recommended on at least one quotation.';
 
-    public const RECOMMEND_ONLY_ONE = 'Recommend only one quotation.';
+    /** Kyle, 2026-12-15. */
+    public const RECOMMENDED_OVER_BID = 'Qty Recommended cannot be more than the Qty (Bid) (:n).';
 
     public const CYCLE_END_BEFORE_START = 'The tender cycle end cannot be before its start.';
 
@@ -514,8 +523,8 @@ final class RequestSections
 
         $map = [
             'request_type' => [
-                // Kyle, 2026-11-29: Tender Variation only; left out of the map where hidden.
-                ...array_fill_keys(array_values(array_diff(['variation_kind'], self::hiddenFields($code))), true),
+                // Required on a Tender Variation, optional on Ad Hoc; left out of the map where hidden.
+                ...array_fill_keys(array_values(array_diff(['variation_kind'], self::hiddenFields($code))), in_array($code, self::VARIATION_KIND_REQUIRED, true)),
                 'tender_cycle_start' => true,
                 'tender_cycle_end' => true,
                 'previous_request_in_cycle' => true,
@@ -556,7 +565,7 @@ final class RequestSections
             ],
             'quotation_comparison' => [
                 'rfq_audience' => false,
-                ...$rows('quotations', ['supplier_name', 'quantity_offered', 'unit_price', 'vat_rate', 'quantity_available_now', 'lead_time_days', 'brand', 'manufacturer', 'country_of_origin', 'country_of_manufacture', 'remarks']),
+                ...$rows('quotations', ['supplier_name', 'quantity_offered', 'recommended_quantity', 'unit_price', 'vat_rate', 'quantity_available_now', 'lead_time_days', 'brand', 'manufacturer', 'country_of_origin', 'country_of_manufacture', 'remarks']),
                 // Kyle, 2026-11-26: the Reason for Justification, asked on the recommended quotation only, and then required.
                 'quotations.reason_accepted_excluded' => true,
                 // Kyle, 2026-11-24: Quantity to Purchase is no longer on the form.
@@ -814,7 +823,7 @@ final class RequestSections
         }
 
         $this->requestType($r, $previousRequest, $add);
-        if (! in_array('variation_kind', self::hiddenFields($code), true) && $r->variation_kind === null) {
+        if (in_array($code, self::VARIATION_KIND_REQUIRED, true) && $r->variation_kind === null) {
             $add('requisition.variation_kind', self::VARIATION_KIND_NEEDED);
         }
         if ($requires['contract_reference'] && self::blank($r->tender_reference)) {
@@ -1023,11 +1032,11 @@ final class RequestSections
     }
 
     /**
-     * Required: at least one complete row, exactly one recommended, the quantity
-     * to purchase, and the Reason for Justification on the recommended row
+     * Required: at least one complete row, at least one recommended, the quantity
+     * to purchase, and the Reason for Justification on each recommended row
      * (Kyle, 2026-11-26: no Considered tick any more; every quotation is
      * considered). When optional, the rows that are entered must still be
-     * complete, and at most one recommended.
+     * complete.
      */
     private function quotations(CaseRequisition $r, Collection $quotations, bool $required, bool $quantityCopied, callable $add): void
     {
@@ -1037,9 +1046,8 @@ final class RequestSections
         self::checkRows('quotations', $quotations, $add);
 
         $recommended = $quotations->filter(fn (CaseQuotation $q) => $q->is_recommended)->count();
-        if ($recommended > 1) {
-            $add('quotations.recommended', self::RECOMMEND_ONLY_ONE);
-        } elseif ($required && $recommended === 0) {
+        // Kyle, 2026-12-15: any number of quotations may be recommended.
+        if ($required && $recommended === 0) {
             $add('quotations.recommended', self::RECOMMEND_ONE);
         }
 
@@ -1069,6 +1077,10 @@ final class RequestSections
         foreach ($quotations as $i => $q) {
             if ($q->is_recommended && self::blank($q->reason_accepted_excluded)) {
                 $add("quotations.{$i}.reason_accepted_excluded", RequisitionMessages::rowLabel('quotations', (int) $i).': '.RequisitionMessages::columnLabel('quotations', 'reason_accepted_excluded').' is required.');
+            }
+            if ($q->is_recommended && $q->recommended_quantity !== null && $q->quantity_offered !== null
+                && Decimal::compare($q->recommended_quantity, $q->quantity_offered) > 0) {
+                $add("quotations.{$i}.recommended_quantity", RequisitionMessages::rowLabel('quotations', (int) $i).': '.strtr(self::RECOMMENDED_OVER_BID, [':n' => Display::quantity($q->quantity_offered)]));
             }
         }
     }

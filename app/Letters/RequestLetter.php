@@ -723,7 +723,7 @@ final class RequestLetter
         $short = trim((string) $org?->short_name);
         $who = ($name === '' ? 'We' : 'The '.$name.($short === '' ? '' : " ({$short})"));
 
-        $recommended = $this->case->recommendedQuotation();
+        $supplier = $this->recommendedSuppliers();
         $quantity = $this->quantityWords($this->purchaseQuantity());
         $din = $this->text($this->req('din'));
         $type = self::TYPE_PHRASES[$this->kind].($this->kind === self::VARIATION ? $this->variationPhrase(' (', ')') : '');
@@ -732,9 +732,9 @@ final class RequestLetter
             .' of '.($quantity === null ? '' : $quantity.' of ').$this->item()
             .($din === null ? '' : " (DIN {$din})");
 
-        if ($recommended !== null) {
-            $total = $recommended->totalPrice();
-            $sentence .= ' from '.$recommended->supplier_name.($total === null ? '' : ' at a total cost of '.Display::money($total));
+        if ($supplier !== null) {
+            $total = $this->case->totalCost();
+            $sentence .= ' from '.$supplier.($total === null ? '' : ' at a total cost of '.Display::money($total));
         }
 
         return [
@@ -976,13 +976,13 @@ final class RequestLetter
             );
         }
 
-        $recommended = $this->case->recommendedQuotation();
-        if ($recommended !== null) {
+        $supplier = $this->recommendedSuppliers();
+        if ($supplier !== null) {
             $basis = $this->text($this->req('basis_of_recommendation'));
             $blocks[] = $this->paragraph(
                 ($basis === null ? 'Subject' : 'Based on '.rtrim($basis, '.').', and subject')
                 .' to the quotation fulfilling the requirements of the Ministry of Health, the proposed purchase is recommended from '
-                .$recommended->supplier_name.'.'
+                .$supplier.'.'
             );
         }
 
@@ -1039,15 +1039,14 @@ final class RequestLetter
     /** @return list<array{0: string, 1: string|null}> */
     private function purchaseDetailRows(): array
     {
-        $recommended = $this->case->recommendedQuotation();
         $quantity = $this->purchaseQuantity();
         $unit = $this->unitLower();
-        $total = $recommended?->totalPrice();
+        $total = $this->case->totalCost();
 
         return [
             ['Item', $this->item()],
             ['DIN', $this->text($this->req('din'))],
-            ['Recommended Supplier', $this->text($recommended?->supplier_name)],
+            [$this->case->recommendedQuotations()->count() > 1 ? 'Recommended Suppliers' : 'Recommended Supplier', $this->recommendedSuppliers()],
             ['Quantity', $quantity === null ? null : Display::quantity($quantity).($unit === null ? '' : " {$unit}")],
             ['Total Cost', $total === null ? null : Display::money($total)],
             ['Purpose', $this->text($this->req('purpose_summary'))],
@@ -1224,12 +1223,28 @@ final class RequestLetter
         return Display::quantity((string) $amc).($unit === null ? '' : " {$unit}");
     }
 
-    /** The quantity being bought: the recommended quotation's, else the quantity requested. */
+    /**
+     * The quantity being bought: the recommended quotations' (Qty Recommended, else
+     * Qty (Bid)) added up; the quantity requested when one of them has none.
+     */
     private function purchaseQuantity(): ?string
     {
-        $offered = $this->case->recommendedQuotation()?->quantity_offered;
+        $quantities = $this->case->recommendedQuotations()->map(fn (CaseQuotation $q) => $q->quantityToBuy());
 
-        return $offered !== null ? (string) $offered : ($this->req('quantity_requested') === null ? null : (string) $this->req('quantity_requested'));
+        if ($quantities->isNotEmpty() && ! $quantities->contains(null)) {
+            return Decimal::round2($quantities->reduce(fn (string $sum, string $q) => Decimal::add($sum, $q), '0'));
+        }
+
+        return $this->req('quantity_requested') === null ? null : (string) $this->req('quantity_requested');
+    }
+
+    /** Kyle, 2026-12-15: "Supplier A", or "Supplier A and Supplier B"; null when none is recommended. */
+    private function recommendedSuppliers(): ?string
+    {
+        $names = $this->case->recommendedQuotations()->map(fn (CaseQuotation $q) => $this->text($q->supplier_name))
+            ->filter()->unique()->values()->all();
+
+        return $names === [] ? null : $this->joinList($names);
     }
 
     /** Kyle, 2026-11-27: the Approved Tender Excesses table as the form shows it (RequestSections). */

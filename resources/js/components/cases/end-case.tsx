@@ -131,7 +131,7 @@ function EndCaseDialog({ mode, caseId, reference, organisation, onClose }: Dialo
                                 <label className="label text-base-content cursor-pointer items-start gap-2 text-sm whitespace-normal">
                                     <input
                                         type="checkbox"
-                                        className="checkbox checkbox-sm mt-0.5"
+                                        className="checkbox checkbox-sm mt-0.5 rounded-none"
                                         checked={form.data.on_ps_instruction}
                                         onChange={(e) => form.setData('on_ps_instruction', e.target.checked)}
                                         aria-invalid={errors.on_ps_instruction ? true : undefined}

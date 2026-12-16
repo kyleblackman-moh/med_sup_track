@@ -8,7 +8,7 @@
 <table class="grid small">
     <thead>
         <tr>
-            @foreach (['No.', 'Supplier', 'Qty', 'Unit Price', 'Subtotal', 'VAT', 'Total Price', 'Ex Stock', 'Lead Time', 'Brand', 'Manufacturer', 'Country of Origin', 'Country of Manufacture', 'Remarks'] as $heading)
+            @foreach (['No.', 'Supplier', 'Qty (Bid)', 'Unit Price', 'Subtotal', 'VAT', 'Total Price', 'Ex Stock', 'Lead Time (Days)', 'Brand', 'Manufacturer', 'Country of Origin', 'Country of Manufacture', 'Remarks'] as $heading)
                 <th>{{ $heading }}</th>
             @endforeach
         </tr>

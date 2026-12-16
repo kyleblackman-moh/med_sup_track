@@ -99,7 +99,17 @@ const STEP_NAME: Record<FormSectionKey, string> = {
     documents: 'Docs',
 };
 
-export default function AdHocEdit({ case: detail, request_sections, form, config, documents, errors, hardcopy_notice, can }: AdHocPageProps) {
+export default function AdHocEdit({
+    case: detail,
+    request_sections,
+    form,
+    config,
+    documents,
+    errors,
+    hardcopy_notice,
+    draft_number,
+    can,
+}: AdHocPageProps) {
     const [state, setState] = useState<FormState>(() => initialState(detail));
     const stateRef = useRef(state);
     stateRef.current = state;
@@ -328,8 +338,6 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
         addRow,
         removeRow,
         quotationsFromAwards: fromAwards,
-        chooseRecommended: (rowKey) =>
-            updateRows('quotations', (rows) => rows.map((row) => ({ ...row, values: { ...row.values, is_recommended: row.key === rowKey } }))),
         optional: (section, field) => {
             const required = sectionByKey.get(section)?.required[field];
 
@@ -641,6 +649,7 @@ export default function AdHocEdit({ case: detail, request_sections, form, config
                 hardcopyNotice={hardcopy_notice}
                 resubmit={detail.retracted}
                 reference={detail.reference_no}
+                draftNumber={draft_number}
                 submitting={submitting}
                 onConfirm={submit}
             />

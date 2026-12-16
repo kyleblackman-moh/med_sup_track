@@ -88,7 +88,7 @@ it('requires a typed quotation Qty', function () {
     [$case] = frDraft();
     DB::table('case_quotations')->where('case_id', $case->id)->orderBy('sort_order')->limit(1)->update(['quantity_offered' => null]);
 
-    expect(frErrors($case))->toHaveKey('quotations.0.quantity_offered', 'Quotation Row 1: Qty is required.')
+    expect(frErrors($case))->toHaveKey('quotations.0.quantity_offered', 'Quotation Row 1: Qty (Bid) is required.')
         ->not->toHaveKey('quotations.1.quantity_offered');
 });
 

@@ -146,6 +146,23 @@ class CaseQuotation extends Model
         return QuotationPrice::compute($this->quantity_offered, $this->unit_price, $this->vat_rate === null ? null : (string) $this->vat_rate);
     }
 
+    /**
+     * Kyle, 2026-12-15: the price of what is recommended: the Qty Recommended, or the
+     * whole Qty (Bid) when none is typed.
+     *
+     * @return array{subtotal: string, vat: string, total: string}|null
+     */
+    public function recommendedPrice(): ?array
+    {
+        return QuotationPrice::compute($this->quantityToBuy(), $this->unit_price, $this->vat_rate === null ? null : (string) $this->vat_rate);
+    }
+
+    /** The Qty Recommended, else the Qty (Bid). */
+    public function quantityToBuy(): ?string
+    {
+        return $this->recommended_quantity ?? $this->quantity_offered;
+    }
+
     private function lineTotal(?string $quantity): ?string
     {
         if ($quantity === null || $this->unit_price === null) {
