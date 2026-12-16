@@ -18,6 +18,7 @@ use App\Http\Resources\Requests\RequestReceipt;
 use App\Http\Resources\Requests\RequestReview;
 use App\Http\Resources\Requests\RequestSummary;
 use App\Http\Resources\Requests\RequestSummaryResource;
+use App\Http\Resources\Requests\VendorHistory;
 use App\Http\Support\InertiaTab;
 use App\Models\Organisation;
 use App\Models\ProcurementCase;
@@ -268,6 +269,9 @@ class RequestController extends Controller
             'summary' => RequestSummary::for($procurementCase, $request->user(), withDocuments: false),
             // OVERNIGHT-2 (B1): dated vendor-facing milestones; empty for a draft.
             'progress' => RequestProgress::for($procurementCase),
+            // Kyle, 2026-12-16: the History tab, what this organisation did on the request (audit log view). Lazy:
+            // built only when the page is built, never on a tab visit.
+            'history' => fn () => VendorHistory::for($procurementCase, $request->user()),
             // OVERNIGHT-2 (D3): external, delivered queries addressed to this organisation only.
             'queries' => $isDraft ? [] : QueryView::forVendor($procurementCase, $request->user()),
             // TERMINAL-1: "Withdrawn" or "Not approved" and the message to the vendor; never the internal reason.

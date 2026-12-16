@@ -6,6 +6,7 @@ import { RequestSummary } from '@/components/requests/request-summary';
 import { RequisitionView } from '@/components/requests/requisition-view';
 import { SubmitPanel } from '@/components/requests/submit-panel';
 import { SupportingDocuments } from '@/components/requests/supporting-documents';
+import { VendorHistory } from '@/components/requests/vendor-history';
 import { VendorQueries } from '@/components/requests/vendor-queries';
 import { WithdrawRequest } from '@/components/requests/withdraw-request';
 import { type TabItem, Tabs } from '@/components/ui/tabs';
@@ -13,7 +14,14 @@ import { useCanonicalUrl } from '@/hooks/use-canonical-url';
 import { useServerTab } from '@/hooks/use-server-tab';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
-import { type DocumentGroup, type ProgressMilestone, type Readiness, type RequestDetail, type VendorQuery } from '@/types/requests';
+import {
+    type DocumentGroup,
+    type ProgressMilestone,
+    type Readiness,
+    type RequestDetail,
+    type VendorHistoryEntry,
+    type VendorQuery,
+} from '@/types/requests';
 import { type RequestSummaryView } from '@/types/summary';
 import { Head, Link, usePage } from '@inertiajs/react';
 import { BadgeCheck, Ban, FileDown, FilePen, Mailbox, PackageCheck, Printer, ReceiptText } from 'lucide-react';
@@ -32,17 +40,19 @@ interface Props {
     progress: ProgressMilestone[];
     /** OVERNIGHT-2 (D3): queries from the Ministry addressed to this organisation; empty for a draft. */
     queries: VendorQuery[];
+    /** Kyle, 2026-12-16: what this organisation did on the request, newest first (the History tab). */
+    history: VendorHistoryEntry[];
 }
 
-type RequestTab = 'request' | 'documents';
-const REQUEST_TABS: readonly RequestTab[] = ['request', 'documents'];
+type RequestTab = 'request' | 'documents' | 'history';
+const REQUEST_TABS: readonly RequestTab[] = ['request', 'documents', 'history'];
 
 /** A calendar date (Y-m-d), shown as-is: no time zone shift. */
 function formatDay(day: string): string {
     return new Date(`${day}T12:00:00Z`).toLocaleDateString('en-TT', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-export default function Show({ case: detail, documents, readiness, can, ended, summary, progress, queries }: Props) {
+export default function Show({ case: detail, documents, readiness, can, ended, summary, progress, queries, history }: Props) {
     // Kyle, 2026-12-09: the address bar reads the drug name ("/requests/panadol-500mg-<id>").
     useCanonicalUrl(route('requests.show', detail.url_key, false));
 
@@ -59,6 +69,7 @@ export default function Show({ case: detail, documents, readiness, can, ended, s
     const tabs: TabItem<RequestTab>[] = [
         { id: 'request', label: 'Your Request' },
         { id: 'documents', label: documentCount > 0 ? `Supporting Documents (${documentCount})` : 'Supporting Documents' },
+        { id: 'history', label: 'History' },
     ];
 
     // Kyle, 2026-12-11: replying to a query (the Queries page's Reply link, or Reply here) brings the
@@ -193,6 +204,7 @@ export default function Show({ case: detail, documents, readiness, can, ended, s
                                 <RequisitionView content={detail} isPharm={detail.procurement_type.category === 'PHARM'} />
                             ))}
                         {tab === 'documents' && <SupportingDocuments caseId={detail.id} groups={documents} readOnly embedded />}
+                        {tab === 'history' && <VendorHistory entries={history} />}
                     </div>
                 </div>
             </PageContent>

@@ -163,6 +163,21 @@ export interface ProgressMilestone {
     date_label: string;
 }
 
+/** Kyle, 2026-12-16: one row of the vendor's History tab: what their organisation did (all text from the server). */
+export interface VendorHistoryEntry {
+    id: number;
+    label: string;
+    /** The document's kind on an upload or removal; null otherwise. */
+    detail: string | null;
+    actor: string;
+    /** Consecutive draft saves by one person show once with their count. */
+    count: number;
+    /** UTC ISO 8601. */
+    at: string;
+    /** Port of Spain, for display. */
+    at_label: string;
+}
+
 /** OVERNIGHT-2 (D3): a query from the Ministry, as the vendor sees it (external, delivered messages only). */
 export interface VendorQuery {
     id: string;
