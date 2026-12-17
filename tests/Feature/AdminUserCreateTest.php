@@ -58,7 +58,7 @@ it('creates a pending staff user in the MOH with an activation link', function (
         $invitation = UserInvitation::where('user_id', $user->id)->sole();
         parse_str((string) parse_url($n->url, PHP_URL_QUERY), $query);
 
-        return str_contains($n->toMail($user)->actionUrl, '/activate/'.$invitation->id)
+        return str_contains($n->toMail($user)->viewData['url'], '/activate/'.$invitation->id)
             && isset($query['signature'], $query['expires'], $query['token'])
             && $invitation->token_hash === UserInvitation::hashToken($query['token'])
             && $invitation->isOpen()
@@ -177,7 +177,7 @@ it('never shows or emails a password', function () {
         ->and($page)->not->toContain('"password"');
 
     Notification::assertSentTo($user, AccountActivation::class, function (AccountActivation $n) use ($user) {
-        $text = implode(' ', [...$n->toMail($user)->introLines, ...$n->toMail($user)->outroLines]);
+        $text = strip_tags((string) $n->toMail($user)->render());
 
         return ! preg_match('/password\s*:/i', $text);
     });

@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Accounts\LoginCodes;
 use Carbon\CarbonInterface;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
@@ -26,11 +27,11 @@ class LoginCode extends Notification
     {
         $until = $this->expiresAt->copy()->setTimezone(self::TIMEZONE)->format('g:i a');
 
+        $subject = 'Your Sign-In Code';
+
+        // Kyle, 2026-12-17: the branded email, with a plain text copy for mail programs that show no HTML.
         return (new MailMessage)
-            ->subject('Your Sign-In Code')
-            ->line('Use this code to finish signing in to '.config('app.name').':')
-            ->line("**{$this->code}**")
-            ->line("It works once and expires at {$until} (Port of Spain time).")
-            ->line("If this wasn't you, change your password and tell ICT.");
+            ->subject($subject)
+            ->view(['emails.login-code', 'emails.login-code-text'], ['subject' => $subject, 'code' => $this->code, 'minutes' => LoginCodes::minutes(), 'until' => $until]);
     }
 }
