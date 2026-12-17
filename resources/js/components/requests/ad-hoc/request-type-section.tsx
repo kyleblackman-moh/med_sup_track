@@ -37,8 +37,8 @@ interface RequestTypeSectionProps {
 /**
  * V2-5 section 1 "Request Type": the type cards (Kyle, 2026-12-07: four main cards, the
  * Ad Hoc reasons and Variation Requested opening underneath), then the
- * tender cycle start and end, the Yes/No question and the contract reference, in one row once the
- * card is 56rem wide (FORM-COMPACT-1, FieldGrid), stacked below. Every value is saved by the form's autosave; the server decides
+ * tender cycle start and end, the contract reference and the Yes/No question beside it, in one row once the
+ * card is 64rem wide (FORM-COMPACT-1, FieldGrid), in two rows below that and stacked on a phone. Every value is saved by the form's autosave; the server decides
  * what the answer shows (Subsequently Approved by MoH only when Yes).
  */
 export function RequestTypeSection({ api, typeChoice, showVariationHiddenNote }: RequestTypeSectionProps) {
@@ -107,18 +107,23 @@ export function RequestTypeSection({ api, typeChoice, showVariationHiddenNote }:
                 variationQuestion
             )}
 
-            {/* Kyle, 2026-12-14: Contract Reference was out of alignment: with the question on the same row the
-                row needed 13 of 12 columns at a 56rem card, so it dropped to a line of its own. The two dates (xs)
-                and the Contract Reference (sm) now share one row (9 of 12 columns), the question below. */}
+            {/* Kyle, 2026-12-17: the question and its Yes / No boxes beside the Contract Reference. The row has its own
+                widths on the scale (cycle, reference, question), so all four fit and nothing drops to a line alone. */}
             <FieldGrid>
                 {/* Kyle, 2026-11-24: the start may not be in the future (the server checks it too).
                     Kyle, 2026-12-16: no limit on the end. */}
-                <TextField {...field('tender_cycle_start')} width="xs" label="Tender Cycle Start" type="date" max={today} />
-                <TextField {...field('tender_cycle_end')} width="xs" label="Tender Cycle End" type="date" />
+                <TextField {...field('tender_cycle_start')} width="cycle" label="Tender Cycle Start" type="date" max={today} />
+                <TextField {...field('tender_cycle_end')} width="cycle" label="Tender Cycle End" type="date" />
                 {/* Kyle, 2026-12-10: swapped with Is the drug registered? (now in Item Details). */}
-                <TextField {...field('tender_reference')} width="sm" label="Contract Reference" maxLength={120} hint="For example TENDER-2026-14." />
+                <TextField
+                    {...field('tender_reference')}
+                    width="reference"
+                    label="Contract Reference"
+                    maxLength={120}
+                    hint="For example TENDER-2026-14."
+                />
                 <PreviousRequestQuestion
-                    width="lg"
+                    width="question"
                     value={api.state.previousRequest}
                     onChange={api.setPreviousRequest}
                     error={api.tableError('previous_request_in_cycle')}

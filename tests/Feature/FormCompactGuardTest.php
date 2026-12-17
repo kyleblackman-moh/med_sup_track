@@ -30,7 +30,7 @@ it('finds every section of the request form', function () {
 });
 
 it('gives every stacked field a width from the scale', function () {
-    $scale = ['xs', 'sm', 'md', 'lg', 'full'];
+    $scale = ['xs', 'sm', 'md', 'lg', 'full', 'cycle', 'reference', 'question'];
     $found = 0;
 
     foreach (formSectionSources() as $name => $source) {
@@ -63,7 +63,7 @@ it('uses no width classes of its own in the sections', function () {
 it('defines the scale once, and both layouts read it', function () {
     $scale = file_get_contents(resource_path('js/components/ui/field-width.ts'));
 
-    expect($scale)->toContain("export type FieldWidth = 'xs' | 'sm' | 'md' | 'lg' | 'full';")
+    expect($scale)->toContain("export type FieldWidth = 'xs' | 'sm' | 'md' | 'lg' | 'full' | 'cycle' | 'reference' | 'question';")
         ->and($scale)->toContain('export const FIELD_WIDTH')
         ->and($scale)->toContain('export const ENTRY_WIDTH')
         ->and(file_get_contents(resource_path(FORM_DIR.'fields.tsx')))->toContain("from '@/components/ui/field-width'")

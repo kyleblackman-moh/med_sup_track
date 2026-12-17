@@ -9,6 +9,9 @@
  *   md    names: supplier, manufacturer, brand, country, location
  *   lg    long text on one line: item description, remarks, a question
  *   full  the whole row: text areas (reasons, notes), tables, notices
+ *   cycle, reference, question
+ *         the Request Type row only (Kyle, 2026-12-17): the two tender cycle
+ *         dates, the Contract Reference and the Yes/No question beside it
  *
  * Stacked fields sit in a FieldGrid (the card's width decides the columns, by
  * container query, so the sidebar state never breaks a row): one column below
@@ -16,7 +19,7 @@
  * size. In an entry row (one line of inputs) ENTRY_WIDTH is the same scale as
  * a flex minimum; md and lg grow to fill the line.
  */
-export type FieldWidth = 'xs' | 'sm' | 'md' | 'lg' | 'full';
+export type FieldWidth = 'xs' | 'sm' | 'md' | 'lg' | 'full' | 'cycle' | 'reference' | 'question';
 
 /** The grid the stacked fields sit in (inside a `@container`, see FieldGrid). Labels stay above inputs. */
 export const FIELD_GRID = 'grid grid-cols-1 items-start gap-x-5 gap-y-4 @min-[36rem]:grid-cols-6 @min-[56rem]:grid-cols-12';
@@ -32,6 +35,11 @@ export const FIELD_WIDTH: Record<FieldWidth, string> = {
     md: 'col-span-full @min-[36rem]:col-span-3 @min-[56rem]:col-span-4',
     lg: 'col-span-full @min-[36rem]:col-span-6 @min-[56rem]:col-span-6',
     full: 'col-span-full',
+    // One row from a 64rem card (2 + 2 + 3 + 5 of 12, so the question stays on one line). Below that the two
+    // dates share a row and the Contract Reference keeps the question beside it; below 36rem all are stacked.
+    cycle: 'col-span-full @min-[36rem]:col-span-3 @min-[56rem]:col-span-6 @min-[64rem]:col-span-2',
+    reference: 'col-span-full @min-[36rem]:col-span-2 @min-[56rem]:col-span-4 @min-[64rem]:col-span-3',
+    question: 'col-span-full @min-[36rem]:col-span-4 @min-[56rem]:col-span-8 @min-[64rem]:col-span-5',
 };
 
 /**
@@ -42,7 +50,7 @@ export const FIELD_WIDTH: Record<FieldWidth, string> = {
  * input with its picker icon, a select), md 112px and lg 160px (both grow;
  * lg takes twice the share). EntryTableFitTest mirrors these numbers.
  */
-export type EntryWidth = Exclude<FieldWidth, 'full'> | 'checks' | 'value' | 'num' | 'date';
+export type EntryWidth = Exclude<FieldWidth, 'full' | 'cycle' | 'reference' | 'question'> | 'checks' | 'value' | 'num' | 'date';
 
 /** Kyle, 2026-11-26: the tighter side padding of the narrow cells' inputs (num) and date pickers (date). */
 export const ENTRY_INPUT_PAD: Partial<Record<EntryWidth, string>> = { num: 'px-2', date: 'px-2.5' };

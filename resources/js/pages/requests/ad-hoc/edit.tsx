@@ -548,8 +548,8 @@ export default function AdHocEdit({
     const progress: ProgressItem[] = visible.map((section) => ({
         key: section.key,
         label: section.label,
-        // Kyle, 2026-12-16: on a Tender Excess this section is Excess Quantity Required.
-        short: fromAwards && section.key === 'quotation_comparison' ? 'Excess Qty' : STEP_NAME[section.key],
+        // Kyle, 2026-12-17: on a Tender Excess this step has the section's full name, Excess Quantity Required.
+        short: fromAwards && section.key === 'quotation_comparison' ? undefined : STEP_NAME[section.key],
         number: section.number ?? undefined,
         href: `#section-${section.key}`,
         done: section.state === 'complete',

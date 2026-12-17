@@ -136,12 +136,12 @@ it('keeps section 1 incomplete while no type is chosen', function () {
 it('renders section 1 with the type cards, then the cycle dates and the question in one row on the width scale', function () {
     $section = file_get_contents(resource_path('js/components/requests/ad-hoc/request-type-section.tsx'));
 
-    // FORM-COMPACT-1 (1): two xs dates and the lg question share one row of the field grid (3 + 3 + 6 of 12 columns from a 56rem card).
+    // Kyle, 2026-12-17: the dates, the Contract Reference and the question beside it share one row (2 + 2 + 3 + 5 of 12 columns from a 64rem card).
     expect($section)->toContain('followUp={variationQuestion}')
         ->toContain('<FieldGrid>')
-        ->toMatch('/field\(\'tender_cycle_start\'\)\}\s+width="xs"/')
-        ->toMatch('/field\(\'tender_cycle_end\'\)\}\s+width="xs"/')
-        ->toContain('width="lg"')
+        ->toMatch('/field\(\'tender_cycle_start\'\)\}\s+width="cycle"/')
+        ->toMatch('/field\(\'tender_cycle_end\'\)\}\s+width="cycle"/')
+        ->toMatch('/field\(\'tender_reference\'\)\}\s+width="reference".*?<PreviousRequestQuestion\s+width="question"/s')
         ->toContain("field('tender_cycle_start')")
         ->toContain("field('tender_cycle_end')")
         ->toContain("'Was a request previously made in this current tender cycle?'")
