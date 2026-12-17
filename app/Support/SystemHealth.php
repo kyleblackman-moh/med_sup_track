@@ -24,6 +24,8 @@ final class SystemHealth
 {
     public const CACHE_KEY = 'admin.it_health.v2';
 
+    public const OPERATIONAL_KEY = 'sign_in.operational.v1';
+
     public const TIMEZONE = 'America/Port_of_Spain';
 
     public const CHART_DAYS = 14;
@@ -56,6 +58,24 @@ final class SystemHealth
     public static function forget(): void
     {
         Cache::forget(self::CACHE_KEY);
+        Cache::forget(self::OPERATIONAL_KEY);
+    }
+
+    /**
+     * Kyle, 2026-12-17: the sign-in page's status pill, seen before signing in, so it says yes or no and never what
+     * is wrong: the database answers, the queue (emails) answers and the upload scanner is up. Cached like the rest.
+     */
+    public static function operational(): bool
+    {
+        return (bool) Cache::remember(self::OPERATIONAL_KEY, max(1, (int) config('admin.health.cache_seconds', 60)), function () {
+            try {
+                DB::select('select 1');
+            } catch (Throwable) {
+                return 0;
+            }
+
+            return self::pendingJobs() !== null && self::clamav()['status'] !== 'unreachable' ? 1 : 0;
+        });
     }
 
     /** @return array<string, mixed> */
