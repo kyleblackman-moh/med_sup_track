@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Accounts\KnownDevices;
 use App\Documents\Scanning\ClamdScanner;
 use App\Documents\Scanning\EicarDevScanner;
 use App\Documents\Scanning\Scanner;
@@ -18,6 +19,7 @@ use App\Support\MfaEventAuditor;
 use App\Support\OperationsEventAuditor;
 use App\Support\RateLimits;
 use App\Support\SlowRequests;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Contracts\Validation\UncompromisedVerifier;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Support\Facades\DB;
@@ -74,6 +76,8 @@ class AppServiceProvider extends ServiceProvider
         // Audit auth events. Registered here once; see AuthEventAuditor for why it
         // is not in app/Listeners.
         Event::subscribe(AuthEventAuditor::class);
+        // Kyle, 2026-12-16: an email when an account is signed in to from a new device.
+        Event::listen(Login::class, [KnownDevices::class, 'onLogin']);
 
         // MFA-1: audit the two-factor challenge; refuse to boot with MFA off outside local.
         Event::subscribe(MfaEventAuditor::class);

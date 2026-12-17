@@ -40,6 +40,7 @@ use App\Notifications\Queries\ForwardResponse;
 use App\Notifications\Queries\QueryAnswered;
 use App\Notifications\Queries\QueryRaised;
 use App\Notifications\Vendor\VendorApplicationApproved;
+use App\Notifications\Vendor\VendorApplicationReceived;
 use App\Notifications\Vendor\VendorApplicationRejected;
 use App\Notifications\Vendor\VendorApplicationRetracted;
 use App\Notifications\Vendor\VendorLetterIssued;
@@ -67,9 +68,9 @@ use Throwable;
  * assignment, never a role name in code; query recipients from the query's
  * route). Sending never fails or rolls back the action.
  *
- * Vendors receive only the fixed Vendor\* notifications: a query made visible
- * to them, their own response sent, approved, rejected, retracted, and the
- * letter ready to download. Nothing else.
+ * Vendors receive only the fixed Vendor\* notifications: their application
+ * received, a query made visible to them, their own response sent, approved,
+ * rejected, retracted, and the letter ready to download. Nothing else.
  */
 final class NotificationSubscriber
 {
@@ -100,11 +101,7 @@ final class NotificationSubscriber
         $by = [(int) $event->actor->getKey()];
 
         match ($event->to) {
-            CaseStatus::SUBMITTED => $this->send(
-                NotificationRecipients::merge($r->intake(), $r->cmo()),
-                CaseSubmitted::for($case, $event->from === CaseStatus::RETRACTED ? CaseSubmitted::RESUBMITTED : null),
-                notTold: $by,
-            ),
+            CaseStatus::SUBMITTED => $this->submitted($case, $event->from, $by),
             CaseStatus::RETRACTED => $this->retracted($case, $event->from, $by),
             CaseStatus::RETURNED_TO_CMO => $this->send($r->cmo(), ReturnedToCmo::for($case, $event->from->returnedBySource()), notTold: $by),
             CaseStatus::WITH_LEGAL => $this->send($r->forStage($case, Permission::LegalConfirm), FileSentToLegal::for($case), notTold: $by),
@@ -119,6 +116,17 @@ final class NotificationSubscriber
                 : null,
             default => null,
         };
+    }
+
+    /** The Ministry is told, and (Kyle, 2026-12-16) the person who submitted gets a receipt. */
+    private function submitted(ProcurementCase $case, CaseStatus $from, array $by): void
+    {
+        $this->send(
+            NotificationRecipients::merge($this->recipients->intake(), $this->recipients->cmo()),
+            CaseSubmitted::for($case, $from === CaseStatus::RETRACTED ? CaseSubmitted::RESUBMITTED : null),
+            notTold: $by,
+        );
+        $this->sendToVendor($case, VendorApplicationReceived::for($case));
     }
 
     /**

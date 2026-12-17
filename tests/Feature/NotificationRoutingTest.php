@@ -32,6 +32,7 @@ use App\Notifications\Queries\ForwardResponse;
 use App\Notifications\Queries\QueryAnswered;
 use App\Notifications\Queries\QueryRaised;
 use App\Notifications\Vendor\VendorApplicationApproved;
+use App\Notifications\Vendor\VendorApplicationReceived;
 use App\Notifications\Vendor\VendorApplicationRejected;
 use App\Notifications\Vendor\VendorApplicationRetracted;
 use App\Notifications\Vendor\VendorNotification;
@@ -136,6 +137,20 @@ it('tells intake and the CMO about a submission (action), and never the PS offic
 
     expect(nrTo(CaseSubmitted::class))->toBe(nrIds('cmo', 'registry'))
         ->and(nrTo(CaseSubmitted::class))->not->toContain($this->a['ps']->id);
+});
+
+it('gives the person who submitted a receipt, by bell and email, and no colleague or other vendor', function () {
+    $case = qvCase($this->a, S::IN_REVIEW);
+
+    nrTransition($case, S::DRAFT, S::SUBMITTED, $this->a['vendor']);
+
+    $received = nrReceived($this->a['vendor']);
+    expect($received)->toHaveCount(1)
+        ->and($received[0])->toBeInstanceOf(VendorApplicationReceived::class)
+        ->and($received[0]->title())->toBe("Your application {$case->reference_no} was received by the Ministry.")
+        ->and($received[0]->via($this->a['vendor']))->toContain('mail')
+        ->and(nrReceived($this->a['colleague']))->toBe([])
+        ->and(nrReceived($this->a['other_vendor']))->toBe([]);
 });
 
 it('tells the CMO when the hardcopy is received (info only)', function () {
@@ -354,14 +369,14 @@ it('lists a CMO who also held the file once, with the CMO line', function () {
     Notification::assertSentToTimes($this->a['cmo'], CaseRetracted::class, 1);
 });
 
-it('tells the CMO and the Registry "Re-submitted" when a retracted case is re-submitted, and nobody else', function () {
+it('tells the CMO and the Registry "Re-submitted" when a retracted case is re-submitted, and gives the vendor a receipt', function () {
     $case = qvCase($this->a, S::RETRACTED);
 
     nrTransition($case, S::RETRACTED, S::SUBMITTED, $this->a['vendor']);
 
     expect(nrTo(CaseSubmitted::class))->toBe(nrIds('cmo', 'registry'))
         ->and(nrTo(CaseRetracted::class))->toBe([])
-        ->and(nrReceived($this->a['vendor']))->toBe([]);
+        ->and(array_map(fn ($n) => $n::class, nrReceived($this->a['vendor'])))->toBe([VendorApplicationReceived::class]);
     foreach (['cmo', 'registry'] as $k) {
         expect(nrReceived($this->a[$k])[0]->title())->toBe('Request '.$case->reference_no.' Re-submitted');
     }
@@ -553,7 +568,7 @@ it('delivers a CMO query to the vendor at once and the answer straight back to t
 
 // Vendors ----------------------------------------------------------------------------------
 
-it('gives a vendor nothing for any transition except approved, rejected, retracted and the letter sent by the CMO', function () {
+it('gives a vendor nothing for any transition except received, approved, rejected, retracted and the letter sent by the CMO', function () {
     $case = qvCase($this->a, S::IN_REVIEW);
 
     $failures = [];
@@ -566,6 +581,7 @@ it('gives a vendor nothing for any transition except approved, rejected, retract
                     ->flatMap(fn (User $u) => array_map(fn ($n) => $u->id.':'.class_basename($n), nrReceived($u)))->all();
 
                 $expected = match ($rule->to) {
+                    S::SUBMITTED => [$this->a['vendor']->id.':VendorApplicationReceived'], // Kyle, 2026-12-16
                     S::NON_OBJECTION_GRANTED => [$this->a['vendor']->id.':VendorApplicationApproved'],
                     S::LETTER_ISSUED => $from === S::CMO_INTAKE ? [$this->a['vendor']->id.':VendorLetterIssued'] : [], // Kyle, 2026-12-10
                     S::REJECTED_FINAL => [$this->a['vendor']->id.':VendorApplicationRejected'],
@@ -592,7 +608,7 @@ it('gives a vendor nothing for any transition except approved, rejected, retract
     expect($failures)->toBe([]);
 });
 
-it('gives vendors only the four vendor classes, never a staff notification, whatever happens', function () {
+it('gives vendors only the vendor classes, never a staff notification, whatever happens', function () {
     $case = qvCase($this->a, S::IN_REVIEW);
     $query = qvDrive($this->a, $case, nrRoute('technocrat', 'vendor_applicant'), 'tech', 'vendor', null, 'delivered');
     $this->actingAs($this->a['vendor'])->post(route('requests.queries.reply', [$case, $query->id]), ['body' => 'Vendor answer NR']);
@@ -687,7 +703,7 @@ it('tells intake and the CMO once on a real submission, which lands at CMO intak
         ->and(nrTo(CaseSubmitted::class))->toBe(nrIds('cmo', 'registry'));
     Notification::assertSentToTimes($this->a['cmo'], CaseSubmitted::class, 1);
     expect(nrReceived($this->a['cmo']))->toHaveCount(1)
-        ->and(nrReceived($vendor))->toBe([]);
+        ->and(array_map(fn ($n) => $n::class, nrReceived($vendor)))->toBe([VendorApplicationReceived::class]);
 });
 
 it('sends nothing when the transaction around an action rolls back', function () {

@@ -726,16 +726,19 @@ Two kinds. **Action**: in-app and email. **Info**: in-app only. A notification i
 
 Every staff row above is also copied to the CMO's Office (Kyle, 2026-12-04, above).
 
-**Vendors receive exactly four notifications**, in-app and email, each one fixed sentence, sent to the user who submitted the case only:
+**Vendors receive only these notifications**, in-app and email, each one fixed sentence, sent to the user who submitted the case only:
 
 | Event | Wording |
 |---|---|
+| The application was submitted or re-submitted (Kyle, 2026-12-16) | "Your application {ref} was received by the Ministry." |
 | An external query is made visible to the vendor (direct, or after the CMO forwards) | "You have a new query on {ref}. Log in to respond." |
 | The vendor's own response was submitted | "Your response on {ref} was sent to the Ministry." |
 | Case enters `NON_OBJECTION_GRANTED` | "Non-objection has been granted for {ref}." |
 | Case enters `REJECTED_FINAL` | "Your application {ref} was not approved. Log in for details." |
 
 Vendors get nothing for any other event (no hardcopy-received or letter-issued notice). Security emails (password reset or change, account activation) are separate.
+
+> **[Decided 2026-12-16, Kyle] New-device sign-in email.** Anyone who signs in on a browser their account has not used before gets an email with the time and the kind of browser. The browser remembers the accounts in an encrypted cookie (`known_device`, 400 days, renewed at each sign-in); clearing cookies or a private window counts as a new device. Act As is not a sign-in and sends nothing.
 
 ### 11.3 Rules
 
