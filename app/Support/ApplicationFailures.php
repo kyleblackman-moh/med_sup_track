@@ -30,7 +30,7 @@ final class ApplicationFailures
             }
 
             $exception = get_debug_type($e);
-            $name = $route->getName() ?? 'unnamed';
+            $name = RouteName::of($route);
             $key = 'app-error-log|'.hash('sha256', $exception.'|'.$name);
 
             if (RateLimiter::tooManyAttempts($key, max(1, (int) config('admin.audit.error_log_per_minute', 10)))) {

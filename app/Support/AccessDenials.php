@@ -33,7 +33,7 @@ final class AccessDenials
         RateLimiter::hit($key, 60);
 
         Audit::recordBestEffort(AuditAction::AccessDenied, null, [
-            'route' => $request->route()?->getName() ?? 'unnamed',
+            'route' => RouteName::of($request->route()),
             'method' => $request->method(),
             'status' => $status,
             'reason' => $reason,

@@ -2,7 +2,7 @@
 
 **Goal:** Pages stay fast as the data grows, and a new query message appears on the other person's open page within about 5 seconds, without a reload.
 
-**Status:** Draft for Kyle. Nothing here is built. Live queries (stage 6) agreed by Kyle 2026-12-16, after the speed fixes.
+**Status:** Stage 1 is built, and stage 2's code is built; the rest is not. Live queries (stage 6) agreed by Kyle 2026-12-16, after the speed fixes.
 
 **Planning size (assumed until Kyle gives a figure):** 50,000 requests and 200 people at the same time.
 
@@ -48,9 +48,11 @@
 
 ## Stage 2: Server Setup
 
-- [ ] Give the app's own route a different name. `route('password.confirm')` already resolves to Fortify's, so `ConfirmRecentPassword` and `EnsureMfaEnrolled` keep working; check both, and allow the new name in `EnsureMfaEnrolled::ALLOWED`.
-- [ ] Test that no two routes share a name.
-- [ ] Add config, route, event and view caching to the live update steps. After any `.env` change the config cache must be rebuilt.
+- [x] Give the app's own route a different name (`password.confirm-page`). `route('password.confirm')` already resolves to Fortify's, so `ConfirmRecentPassword` and `EnsureMfaEnrolled` keep working; check both, and allow the new name in `EnsureMfaEnrolled::ALLOWED`.
+- [x] Test that no two routes share a name (`tests/Unit/RouteNamesTest.php`).
+- [x] Tests never read the live caches (`phpunit.xml`), and unnamed routes stay "unnamed" in the audit log (`RouteName`).
+- [x] Add config, route, event and view caching to the live update steps (`docs/live-update.md`). After any `.env` change the config cache must be rebuilt.
+- [ ] Run `php artisan optimize` on the live server.
 - [ ] Turn on OPcache in the `php.ini` IIS uses, if stage 0 shows it is off.
 
 ## Stage 3: Keep It Fast

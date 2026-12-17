@@ -21,7 +21,7 @@ use Symfony\Component\HttpFoundation\Response;
 class EnsureMfaEnrolled
 {
     /** Route names an unenrolled user may still reach. */
-    public const ALLOWED = ['security.mfa.*', 'two-factor.*', 'logout', 'password.confirm', 'password.confirmation'];
+    public const ALLOWED = ['security.mfa.*', 'two-factor.*', 'logout', 'password.confirm', 'password.confirm-page', 'password.confirmation'];
 
     public function handle(Request $request, Closure $next): Response
     {

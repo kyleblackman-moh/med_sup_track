@@ -45,8 +45,10 @@ Route::middleware('auth')->group(function () {
         ->middleware('throttle:6,1')
         ->name('verification.send');
 
+    // Not password.confirm: Fortify's /user/confirm-password has that name, and
+    // php artisan route:cache refuses two routes with the same name.
     Route::get('confirm-password', [ConfirmablePasswordController::class, 'show'])
-        ->name('password.confirm');
+        ->name('password.confirm-page');
 
     Route::post('confirm-password', [ConfirmablePasswordController::class, 'store']);
 });

@@ -83,8 +83,8 @@ class FortifyServiceProvider extends ServiceProvider
             ]);
         });
 
-        // Fortify also registers a route named password.confirm (/user/confirm-password), and
-        // route('password.confirm') resolves to it: without a view it threw
+        // route('password.confirm') is Fortify's /user/confirm-password (the app's own page is
+        // password.confirm-page): without a view it threw
         // "ConfirmPasswordViewResponse is not instantiable" (admin actions, regenerate codes).
         // Same page as the app's /confirm-password; Fortify's POST sets auth.password_confirmed_at.
         Fortify::confirmPasswordView(fn () => Inertia::render('auth/confirm-password'));
