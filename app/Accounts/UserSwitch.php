@@ -44,12 +44,21 @@ final class UserSwitch
         return $id === null ? null : User::query()->find($id);
     }
 
-    /** Kyle, 2026-12-16: who is acted as, "Name - Role" (every role, for staff with several). Display only. */
-    public static function label(User $user): string
+    /**
+     * Kyle, 2026-12-16: "Kyle Blackman - CMO": the name of the person who switched in, then the
+     * role of the account they act as (every role, for staff with several). Display only.
+     */
+    public static function label(User $by, User $user): string
     {
         $roles = $user->roles->map(fn ($r) => Role::tryFrom($r->name)?->label())->filter()->sort()->implode(', ');
 
-        return $roles === '' ? $user->name : "{$user->name} - {$roles}";
+        return $roles === '' ? $by->name : "{$by->name} - {$roles}";
+    }
+
+    /** The message shown after a switch. */
+    public static function startedMessage(User $by, User $user): string
+    {
+        return 'You are now '.self::label($by, $user).", acting as {$user->name}. Everything you do is recorded as done by you on their behalf.";
     }
 
     /** May $actor act as $user? (No reasons; UserPolicy::switchTo and start() use it.) */

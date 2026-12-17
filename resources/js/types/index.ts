@@ -35,8 +35,8 @@ export interface SharedData {
     quote: { message: string; author: string };
     auth: Auth;
     can: { requests: boolean; cases: boolean };
-    /** Kyle, 2026-12-13: the ICT Super Admin is acting as this user (who switched in), else null. Display only. */
-    switched: { by: string; label: string } | null;
+    /** Kyle, 2026-12-13: the ICT Super Admin is acting as this user, else null. by: who switched in; label: their name and the role acted as ("Kyle Blackman - CMO"); account: whose account it is. Display only. */
+    switched: { by: string; label: string; account: string } | null;
     /** Sidebar sections (show/hide only). Separate from `can`, which a page prop can replace. */
     nav: {
         /** The page the user lands on after sign-in (the crest's link). */

@@ -20,9 +20,10 @@ class UserSwitchController extends Controller
     {
         Gate::authorize('switchTo', $user);
 
-        UserSwitch::start($request, $request->user(), $user);
+        $actor = $request->user();
+        UserSwitch::start($request, $actor, $user);
 
-        return redirect(LandingPage::for($user))->with('success', 'You are acting as '.UserSwitch::label($user).'. Everything you do is recorded as done by you on their behalf.');
+        return redirect(LandingPage::for($user))->with('success', UserSwitch::startedMessage($actor, $user));
     }
 
     public function destroy(Request $request): RedirectResponse

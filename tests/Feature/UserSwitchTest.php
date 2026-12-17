@@ -32,7 +32,7 @@ it('lets the Super Admin act as a staff user, with a banner and an audit row', f
 
     $this->actingAs($admin)->post(route('admin.users.switch', $cmo))
         ->assertRedirect()
-        ->assertSessionHas('success');
+        ->assertSessionHas('success', 'You are now Switch Admin - CMO, acting as Switch Cmo. Everything you do is recorded as done by you on their behalf.');
 
     expect(auth()->id())->toBe($cmo->id)
         ->and(session(UserSwitch::SESSION))->toBe($admin->id);
@@ -42,7 +42,7 @@ it('lets the Super Admin act as a staff user, with a banner and an audit row', f
         ->and((int) $row->actor_user_id)->toBe($admin->id);
 
     $props = pageProps($this->get(route('dashboard'))->assertOk());
-    expect($props['switched'])->toBe(['by' => 'Switch Admin', 'label' => 'Switch Cmo - CMO'])
+    expect($props['switched'])->toBe(['by' => 'Switch Admin', 'label' => 'Switch Admin - CMO', 'account' => 'Switch Cmo'])
         ->and($props['auth']['user']['id'])->toBe($cmo->id);
 });
 

@@ -20,9 +20,9 @@ export function NavUser() {
     const getInitials = useInitials();
     const cleanup = useMobileNavigation();
     const menuRef = useRef<HTMLDivElement>(null);
-    const initials = getInitials(auth.user.name);
+    const initials = getInitials(switched?.by ?? auth.user.name);
 
-    // Kyle, 2026-12-16: "Name - Role" while the ICT Super Admin acts as this account.
+    // Kyle, 2026-12-16: "Kyle Blackman - CMO" (their own name) while the ICT Super Admin acts as this account.
     const name = switched?.label ?? auth.user.name;
     const subtitle = switched ? null : auth.user.subtitle;
 
