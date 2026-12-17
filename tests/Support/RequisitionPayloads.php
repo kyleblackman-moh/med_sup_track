@@ -184,7 +184,7 @@ function adHocQuoteRow(string $supplier, string $price, array $overrides = []): 
         'brand' => 'Generic Brand',
         'unit_price' => $price,
         'quantity_offered' => '2800', // 2026-11-23: not above the quantity requested
-        'lead_time_days' => 30,
+        'lead_time_days' => '30', // Kyle, 2026-11-29: free text
         'considered' => true,
         'is_recommended' => false,
         ...$overrides,

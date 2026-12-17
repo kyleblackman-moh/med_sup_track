@@ -286,6 +286,11 @@ final class RequisitionMessages
                 "{$path}.integer" => "{$name} needs to be one of the awarded suppliers.",
                 "{$path}.min" => "{$name} needs to be one of the awarded suppliers.",
             ],
+            'caseid' => [
+                // previous_case_id: an earlier application, chosen from a list.
+                "{$path}.string" => "{$name} needs to be one of the options.",
+                "{$path}.ulid" => "{$name} needs to be one of the options.",
+            ],
         };
     }
 }

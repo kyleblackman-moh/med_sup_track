@@ -8,6 +8,7 @@ use App\Submissions\RequestSections;
 use App\Submissions\SubmissionReadiness;
 use Database\Seeders\ProcurementTypeSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\PermissionRegistrar;
@@ -31,9 +32,10 @@ afterEach(function () {
 function sentApplication(string $code, $vendor = null): ProcurementCase
 {
     [$case] = newDraft($code, $vendor);
-    $case->forceFill(['status' => CaseStatus::CMO_INTAKE, 'reference_no' => 'T-'.substr((string) $case->id, -10), 'submitted_at' => now()])->save();
+    // Past the model, which lets only CaseTransitionService change a status.
+    DB::table('cases')->where('id', $case->id)->update(['status' => CaseStatus::CMO_INTAKE->value, 'reference_no' => 'T-'.substr((string) $case->id, -10), 'submitted_at' => now()]);
 
-    return $case;
+    return $case->fresh();
 }
 
 function linkOf(ProcurementCase $case): ?string
