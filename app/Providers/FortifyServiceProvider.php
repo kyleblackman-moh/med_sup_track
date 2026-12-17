@@ -11,7 +11,6 @@ use App\Actions\Fortify\UpdateUserPassword;
 use App\Actions\Fortify\UpdateUserProfileInformation;
 use App\Http\Responses\LoginResponse;
 use App\Models\User;
-use App\Support\SystemHealth;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -26,9 +25,6 @@ use Laravel\Fortify\Fortify;
 
 class FortifyServiceProvider extends ServiceProvider
 {
-    /** The photo behind the sign-in card, under public/ (beside the crest). */
-    public const SIGN_IN_PHOTO = 'brand/sign-in.webp';
-
     /**
      * Register any application services.
      */
@@ -52,9 +48,6 @@ class FortifyServiceProvider extends ServiceProvider
         Fortify::loginView(fn (Request $request) => Inertia::render('auth/login', [
             'canResetPassword' => Route::has('password.request'),
             'status' => $request->session()->get('status'),
-            // Kyle, 2026-12-17: the status pill, and the photo behind the card once he has supplied it.
-            'operational' => SystemHealth::operational(),
-            'photo' => is_file(public_path(self::SIGN_IN_PHOTO)) ? asset(self::SIGN_IN_PHOTO) : null,
         ]));
 
         Fortify::authenticateUsing(new AuthenticateUser);

@@ -1,6 +1,8 @@
-import { APP_BRAND } from '@/components/app-logo';
+import { APP_BRAND, AppLogoMark } from '@/components/app-logo';
 import { cn } from '@/lib/utils';
-import { Check, Info, ShieldCheck } from 'lucide-react';
+import { type SharedData } from '@/types';
+import { usePage } from '@inertiajs/react';
+import { Check, Info, Shield, ShieldCheck } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 
 const HIGHLIGHTS = [
@@ -81,26 +83,37 @@ function Backdrop({ photo }: { photo: string | null }) {
     );
 }
 
+/** The crest when the server has it, else a shield; then the Government's and the Ministry's names. */
+function MinistryName({ logo }: { logo: string | null }) {
+    return (
+        <div className="flex items-center justify-center gap-3">
+            {logo ? (
+                <AppLogoMark className="size-10" />
+            ) : (
+                <span aria-hidden="true" className="bg-primary text-primary-content grid size-9 shrink-0 place-items-center rounded-full">
+                    <Shield className="size-4" />
+                </span>
+            )}
+            <p className="border-base-300 grid grow-0 border-l pl-3 text-xs leading-snug">
+                <span className="font-semibold">Government of the Republic of Trinidad &amp; Tobago</span>
+                <span className="text-sm">{APP_BRAND.descriptor}</span>
+            </p>
+        </div>
+    );
+}
+
 /**
- * The sign-in page's frame (Kyle's design, 2026-12-17): the navy panel (5 of 12
- * columns) says what the system is; beside it (7 of 12) the card stands on the
- * backdrop, between a bar of pills and the notice. Below lg the panel is a
- * short band on top, without the highlights.
+ * The frame of the sign-in and other account pages (Kyle's design, 2026-12-17):
+ * the navy panel (5 of 12 columns) says what the system is; beside it (7 of 12)
+ * the card stands on the backdrop, between a bar of pills and the notice. Below
+ * lg the panel is a short band on top, without the highlights.
  *
- * The pills only say what is known: `operational` is checked by the server, the
- * clock is live, and Secure Connection shows only over https.
+ * The pills only say what is known: `operational` is checked by the server (null
+ * once signed in: no pill), the clock is live, and Secure Connection shows only
+ * over https.
  */
-export function SignInShell({
-    children,
-    notice,
-    operational,
-    photo,
-}: {
-    children: ReactNode;
-    notice: ReactNode;
-    operational: boolean;
-    photo: string | null;
-}) {
+export function SignInShell({ children, notice }: { children: ReactNode; notice: ReactNode }) {
+    const { brand, operational } = usePage<SharedData>().props;
     const secure = window.location.protocol === 'https:';
 
     return (
@@ -135,14 +148,16 @@ export function SignInShell({
             </aside>
 
             <div className="relative isolate flex flex-1 flex-col items-center gap-8 px-4 py-6 lg:col-span-7 lg:px-12 lg:py-9">
-                <Backdrop photo={photo} />
+                <Backdrop photo={brand.photo} />
 
                 <div className="flex w-full flex-wrap items-center justify-center gap-2 sm:justify-between">
-                    <span className={PILL}>
-                        <span className={cn('status', operational ? 'status-success' : 'status-warning')} aria-hidden="true" />
-                        {operational ? 'All Procurement Services Operational' : 'Some Services Are Unavailable'}
-                    </span>
-                    <span className="flex flex-wrap justify-center gap-2">
+                    {operational !== null && (
+                        <span className={PILL}>
+                            <span className={cn('status', operational ? 'status-success' : 'status-warning')} aria-hidden="true" />
+                            {operational ? 'All Procurement Services Operational' : 'Some Services Are Unavailable'}
+                        </span>
+                    )}
+                    <span className="flex flex-wrap justify-center gap-2 sm:ml-auto">
                         <PortOfSpainClock />
                         {secure && (
                             <span className={PILL}>
@@ -154,7 +169,10 @@ export function SignInShell({
                 </div>
 
                 <main className="card bg-base-100 border-secondary my-auto w-full max-w-md border-t-4 shadow-xl">
-                    <div className="card-body gap-0 p-6 sm:p-8">{children}</div>
+                    <div className="card-body gap-0 p-6 sm:p-8">
+                        <MinistryName logo={brand.logo} />
+                        <div className="mt-5">{children}</div>
+                    </div>
                 </main>
 
                 <p className={cn(PILL, 'max-w-full text-center font-medium')}>

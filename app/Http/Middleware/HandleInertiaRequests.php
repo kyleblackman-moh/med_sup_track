@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Notifications\Bell;
 use App\Queries\QueryInbox;
 use App\Support\LandingPage;
+use App\Support\SystemHealth;
 use App\Support\WorkQueue;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Http\Request;
@@ -147,7 +148,11 @@ class HandleInertiaRequests extends Middleware
              */
             'brand' => fn () => [
                 'logo' => self::brandLogo(),
+                // Kyle, 2026-12-17: the photo behind the sign-in card, once he has supplied it.
+                'photo' => is_file(public_path(self::SIGN_IN_PHOTO)) ? asset(self::SIGN_IN_PHOTO) : null,
             ],
+            // Kyle, 2026-12-17: the status pill of the account pages, signed out only.
+            'operational' => fn () => $user === null ? SystemHealth::operational() : null,
             // NOTIF-2: the bell's badge. A closure, so it is counted at render time
             // (after a case page has marked its own notifications read).
             'unreadNotificationsCount' => fn () => $user === null ? 0 : Bell::unreadCount($user),
@@ -185,6 +190,9 @@ class HandleInertiaRequests extends Middleware
 
     /** The path of the crest under public/. */
     public const BRAND_LOGO = 'brand/coat-of-arms.png';
+
+    /** The path of the sign-in photo under public/. */
+    public const SIGN_IN_PHOTO = 'brand/sign-in.webp';
 
     /** The crest's public URL when the file exists, else null. Never drawn or recreated (design.md section 11). */
     public static function brandLogo(): ?string

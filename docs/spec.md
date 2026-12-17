@@ -742,7 +742,7 @@ Vendors get nothing for any other event (no hardcopy-received or letter-issued n
 
 > **[Decided 2026-12-17, Kyle] Branded account emails.** The activation and sign-in code emails share one frame (`resources/views/emails/layout.blade.php`): the Ministry's navy header, a teal line and a pill, and a tinted footer. Each also has a plain text copy. The sign-in code email has no link.
 
-> **[Decided 2026-12-17, Kyle] Sign-in page redesign.** A split screen (`resources/js/layouts/auth/sign-in-shell.tsx`). The status pill is checked by the server (`SystemHealth::operational`: database, queue, upload scanner; yes or no only). The Ministry Staff / Authorised Vendor switcher changes only the note on who to ask for an account; everyone signs in through the same form. No "Remember me" (FIX-1 stands). The photo behind the card is `public/brand/sign-in.webp` when it exists.
+> **[Decided 2026-12-17, Kyle] Sign-in page redesign.** A split screen (`resources/js/layouts/auth/sign-in-shell.tsx`), shared by the forgot, reset and confirm password, verify email and sign-in code pages. The status pill is checked by the server (`SystemHealth::operational`: database, queue, upload scanner; yes or no only). The Ministry Staff / Authorised Vendor switcher changes only the note on who to ask for an account; everyone signs in through the same form. No "Remember me" (FIX-1 stands). The photo behind the card is `public/brand/sign-in.webp` when it exists.
 
 ### 11.3 Rules
 

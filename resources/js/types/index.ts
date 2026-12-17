@@ -66,7 +66,9 @@ export interface SharedData {
     };
     flash: { success: string | null; error: string | null; info: string | null };
     /** V2-4: the Ministry crest's URL once the file is supplied, else null (the sidebar shows the pill tile). */
-    brand: { logo: string | null };
+    brand: { logo: string | null; photo: string | null };
+    /** Signed out only: whether the database, queue and upload scanner answer. */
+    operational: boolean | null;
     /** NOTIF-2: the bell's badge, counted at render time on the server. */
     unreadNotificationsCount: number;
     /** QUERIES-1: queries waiting on this user (the sidebar Queries badge). */

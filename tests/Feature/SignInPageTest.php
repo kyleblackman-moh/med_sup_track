@@ -1,6 +1,8 @@
 <?php
 
+use App\Enums\Role;
 use App\Support\SystemHealth;
+use Database\Seeders\RolesAndPermissionsSeeder;
 use Inertia\Testing\AssertableInertia as Assert;
 
 // Kyle, 2026-12-17: the redesigned sign-in page. Its pills say only what is known.
@@ -12,7 +14,7 @@ it('says services are operational when the checks pass', function () {
     config(['documents.scanner' => 'fake']);
 
     $this->get(route('login'))->assertOk()->assertInertia(fn (Assert $page) => $page
-        ->component('auth/login')->where('operational', true)->has('photo'));
+        ->component('auth/login')->where('operational', true)->has('brand.photo'));
 });
 
 it('does not claim services are operational when the upload scanner is down, nor says what is wrong', function () {
@@ -26,4 +28,15 @@ it('shows the connection pill only over https and claims no TLS version', functi
     $shell = file_get_contents(resource_path('js/layouts/auth/sign-in-shell.tsx'));
 
     expect($shell)->toContain("window.location.protocol === 'https:'")->not->toContain('TLS');
+});
+
+it('gives the other account pages the same status, and signed-in pages none', function () {
+    config(['documents.scanner' => 'fake']);
+
+    $this->get(route('password.request'))->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->component('auth/forgot-password')->where('operational', true)->has('brand.photo'));
+
+    $this->seed(RolesAndPermissionsSeeder::class);
+    $this->actingAs(caseUser(Role::Cmo))->get(route('profile.edit'))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('operational', null));
 });

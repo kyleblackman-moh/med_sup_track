@@ -1,7 +1,8 @@
+import { AuthSubmit, BackToSignIn } from '@/components/auth-fields';
 import InputError from '@/components/input-error';
 import { CodeInput } from '@/components/two-factor/code-input';
 import AuthLayout from '@/layouts/auth-layout';
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
 import { CircleAlert, CircleCheck, MailCheck, RefreshCw } from 'lucide-react';
 import { FormEventHandler, useEffect, useState } from 'react';
 
@@ -20,8 +21,8 @@ interface Props {
 /**
  * Kyle, 2026-12-14: the sign-in's second step for everyone but the ICT Super
  * Admin: the 6-digit code emailed after the password. Same sign-in card and
- * code field as the authenticator step; the buttons end the form (Back To
- * Sign-In first, Verify last). The code itself never reaches this page.
+ * code field as the authenticator step; Verify ends the form, then the way
+ * back. The code itself never reaches this page.
  */
 export default function EmailCode({ email, minutes, resend_wait: resendWait, sent, status }: Props) {
     const { data, setData, post, processing, errors, reset } = useForm({ code: '' });
@@ -62,7 +63,7 @@ export default function EmailCode({ email, minutes, resend_wait: resendWait, sen
             )}
 
             <form onSubmit={submit} noValidate>
-                <fieldset className="fieldset gap-2 py-0" disabled={processing}>
+                <fieldset className="fieldset justify-items-center gap-2 py-0 text-center" disabled={processing}>
                     <label htmlFor="code" className="label text-base-content text-sm font-medium capitalize">
                         Sign-In Code
                     </label>
@@ -84,7 +85,7 @@ export default function EmailCode({ email, minutes, resend_wait: resendWait, sen
 
                     <button
                         type="button"
-                        className="btn btn-ghost btn-sm mt-2 self-start capitalize"
+                        className="btn btn-ghost btn-sm mt-1 capitalize"
                         onClick={resend}
                         disabled={wait > 0 || resending}
                         aria-busy={resending || undefined}
@@ -98,25 +99,12 @@ export default function EmailCode({ email, minutes, resend_wait: resendWait, sen
                     </button>
                 </fieldset>
 
-                <div className="border-base-300 mt-6 flex items-center justify-end gap-2 border-t pt-4">
-                    <Link href={route('login')} className="btn btn-sm btn-ghost capitalize">
-                        Back To Sign-In
-                    </Link>
-                    <button
-                        type="submit"
-                        disabled={processing || data.code.length < 6}
-                        aria-busy={processing || undefined}
-                        className="btn btn-primary btn-sm capitalize"
-                    >
-                        {processing ? (
-                            <span className="loading loading-spinner loading-xs" aria-hidden="true" />
-                        ) : (
-                            <MailCheck className="size-4" aria-hidden="true" />
-                        )}
-                        Verify And Sign In
-                    </button>
+                <div className="mt-5">
+                    <AuthSubmit label="Verify And Sign In" busyLabel="Checking…" busy={processing} disabled={data.code.length < 6} icon={MailCheck} />
                 </div>
             </form>
+
+            <BackToSignIn />
         </AuthLayout>
     );
 }

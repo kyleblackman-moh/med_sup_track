@@ -99,7 +99,7 @@ it('shares brand.logo as null until the crest file exists, never under can', fun
     $props = pageProps($this->actingAs(caseUser(Role::Cmo))->get(route('dashboard'))->assertOk());
 
     expect(file_exists(public_path(HandleInertiaRequests::BRAND_LOGO)))->toBeFalse()
-        ->and($props['brand'])->toBe(['logo' => null])
+        ->and($props['brand'])->toBe(['logo' => null, 'photo' => null])
         ->and($props['can'])->not->toHaveKey('brand')
         ->and($props['can'])->not->toHaveKey('logo');
 });
