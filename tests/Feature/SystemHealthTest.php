@@ -63,9 +63,9 @@ function failedJobRow(string $displayName = 'App\\Notifications\\MfaSecurityNoti
 it('shows the IT health page to the System Admin', function () {
     $this->actingAs(caseUser(Role::SystemAdmin))->get(route('admin.dashboard'))->assertOk()
         ->assertInertia(fn ($page) => $page->component('admin/health', false)
-            ->has('users', 5)->has('security', 5)->has('operations', 7)
+            ->has('users', 5)->has('security', 5)->has('operations', 8)
             ->has('failed_logins_by_day', 14)
-            ->has('watchlist', 5)
+            ->has('watchlist', 6)
             ->has('tracking.active_7d')->has('tracking.quiet')->has('tracking.mfa_missing')->has('tracking.failures_24h')
             ->where('audit_seal.label', 'Not configured')
             ->where('clamav.status', 'not_used'));

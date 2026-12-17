@@ -12,6 +12,7 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\KeepSignInToItsMethod;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SessionTimeout;
+use App\Http\Middleware\TimeRequest;
 use App\Support\AccessDenials;
 use App\Support\ApplicationFailures;
 use Illuminate\Foundation\Application;
@@ -30,6 +31,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware) {
         // IT-ADMIN: an id per request, carried by audit rows and the X-Request-Id header.
         $middleware->prepend(AssignRequestId::class);
+        $middleware->prepend(TimeRequest::class); // Speed stage 3: outermost, so it times everything
 
         // SEC-1: security headers on every response, redirects and errors included.
         $middleware->append(SecurityHeaders::class);

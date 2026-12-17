@@ -207,7 +207,8 @@ export default function AdminHealth(props: Props) {
                                     Failure Watchlist
                                 </h2>
                                 <p className="text-base-content/70 text-helper">
-                                    Application errors, email and uploads over 7 days; failed queue jobs still waiting; access over 24 hours.
+                                    Application errors, slow pages, email and uploads over 7 days; failed queue jobs still waiting; access over 24
+                                    hours.
                                 </p>
                                 <ul className="divide-base-300 divide-y">
                                     {watchlist.map((w) => (

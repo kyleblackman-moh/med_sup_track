@@ -23,6 +23,7 @@ use App\Http\Support\InertiaTab;
 use App\Models\Organisation;
 use App\Models\ProcurementCase;
 use App\Notifications\Bell;
+use App\Policies\CaseAccess;
 use App\Queries\QueryView;
 use App\Submissions\CaseEraser;
 use App\Submissions\ChangeRequestType;
@@ -253,6 +254,9 @@ class RequestController extends Controller
         // NOTIF-2: opening the request marks the user's unread notifications for it read.
         Bell::markCaseRead($request->user(), (string) $procurementCase->getKey());
 
+        // Kyle, 2026-12-16: the access check the page repeats for every message and file, asked once.
+        CaseAccess::load($request->user(), [$procurementCase]);
+
         $isDraft = $procurementCase->status === CaseStatus::DRAFT;
         // A RETRACTED case is submitted again from here too (readiness and the submit flag), like a draft.
         $editable = $procurementCase->status->isVendorEditable();
@@ -381,6 +385,7 @@ class RequestController extends Controller
             ->with('requisition')
             ->orderBy('reference_no')
             ->get()
+            ->tap(fn ($cases) => CaseAccess::load($user, $cases)) // one check for the list, not one per case
             ->filter(fn (ProcurementCase $case) => EndCase::canWithdraw($user, $case))
             ->map(fn (ProcurementCase $case) => [
                 'id' => $case->getKey(),
@@ -425,6 +430,8 @@ class RequestController extends Controller
         }
 
         Gate::authorize('act', [$procurementCase, $procurementCase->submitPermission()]);
+
+        CaseAccess::load($request->user(), [$procurementCase]); // once, for every file on the form
 
         // Slice F2: an AD_HOC draft always gets the single-page form, never the old one.
         if (ProcurementTypeProfile::for($procurementCase->procurementType)->isAdHocForm()) {

@@ -53,6 +53,7 @@ class SystemHealthController extends Controller
             ],
             'operations' => [
                 self::card('app_errors', 'Application errors, 7 days', $o['app_errors'], $audit('app.error', $week), $o['app_errors'] > 0 ? 'error' : 'neutral'),
+                self::card('slow_pages', 'Slow page records, 7 days', $o['slow_pages'], $audit('app.slow', $week), $o['slow_pages'] > 0 ? 'warning' : 'neutral'),
                 self::card('failed_jobs', 'Failed queue jobs', $o['failed_jobs'], route('admin.jobs.index'), $o['failed_jobs'] > 0 ? 'error' : 'neutral'),
                 self::card('pending_jobs', 'Jobs waiting in the queue', $o['pending_jobs'], null),
                 self::card('email_failures', 'Email send failures, 7 days', $o['email_failures'], $audit('mail.send_failed', $week), $o['email_failures'] > 0 ? 'warning' : 'neutral'),
@@ -90,6 +91,7 @@ class SystemHealthController extends Controller
             // The Failure Watchlist: one line per area, each opening the list behind it.
             'watchlist' => [
                 self::card('app', 'Application Errors', $o['app_errors'], $audit('app.error', $week), $o['app_errors'] > 0 ? 'error' : 'success'),
+                self::card('slow', 'Slow Pages', $o['slow_pages'], $audit('app.slow', $week), $o['slow_pages'] > 0 ? 'warning' : 'success'),
                 self::card('queue', 'Queue Jobs', $o['failed_jobs'], route('admin.jobs.index'), $o['failed_jobs'] > 0 ? 'error' : 'success'),
                 self::card('email', 'Email Delivery', $o['email_failures'], $audit('mail.send_failed', $week), $o['email_failures'] > 0 ? 'warning' : 'success'),
                 self::card('uploads', 'Upload Checks', $o['uploads_infected'] + $o['scan_errors'], $audit('document.scan_infected', $week), $o['uploads_infected'] > 0 ? 'error' : ($o['scan_errors'] > 0 ? 'warning' : 'success')),

@@ -36,6 +36,14 @@ return [
         'error_log_per_minute' => (int) env('ADMIN_AUDIT_ERROR_LOG_PER_MINUTE', 10),
     ],
 
+    // Speed stage 3: what counts as slow (app.slow audit rows, shown on IT Health). 0 switches a limit off.
+    'slow' => [
+        'page_ms' => (int) env('ADMIN_SLOW_PAGE_MS', 1000),
+        'query_ms' => (int) env('ADMIN_SLOW_QUERY_MS', 500),
+        // At most one row per route in this time.
+        'every_seconds' => (int) env('ADMIN_SLOW_EVERY_SECONDS', 300),
+    ],
+
     'health' => [
         'cache_seconds' => 60,
         // Warn when the documents volume has less free space than this.

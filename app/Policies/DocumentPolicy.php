@@ -37,9 +37,22 @@ class DocumentPolicy
             return false;
         }
 
-        $case = ProcurementCase::withoutGlobalScopes()->find($document->case_id);
+        $case = $this->caseOf($document);
 
         return $case !== null && Gate::forUser($user)->allows('view', $case);
+    }
+
+    /**
+     * The document's case. A page that lists one case's documents hands over the case it already
+     * loaded (Document::onCase), so its access check is not repeated for every file.
+     */
+    private function caseOf(Document $document): ?ProcurementCase
+    {
+        $loaded = $document->relationLoaded(Document::CASE) ? $document->getRelation(Document::CASE) : null;
+
+        return $loaded instanceof ProcurementCase && (string) $loaded->getKey() === (string) $document->case_id
+            ? $loaded
+            : ProcurementCase::withoutGlobalScopes()->find($document->case_id);
     }
 
     public function download(User $user, Document $document): bool

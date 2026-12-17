@@ -11,6 +11,7 @@ use App\Models\QueryMessage;
 use App\Models\QueryRoute;
 use App\Models\User;
 use App\Notifications\NotificationRecipients;
+use App\Support\CaseMemo;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Spatie\Permission\Models\Role as RoleModel;
@@ -251,6 +252,18 @@ final class QueryAccess
      */
     public static function raisableRoutes(User $user, ProcurementCase $case): Collection
     {
+        return CaseMemo::get($case, 'raisable:'.$user->getKey(), fn () => self::findRaisableRoutes($user, $case));
+    }
+
+    /** Kyle, 2026-12-16: raisableRoutes() once for a page that asks several times, kept for this case object only (CaseMemo). */
+    public static function loadRaisableRoutes(User $user, ProcurementCase $case): void
+    {
+        CaseMemo::put($case, 'raisable:'.$user->getKey(), self::findRaisableRoutes($user, $case));
+    }
+
+    /** @return Collection<int, QueryRoute> */
+    private static function findRaisableRoutes(User $user, ProcurementCase $case): Collection
+    {
         if ($user->isVendor() || ! self::caseOpen($case) || ! self::canSeeCase($user, $case)) {
             return collect();
         }
@@ -261,7 +274,7 @@ final class QueryAccess
             ->filter(fn (QueryRoute $r) => ! self::isVendorRole($r->to_role) || $user->can(Permission::QueryRaiseToVendor->value))
             // WORKFLOW-2: a route delivered at once to a staff desk (direct, or raised by the
             // CMO's desk itself since 2026-12-03) only when someone there can see the case.
-            ->filter(fn (QueryRoute $r) => ($r->via_cmo && ! self::isCmoRole($r->from_role)) || self::isVendorRole($r->to_role) || self::deskOnCase($r->to_role, $case)->isNotEmpty())
+            ->filter(fn (QueryRoute $r) => ($r->via_cmo && ! self::isCmoRole($r->from_role)) || self::isVendorRole($r->to_role) || app(NotificationRecipients::class)->anyoneOnCase($r->to_role, $case))
             // One query at a time per route on a case (Kyle, 2026-11-23): while one is still
             // open (not closed or cancelled), follow-ups are replies in that thread, not a new query.
             ->reject(fn (QueryRoute $r) => isset($open[self::routeKey($r->from_role, $r->to_role, $r->query_type->value)]))

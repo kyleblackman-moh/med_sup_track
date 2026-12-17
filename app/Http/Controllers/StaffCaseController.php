@@ -225,6 +225,8 @@ class StaffCaseController extends Controller
 
         Bell::markCaseRead($user, (string) $case->getKey());
 
+        StaffCaseDetail::load($case, $user);
+
         return Inertia::render('cases/show', [
             ...(Gate::forUser($user)->allows('view', $case)
                 ? StaffCaseDetail::for($case, $user)

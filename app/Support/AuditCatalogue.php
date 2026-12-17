@@ -35,13 +35,14 @@ final class AuditCatalogue
     ];
 
     /**
-     * Kyle, 2026-12-16: draft bookkeeping, left out of the viewer unless the action
+     * Kyle, 2026-12-16: draft bookkeeping (and slow pages), left out of the viewer unless the action
      * itself is chosen. The log is insert-only, so the old rows are still there.
      */
     public const HIDDEN = [
         AuditAction::CaseCreated,
         AuditAction::CaseDraftSaved,
         AuditAction::DraftTypeChanged,
+        AuditAction::AppSlow, // speed records, not audit events; IT Health links to them
     ];
 
     /** Category => label, in display order. */

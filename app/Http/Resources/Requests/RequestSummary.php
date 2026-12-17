@@ -605,6 +605,7 @@ final class RequestSummary
             ->where('purpose', DocumentPurpose::previous_application->value)
             ->when($forStaff || $forPrint, fn ($q) => $q->where('scan_status', ScanStatus::CLEAN->value))
             ->orderBy('uploaded_at')->orderBy('id')->get()
+            ->each(fn (Document $d) => $d->onCase($case))
             ->filter(fn (Document $d) => $gate->allows('view', $d))
             ->map(fn (Document $d) => (string) $d->original_name);
 
@@ -633,6 +634,7 @@ final class RequestSummary
             ->when($forStaff, fn ($q) => $q->where('scan_status', ScanStatus::CLEAN->value))
             ->orderBy('uploaded_at')->orderBy('id')
             ->get()
+            ->each(fn (Document $d) => $d->onCase($case))
             ->filter(fn (Document $d) => $gate->allows('view', $d))
             ->values();
 

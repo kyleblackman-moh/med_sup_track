@@ -26,6 +26,9 @@ class Document extends Model
 {
     use BelongsToCase, HasUlids;
 
+    /** The relation name DocumentPolicy reads the loaded case from (onCase). */
+    public const CASE = 'case';
+
     protected $guarded = ['*'];
 
     protected function casts(): array
@@ -42,6 +45,12 @@ class Document extends Model
             'uploaded_at' => 'datetime',
             'withdrawn_at' => 'datetime',
         ];
+    }
+
+    /** Kyle, 2026-12-16: hand over the case a page already loaded, so each file does not load it again. Ignored for another case's file. */
+    public function onCase(ProcurementCase $case): static
+    {
+        return (string) $case->getKey() === (string) $this->case_id ? $this->setRelation(self::CASE, $case) : $this;
     }
 
     public function uploader(): BelongsTo

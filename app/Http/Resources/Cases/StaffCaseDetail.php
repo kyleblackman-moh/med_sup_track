@@ -25,6 +25,8 @@ use App\Models\Document;
 use App\Models\ProcurementCase;
 use App\Models\ProcurementTypeDocument;
 use App\Models\User;
+use App\Policies\CaseAccess;
+use App\Queries\QueryAccess;
 use App\Queries\QueryView;
 use App\Submissions\ExpiryRisk;
 use App\Support\Display;
@@ -62,6 +64,20 @@ final class StaffCaseDetail
 {
     /** Kyle, 2026-12-04: the History divider text at the retraction row (Task 8 draws it). */
     public const RETRACTED_DIVIDER = 'Retracted by the vendor, earlier round above';
+
+    /**
+     * Kyle, 2026-12-16: the checks the page repeats for every message, file and panel, asked once
+     * and kept for this case object (CaseMemo). For showing the page only: an action loads its own
+     * case and is checked afresh.
+     */
+    public static function load(ProcurementCase $case, User $user): void
+    {
+        CaseAccess::load($user, [$case]);
+        foreach (ReviewDesk::cases() as $desk) {
+            TrackCalculator::load([$case], $desk);
+        }
+        QueryAccess::loadRaisableRoutes($user, $case);
+    }
 
     public static function for(ProcurementCase $case, User $user): array
     {
@@ -651,6 +667,7 @@ final class StaffCaseDetail
             ->with('uploader:id,name')
             ->orderBy('uploaded_at')->orderBy('id')
             ->get()
+            ->each(fn (Document $d) => $d->onCase($case))
             ->filter(fn (Document $d) => $gate->allows('view', $d))
             // Kyle, 2026-12-10: the letter is listed once it has been sent.
             ->reject(fn (Document $d) => $d->purpose === DocumentPurpose::non_objection_letter && $d->visibility === DocumentVisibility::INTERNAL)

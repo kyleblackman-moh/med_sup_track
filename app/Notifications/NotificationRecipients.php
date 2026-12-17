@@ -240,13 +240,26 @@ final class NotificationRecipients
      */
     public function roleOnCase(string $role, ProcurementCase $case): Collection
     {
-        return User::role($role)
-            ->where('users.status', User::STATUS_ACTIVE)
-            ->where('users.user_type', UserType::Staff->value)
-            ->get()
+        return $this->activeStaffIn($role)
             ->filter(fn (User $u) => Gate::forUser($u)->allows('view', $case))
             ->unique(fn (User $u) => $u->getKey())
             ->values();
+    }
+
+    /** Is anyone in roleOnCase()? Stops at the first person found. */
+    public function anyoneOnCase(string $role, ProcurementCase $case): bool
+    {
+        return $this->activeStaffIn($role)->contains(fn (User $u) => Gate::forUser($u)->allows('view', $case));
+    }
+
+    /** @return Collection<int, User> */
+    private function activeStaffIn(string $role): Collection
+    {
+        return User::role($role)
+            ->where('users.status', User::STATUS_ACTIVE)
+            ->where('users.user_type', UserType::Staff->value)
+            ->with(['roles.permissions', 'permissions']) // the access check reads them for each person
+            ->get();
     }
 
     /** @return Collection<int, User> */

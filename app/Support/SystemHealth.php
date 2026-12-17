@@ -22,7 +22,7 @@ use Throwable;
  */
 final class SystemHealth
 {
-    public const CACHE_KEY = 'admin.it_health.v1';
+    public const CACHE_KEY = 'admin.it_health.v2';
 
     public const TIMEZONE = 'America/Port_of_Spain';
 
@@ -40,6 +40,7 @@ final class SystemHealth
     /** Operations metrics over 7 days: key => audit action. */
     public const OPERATIONS = [
         'app_errors' => AuditAction::AppError, // Kyle, 2026-12-16
+        'slow_pages' => AuditAction::AppSlow, // Speed stage 3
         'email_failures' => AuditAction::MailSendFailed,
         'uploads_infected' => AuditAction::DocumentScanInfected,
         'uploads_rejected' => AuditAction::DocumentValidationRejected,

@@ -47,6 +47,7 @@ final class RequestDocuments
             ->where('case_id', $case->getKey())
             ->orderBy('uploaded_at')->orderBy('id')
             ->get()
+            ->each(fn (Document $d) => $d->onCase($case))
             ->filter(fn (Document $d) => $gate->allows('view', $d))
             ->groupBy(fn (Document $d) => $d->purpose->value);
 

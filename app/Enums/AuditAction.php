@@ -105,6 +105,8 @@ enum AuditAction: string
     case LogViewed = 'log.viewed'; // the audit log was viewed (once per filter change, capped)
     // Kyle, 2026-12-16: application failures. Class names, the route name and the method only (ApplicationFailures).
     case AppError = 'app.error'; // a page or action ended in an unexpected error
+    // Speed stage 3 (Kyle, 2026-12-16): route name, method and times only (SlowRequests).
+    case AppSlow = 'app.slow'; // a page took too long, or one of its database queries did
     case JobFailed = 'job.failed'; // a background job failed for good (a failed email is mail.send_failed)
     case JobRetried = 'job.retried'; // a failed queue job was pushed back onto its queue (jobs.retry)
     case OrganisationCreated = 'organisation.created';

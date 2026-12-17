@@ -57,9 +57,10 @@
 
 ## Stage 3: Keep It Fast
 
-- [ ] A test with a limit on database queries for To Do, Queries, Application Requests, the case page, Requests and History.
-- [ ] Record slow pages and slow database queries (route name and time only, never typed text), and show a count on IT Health.
-- [ ] Target: the server answers most clicks in under 300 ms.
+- [x] A test with a limit on database queries for To Do, Queries, Application Requests, the case page, Requests, the request page and History (`PageQueryLimitTest`).
+- [x] Found by that test and fixed: the case page, the request page and the Requests list asked the same access check again for every message, file and withdrawable case. With 20 queries and 20 files: case page 419 to 67 (CMO) and 484 to 44 (Technocrat), request page 312 to 33.
+- [x] Record slow pages and slow database queries (route name and times only, never typed text), and show a count on IT Health.
+- [ ] Target: the server answers most clicks in under 300 ms. To be read on the live server once this is there.
 
 ## Stage 4: Inertia
 

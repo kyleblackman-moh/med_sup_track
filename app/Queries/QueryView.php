@@ -29,8 +29,10 @@ final class QueryView
     {
         $case->loadMissing('organisation:id,name');
 
-        $queries = QueryAccess::visibleQueries($user, $case)
-            ->map(fn (CaseQuery $q) => self::staffQuery($case, $q, $user))
+        $visible = QueryAccess::visibleQueries($user, $case);
+        $documents = self::documentsIn($visible);
+        $queries = $visible
+            ->map(fn (CaseQuery $q) => self::staffQuery($case, $q, $user, $documents))
             ->values()->all();
 
         $routes = QueryAccess::raisableRoutes($user, $case)
@@ -80,11 +82,14 @@ final class QueryView
         ];
     }
 
-    /** @return array<string, mixed> */
-    private static function staffQuery(ProcurementCase $case, CaseQuery $query, User $user): array
+    /**
+     * @param  Collection<int, Document>  $documents  documentsIn() of all the queries shown
+     * @return array<string, mixed>
+     */
+    private static function staffQuery(ProcurementCase $case, CaseQuery $query, User $user, Collection $documents): array
     {
         $messages = QueryAccess::visibleMessages($user, $case, $query);
-        $files = self::attachments($case, $query, $messages, $user, 'cases.queries.attachment');
+        $files = self::attachments($case, $query, $messages, $user, 'cases.queries.attachment', $documents);
         $side = QueryAccess::side($user, $query);
         $from = QueryWording::office($query->raised_by_role, $case);
         $to = QueryWording::office($query->raised_to_role, $case);
@@ -200,10 +205,13 @@ final class QueryView
      */
     public static function forVendor(ProcurementCase $case, User $vendor): array
     {
-        return QueryAccess::visibleQueries($vendor, $case)
-            ->map(function (CaseQuery $query) use ($case, $vendor) {
+        $visible = QueryAccess::visibleQueries($vendor, $case);
+        $documents = self::documentsIn($visible);
+
+        return $visible
+            ->map(function (CaseQuery $query) use ($case, $vendor, $documents) {
                 $messages = QueryAccess::visibleMessages($vendor, $case, $query);
-                $files = self::attachments($case, $query, $messages, $vendor, 'requests.queries.attachment');
+                $files = self::attachments($case, $query, $messages, $vendor, 'requests.queries.attachment', $documents);
 
                 return [
                     'id' => (string) $query->getKey(),
@@ -275,6 +283,12 @@ final class QueryView
             ->whereNull('withdrawn_at')
             ->orderBy('uploaded_at')->orderBy('id')
             ->get())->values();
+    }
+
+    /** documentsOf() every message of these queries, loaded together. @param Collection<int, CaseQuery> $queries @return Collection<int, Document> */
+    private static function documentsIn(Collection $queries): Collection
+    {
+        return self::documentsOf($queries->flatMap(fn (CaseQuery $q) => $q->messages->map(fn (QueryMessage $m) => (string) $m->getKey()))->values()->all());
     }
 
     private static function size(int $bytes): string
