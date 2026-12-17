@@ -4,7 +4,7 @@ import { PageHeader } from '@/components/page-header';
 import { FlashMessages } from '@/components/requests/flash-messages';
 import { DataTableCard } from '@/components/ui/data-table';
 import { JoinPagination } from '@/components/ui/join-pagination';
-import AppLayout from '@/layouts/app-layout';
+import AppLayout, { withAppShell } from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head } from '@inertiajs/react';
 
@@ -68,3 +68,5 @@ export default function FailedJobsIndex({ jobs, abilities }: Props) {
         </AppLayout>
     );
 }
+
+FailedJobsIndex.layout = withAppShell;

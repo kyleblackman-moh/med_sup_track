@@ -8,7 +8,7 @@ import { WithdrawRequestDialog, type WithdrawableCase } from '@/components/reque
 import { StatusPill } from '@/components/ui/status-pill';
 import { TypeBadge } from '@/components/ui/type-badge';
 import { useLiveSearch } from '@/hooks/use-live-search';
-import AppLayout from '@/layouts/app-layout';
+import AppLayout, { withAppShell } from '@/layouts/app-layout';
 import { rowLink } from '@/lib/row-link';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
@@ -383,3 +383,5 @@ export default function Index({ title, filters, groups, chips, requests, can, re
         </AppLayout>
     );
 }
+
+Index.layout = withAppShell;

@@ -3,6 +3,7 @@
 // Vendor prop leak checks (from slice 8b), shared by the request, document and
 // submission tests. Loaded from tests/Pest.php.
 
+use App\Models\User;
 use Illuminate\Testing\TestResponse;
 
 /** Keys that must never reach a vendor, at any depth. */
@@ -47,6 +48,30 @@ function scanProps(array $data): array
 function pageProps(TestResponse $response): array
 {
     return $response->viewData('page')['props'];
+}
+
+/**
+ * The page's props with the ones that come just after it (Inertia deferred props), as the browser ends up with them.
+ *
+ * @return array<string, mixed>
+ */
+function pagePropsWithDeferred(User $user, string $url): array
+{
+    $page = test()->actingAs($user)->get($url)->assertOk()->viewData('page');
+    $later = collect($page['deferredProps'] ?? [])->flatten()->all();
+    if ($later === []) {
+        return $page['props'];
+    }
+
+    $rest = test()->actingAs($user)->get($url, [
+        'X-Inertia' => 'true',
+        'X-Inertia-Version' => (string) $page['version'],
+        'X-Inertia-Partial-Component' => $page['component'],
+        'X-Inertia-Partial-Data' => implode(',', $later),
+    ])->assertOk()->json('props');
+    test()->flushHeaders();
+
+    return [...$page['props'], ...$rest];
 }
 
 function expectVendorSafe(array $props): void

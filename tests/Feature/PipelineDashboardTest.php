@@ -161,13 +161,13 @@ it('agrees with the Next Step card for every row', function () {
     }
 });
 
-it('sends both panels to the CMO and PS on the Analytics page, not the dashboard', function (string $who) {
+it('sends the pipeline to the CMO and PS on the Analytics page, not the dashboard', function (string $who) {
     $user = $this->{$who};
 
     $this->actingAs($user)->get(route('analytics'))->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->has('pipeline', count(S::cases()) - 1)
-            ->has('gateTracker.rows'));
+            ->missing('gateTracker'));
 
     $this->actingAs($user)->get(route('dashboard'))->assertOk()
         ->assertInertia(fn (Assert $page) => $page->missing('pipeline')->missing('gateTracker'));

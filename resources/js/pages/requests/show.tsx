@@ -11,7 +11,7 @@ import { WithdrawRequest } from '@/components/requests/withdraw-request';
 import { type TabItem, Tabs } from '@/components/ui/tabs';
 import { useCanonicalUrl } from '@/hooks/use-canonical-url';
 import { useServerTab } from '@/hooks/use-server-tab';
-import AppLayout from '@/layouts/app-layout';
+import AppLayout, { withAppShell } from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { type DocumentGroup, type ProgressMilestone, type Readiness, type RequestDetail, type VendorQuery } from '@/types/requests';
 import { type RequestSummaryView } from '@/types/summary';
@@ -199,3 +199,5 @@ export default function Show({ case: detail, documents, readiness, can, ended, s
         </AppLayout>
     );
 }
+
+Show.layout = withAppShell;

@@ -5,7 +5,7 @@ import { PageRefresh } from '@/components/page-refresh';
 import { FlashMessages } from '@/components/requests/flash-messages';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import AppLayout from '@/layouts/app-layout';
+import AppLayout, { withAppShell } from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { type QueuePage, type QueueRow } from '@/types/cases';
 import { Head, router } from '@inertiajs/react';
@@ -22,7 +22,7 @@ export default function SendQueue({ sends, now: serverNow }: { sends: QueuePage;
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Applications in Queue" />
-            {sending && <PageRefresh />}
+            {sending && <PageRefresh only={['sends', 'now', 'queuedSendsCount']} />}
 
             <PageContent className="space-y-4 px-4 py-4 md:p-4 lg:px-6">
                 <PageHeader
@@ -43,6 +43,8 @@ export default function SendQueue({ sends, now: serverNow }: { sends: QueuePage;
         </AppLayout>
     );
 }
+
+SendQueue.layout = withAppShell;
 
 /** Now, ticking every second on the server's clock: a computer set to the wrong time still counts down right. */
 function useServerClock(serverNow: string): number {

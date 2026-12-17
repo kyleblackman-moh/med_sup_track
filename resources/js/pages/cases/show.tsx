@@ -1,4 +1,4 @@
-import { AnswerVendorDialog, FlowFooter, SendNotice } from '@/components/cases/answer-vendor';
+import { AnswerVendorDialog, FlowFooter, isSending, SendNotice } from '@/components/cases/answer-vendor';
 import { CaseActions, formatDay } from '@/components/cases/case-actions';
 import { CaseDocuments } from '@/components/cases/case-documents';
 import { CaseTimeline } from '@/components/cases/case-timeline';
@@ -11,6 +11,7 @@ import { NextStepCard } from '@/components/cases/next-step-card';
 import { PriorityBadge, PriorityPicker } from '@/components/cases/priority-panel';
 import { QueriesPanel, RaiseQueryDialog } from '@/components/cases/queries-panel';
 import { SendOnwardPanel } from '@/components/cases/send-onward';
+import { useReloadWhenDone } from '@/components/page-refresh';
 import { type TabId as RequisitionTab } from '@/components/requests/fields';
 import { FlashMessages } from '@/components/requests/flash-messages';
 import { RequestDetails } from '@/components/requests/request-details';
@@ -19,7 +20,7 @@ import { StatusPill } from '@/components/ui/status-pill';
 import { type TabItem, Tabs } from '@/components/ui/tabs';
 import { useCanonicalUrl } from '@/hooks/use-canonical-url';
 import { useServerTab } from '@/hooks/use-server-tab';
-import AppLayout from '@/layouts/app-layout';
+import AppLayout, { withAppShell } from '@/layouts/app-layout';
 import { caseTitle } from '@/lib/case-title';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
@@ -245,6 +246,9 @@ export default function CaseShow({
 }: Props) {
     // Kyle, 2026-12-09: the address bar reads the drug name ("/cases/panadol-500mg-<id>").
     useCanonicalUrl(route('cases.show', detail.url_key, false));
+
+    // While it is being sent only `flow` is refreshed; afterwards the status, history and the rest are too.
+    useReloadWhenDone(flow !== null && isSending(flow));
 
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Application Requests', href: route('cases.index') },
@@ -796,3 +800,5 @@ export default function CaseShow({
         </AppLayout>
     );
 }
+
+CaseShow.layout = withAppShell;

@@ -4,7 +4,7 @@ import { AuditTable } from '@/components/audit/audit-table';
 import { type AuditFilters, type AuditOptions, type AuditRouteBase, type AuditRow, EMPTY_FILTERS } from '@/components/audit/types';
 import { PageContent, PageHeader } from '@/components/page-header';
 import { useListLoading } from '@/hooks/use-list-loading';
-import AppLayout from '@/layouts/app-layout';
+import AppLayout, { withAppShell } from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { ChevronLeft, ChevronRight, Lock } from 'lucide-react';
@@ -120,3 +120,5 @@ export default function AuditIndex({ total, rows, next_page_url: nextUrl, prev_p
         </AppLayout>
     );
 }
+
+AuditIndex.layout = withAppShell;

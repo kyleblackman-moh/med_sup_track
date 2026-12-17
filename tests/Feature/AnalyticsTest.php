@@ -62,11 +62,15 @@ function chartTotals(User $user): array
 // Access ----------------------------------------------------------------------------------------
 
 it('opens the Analytics page for the CMO and the PS office with every prop', function (Role $role) {
-    $response = $this->actingAs(caseUser($role))->get(route('analytics'))->assertOk();
-    $props = pageProps($response);
+    $user = caseUser($role);
+    $response = $this->actingAs($user)->get(route('analytics'))->assertOk();
+    // Speed stage 4 (Kyle, 2026-12-16): the charts come just after the page.
+    expect(pageProps($response))->not->toHaveKeys(['charts'])->not->toHaveKeys(['unitDwell']);
+    $props = pagePropsWithDeferred($user, route('analytics'));
 
     expect($response->viewData('page')['component'])->toBe('analytics')
-        ->and($props)->toHaveKeys(['stats', 'pipeline', 'gateTracker', 'charts'])
+        ->and($props)->toHaveKeys(['stats', 'pipeline', 'charts'])
+        ->and($props)->not->toHaveKey('gateTracker') // not shown since 2026-11-26, so no longer worked out
         ->and($props['charts']['weekly'])->toHaveKeys(['labels', 'received', 'granted'])
         ->and($props['charts']['weekly']['labels'])->toHaveCount(12)
         ->and($props['charts']['weekly']['received'])->toHaveCount(12)
@@ -115,7 +119,7 @@ it('counts a submitted case as received, never a draft', function () {
 
     expect(chartTotals($cmo)['received'] - $before['received'])->toBe(1);
 
-    $props = pageProps($this->actingAs($cmo)->get(route('analytics'))->assertOk());
+    $props = pagePropsWithDeferred($cmo, route('analytics'));
     expect(array_sum($props['charts']['weekly']['received']))->toBe(chartTotals($cmo)['received']);
 });
 

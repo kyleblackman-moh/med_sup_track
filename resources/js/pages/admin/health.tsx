@@ -15,7 +15,7 @@ import { RISE } from '@/components/dashboard/motion';
 import { PageHeader } from '@/components/page-header';
 import { FlashMessages } from '@/components/requests/flash-messages';
 import { DataTableCard } from '@/components/ui/data-table';
-import AppLayout from '@/layouts/app-layout';
+import AppLayout, { withAppShell } from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link } from '@inertiajs/react';
 import { ArrowRight, CircleAlert, HardDrive, ListX, LogIn, ShieldAlert, ShieldCheck, Stamp, TriangleAlert, Users } from 'lucide-react';
@@ -282,3 +282,5 @@ export default function AdminHealth(props: Props) {
         </AppLayout>
     );
 }
+
+AdminHealth.layout = withAppShell;

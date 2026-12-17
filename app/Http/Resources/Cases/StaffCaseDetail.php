@@ -79,6 +79,25 @@ final class StaffCaseDetail
         QueryAccess::loadRaisableRoutes($user, $case);
     }
 
+    /** The props the page refreshes by itself while something is sent or checked (PageRefresh). */
+    public const REFRESHED = ['flow', 'documents'];
+
+    /**
+     * Those props alone, exactly as for() sends them.
+     *
+     * @param  list<string>  $names
+     * @return array<string, mixed>
+     */
+    public static function parts(ProcurementCase $case, User $user, array $names): array
+    {
+        CaseAccess::load($user, [$case]);
+
+        return array_intersect_key([
+            'flow' => fn () => CaseFlow::for($case, $user),
+            'documents' => fn () => self::documents($case, $user),
+        ], array_flip($names));
+    }
+
     public static function for(ProcurementCase $case, User $user): array
     {
         $case->loadMissing([

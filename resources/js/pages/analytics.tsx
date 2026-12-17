@@ -3,9 +3,10 @@ import { OutcomesCard, WeeklyTrendCard, type OutcomeSeries, type WeeklySeries } 
 import { UnitDwellSection, type DwellFilters, type RequestType, type UnitDwellData } from '@/components/analytics/unit-dwell';
 import { KpiBand, type DashboardStat } from '@/components/dashboard/kpi-band';
 import { RISE } from '@/components/dashboard/motion';
-import { type GateTrackerData, type PipelineStage } from '@/components/dashboard/pipeline-panels';
+import { type PipelineStage } from '@/components/dashboard/pipeline-panels';
 import { PageHeader } from '@/components/page-header';
-import AppLayout from '@/layouts/app-layout';
+import AppLayout, { withAppShell } from '@/layouts/app-layout';
+import { cn } from '@/lib/utils';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, usePage } from '@inertiajs/react';
 import { PieChart } from 'lucide-react';
@@ -15,12 +16,10 @@ interface Props {
     stats: DashboardStat[] | null;
     /** A count per stage in workflow order; null without the staff case list. */
     pipeline: PipelineStage[] | null;
-    /** In Review cases and their gate items; null without case.view_all. */
-    gateTracker: GateTrackerData | null;
-    /** Twelve weeks of received and granted, and the closing outcomes per month. */
-    charts: { weekly: WeeklySeries; outcomes: OutcomeSeries };
-    /** Kyle, 2026-12-03: Time With Each Unit (UnitDwell), for the filters below. */
-    unitDwell: UnitDwellData;
+    /** Twelve weeks of received and granted, and the closing outcomes per month. Comes just after the page (deferred). */
+    charts?: { weekly: WeeklySeries; outcomes: OutcomeSeries };
+    /** Kyle, 2026-12-03: Time With Each Unit (UnitDwell), for the filters below. Comes just after the page (deferred). */
+    unitDwell?: UnitDwellData;
     dwellFilters: DwellFilters;
     requestTypes: RequestType[];
 }
@@ -58,8 +57,17 @@ export default function Analytics({ stats, pipeline, charts, unitDwell, dwellFil
                 )}
 
                 <div className={RISE[4]}>
-                    <WeeklyTrendCard weekly={charts.weekly} casesHref={casesHref} />
-                    <OutcomesCard outcomes={charts.outcomes} />
+                    {charts ? (
+                        <>
+                            <WeeklyTrendCard weekly={charts.weekly} casesHref={casesHref} />
+                            <OutcomesCard outcomes={charts.outcomes} />
+                        </>
+                    ) : (
+                        <>
+                            <CardPlaceholder label="Loading cases received and granted" className="h-122 xl:col-span-2" />
+                            <CardPlaceholder label="Loading outcomes" className="h-122" />
+                        </>
+                    )}
                 </div>
 
                 {/* Kyle, 2026-11-26: the gate tracker is no longer shown. */}
@@ -84,9 +92,24 @@ export default function Analytics({ stats, pipeline, charts, unitDwell, dwellFil
                 )}
 
                 <div className={RISE[2]}>
-                    <UnitDwellSection dwell={unitDwell} filters={dwellFilters} requestTypes={requestTypes} errors={errors ?? {}} />
+                    {unitDwell ? (
+                        <UnitDwellSection dwell={unitDwell} filters={dwellFilters} requestTypes={requestTypes} errors={errors ?? {}} />
+                    ) : (
+                        <CardPlaceholder label="Loading time with each unit" className="h-290" />
+                    )}
                 </div>
             </div>
         </AppLayout>
+    );
+}
+
+Analytics.layout = withAppShell;
+
+/** A grey card the size of the one on its way, so the page does not move when it comes. */
+function CardPlaceholder({ label, className }: { label: string; className: string }) {
+    return (
+        <div role="status" className={cn('skeleton rounded-box min-w-0', className)}>
+            <span className="sr-only">{label}</span>
+        </div>
     );
 }

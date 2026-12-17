@@ -19,7 +19,7 @@ import { StatusPill } from '@/components/ui/status-pill';
 import { TypeBadge } from '@/components/ui/type-badge';
 import { useCanonicalUrl } from '@/hooks/use-canonical-url';
 import { useServerTab } from '@/hooks/use-server-tab';
-import AppLayout from '@/layouts/app-layout';
+import AppLayout, { withAppShell } from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { type DocumentGroup, type FormConfig, type Readiness, type RequestDetail, type UploadRules } from '@/types/requests';
 import { Head, router, useForm } from '@inertiajs/react';
@@ -247,3 +247,5 @@ export default function Edit({ case: detail, readiness, config, documents, can }
         </AppLayout>
     );
 }
+
+Edit.layout = withAppShell;

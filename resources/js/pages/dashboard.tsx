@@ -2,7 +2,7 @@ import { RISE } from '@/components/dashboard/motion';
 import { WorkQueue, type DashboardQueue, type WorkQueueData } from '@/components/dashboard/work-queue';
 import { PageHeader } from '@/components/page-header';
 import { FlashMessages } from '@/components/requests/flash-messages';
-import AppLayout from '@/layouts/app-layout';
+import AppLayout, { withAppShell } from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, usePage } from '@inertiajs/react';
 
@@ -53,3 +53,5 @@ export default function Dashboard({ queue }: Props) {
         </AppLayout>
     );
 }
+
+Dashboard.layout = withAppShell;

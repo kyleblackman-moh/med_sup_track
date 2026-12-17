@@ -6,7 +6,7 @@ import { type FilterChip, FilterChips } from '@/components/ui/filter-chips';
 import { PageNumbers } from '@/components/ui/join-pagination';
 import { Select } from '@/components/ui/select';
 import { StatusPill } from '@/components/ui/status-pill';
-import AppLayout from '@/layouts/app-layout';
+import AppLayout, { withAppShell } from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
 import { type VendorHistoryApplication, type VendorHistoryEntry, type VendorHistoryFilters, type VendorHistoryPage } from '@/types/requests';
@@ -304,6 +304,8 @@ export default function HistoryIndex({ filters, searchMax, chips, topics, allApp
         </AppLayout>
     );
 }
+
+HistoryIndex.layout = withAppShell;
 
 /** A number of events; the word is for screen readers. */
 function Count({ n }: { n: number }) {

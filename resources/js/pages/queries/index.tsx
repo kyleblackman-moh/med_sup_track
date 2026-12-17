@@ -5,7 +5,7 @@ import { attachmentErrors, AttachmentPicker, QueryAttachmentList } from '@/compo
 import { FlashMessages } from '@/components/requests/flash-messages';
 import { PageNumbers } from '@/components/ui/join-pagination';
 import { StatusPill } from '@/components/ui/status-pill';
-import AppLayout from '@/layouts/app-layout';
+import AppLayout, { withAppShell } from '@/layouts/app-layout';
 import { fullTime } from '@/lib/notifications';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
@@ -307,6 +307,8 @@ export default function QueriesIndex({ queries, page, filter, counts, forward_de
         </AppLayout>
     );
 }
+
+QueriesIndex.layout = withAppShell;
 
 function InboxRow({ row, open, onOpen, onClose }: { row: QueryInboxRow; open: boolean; onOpen: () => void; onClose: () => void }) {
     const button = row.respond && respondButton(row.respond);

@@ -60,7 +60,7 @@ function dwellFixtureCase(array $moves, ?ProcurementType $type = null): Procurem
 
 function dwellProps(array $query = [], ?Role $role = Role::Cmo): array
 {
-    return pageProps(test()->actingAs(caseUser($role))->get(route('analytics', $query))->assertOk());
+    return pagePropsWithDeferred(caseUser($role), route('analytics', $query));
 }
 
 /** @return array<string, array<string, mixed>> */
@@ -143,15 +143,15 @@ it('works out each unit from transitions, pool assignments and vendor queries', 
 
     expect($props['unitDwell']['cases'])->toBe(1)
         ->and($props['dwellFilters'])->toBe(['from' => '1999-03-01', 'to' => '1999-03-01', 'type' => null])
-        ->and($units['cmo']['average'])->toBe(3.0)        // 1 to 3 March, 10 to 11 March, granted to closed the same day
-        ->and($units['technocrats']['average'])->toBe(6.0)
-        ->and($units['cab']['average'])->toBe(2.0)
-        ->and($units['legal']['average'])->toBe(4.0)
-        ->and($units['ps']['average'])->toBe(5.0)
-        ->and($units['vendor']['average'])->toBe(3.0)     // to the vendor's reply, not the close
+        ->and($units['cmo']['average'])->toEqual(3.0)        // 1 to 3 March, 10 to 11 March, granted to closed the same day
+        ->and($units['technocrats']['average'])->toEqual(6.0)
+        ->and($units['cab']['average'])->toEqual(2.0)
+        ->and($units['legal']['average'])->toEqual(4.0)
+        ->and($units['ps']['average'])->toEqual(5.0)
+        ->and($units['vendor']['average'])->toEqual(3.0)     // to the vendor's reply, not the close
         ->and($props['unitDwell']['units'][0]['key'])->toBe('technocrats')
         ->and($props['unitDwell']['slowest']['label'])->toBe('Technocrats')
-        ->and($props['unitDwell']['decision'])->toBe(['average' => 19.0, 'median' => 19.0, 'cases' => 1])
+        ->and($props['unitDwell']['decision'])->toEqual(['average' => 19.0, 'median' => 19.0, 'cases' => 1])
         ->and($props['unitDwell']['longest'][0])->toMatchArray([
             'id' => (string) $case->id, 'reference' => $case->reference_no, 'unit' => 'technocrats', 'days' => 6,
         ]);
@@ -171,7 +171,7 @@ it('filters by submission date in Port of Spain and by request type', function (
     $typed = dwellProps(['from' => '1999-05-01', 'to' => '1999-05-02', 'type' => $other->id]);
     expect($typed['unitDwell']['cases'])->toBe(1)
         ->and($typed['dwellFilters']['type'])->toBe($other->id)
-        ->and(dwellUnits($typed)['legal']['average'])->toBe(8.0);
+        ->and(dwellUnits($typed)['legal']['average'])->toEqual(8.0);
 });
 
 it('never counts a draft', function () {
@@ -210,7 +210,7 @@ it('charges no unit for the days a case was retracted', function () {
 
     $units = dwellUnits(dwellProps(['from' => '1999-03-01', 'to' => '1999-03-01']));
 
-    expect($units['technocrats']['average'])->toBe(3.0)
-        ->and($units['cmo']['average'])->toBe(1.0) // 1 March (SUBMITTED to IN_REVIEW the same day: 0) plus 9 to 10 March
+    expect($units['technocrats']['average'])->toEqual(3.0)
+        ->and($units['cmo']['average'])->toEqual(1.0) // 1 March (SUBMITTED to IN_REVIEW the same day: 0) plus 9 to 10 March
         ->and($units['legal']['cases'])->toBe(0);
 });

@@ -2,7 +2,7 @@ import { type RoleOption } from '@/components/admin/users/types';
 import InputError from '@/components/input-error';
 import { PageContent, PageHeader } from '@/components/page-header';
 import { FlashMessages } from '@/components/requests/flash-messages';
-import AppLayout from '@/layouts/app-layout';
+import AppLayout, { withAppShell } from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
 import { type OptionList } from '@/types/requests';
@@ -376,3 +376,5 @@ export default function AdminUserCreate({ options, onboarding, can_list: canList
         </AppLayout>
     );
 }
+
+AdminUserCreate.layout = withAppShell;

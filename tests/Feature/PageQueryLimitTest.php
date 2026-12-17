@@ -109,6 +109,7 @@ it('keeps the number of database queries small and steady', function (string $wh
     'Queries, CMO' => ['cmo', 'queries.index', false, 20],
     'Queries, vendor' => ['vendor', 'queries.index', false, 30],
     'Application Requests' => ['cmo', 'cases.index', false, 25],
+    'Analytics' => ['cmo', 'analytics', false, 20],
     'Case page, CMO' => ['cmo', 'cases.show', true, 80],
     'Case page, Technocrat' => ['tech', 'cases.show', true, 55],
     'Requests' => ['vendor', 'requests.index', false, 25],

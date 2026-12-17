@@ -3,7 +3,7 @@ import { PageContent, PageHeader } from '@/components/page-header';
 import { FlashMessages } from '@/components/requests/flash-messages';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select } from '@/components/ui/select';
-import AppLayout from '@/layouts/app-layout';
+import AppLayout, { withAppShell } from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
@@ -268,6 +268,8 @@ export default function AdminActAsIndex({ roles, test_accounts: testAccounts }: 
         </AppLayout>
     );
 }
+
+AdminActAsIndex.layout = withAppShell;
 
 interface RoleCardViewProps {
     role: RoleCard;

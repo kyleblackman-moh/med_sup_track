@@ -64,10 +64,11 @@
 
 ## Stage 4: Inertia
 
-- [ ] Persistent layout for the 25 pages using `AppLayout`, so the menu and header stay in place. Breadcrumbs and the page's bell slot still update.
-- [ ] Fetch page files in the background after the first page.
-- [ ] Show the page first, then fill in slow parts (deferred props), with a placeholder of the same height.
-- [ ] `PageRefresh` asks only for what changed.
+- [x] The menu, header and banner stay in place on the 25 pages that use `AppLayout` (`Page.layout = withAppShell`). Each page draws its own first row (breadcrumbs and bell).
+- [x] The code of the other pages in the user's menu is fetched in the background once a page is open (`lib/preload-pages.ts`).
+- [x] Analytics shows first; its charts and Time With Each Unit come just after, with placeholders. Measured: the other pages' parts are quick since stage 3, so filling them in later would only add a request.
+- [x] Analytics no longer works out the gate tracker (not shown since 2026-11-26): 51 of its 64 database queries.
+- [x] `PageRefresh` asks only for what changes while something is sent or checked, and the server works out only that. The whole page is asked for once when it has finished.
 
 ## Stage 5: Idle Sign-Out And Background Checks
 

@@ -35,7 +35,7 @@ import { SupportingDocuments } from '@/components/requests/supporting-documents'
 import { ProgressStrip, type ProgressCount, type ProgressItem } from '@/components/ui/progress-strip';
 import { StickyActionBar } from '@/components/ui/sticky-action-bar';
 import { useCanonicalUrl } from '@/hooks/use-canonical-url';
-import AppLayout from '@/layouts/app-layout';
+import AppLayout, { withAppShell } from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
 import {
@@ -722,3 +722,5 @@ export default function AdHocEdit({
         </AppLayout>
     );
 }
+
+AdHocEdit.layout = withAppShell;

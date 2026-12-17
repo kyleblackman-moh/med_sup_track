@@ -35,6 +35,24 @@ final class InertiaTab
             && $request->header('X-Inertia-Partial-Data') === self::PROP;
     }
 
+    /**
+     * The props a partial visit to $component asks for, when they are all among $known; else none, and the
+     * controller builds the whole page (Inertia then sends what was asked).
+     *
+     * @param  list<string>  $known
+     * @return list<string>
+     */
+    public static function partsAsked(Request $request, string $component, array $known): array
+    {
+        if ($request->header('X-Inertia') === null || $request->header('X-Inertia-Partial-Component') !== $component) {
+            return [];
+        }
+
+        $asked = array_values(array_filter(explode(',', (string) $request->header('X-Inertia-Partial-Data'))));
+
+        return array_diff($asked, $known) === [] ? $asked : [];
+    }
+
     /** The answer to a tab visit: the same page with only the tab. */
     public static function render(Request $request, string $component): Response
     {

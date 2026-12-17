@@ -1,5 +1,5 @@
 import HeadingSmall from '@/components/heading-small';
-import AppLayout from '@/layouts/app-layout';
+import AppLayout, { withAppShell } from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
@@ -98,3 +98,5 @@ export default function Security({ mfa }: SecurityProps) {
         </AppLayout>
     );
 }
+
+Security.layout = withAppShell;

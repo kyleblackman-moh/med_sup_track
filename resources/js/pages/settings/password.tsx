@@ -1,6 +1,6 @@
 import InputError from '@/components/input-error';
 import { PasswordChecklist, type PasswordRule } from '@/components/password-checklist';
-import AppLayout from '@/layouts/app-layout';
+import AppLayout, { withAppShell } from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
@@ -156,3 +156,5 @@ export default function Password({ password_rules: passwordRules }: { password_r
         </AppLayout>
     );
 }
+
+Password.layout = withAppShell;

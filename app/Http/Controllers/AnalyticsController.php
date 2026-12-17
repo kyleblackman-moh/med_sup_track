@@ -48,9 +48,10 @@ class AnalyticsController extends Controller
         return Inertia::render('analytics', [
             'stats' => fn () => DashboardView::stats($user),
             'pipeline' => fn () => DashboardView::pipeline($user),
-            'gateTracker' => fn () => DashboardView::gateTracker($user),
-            'charts' => fn () => AnalyticsCharts::for($user),
-            'unitDwell' => fn () => UnitDwell::for($user, $filters),
+            // Kyle, 2026-12-16 (speed stage 4): these read the most and grow with the history, so the page shows
+            // first and asks for them after (Inertia deferred props).
+            'charts' => Inertia::defer(fn () => AnalyticsCharts::for($user)),
+            'unitDwell' => Inertia::defer(fn () => UnitDwell::for($user, $filters)),
             'dwellFilters' => $filters,
             'requestTypes' => fn () => ProcurementType::query()
                 ->orderBy('sort_order')->orderBy('name')

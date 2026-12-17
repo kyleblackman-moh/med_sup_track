@@ -5,7 +5,7 @@ import { FlashMessages } from '@/components/requests/flash-messages';
 import { RequestSummary } from '@/components/requests/request-summary';
 import { StickyActionBar } from '@/components/ui/sticky-action-bar';
 import { useCanonicalUrl } from '@/hooks/use-canonical-url';
-import AppLayout from '@/layouts/app-layout';
+import AppLayout, { withAppShell } from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { type AdHocDetail } from '@/types/ad-hoc';
 import { type RequestSummaryView } from '@/types/summary';
@@ -91,3 +91,5 @@ export default function Review({ case: detail, summary, blockers, issue_heading,
         </AppLayout>
     );
 }
+
+Review.layout = withAppShell;

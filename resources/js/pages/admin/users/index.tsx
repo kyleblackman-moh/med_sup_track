@@ -12,7 +12,7 @@ import { UserTable } from '@/components/admin/users/user-table';
 import { PageContent, PageHeader } from '@/components/page-header';
 import { FlashMessages } from '@/components/requests/flash-messages';
 import { useListLoading } from '@/hooks/use-list-loading';
-import AppLayout from '@/layouts/app-layout';
+import AppLayout, { withAppShell } from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { ShieldAlert, UserPlus, Users } from 'lucide-react';
@@ -123,3 +123,5 @@ export default function AdminUsersIndex({
         </AppLayout>
     );
 }
+
+AdminUsersIndex.layout = withAppShell;

@@ -448,12 +448,15 @@ function LetterFields({
     );
 }
 
+/** On its way to the vendor now (not held for later), or its file is still being checked. */
+export const isSending = ({ waiting }: CaseFlow) => (waiting !== null && !waiting.scheduled) || waiting?.checking === true;
+
 /** What is waiting to go to the vendor (with Cancel Sending), or why the last one did not go. */
 export function SendNotice({ caseId, flow }: { caseId: string; flow: CaseFlow }) {
     const [cancelling, setCancelling] = useState(false);
     const [error, setError] = useState<string | undefined>();
     const { waiting, failure } = flow;
-    const sending = (waiting !== null && !waiting.scheduled) || waiting?.checking === true;
+    const sending = isSending(flow);
 
     const cancel = () => {
         if (waiting === null) {
@@ -469,7 +472,7 @@ export function SendNotice({ caseId, flow }: { caseId: string; flow: CaseFlow })
 
     return (
         <>
-            {sending && <PageRefresh />}
+            {sending && <PageRefresh only={['flow']} />}
             {/* Kyle, 2026-12-11: only the hardcopy is being checked, so only its line changes. */}
             {!sending && flow.hardcopy_scan?.state === 'checking' && <PageRefresh only={['flow', 'documents']} />}
 

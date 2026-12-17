@@ -7,7 +7,7 @@ import { FormEventHandler } from 'react';
 import DeleteUser from '@/components/delete-user';
 import HeadingSmall from '@/components/heading-small';
 import InputError from '@/components/input-error';
-import AppLayout from '@/layouts/app-layout';
+import AppLayout, { withAppShell } from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import { cn } from '@/lib/utils';
 
@@ -132,3 +132,5 @@ export default function Profile({ mustVerifyEmail, status }: { mustVerifyEmail: 
         </AppLayout>
     );
 }
+
+Profile.layout = withAppShell;

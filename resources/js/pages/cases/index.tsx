@@ -4,7 +4,7 @@ import { PageContent, PageHeader } from '@/components/page-header';
 import { NewRequestButton } from '@/components/requests/new-request-button';
 import { FilterChips, type FilterChip } from '@/components/ui/filter-chips';
 import { useListLoading } from '@/hooks/use-list-loading';
-import AppLayout from '@/layouts/app-layout';
+import AppLayout, { withAppShell } from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { type CaseListCan, type CaseListOptions, type CaseListPage, type CaseFilters as Filters } from '@/types/cases';
 import { Head, router, usePage } from '@inertiajs/react';
@@ -85,3 +85,5 @@ export default function CasesIndex({ chips, cases, filters, options, abilities }
         </AppLayout>
     );
 }
+
+CasesIndex.layout = withAppShell;

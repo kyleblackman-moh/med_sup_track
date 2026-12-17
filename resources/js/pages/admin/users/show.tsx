@@ -4,7 +4,7 @@ import { AccessActions, DetailsForm, MfaPanel, RoleForm, SwitchPanel } from '@/c
 import { PageContent, PageHeader } from '@/components/page-header';
 import { FlashMessages } from '@/components/requests/flash-messages';
 import { StatusPill } from '@/components/ui/status-pill';
-import AppLayout from '@/layouts/app-layout';
+import AppLayout, { withAppShell } from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head } from '@inertiajs/react';
 import { Lock } from 'lucide-react';
@@ -83,3 +83,5 @@ export default function AdminUserShow({ user, role_options, abilities, reason_ma
         </AppLayout>
     );
 }
+
+AdminUserShow.layout = withAppShell;

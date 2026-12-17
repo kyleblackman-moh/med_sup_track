@@ -3,7 +3,7 @@ import { PageContent, PageHeader } from '@/components/page-header';
 import { FlashMessages } from '@/components/requests/flash-messages';
 import { StatusPill } from '@/components/ui/status-pill';
 import { useListLoading } from '@/hooks/use-list-loading';
-import AppLayout from '@/layouts/app-layout';
+import AppLayout, { withAppShell } from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
 import { type StatusTone } from '@/types/cases';
@@ -306,6 +306,8 @@ export default function AdminRolesIndex({ roles, users, filters, reason_max: rea
         </AppLayout>
     );
 }
+
+AdminRolesIndex.layout = withAppShell;
 
 function PageLink({ href, label, icon }: { href: string | null; label: string; icon: 'prev' | 'next' }) {
     const content = (

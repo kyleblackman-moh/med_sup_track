@@ -223,6 +223,13 @@ class StaffCaseController extends Controller
             return InertiaTab::render($request, 'cases/show');
         }
 
+        // Kyle, 2026-12-16 (speed stage 4): while something is sent or checked the page asks every few seconds
+        // for these parts alone, so only they are worked out.
+        $parts = InertiaTab::partsAsked($request, 'cases/show', StaffCaseDetail::REFRESHED);
+        if ($parts !== [] && Gate::forUser($user)->allows('view', $case)) {
+            return Inertia::render('cases/show', StaffCaseDetail::parts($case, $user, $parts));
+        }
+
         Bell::markCaseRead($user, (string) $case->getKey());
 
         StaffCaseDetail::load($case, $user);

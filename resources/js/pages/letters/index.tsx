@@ -3,7 +3,7 @@ import { HEAD_ROW } from '@/components/requests/request-details';
 import { PageNumbers } from '@/components/ui/join-pagination';
 import { StatusPill } from '@/components/ui/status-pill';
 import { TypeBadge } from '@/components/ui/type-badge';
-import AppLayout from '@/layouts/app-layout';
+import AppLayout, { withAppShell } from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
 import { type RequestSummary } from '@/types/requests';
@@ -147,6 +147,8 @@ export default function GrantedLetters({ letters }: Props) {
         </AppLayout>
     );
 }
+
+GrantedLetters.layout = withAppShell;
 
 function LetterDate({ letter }: { letter: GrantedRow['letter'] }) {
     return (

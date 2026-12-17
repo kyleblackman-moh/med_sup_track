@@ -2,7 +2,7 @@ import { NotificationRowContent, openNotification } from '@/components/notificat
 import { PageContent, PageHeader } from '@/components/page-header';
 import { FlashMessages } from '@/components/requests/flash-messages';
 import { JoinPagination } from '@/components/ui/join-pagination';
-import AppLayout from '@/layouts/app-layout';
+import AppLayout, { withAppShell } from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { type NotificationFilter, type NotificationPage } from '@/types/notifications';
@@ -126,3 +126,5 @@ export default function NotificationsIndex({ notifications, filter }: Props) {
         </AppLayout>
     );
 }
+
+NotificationsIndex.layout = withAppShell;

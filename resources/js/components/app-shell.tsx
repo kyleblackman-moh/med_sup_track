@@ -57,5 +57,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         [],
     );
 
+    // The shell stays in place from page to page, so it follows the screen itself (a tablet turned, a window resized).
+    useEffect(() => {
+        const pinned = window.matchMedia(`(min-width: ${PINNED_FROM}px)`);
+        const onChange = () => setOpenState(pinned.matches ? storedOpen() : false);
+        pinned.addEventListener('change', onChange);
+
+        return () => pinned.removeEventListener('change', onChange);
+    }, []);
+
     return <DrawerContext.Provider value={{ open, setOpen, id: DRAWER_ID }}>{children}</DrawerContext.Provider>;
 }

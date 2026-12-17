@@ -8,6 +8,7 @@ import { createRoot } from 'react-dom/client';
 import { route as routeFn } from 'ziggy-js';
 import { APP_BRAND } from './components/app-logo';
 import { initializeTheme } from './hooks/use-appearance';
+import { preloadPages } from './lib/preload-pages';
 
 declare global {
     const route: typeof routeFn;
@@ -30,14 +31,16 @@ function configAppName(): string {
 }
 
 const appName = configAppName();
+const pages = import.meta.glob('./pages/**/*.tsx');
 
 createInertiaApp({
     title: (title) => `${title} - ${appName}`,
-    resolve: (name) => resolvePageComponent(`./pages/${name}.tsx`, import.meta.glob('./pages/**/*.tsx')),
+    resolve: (name) => resolvePageComponent(`./pages/${name}.tsx`, pages),
     setup({ el, App, props }) {
         const root = createRoot(el);
 
         root.render(<App {...props} />);
+        preloadPages(pages);
     },
     progress: {
         // A token, not a hex value (design.md section 2): Inertia puts it into CSS as is.
