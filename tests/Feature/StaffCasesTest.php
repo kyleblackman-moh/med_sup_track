@@ -4,12 +4,15 @@ use App\Enums\CaseStatus;
 use App\Enums\Permission;
 use App\Enums\Role;
 use App\Enums\ScanStatus;
+use App\Http\Controllers\DocumentController;
+use App\Http\Controllers\StaffCaseController;
 use App\Models\CaseQuotation;
 use App\Models\CaseRequisition;
 use App\Models\Document;
 use App\Models\Organisation;
 use App\Models\ProcurementCase;
 use App\Models\User;
+use App\Submissions\ProcurementTypeProfile;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -71,16 +74,29 @@ it('lets the six case roles use the staff pages and shares can.cases', function 
     expect(pageProps($this->actingAs($user)->get('/dashboard'))['can']['cases'])->toBeTrue();
 })->with(STAFF_ROLES_WITH_ACCESS);
 
-it('refuses vendors, system_admin, auditor and users without a case permission', function (string $who) {
+it('refuses vendors, auditor and users without a case permission', function (string $who) {
     $user = match ($who) {
         'vendor' => vendorUser(vendorOrg()),
         'no_role' => caseUser(),
         default => caseUser($who),
     };
 
-    $this->actingAs($user)->get(route('cases.index'))->assertForbidden();
-    expect(pageProps($this->actingAs($user)->get('/dashboard'))['can']['cases'])->toBeFalse();
-})->with(['vendor', 'system_admin', 'auditor', 'no_role']);
+    // IT-ADMIN: accounts with no case work at all (Auditor, no role) get 404 on the case area; a vendor 403.
+    $response = $this->actingAs($user)->get(route('cases.index'));
+    $who === 'vendor' ? $response->assertForbidden() : $response->assertNotFound();
+    // A vendor lands on its Requests list, whose page `can` replaces the shared one: read the nav flag there.
+    $who === 'vendor'
+        ? expect(pageProps($this->actingAs($user)->get(homeUrl($user)))['nav']['cases'])->toBeFalse()
+        : expect(pageProps($this->actingAs($user)->get('/dashboard'))['can']['cases'])->toBeFalse();
+})->with(['vendor', 'auditor', 'no_role']);
+
+// Kyle, 2026-12-13: the Super Admin reads every case (case.view_all). Kyle, 2026-12-16: without the sidebar item.
+it('lets the system_admin open the case list', function () {
+    $admin = caseUser(Role::SystemAdmin);
+
+    $this->actingAs($admin)->get(route('cases.index'))->assertOk();
+    expect(pageProps($this->actingAs($admin)->get(route('cases.index')))['nav']['cases'])->toBeFalse();
+});
 
 it('refuses a vendor on the staff view of its own submitted case (403)', function () {
     $org = vendorOrg();
@@ -199,15 +215,28 @@ it('lists the expected columns, without drafts', function () {
 
     expect($props['cases']['data'])->toHaveCount(1)
         ->and(array_keys($row))->toBe([
-            'id', 'reference_no', 'organisation', 'procurement_type', 'item_description', 'status',
-            'status_label', 'status_tone', 'holder_label', 'submitted_at', 'days_since_submitted',
+            'id', 'reference_no', 'organisation', 'procurement_type', 'emergency', 'item_description', 'status', 'resubmitted',
+            'priority', 'status_label', 'status_tone', 'holder_label', 'holders', 'submitted_at', 'days_since_submitted', 'expiry_flag',
         ])
-        ->and($row['status_tone'])->toBe('info') // UI-4: SUBMITTED is info (design.md section 3)
+        ->and($row['status_tone'])->toBe('indigo') // the pill names who acts next: CMO (ActionOwner)
         ->and($row['reference_no'])->toBe($case->reference_no)
         ->and($row['organisation'])->toBe($org->name)
-        ->and($row['status_label'])->toBe('Submitted')
+        ->and($row['status_label'])->toBe('CMO to Action')
         ->and($row['holder_label'])->toBe('CMO Registry')
         ->and($row['days_since_submitted'])->toBe(3);
+});
+
+it('counts a resubmitted case\'s age, and the days sort, from the latest submission', function () {
+    $org = vendorOrg();
+    $cmo = caseUser(Role::Cmo);
+    $old = staffCase(['org_id' => $org->id, 'submitted_at' => now()->subDays(10)]);
+    $resubmitted = staffCase(['org_id' => $org->id, 'submitted_at' => now()->subDays(20), 'resubmitted_at' => now()->subDays(2)]);
+
+    $rows = collect(pageProps($this->actingAs($cmo)->get(route('cases.index', ['org' => $org->id])))['cases']['data'])->keyBy('id');
+
+    expect($rows[$resubmitted->id]['days_since_submitted'])->toBe(2)
+        ->and($rows[$old->id]['days_since_submitted'])->toBe(10)
+        ->and(listedIds($cmo, $org, ['sort' => 'days', 'dir' => 'desc']))->toBe([$old->id, $resubmitted->id]);
 });
 
 it('truncates the item description on the server', function () {
@@ -276,9 +305,11 @@ it('rejects the MOH organisation as an organisation filter', function () {
         ->assertSessionHasErrors('org');
 });
 
-it('paginates 25 to a page', function () {
+// Kyle, 2026-12-09: ten a page, as the vendor's list.
+it('paginates 10 to a page', function () {
     $org = vendorOrg();
-    foreach (range(1, 27) as $i) {
+    expect(StaffCaseController::PER_PAGE)->toBe(10);
+    foreach (range(1, 12) as $i) {
         staffCase(['org_id' => $org->id]);
     }
     $cmo = caseUser(Role::Cmo);
@@ -286,21 +317,21 @@ it('paginates 25 to a page', function () {
     $first = pageProps($this->actingAs($cmo)->get(route('cases.index', ['org' => $org->id])))['cases'];
     $second = pageProps($this->actingAs($cmo)->get(route('cases.index', ['org' => $org->id, 'page' => 2])))['cases'];
 
-    expect($first['data'])->toHaveCount(25)
-        ->and($first['total'])->toBe(27)
+    expect($first['data'])->toHaveCount(10)
+        ->and($first['total'])->toBe(12)
         ->and($first['last_page'])->toBe(2)
         ->and($first['next_page_url'])->toContain('org='.$org->id)
         ->and($second['data'])->toHaveCount(2);
 });
 
-it('runs the same number of queries for 25 rows as for 2 (no N+1)', function () {
+it('runs the same number of queries for a full page as for 2 rows (no N+1)', function () {
     $cmo = caseUser(Role::Cmo);
     $small = vendorOrg();
     $large = vendorOrg();
     foreach (range(1, 2) as $i) {
         staffCase(['org_id' => $small->id]);
     }
-    foreach (range(1, 25) as $i) {
+    foreach (range(1, 10) as $i) {
         staffCase(['org_id' => $large->id]);
     }
 
@@ -334,13 +365,13 @@ it('shows the header, requisition, holder and assignments', function () {
     $response = $this->actingAs(caseUser(Role::Cmo))->get(route('cases.show', $case))->assertOk();
     $props = ownProps($response);
 
-    // Slice 9b added intake and record_hardcopy (true for the cmo on a SUBMITTED case);
-    // slice 10a added forward_for_review (false: only a CMO_INTAKE case can be sent).
+    // Slice 9b added record_hardcopy (true for the cmo on a SUBMITTED case); intake went in
+    // 2026-12-03 (automatic on submit). Slice 10a added forward_for_review (false: only a CMO_INTAKE case can be sent).
     expect(pageProps($response)['can'])->toBe([
-        'requests' => false, 'cases' => true, 'download_documents' => true, 'intake' => true, 'record_hardcopy' => true,
+        'requests' => false, 'cases' => true, 'download_documents' => true, 'record_hardcopy' => true,
         'forward_for_review' => false,
-        // Slice 10b: false on a SUBMITTED case.
-        'record_review' => false, 'mark_ready_for_file' => false,
+        // Slice 10b: false on a SUBMITTED case. (Mark Ready for File went 2026-12-03: Create File Number is prepare_file.)
+        'record_review' => false,
         // Slice 10c: false on a SUBMITTED case.
         'prepare_file' => false, 'send_to_legal' => false, 'record_legal_decision' => false,
         // Slice 10d: false on a SUBMITTED case.
@@ -349,9 +380,11 @@ it('shows the header, requisition, holder and assignments', function () {
         'route_onward' => false,
         // Slice 10f: false on a SUBMITTED case.
         'issue_letter' => false, 'close_case' => false,
+        // TERMINAL-1: the CMO may withdraw a SUBMITTED case; final reject only from WITH_PS or RETURNED_TO_CMO.
+        'withdraw' => true, 'reject_final' => false,
     ])
         ->and($props['case']['reference_no'])->toBe($case->reference_no)
-        ->and($props['case']['holder_label'])->toBe('CMO')
+        ->and($props['case']['holder_label'])->toBe("CMO's Office") // Kyle, 2026-12-03 (Group C): the unit
         ->and($props['case']['requisition']['item_description'])->toBe('Item for '.$case->reference_no)
         ->and($props['assignments'])->toHaveCount(2)
         ->and($props['assignments'][0])->toMatchArray(['role_label' => 'CMO Registry', 'user' => null, 'state' => 'Completed'])
@@ -451,6 +484,28 @@ it('redirects an allowed user to a signed link and audits the download', functio
     $this->actingAs(caseUser(Role::Cmo))->get($url)->assertForbidden(); // the link is bound to one user
 });
 
+// Kyle, 2026-12-09: the View pop-up frames the file; only that inline link may be framed, and only by this app.
+it('serves a viewed PDF inline and framable by this app only, and a download as an attachment', function () {
+    $case = staffCase();
+    $document = makeDocument($case, 'signed_request');
+    $cmo = caseUser(Role::Cmo);
+
+    $view = $this->actingAs($cmo)->get(route('cases.documents.view', [$case, $document]))->assertRedirect()->headers->get('Location');
+    $file = $this->actingAs($cmo)->get($view)->assertOk();
+    expect($view)->toContain('inline=1')
+        ->and($file->headers->get('Content-Disposition'))->toStartWith('inline')
+        ->and($file->headers->get('X-Frame-Options'))->toBe('SAMEORIGIN')
+        ->and($file->headers->get('Content-Security-Policy-Report-Only'))->toContain("frame-ancestors 'self'");
+
+    $download = $this->actingAs($cmo)->get(route('cases.documents.download', [$case, $document]))->headers->get('Location');
+    $attachment = $this->actingAs($cmo)->get($download)->assertOk();
+    expect($attachment->headers->get('Content-Disposition'))->toStartWith('attachment')
+        ->and($attachment->headers->get('X-Frame-Options'))->toBe('DENY');
+
+    $row = collect(ownProps($this->actingAs($cmo)->get(route('cases.show', $case)))['documents'])->firstWhere('id', $document->id);
+    expect($row['view_as'])->toBe('pdf');
+});
+
 it('lets an assigned officer download', function () {
     $case = staffCase();
     $document = makeDocument($case, 'signed_request');
@@ -495,11 +550,11 @@ it('returns 403 to staff without document.download', function () {
 
 // 6. Props and source guards ------------------------------------------------------
 
-it('gives every one of the 14 statuses a distinct staff label', function () {
+it('gives every one of the 15 statuses a distinct staff label', function () {
     $labels = array_map(fn (CaseStatus $s) => $s->label(), CaseStatus::cases());
 
-    expect($labels)->toHaveCount(14)
-        ->and(array_unique($labels))->toHaveCount(14);
+    expect($labels)->toHaveCount(15)
+        ->and(array_unique($labels))->toHaveCount(15);
 });
 
 it('never puts raw model or storage internals in the props', function () {
@@ -533,7 +588,7 @@ it('keeps the staff case pages free of ad hoc network and storage calls', functi
         resource_path('js/types/cases.ts'),
     ];
 
-    expect($files)->toHaveCount(4);
+    expect($files)->toHaveCount(5); // pages/cases: index, show and print (2026-11-24)
 
     foreach ($files as $file) {
         $source = file_get_contents($file);
@@ -544,23 +599,109 @@ it('keeps the staff case pages free of ad hoc network and storage calls', functi
     }
 });
 
-// UI-4: the pill tones follow design.md section 3; the vendor tone never reveals an internal stage.
-it('gives every status the design.md tone, for staff and for the vendor', function (CaseStatus $status, string $staff, string $vendor) {
+// The pill tones (CaseStatus::tone / vendorTone; colours: the status palette in
+// resources/css/app.css). The vendor tone never reveals an internal stage.
+it('gives every status its tone, for staff and for the vendor', function (CaseStatus $status, string $staff, string $vendor) {
     expect($status->tone())->toBe($staff)
         ->and($status->vendorTone())->toBe($vendor);
 })->with([
+    // Kyle, 2026-12-09: every status its own colour.
     [CaseStatus::DRAFT, 'neutral', 'neutral'],
     [CaseStatus::SUBMITTED, 'info', 'info'],
-    [CaseStatus::CMO_INTAKE, 'info', 'info'],
-    [CaseStatus::IN_REVIEW, 'info', 'info'],
-    [CaseStatus::READY_FOR_FILE, 'info', 'info'],
-    [CaseStatus::FILE_PREPARED, 'info', 'info'],
-    [CaseStatus::WITH_LEGAL, 'info', 'info'],
-    [CaseStatus::WITH_PS, 'info', 'info'],
-    [CaseStatus::RETURNED_TO_CMO, 'warning', 'info'],
-    [CaseStatus::NON_OBJECTION_GRANTED, 'success', 'info'],
-    [CaseStatus::LETTER_ISSUED, 'success', 'success'],
-    [CaseStatus::CLOSED, 'neutral', 'success'],
-    [CaseStatus::WITHDRAWN, 'neutral', 'neutral'],
+    [CaseStatus::CMO_INTAKE, 'indigo', 'violet'],
+    [CaseStatus::IN_REVIEW, 'violet', 'violet'],
+    [CaseStatus::READY_FOR_FILE, 'teal', 'violet'],
+    [CaseStatus::FILE_PREPARED, 'cyan', 'violet'],
+    [CaseStatus::WITH_LEGAL, 'purple', 'violet'],
+    [CaseStatus::WITH_PS, 'fuchsia', 'violet'],
+    [CaseStatus::RETURNED_TO_CMO, 'warning', 'violet'],
+    [CaseStatus::NON_OBJECTION_GRANTED, 'success', 'violet'],
+    [CaseStatus::LETTER_ISSUED, 'lime', 'success'],
+    [CaseStatus::CLOSED, 'slate', 'slate'],
+    [CaseStatus::WITHDRAWN, 'stone', 'stone'],
     [CaseStatus::REJECTED_FINAL, 'danger', 'danger'],
+    [CaseStatus::RETRACTED, 'orange', 'orange'],
 ]);
+
+// Kyle, 2026-12-09: View opens a document in the browser before it is downloaded.
+it('opens a document to view inline, and downloads it as an attachment', function () {
+    $source = file_get_contents(app_path('Http/Controllers/DocumentController.php'));
+    $documents = file_get_contents(resource_path('js/components/cases/case-documents.tsx'));
+
+    expect(route('cases.documents.view', ['procurementCase' => 'X', 'document' => 'Y'], false))->toBe('/cases/X/documents/Y/view')
+        ->and(DocumentController::VIEWABLE)->toBe(['application/pdf', 'image/png', 'image/jpeg'])
+        ->and($source)->toContain('$inline ? HeaderUtils::DISPOSITION_INLINE : HeaderUtils::DISPOSITION_ATTACHMENT')
+        ->and($documents)->toContain('onClick={() => setViewing(doc)}')
+        ->and($documents)->toContain('<iframe src={viewUrl}')
+        ->and($documents)->toContain('Open In New Tab')
+        ->and($documents)->toContain('even:bg-base-200/50');
+});
+
+// Kyle, 2026-12-09: each request type has its own colour, from the server.
+it('sends each request type its own tone', function () {
+    $tones = collect(ProcurementTypeProfile::REQUEST_TYPES)->map(fn (string $code) => ProcurementTypeProfile::tone($code));
+
+    expect($tones->unique()->count())->toBe(count(ProcurementTypeProfile::REQUEST_TYPES))
+        ->and(ProcurementTypeProfile::tone(null))->toBe(ProcurementTypeProfile::UNSET_TONE)
+        ->and(ProcurementTypeProfile::tone(ProcurementTypeProfile::AD_HOC_EMERGENCY))->toBe('emergency');
+
+    $case = staffCase();
+    $row = collect(pageProps($this->actingAs(caseUser(Role::Cmo))->get(route('cases.index')))['cases']['data'])->firstWhere('id', $case->id);
+    expect($row['type_tone'])->toBe(ProcurementTypeProfile::tone($case->procurementType?->code));
+});
+
+// Kyle, 2026-12-09: Critical, Vital and Essential sit in one rounded, bordered group with dividers.
+it('groups the priority buttons in a rounded border with dividers', function () {
+    $picker = file_get_contents(resource_path('js/components/ui/segmented-toggle.tsx'));
+    expect(file_get_contents(resource_path('js/components/cases/priority-panel.tsx')))->toContain('<SegmentedToggle');
+
+    expect($picker)->toContain('join border-accent divide-accent rounded-field divide-x border')
+        ->and($picker)->toContain("'btn btn-sm join-item border-0 font-semibold capitalize'");
+});
+
+// Kyle, 2026-12-09: the case page's address reads the drug name, then the id.
+it('builds a drug-name address key and reads the id back from it', function () {
+    $id = '01M9AZCNTE102MXHVDYDR94QV8';
+
+    expect(ProcurementCase::urlKey($id, 'Panadol 500mg Tablets'))->toBe('panadol-500mg-tablets-01m9azcnte102mxhvdydr94qv8')
+        ->and(ProcurementCase::urlKey($id, 'Amoxicillin/Clavulanate 625 mg'))->toBe('amoxicillin-clavulanate-625-mg-01m9azcnte102mxhvdydr94qv8')
+        ->and(ProcurementCase::urlKey($id, null))->toBe('request-01m9azcnte102mxhvdydr94qv8')
+        ->and(ProcurementCase::urlKey($id, '   '))->toBe('request-01m9azcnte102mxhvdydr94qv8')
+        ->and(strlen(Str::beforeLast(ProcurementCase::urlKey($id, str_repeat('paracetamol ', 20)), '-')))->toBeLessThanOrEqual(ProcurementCase::URL_NAME_MAX)
+        ->and(ProcurementCase::idFromUrlKey('panadol-500mg-01m9azcnte102mxhvdydr94qv8'))->toBe('01m9azcnte102mxhvdydr94qv8')
+        ->and(ProcurementCase::idFromUrlKey('01m9azcnte102mxhvdydr94qv8'))->toBe('01m9azcnte102mxhvdydr94qv8')
+        ->and(ProcurementCase::idFromUrlKey('panadol'))->toBe('panadol');
+});
+
+it('opens the case page at its drug-name address, and still at a bare id', function () {
+    $case = staffCase();
+    $case->requisition()->updateOrCreate([], ['item_description' => 'Panadol 500mg']);
+    $cmo = caseUser(Role::Cmo);
+    $key = ProcurementCase::urlKey($case->id, 'Panadol 500mg');
+
+    expect(ownProps($this->actingAs($cmo)->get("/cases/{$key}")->assertOk())['case']['url_key'])->toBe($key);
+    $this->actingAs($cmo)->get("/cases/{$case->id}")->assertOk();
+    $this->actingAs($cmo)->get("/cases/old-name-{$case->id}")->assertOk();
+    $this->actingAs($cmo)->get('/cases/panadol')->assertNotFound();
+    $this->actingAs($cmo)->get(route('cases.print', $key))->assertOk();
+
+    $show = file_get_contents(resource_path('js/pages/cases/show.tsx'));
+    expect($show)->toContain("route('cases.show', detail.url_key, false)")
+        ->toContain('router.replace({ url: canonical');
+});
+
+// Kyle, 2026-12-09: the vendor's request pages use the drug-name address too.
+it('uses drug-name addresses on the vendor request pages', function () {
+    $hook = file_get_contents(resource_path('js/hooks/use-canonical-url.ts'));
+    expect($hook)->toContain('router.replace({ url: path + window.location.search + window.location.hash');
+
+    foreach (['show' => 'show', 'review' => 'review', 'edit' => 'edit', 'ad-hoc/edit' => 'edit'] as $page => $name) {
+        expect(file_get_contents(resource_path("js/pages/requests/{$page}.tsx")))
+            ->toContain("useCanonicalUrl(route('requests.{$name}', detail.url_key, false));");
+    }
+    expect(file_get_contents(resource_path('js/pages/requests/index.tsx')))
+        ->toContain("route('requests.show', request.url_key)")
+        ->toContain("route('requests.edit', request.url_key)")
+        ->and(file_get_contents(app_path('Http/Resources/Requests/RequestSummaryResource.php')))
+        ->toContain("'url_key' => ProcurementCase::urlKey(");
+});

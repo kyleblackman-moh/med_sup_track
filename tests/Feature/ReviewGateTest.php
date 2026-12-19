@@ -8,18 +8,23 @@ use App\Models\CaseAssignment;
 use App\Models\CaseTrackEvent;
 use App\Models\ProcurementCase;
 use App\Models\User;
-use App\Workflow\Actions\MarkReadyForFile;
+use App\Workflow\Actions\PrepareFile;
 use App\Workflow\Actions\RecordFundingConfirmation;
 use App\Workflow\Actions\RecordTechnicalReview;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\PermissionRegistrar;
 
-// Slice 10b: reviewer outcomes and the 3-tick gate (T4). DatabaseTransactions only.
+// Slice 10b: reviewer outcomes and the 3-tick gate (T4). Kyle, 2026-12-03:
+// Mark Ready for File is gone; "Create File Number" (PrepareFile, cases.prepare)
+// runs T4 then T5 from IN_REVIEW. CAB funding is three tick boxes; funding is
+// confirmed only with Availability of Funds AND Verified by Accounts and no
+// Virement Required. DatabaseTransactions only.
 
 beforeEach(function () {
     app(PermissionRegistrar::class)->forgetCachedPermissions();
@@ -82,6 +87,18 @@ function setGate10b(ProcurementCase $case, bool $technical, bool $funding, bool 
     ]);
 }
 
+/** The CAB form fields (Kyle, 2026-12-03, Group E). */
+function boxes10b(bool $funds = false, bool $verified = false, bool $virement = false): array
+{
+    return ['funds_available' => $funds, 'verified_by_accounts' => $verified, 'virement_required' => $virement];
+}
+
+/** A file number for Create File Number (any text; not unique). */
+function fileNo10b(): string
+{
+    return 'TEST/10B/'.Str::upper(Str::random(6));
+}
+
 function row10b(ProcurementCase $case): object
 {
     return DB::table('cases')->where('id', $case->id)->first();
@@ -119,15 +136,17 @@ function matrixActor10b(string $role, ProcurementCase $case, User $tech, User $c
 /** @return 'ok'|'error'|'forbidden'|'notfound' */
 function expected10b(string $action, string $role, CaseStatus $status): string
 {
-    $allowed = ['technical' => 'technocrat_assigned', 'funding' => 'cab_assigned', 'ready' => 'cmo'][$action];
+    $allowed = ['technical' => 'technocrat_assigned', 'funding' => 'cab_assigned', 'prepare' => 'cmo'][$action];
+    // Create File Number also runs on a case already Ready for file (T5 only).
+    $open = $action === 'prepare' ? [CaseStatus::IN_REVIEW, CaseStatus::READY_FOR_FILE] : [CaseStatus::IN_REVIEW];
 
     return match (true) {
         $role === 'vendor' => 'forbidden',                                              // route middleware
-        in_array($role, ['system_admin', 'auditor', 'technocrat_unassigned'], true) => 'notfound', // cannot see it
+        in_array($role, ['auditor', 'technocrat_unassigned'], true) => 'notfound', // cannot see it
         $status === CaseStatus::DRAFT => 'notfound',                                     // staff never see drafts
         $role !== $allowed => 'forbidden',                                               // permission (or desk) missing
         $status->isTerminal() => 'forbidden',                                            // act() refuses terminal cases
-        $status === CaseStatus::IN_REVIEW => 'ok',
+        in_array($status, $open, true) => 'ok',
         default => 'error',                                                              // review closed / not in review
     };
 }
@@ -135,15 +154,15 @@ function expected10b(string $action, string $role, CaseStatus $status): string
 it('allows each gate action exactly as the policy matrix says', function (string $action, string $role, string $statusValue) {
     $status = CaseStatus::from($statusValue);
     [$case, $tech, $cab] = reviewCase10b(['status' => $status]);
-    if ($action === 'ready') {
+    if ($action === 'prepare') {
         setGate10b($case, true, true, true);
     }
     $actor = matrixActor10b($role, $case, $tech, $cab);
 
     [$route, $payload, $errorKey] = match ($action) {
         'technical' => ['cases.technical', ['outcome' => 'favourable'], 'review'],
-        'funding' => ['cases.funding', ['outcome' => 'confirmed'], 'review'],
-        'ready' => ['cases.ready', [], 'gate'],
+        'funding' => ['cases.funding', boxes10b(funds: true, verified: true), 'review'],
+        'prepare' => ['cases.prepare', ['file_no' => fileNo10b()], 'prepare'],
     };
 
     $response = $this->actingAs($actor)->post(route($route, $case), $payload);
@@ -157,9 +176,9 @@ it('allows each gate action exactly as the policy matrix says', function (string
     };
 
     $ok = $expected === 'ok';
-    expect(events10b($case))->toBe($ok && $action !== 'ready' ? 1 : 0)
-        ->and(row10b($case)->status)->toBe($ok && $action === 'ready' ? 'READY_FOR_FILE' : $status->value);
-})->with(['technical', 'funding', 'ready'])->with(ROLES_10B)->with(STATUSES_10B);
+    expect(events10b($case))->toBe($ok && $action !== 'prepare' ? 1 : 0)
+        ->and(row10b($case)->status)->toBe($ok && $action === 'prepare' ? 'FILE_PREPARED' : $status->value);
+})->with(['technical', 'funding', 'prepare'])->with(ROLES_10B)->with(STATUSES_10B);
 
 it('refuses a reviewer whose assignment is completed, even with the permission', function () {
     [$case, $tech] = reviewCase10b();
@@ -175,8 +194,10 @@ it('refuses a reviewer whose assignment is completed, even with the permission',
 it('records an outcome, inserts a history row and recalculates the track', function () {
     [$case, $tech] = reviewCase10b();
 
+    // Kyle, 2026-11-26: the reviewer goes back to To Do.
     $this->actingAs($tech)->post(route('cases.technical', $case), ['outcome' => 'favourable', 'reason' => 'Specs match.'])
-        ->assertRedirect()->assertSessionHasNoErrors()->assertSessionHas('success', 'Technical review recorded.');
+        ->assertRedirect(route('dashboard'))->assertSessionHasNoErrors()
+        ->assertSessionHas('success', 'Technical review recorded for '.$case->reference_no.'.');
 
     $event = DB::table('case_track_events')->where('case_id', $case->id)->first();
     expect($event->track)->toBe('technical')
@@ -213,11 +234,15 @@ it('requires a reason for a negative outcome and none for a positive one', funct
     'favourable, no note' => ['cases.technical', ['outcome' => 'favourable'], null],
     'favourable, short note' => ['cases.technical', ['outcome' => 'favourable', 'reason' => 'OK'], null],
     'favourable, 501 chars' => ['cases.technical', ['outcome' => 'favourable', 'reason' => str_repeat('a', 501)], 'reason'],
-    'not confirmed, no reason' => ['cases.funding', ['outcome' => 'not_confirmed'], 'reason'],
-    'confirmed, no note' => ['cases.funding', ['outcome' => 'confirmed'], null],
+    'virement required, no reason' => ['cases.funding', boxes10b(virement: true), 'reason'],
+    'virement required, short reason' => ['cases.funding', [...boxes10b(virement: true), 'reason' => 'too short'], 'reason'],
+    'virement required, good reason' => ['cases.funding', [...boxes10b(virement: true), 'reason' => 'A virement from vote 12 is needed.'], null],
+    'funds and verified, no note' => ['cases.funding', boxes10b(funds: true, verified: true), null],
+    'one box, no note' => ['cases.funding', boxes10b(funds: true), null],
+    'no box ticked' => ['cases.funding', boxes10b(), 'outcome'],
     'no outcome' => ['cases.technical', [], 'outcome'],
     'funding outcome on the technical route' => ['cases.technical', ['outcome' => 'confirmed'], 'outcome'],
-    'technical outcome on the funding route' => ['cases.funding', ['outcome' => 'favourable'], 'outcome'],
+    'an outcome value on the funding route (no boxes)' => ['cases.funding', ['outcome' => 'favourable'], 'outcome'],
 ]);
 
 it('lets a reviewer change their own outcome with a new row each time', function () {
@@ -239,7 +264,7 @@ it('audits each outcome without the reason text', function () {
     [$case, $tech, $cab] = reviewCase10b();
 
     $this->actingAs($tech)->post(route('cases.technical', $case), ['outcome' => 'not_favourable', 'reason' => 'Secret reason text here.'])->assertSessionHasNoErrors();
-    $this->actingAs($cab)->post(route('cases.funding', $case), ['outcome' => 'confirmed'])->assertSessionHasNoErrors();
+    $this->actingAs($cab)->post(route('cases.funding', $case), boxes10b(funds: true, verified: true))->assertSessionHasNoErrors();
 
     $technical = DB::table('audit_logs')->where('case_id', $case->id)->where('action', 'case.technical_review_recorded')->get();
     $funding = DB::table('audit_logs')->where('case_id', $case->id)->where('action', 'case.funding_recorded')->get();
@@ -249,8 +274,11 @@ it('audits each outcome without the reason text', function () {
 
     $meta = json_decode($technical[0]->metadata, true);
     expect($meta)->toMatchArray(['outcome' => 'not_favourable', 'previous_track' => 'PENDING', 'track' => 'NOT_FAVOURABLE', 'reason_given' => true])
-        ->and(array_keys($meta))->toBe(['outcome', 'previous_track', 'track', 'reason_given', 'event_id'])
-        ->and(json_decode($funding[0]->metadata, true))->toMatchArray(['outcome' => 'confirmed', 'track' => 'CONFIRMED', 'reason_given' => false]);
+        ->and(array_keys($meta))->toBe(['outcome', 'previous_outcome', 'previous_track', 'track', 'reason_given', 'reason_id', 'event_id'])
+        ->and(json_decode($funding[0]->metadata, true))->toMatchArray([
+            'outcome' => 'funds_and_verified', 'track' => 'CONFIRMED', 'reason_given' => false,
+            'previous_ticks' => null, 'ticks' => boxes10b(funds: true, verified: true), 'funding_confirmed' => true,
+        ]);
 });
 
 // 3. Recalculation table ---------------------------------------------------------
@@ -282,13 +310,19 @@ it('derives the track from each reviewer\'s latest outcome', function (string $d
     'one reviewer, nothing yet' => ['technical', 1, [], 'PENDING'],
     'two, both favourable' => ['technical', 2, [[0, 'favourable'], [1, 'favourable']], 'FAVOURABLE'],
     'two, one not favourable' => ['technical', 2, [[0, 'favourable'], [1, 'not_favourable']], 'NOT_FAVOURABLE'],
-    'two, one still pending' => ['technical', 2, [[0, 'favourable']], 'PENDING'],
+    // Kyle, 2026-11-26: the whole desk gets the case, and one officer's outcome completes it (the latest decides).
+    'two, one recorded' => ['technical', 2, [[0, 'favourable']], 'FAVOURABLE'],
+    'two, the later outcome decides' => ['technical', 2, [[0, 'not_favourable'], [1, 'favourable']], 'FAVOURABLE'],
     'two, a negative while the other is pending' => ['technical', 2, [[0, 'not_favourable']], 'NOT_FAVOURABLE'],
     'two, one flips negative to positive' => ['technical', 2, [[0, 'not_favourable'], [1, 'favourable'], [0, 'favourable']], 'FAVOURABLE'],
     'two, one flips positive to negative' => ['technical', 2, [[0, 'favourable'], [1, 'favourable'], [1, 'not_favourable']], 'NOT_FAVOURABLE'],
-    'funding, two confirmed' => ['funding', 2, [[0, 'confirmed'], [1, 'confirmed']], 'CONFIRMED'],
-    'funding, one not confirmed' => ['funding', 2, [[0, 'confirmed'], [1, 'not_confirmed']], 'NOT_CONFIRMED'],
-    'funding, three, one pending' => ['funding', 3, [[0, 'confirmed'], [2, 'confirmed']], 'PENDING'],
+    'funding, two confirmed' => ['funding', 2, [[0, 'funds_and_verified'], [1, 'funds_and_verified']], 'CONFIRMED'],
+    'funding, one not confirmed' => ['funding', 2, [[0, 'funds_and_verified'], [1, 'not_confirmed']], 'NOT_CONFIRMED'],
+    'funding, three, one recorded' => ['funding', 3, [[2, 'funds_and_verified']], 'CONFIRMED'],
+    // Kyle, 2026-12-03 (Group E): one positive box alone leaves the track Pending.
+    'funding, funds only' => ['funding', 1, [[0, 'confirmed']], 'PENDING'],
+    'funding, verified only' => ['funding', 1, [[0, 'verified_by_accounts']], 'PENDING'],
+    'funding, confirmed then one box' => ['funding', 1, [[0, 'funds_and_verified'], [0, 'confirmed']], 'PENDING'],
 ]);
 
 it('ignores the outcome of a reviewer who is no longer actively assigned', function () {
@@ -307,18 +341,19 @@ it('ignores the outcome of a reviewer who is no longer actively assigned', funct
 
 // 4. Gate (T4) -------------------------------------------------------------------
 
-it('passes the gate only when all three conditions hold', function (bool $technical, bool $funding, bool $hardcopy) {
+// Kyle, 2026-12-07: the hardcopy is shown but never blocks.
+it('passes the gate when technical and funding hold, hardcopy or not', function (bool $technical, bool $funding, bool $hardcopy) {
     [$case] = reviewCase10b();
     setGate10b($case, $technical, $funding, $hardcopy);
     $cmo = caseUser(Role::Cmo);
 
     $props = pageProps($this->actingAs($cmo)->get(route('cases.show', $case))->assertOk());
-    $response = $this->actingAs($cmo)->post(route('cases.ready', $case));
+    $fileNo = fileNo10b();
+    $response = $this->actingAs($cmo)->post(route('cases.prepare', $case), ['file_no' => $fileNo]);
 
     $missing = array_values(array_filter([
         $technical ? null : 'Technical review is not favourable yet',
         $funding ? null : 'Funding is not confirmed yet',
-        $hardcopy ? null : 'Hardcopy has not been received',
     ]));
 
     expect($props['gate']['open'])->toBe($missing === [])
@@ -326,16 +361,20 @@ it('passes the gate only when all three conditions hold', function (bool $techni
         ->and(array_column($props['gate']['rows'], 'done'))->toBe([$technical, $funding, $hardcopy]);
 
     if ($missing === []) {
-        $response->assertRedirect()->assertSessionHasNoErrors()->assertSessionHas('success', 'Case marked ready for file.');
-        $transitions = DB::table('case_transitions')->where('case_id', $case->id)->get();
-        expect(row10b($case)->status)->toBe('READY_FOR_FILE')
+        $response->assertRedirect(route('cases.show', $case))->assertSessionHasNoErrors()
+            ->assertSessionHas('success', "File number {$fileNo} created. Now send it to the Legal Unit.");
+        $transitions = DB::table('case_transitions')->where('case_id', $case->id)->orderBy('id')->get();
+        // Both history rows: the gate passing (T4) and the file number (T5).
+        expect(row10b($case)->status)->toBe('FILE_PREPARED')
+            ->and(row10b($case)->file_no)->toBe($fileNo)
             ->and(row10b($case)->current_holder_role)->toBe('cmo')
-            ->and($transitions)->toHaveCount(1)
-            ->and($transitions[0]->from_status)->toBe('IN_REVIEW')
-            ->and($transitions[0]->to_status)->toBe('READY_FOR_FILE');
+            ->and($transitions)->toHaveCount(2)
+            ->and([$transitions[0]->from_status, $transitions[0]->to_status])->toBe(['IN_REVIEW', 'READY_FOR_FILE'])
+            ->and([$transitions[1]->from_status, $transitions[1]->to_status])->toBe(['READY_FOR_FILE', 'FILE_PREPARED']);
     } else {
-        $response->assertRedirect()->assertSessionHasErrors(['gate' => 'Not ready for file: '.implode('; ', $missing).'.']);
+        $response->assertRedirect()->assertSessionHasErrors(['prepare' => 'Not ready for a file number: '.implode('; ', $missing).'.']);
         expect(row10b($case)->status)->toBe('IN_REVIEW')
+            ->and(row10b($case)->file_no)->toBeNull()
             ->and(DB::table('case_transitions')->where('case_id', $case->id)->count())->toBe(0);
     }
 })->with([true, false])->with([true, false])->with([true, false]);
@@ -345,29 +384,51 @@ it('keeps the gate closed on a negative track', function () {
     setGate10b($case, true, true, true);
     DB::table('cases')->where('id', $case->id)->update(['funding_track' => 'NOT_CONFIRMED']);
 
-    $this->actingAs(caseUser(Role::Cmo))->post(route('cases.ready', $case))
-        ->assertSessionHasErrors(['gate' => 'Not ready for file: Funding is not confirmed yet.']);
+    $this->actingAs(caseUser(Role::Cmo))->post(route('cases.prepare', $case), ['file_no' => fileNo10b()])
+        ->assertSessionHasErrors(['prepare' => 'Not ready for a file number: Funding is not confirmed yet.']);
     expect(row10b($case)->status)->toBe('IN_REVIEW');
 });
 
-it('closes recording and keeps hardcopy correction blocked after ready for file', function () {
+it('keeps the gate closed while funding has one box only', function () {
+    [$case, , $cab] = reviewCase10b();
+    setGate10b($case, true, false, true);
+    app(RecordFundingConfirmation::class)->handle(fresh10b($case), $cab, 'confirmed');
+
+    expect(row10b($case)->funding_track)->toBe('PENDING');
+    $this->actingAs(caseUser(Role::Cmo))->post(route('cases.prepare', $case), ['file_no' => fileNo10b()])
+        ->assertSessionHasErrors(['prepare' => 'Not ready for a file number: Funding is not confirmed yet.']);
+    expect(row10b($case)->status)->toBe('IN_REVIEW');
+});
+
+it('refuses Create File Number before review, with the wrong-status message', function () {
+    [$case] = reviewCase10b(['status' => CaseStatus::CMO_INTAKE]);
+
+    $this->actingAs(caseUser(Role::Cmo))->post(route('cases.prepare', $case), ['file_no' => fileNo10b()])
+        ->assertSessionHasErrors(['prepare' => 'A file number can be created only once the case has passed review.']);
+    expect(row10b($case)->status)->toBe('CMO_INTAKE');
+});
+
+it('has no separate Mark Ready for File route', function () {
+    expect(Route::has('cases.ready'))->toBeFalse()
+        ->and(class_exists('App\\Workflow\\Actions\\MarkReadyForFile'))->toBeFalse();
+});
+
+it('closes review recording once the file number is created (the hardcopy can still be corrected, Kyle 2026-12-07)', function () {
     [$case, $tech, $cab] = reviewCase10b();
     $cmo = caseUser(Role::Cmo);
     setGate10b($case, true, true, true);
 
-    $this->actingAs($cmo)->post(route('cases.ready', $case))->assertSessionHasNoErrors();
+    $this->actingAs($cmo)->post(route('cases.prepare', $case), ['file_no' => fileNo10b()])->assertSessionHasNoErrors();
     $before = events10b($case);
 
     $this->actingAs($tech)->post(route('cases.technical', $case), ['outcome' => 'not_favourable', 'reason' => 'Changing my mind now.'])
         ->assertSessionHasErrors('review');
-    $this->actingAs($cab)->post(route('cases.funding', $case), ['outcome' => 'not_confirmed', 'reason' => 'Changing my mind now.'])
+    $this->actingAs($cab)->post(route('cases.funding', $case), [...boxes10b(virement: true), 'reason' => 'Changing my mind now.'])
         ->assertSessionHasErrors('review');
-    $this->actingAs($cmo)->post(route('cases.hardcopy.reverse', $case), ['reason' => 'Trying to correct it now'])
-        ->assertSessionHasErrors('hardcopy');
 
     $row = row10b($case);
     expect(events10b($case))->toBe($before)
-        ->and($row->status)->toBe('READY_FOR_FILE')
+        ->and($row->status)->toBe('FILE_PREPARED')
         ->and($row->technical_track)->toBe('FAVOURABLE')
         ->and($row->hardcopy_received_at)->not->toBeNull();
 });
@@ -378,7 +439,7 @@ it('refuses a stale record after the status moved on', function () {
     [$case, $tech] = reviewCase10b();
     $stale = fresh10b($case);
     setGate10b($case, true, true, true);
-    app(MarkReadyForFile::class)->handle(fresh10b($case), caseUser(Role::Cmo));
+    app(PrepareFile::class)->handle(fresh10b($case), caseUser(Role::Cmo), fileNo10b());
 
     expect($stale->status)->toBe(CaseStatus::IN_REVIEW)
         ->and(fn () => app(RecordTechnicalReview::class)->handle($stale, $tech, 'not_favourable', 'Too late to change.'))
@@ -405,7 +466,7 @@ it('rolls back the history row and the track when the audit write fails', functi
         ->and(row10b($case)->status)->toBe('IN_REVIEW');
 });
 
-it('rolls back T4 when its audit write fails', function () {
+it('rolls back T4 (and so T5) when its audit write fails', function () {
     [$case] = reviewCase10b();
     setGate10b($case, true, true, true);
 
@@ -415,10 +476,11 @@ it('rolls back T4 when its audit write fails', function () {
         }
     });
 
-    expect(fn () => app(MarkReadyForFile::class)->handle($case, caseUser(Role::Cmo)))
+    expect(fn () => app(PrepareFile::class)->handle($case, caseUser(Role::Cmo), fileNo10b()))
         ->toThrow(RuntimeException::class, 'audit store unavailable');
 
     expect(row10b($case)->status)->toBe('IN_REVIEW')
+        ->and(row10b($case)->file_no)->toBeNull()
         ->and(DB::table('case_transitions')->where('case_id', $case->id)->count())->toBe(0);
 });
 
@@ -445,7 +507,7 @@ it('refuses raw deletes of track events at the database', function () {
 
 // 7. Props -----------------------------------------------------------------------
 
-it('gives each reviewer only their own form, and the CMO the ready action', function () {
+it('gives each reviewer only their own form, and the CMO Create File Number once the gate passes', function () {
     [$case, $tech, $cab] = reviewCase10b();
     $cmo = caseUser(Role::Cmo);
 
@@ -453,12 +515,14 @@ it('gives each reviewer only their own form, and the CMO the ready action', func
     $cabProps = pageProps($this->actingAs($cab)->get(route('cases.show', $case))->assertOk());
     $cmoProps = pageProps($this->actingAs($cmo)->get(route('cases.show', $case))->assertOk());
 
-    expect($techProps['can'])->toMatchArray(['record_review' => true, 'mark_ready_for_file' => false])
+    expect($techProps['can'])->toMatchArray(['record_review' => true, 'prepare_file' => false])
+        ->and($techProps['can'])->not->toHaveKey('mark_ready_for_file')
         ->and(array_column($techProps['review_forms'], 'track'))->toBe(['technical'])
         ->and($techProps['review_forms'][0]['current'])->toBeNull()
         ->and(array_column($techProps['review_forms'][0]['outcomes'], 'value'))->toBe(['favourable', 'not_favourable'])
         ->and(array_column($cabProps['review_forms'], 'track'))->toBe(['funding'])
-        ->and($cmoProps['can'])->toMatchArray(['record_review' => false, 'mark_ready_for_file' => true])
+        ->and($cabProps['review_forms'][0]['outcomes'])->toBe([])
+        ->and($cmoProps['can'])->toMatchArray(['record_review' => false, 'prepare_file' => false]) // gate not passed yet
         ->and($cmoProps['review_forms'])->toBe([])
         ->and($cmoProps['gate']['open'])->toBeFalse();
 
@@ -471,17 +535,22 @@ it('gives each reviewer only their own form, and the CMO the ready action', func
         ->and($cmoProps['gate']['rows'][0]['reviewers'][0])->toMatchArray([
             'name' => $tech->name, 'outcome' => 'Not favourable', 'reason' => 'Certificate is missing.',
         ]);
+
+    setGate10b($case, true, true, true);
+    $cmoProps = pageProps($this->actingAs($cmo)->get(route('cases.show', $case)));
+    expect($cmoProps['can']['prepare_file'])->toBeTrue()
+        ->and($cmoProps['file_no_default'])->toBe(PrepareFile::suggest());
 });
 
-it('hides the forms once the case is ready for file', function () {
+it('hides the forms once the file number is created', function () {
     [$case, $tech] = reviewCase10b();
     setGate10b($case, true, true, true);
-    app(MarkReadyForFile::class)->handle($case, caseUser(Role::Cmo));
+    app(PrepareFile::class)->handle($case, caseUser(Role::Cmo), fileNo10b());
 
     $props = pageProps($this->actingAs($tech)->get(route('cases.show', $case))->assertOk());
 
     expect($props['review_forms'])->toBe([])
-        ->and($props['can'])->toMatchArray(['record_review' => false, 'mark_ready_for_file' => false])
+        ->and($props['can'])->toMatchArray(['record_review' => false, 'prepare_file' => false])
         ->and($props['gate']['open'])->toBeFalse()
         ->and($props['gate']['missing'])->toBe([]);
 });
@@ -518,4 +587,24 @@ it('throttles the new routes at 20 a minute per user', function () {
     }
 
     $this->actingAs($tech)->post(route('cases.funding', $case), [])->assertStatus(429);
+});
+
+// Backlog, 2026-11-25: the CAB status history ----------------------------------------
+
+it('sends every funding outcome on the case page, oldest first, not just the latest', function () {
+    [$case, , $cab] = reviewCase10b();
+
+    $this->actingAs($cab)->post(route('cases.funding', $case), [...boxes10b(funds: true, virement: true), 'reason' => 'A virement is needed.'])->assertSessionHasNoErrors();
+    $this->actingAs($cab)->post(route('cases.funding', $case), boxes10b(funds: true, verified: true))->assertSessionHasNoErrors();
+
+    $rows = collect(pageProps($this->actingAs(caseUser(Role::Cmo))->get(route('cases.show', $case))->assertOk())['gate']['rows'])->keyBy('key');
+    $history = $rows['funding']['history'];
+
+    expect(array_map(fn ($h) => [$h['outcome'], $h['by'], $h['reason']], $history))->toBe([
+        ['Availability of Funds; Virement Required', $cab->name, 'A virement is needed.'],
+        ['Availability of Funds; Verified by Accounts', $cab->name, null],
+    ])
+        ->and($history[0]['at'])->toEndWith('Z')
+        ->and($rows['funding']['reviewers'])->toHaveCount(1) // still the latest per reviewer
+        ->and($rows['hardcopy']['history'])->toBe([]);
 });

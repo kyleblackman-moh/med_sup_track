@@ -1,6 +1,8 @@
 <?php
 
 use App\Enums\Role;
+use App\Models\ProcurementCase;
+use App\Submissions\RetractCase;
 use Database\Seeders\ProcurementTypeSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\DB;
@@ -36,11 +38,12 @@ it('submits from the show page and redirects with the reference', function () {
 
     $reference = caseRow($case->id)->reference_no;
     $response->assertRedirect("/requests/{$case->id}")->assertSessionHas('success', fn ($m) => str_contains($m, $reference));
-    expect(caseRow($case->id)->status)->toBe('SUBMITTED');
+    // Kyle, 2026-12-03 (Group D1): intake is automatic, so the case is at CMO_INTAKE ("Under review" to the vendor).
+    expect(caseRow($case->id)->status)->toBe('CMO_INTAKE');
 
     $this->actingAs($vendor)->get("/requests/{$case->id}")->assertInertia(fn (Assert $page) => $page
         ->component('requests/show')
-        ->where('case.status_label', 'Submitted')
+        ->where('case.status_label', 'Under review')
         ->where('case.reference_no', $reference)
         ->where('can.submit', false)
         ->where('readiness', null));
@@ -88,7 +91,7 @@ it('creates one reference for a double POST', function () {
         ->assertSessionMissing('error');
 
     expect(caseRow($case->id)->reference_no)->toBe($reference)
-        ->and(DB::table('case_transitions')->where('case_id', $case->id)->count())->toBe(1)
+        ->and(DB::table('case_transitions')->where('case_id', $case->id)->count())->toBe(2) // T1 and the automatic T2
         ->and(DB::table('case_assignments')->where('case_id', $case->id)->whereNull('user_id')->count())->toBe(1);
 });
 
@@ -128,7 +131,7 @@ it('shows the reference on the index once submitted and nothing for drafts', fun
     $rows = collect($props['requests']['data'])->keyBy('id');
 
     expect($rows[$submitted->id]['reference_no'])->toBe(caseRow($submitted->id)->reference_no)
-        ->and($rows[$submitted->id]['status_label'])->toBe('Submitted')
+        ->and($rows[$submitted->id]['status_label'])->toBe('Under review') // at CMO_INTAKE at once (2026-12-03)
         ->and($rows[$draft->id]['reference_no'])->toBeNull();
     expectVendorSafe($props);
 });
@@ -160,13 +163,13 @@ it('renders the receipt after submission with only vendor-safe fields', function
         ->component('requests/receipt')
         ->where('receipt.reference_no', $row->reference_no)
         ->where('receipt.organisation_name', $vendor->organisation()->first()->name)
-        ->where('receipt.procurement_type', 'Ad Hoc - Tender unable to supply')
+        ->where('receipt.procurement_type', 'Ad Hoc - Tender Unable to Supply')
         ->where('receipt.item_description', 'Infant feeding tube, size 6Fr')
         ->where('receipt.submitted_by', $vendor->name)
         ->where('receipt.submitted_at', fn ($v) => str_ends_with($v, 'Z'))
         ->has('receipt.documents', count(requiredPurposes($case)))
         ->has('receipt.documents.0', fn (Assert $doc) => $doc->hasAll(['label', 'display_name', 'version', 'uploaded_at']))
-        ->where('receipt.hardcopy_notice', "Hardcopy must be delivered to the CMO's Office. Quote the reference number above."));
+        ->where('receipt.hardcopy_notice', 'Write this reference on the front of your hardcopy submission and deliver it to the Office of the CMO within 24 hours.'));
 
     $props = pageProps($response);
     expectVendorSafe($props);
@@ -197,8 +200,36 @@ it('lists every category with files on the receipt, in the type order, earlier u
 
     expect(collect($documents)->map(fn ($d) => [$d['label'], $d['display_name']])->all())->toBe([
         ['Bids', 'bids.pdf'],
-        ['Regulatory documents', 'registration.pdf'],
+        ['Regulatory Documents', 'registration.pdf'],
         ['Evidence', 'usage.pdf'],
-        ['Earlier uploads', 'old-rfq.pdf'],
+        ['Earlier Uploads', 'old-rfq.pdf'],
     ]);
+});
+
+// Kyle, 2026-12-04: re-submitting a retracted request.
+it('re-submits a retracted request with its own flash and shows it on the receipt', function () {
+    [$case, $vendor] = readyDraft();
+    $this->actingAs($vendor)->post("/requests/{$case->id}/submit");
+    $reference = caseRow($case->id)->reference_no;
+    app(RetractCase::class)->handle(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id), $vendor, null);
+
+    $this->actingAs($vendor)->post("/requests/{$case->id}/submit")
+        ->assertRedirect("/requests/{$case->id}")
+        ->assertSessionHas('success', 'Request re-submitted.');
+
+    expect(caseRow($case->id)->status)->toBe('CMO_INTAKE')->and(caseRow($case->id)->reference_no)->toBe($reference);
+
+    $this->actingAs($vendor)->get("/requests/{$case->id}/receipt")->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('requests/receipt')
+            ->where('receipt.reference_no', $reference)
+            ->where('receipt.resubmitted_at', fn ($v) => is_string($v) && str_ends_with($v, 'Z')));
+});
+
+it('gives no re-submitted date on the receipt of a first submission', function () {
+    [$case, $vendor] = readyDraft();
+    $this->actingAs($vendor)->post("/requests/{$case->id}/submit");
+
+    $this->actingAs($vendor)->get("/requests/{$case->id}/receipt")->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('receipt.resubmitted_at', null));
 });

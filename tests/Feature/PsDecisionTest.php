@@ -16,6 +16,7 @@ use App\Workflow\Exceptions\InvalidTransition;
 use App\Workflow\TransitionRules;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -107,7 +108,7 @@ function expected10d(string $role, CaseStatus $status): string
 {
     return match (true) {
         $role === 'vendor' => 'forbidden',                                                   // route middleware
-        in_array($role, ['system_admin', 'auditor', 'legal_unassigned'], true) => 'notfound',  // cannot see it
+        in_array($role, ['auditor', 'legal_unassigned'], true) => 'notfound',  // cannot see it
         $status === CaseStatus::DRAFT => 'notfound',                                          // staff never see drafts
         $role !== 'ps_office' => 'forbidden',                                                 // no nonobjection.grant
         $status->isTerminal() => 'forbidden',                                                 // act() refuses terminal cases
@@ -348,6 +349,8 @@ it('gives the CMO no PS form at WITH_PS', function () {
 
 it('shows the vendor the same in-progress view at WITH_PS, after a grant and after a PS return', function (string $decision) {
     $case = case10d(CaseStatus::WITH_PS);
+    // A real WITH_PS case has its history; the decision must add nothing the vendor sees.
+    caseHistory($case, CaseStatus::WITH_PS);
     $vendor = vendorUser($case->organisation()->first());
     $view = fn () => collect(pageProps($this->actingAs($vendor)->get(route('requests.show', $case))->assertOk()))->except(['auth', 'flash', 'errors', 'quote'])->all(); // quote: the starter kit's random shared prop
 
@@ -383,14 +386,18 @@ it('gives WITH_PS, NON_OBJECTION_GRANTED and RETURNED_TO_CMO the same vendor lab
 
 // 7. T16 -------------------------------------------------------------------------
 
-it('keeps T16 disabled so nothing reaches REJECTED_FINAL', function () {
-    $t16 = collect(TransitionRules::all())->firstWhere('code', 'T16');
+// TERMINAL-1: T16 is the CMO's (on the PS's instruction), behind workflow.final_reject_enabled.
+it('never lets the PS decision reach REJECTED_FINAL, and blocks T16 when the flag is off', function () {
     $case = case10d(CaseStatus::WITH_PS);
 
-    expect($t16->enabled)->toBeFalse()
-        ->and(TransitionRules::find(CaseStatus::WITH_PS, CaseStatus::REJECTED_FINAL))->toBeNull()
+    expect(fn () => app(CaseTransitionService::class)->transition($case, CaseStatus::REJECTED_FINAL, caseUser(Role::PsOffice), 'Final rejection test', onPsInstruction: true))
+        ->toThrow(AuthorizationException::class);
+
+    config(['workflow.final_reject_enabled' => false]);
+
+    expect(TransitionRules::find(CaseStatus::WITH_PS, CaseStatus::REJECTED_FINAL))->toBeNull()
         ->and(TransitionRules::find(CaseStatus::RETURNED_TO_CMO, CaseStatus::REJECTED_FINAL))->toBeNull()
-        ->and(fn () => app(CaseTransitionService::class)->transition($case, CaseStatus::REJECTED_FINAL, caseUser(Role::Cmo), 'Final rejection test'))
+        ->and(fn () => app(CaseTransitionService::class)->transition($case, CaseStatus::REJECTED_FINAL, caseUser(Role::Cmo), 'Final rejection test', onPsInstruction: true))
         ->toThrow(InvalidTransition::class);
 
     expect(row10d($case)->status)->toBe('WITH_PS');

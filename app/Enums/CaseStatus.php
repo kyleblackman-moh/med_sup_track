@@ -23,6 +23,7 @@ enum CaseStatus: string
     case RETURNED_TO_CMO = 'RETURNED_TO_CMO';
     case WITHDRAWN = 'WITHDRAWN';
     case REJECTED_FINAL = 'REJECTED_FINAL';
+    case RETRACTED = 'RETRACTED'; // Kyle, 2026-12-04: the vendor took a submitted request back to edit and re-submit
 
     /** Internal (staff) label for every status. Draft wording, confirm with the CMO's office. */
     public function label(): string
@@ -42,38 +43,59 @@ enum CaseStatus: string
             self::RETURNED_TO_CMO => 'Returned to CMO',
             self::WITHDRAWN => 'Withdrawn',
             self::REJECTED_FINAL => 'Rejected (final)',
+            self::RETRACTED => 'Retracted',
         };
     }
 
     /**
-     * Staff badge tone (design.md section 3). The server decides it; React maps
-     * the tone to classes and never reads status codes.
+     * Staff badge tone. The server decides it; React maps the tone to classes
+     * (TONE_CLASSES) and never reads status codes. Each stage has its own tone so
+     * the stages read apart at a glance; the colours are the status palette in
+     * resources/css/app.css (one line per tone, change it there).
      */
     public function tone(): string
     {
-        // UI-4: the design.md 0.5 section 3 table (was: the in-progress stages neutral,
-        // CLOSED success and WITHDRAWN danger). Changed on purpose.
+        // Was: every in-progress stage "info". Changed on purpose: one tone per stage.
         return match ($this) {
-            self::DRAFT, self::CLOSED, self::WITHDRAWN => 'neutral',
-            self::SUBMITTED, self::CMO_INTAKE, self::IN_REVIEW, self::READY_FOR_FILE,
-            self::FILE_PREPARED, self::WITH_LEGAL, self::WITH_PS => 'info',
-            self::NON_OBJECTION_GRANTED, self::LETTER_ISSUED => 'success',
+            // Kyle, 2026-12-09: every status its own colour, the same everywhere.
+            self::DRAFT => 'neutral',
+            self::WITHDRAWN => 'stone',
+            self::SUBMITTED => 'info',
+            self::CMO_INTAKE => 'indigo',
+            self::IN_REVIEW => 'violet',
+            self::READY_FOR_FILE => 'teal',
+            self::FILE_PREPARED => 'cyan',
+            self::WITH_LEGAL => 'purple',
+            self::WITH_PS => 'fuchsia',
+            self::NON_OBJECTION_GRANTED => 'success',
+            self::LETTER_ISSUED => 'lime',
+            self::CLOSED => 'slate',
             self::RETURNED_TO_CMO => 'warning',
+            self::RETRACTED => 'orange',
             self::REJECTED_FINAL => 'danger',
         };
     }
 
     /**
-     * UI-4: the vendor pill's tone, from the vendor group (design.md section 3), so
-     * the vendor never sees an internal stage through a colour: every internal
-     * stage is "Under review" (info), including a return to the CMO.
+     * The vendor pill's tone, from the vendor group, so the vendor never sees an
+     * internal stage through a colour: every internal stage is "Under review" and
+     * shares one tone (violet), including a return to the CMO. Colours: the status
+     * palette in resources/css/app.css.
      */
     public function vendorTone(): string
     {
+        // Kyle, 2026-12-04: a retracted request waits on the vendor (Kyle, 2026-12-09: orange, as the staff pill).
+        if ($this === self::RETRACTED) {
+            return 'orange';
+        }
+
         return match ($this->vendorGroup()) {
-            'DRAFT', 'WITHDRAWN' => 'neutral',
-            'SUBMITTED', 'UNDER_REVIEW' => 'info',
-            'LETTER_ISSUED', 'CLOSED' => 'success',
+            'DRAFT' => 'neutral',
+            'WITHDRAWN' => 'stone', // Kyle, 2026-12-09: as the staff pill
+            'SUBMITTED' => 'info',
+            'UNDER_REVIEW' => 'violet',
+            'LETTER_ISSUED' => 'success',
+            'CLOSED' => 'slate',
             'NOT_APPROVED' => 'danger',
         };
     }
@@ -99,6 +121,10 @@ enum CaseStatus: string
      */
     public function vendorLabel(): string
     {
+        if ($this === self::RETRACTED) {
+            return 'Retracted'; // Kyle, 2026-12-04: same vendor group as a draft, its own word
+        }
+
         return match ($this->vendorGroup()) {
             'DRAFT' => 'Draft',
             'SUBMITTED' => 'Submitted',
@@ -115,7 +141,8 @@ enum CaseStatus: string
     public function vendorGroup(): string
     {
         return match ($this) {
-            self::DRAFT => 'DRAFT',
+            // Kyle, 2026-12-04: RETRACTED waits on the vendor, like a draft.
+            self::DRAFT, self::RETRACTED => 'DRAFT',
             self::SUBMITTED => 'SUBMITTED',
             self::CMO_INTAKE, self::IN_REVIEW, self::READY_FOR_FILE, self::FILE_PREPARED,
             self::WITH_LEGAL, self::WITH_PS, self::RETURNED_TO_CMO, self::NON_OBJECTION_GRANTED => 'UNDER_REVIEW',
@@ -124,6 +151,30 @@ enum CaseStatus: string
             self::WITHDRAWN => 'WITHDRAWN',
             self::REJECTED_FINAL => 'NOT_APPROVED',
         };
+    }
+
+    /** Kyle, 2026-12-04: the vendor may edit the request form (a draft, or a retracted request). */
+    public function isVendorEditable(): bool
+    {
+        return $this === self::DRAFT || $this === self::RETRACTED;
+    }
+
+    /**
+     * Kyle, 2026-12-04: T18's from-list, every status before the PS decides. The one place it lives.
+     *
+     * @return list<self>
+     */
+    public static function retractable(): array
+    {
+        return [
+            self::SUBMITTED, self::CMO_INTAKE, self::IN_REVIEW, self::READY_FOR_FILE, self::FILE_PREPARED,
+            self::WITH_LEGAL, self::WITH_PS, self::RETURNED_TO_CMO,
+        ];
+    }
+
+    public function isRetractable(): bool
+    {
+        return in_array($this, self::retractable(), true);
     }
 
     public function isTerminal(): bool

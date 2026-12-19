@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Settings;
 
+use App\Events\PasswordChanged;
 use App\Http\Controllers\Controller;
+use App\Support\PasswordPolicy;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -21,6 +23,7 @@ class PasswordController extends Controller
         return Inertia::render('settings/password', [
             'mustVerifyEmail' => $request->user() instanceof MustVerifyEmail,
             'status' => $request->session()->get('status'),
+            'password_rules' => PasswordPolicy::checklist(),
         ]);
     }
 
@@ -46,6 +49,9 @@ class PasswordController extends Controller
             'password' => Hash::make($validated['password']),
             'password_change_required' => false,
         ])->save();
+
+        // NOTIF-1: the email itself is sent by NotificationSubscriber.
+        PasswordChanged::dispatch((int) $user->getKey());
 
         return back();
     }

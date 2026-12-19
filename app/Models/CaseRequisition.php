@@ -5,8 +5,10 @@ namespace App\Models;
 use App\Enums\NeedClassification;
 use App\Enums\RfqAudience;
 use App\Enums\TenderOutcome;
+use App\Enums\VariationKind;
 use App\Models\Concerns\BelongsToCase;
 use App\Support\Decimal;
+use App\Support\QuantityText;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -28,6 +30,8 @@ class CaseRequisition extends Model
         'unit_of_measure',
         'purpose',
         'quantity_requested',
+        // Kyle, 2026-12-15: Qty Requested as typed; quantity_requested is the number read from it.
+        'quantity_requested_text',
         'average_monthly_consumption',
         'central_stores_stock',
         'rha_stock',
@@ -51,11 +55,27 @@ class CaseRequisition extends Model
         'tender_price',
         'previous_price',
         'quoted_price_acceptable',
+        'drug_registered', // Kyle, 2026-12-08
         'price_note',
         // Slice V2-1: the five request types.
         'tender_cycle_start',
         'tender_cycle_end',
         'quantity_on_order',
+        'quantity_on_hand', // Kyle, 2026-11-24: typed by the vendor (was the batch total)
+        // Kyle, 2026-11-27: printed by the request letter (sections 1, 5, 6 and the annex).
+        'purpose_of_request',
+        'purpose_summary',
+        'outstanding_order_note',
+        'additional_notes', // Kyle, 2026-11-30
+        // Kyle, 2026-11-30: Tender Variation, Change of Manufacturer/Country of Origin.
+        'variation_reason',
+        'variation_assessment',
+        'variation_recommendation',
+        'variation_conditions',
+        'basis_of_recommendation',
+        'rfq_number',
+        'variation_kind', // Kyle, 2026-11-29: Tender Variation only
+        'previous_case_id', // Kyle, 2026-12-16: an Ad Hoc variation's previous purchase (PreviousPurchase checks it)
     ];
 
     /** Mirrors the database default. */
@@ -73,6 +93,7 @@ class CaseRequisition extends Model
             'need_classification' => NeedClassification::class,
             'tender_outcome' => TenderOutcome::class,
             'rfq_audience' => RfqAudience::class,
+            'variation_kind' => VariationKind::class,
             'quantity_requested' => 'decimal:2',
             'average_monthly_consumption' => 'decimal:2',
             'central_stores_stock' => 'decimal:2',
@@ -82,15 +103,23 @@ class CaseRequisition extends Model
             'tender_price' => 'decimal:4',
             'previous_price' => 'decimal:4',
             'quoted_price_acceptable' => 'boolean',
+            'drug_registered' => 'boolean',
             'tender_cycle_start' => 'date',
             'tender_cycle_end' => 'date',
             'quantity_on_order' => 'decimal:2',
+            'quantity_on_hand' => 'decimal:2',
         ];
+    }
+
+    /** Kyle, 2026-12-15: Qty Requested as typed ("500 Boxes of 10"); null when it is a plain number (shown formatted, as before). */
+    public function quantityRequestedWording(): ?string
+    {
+        return QuantityText::wording($this->quantity_requested_text);
     }
 
     /**
      * Old types: central_stores_stock + rha_stock; null if either is missing.
-     * AD_HOC uses ProcurementCase::batchStockOnHand() instead.
+     * The request form uses ProcurementCase::quantityOnHand() instead.
      */
     public function stockOnHand(): ?string
     {

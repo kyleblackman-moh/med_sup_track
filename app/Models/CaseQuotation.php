@@ -6,12 +6,14 @@ use App\Enums\PreviousPriceMaintained;
 use App\Enums\TechnicalStatus;
 use App\Models\Concerns\BelongsToCase;
 use App\Support\Decimal;
+use App\Support\QuotationPrice;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * One supplier quotation. Excluded quotations are kept. Totals are computed,
- * never stored; the VAT rate is per-row data, never a hard-coded rate.
+ * never stored. The VAT rate is per-row data (vat_rate, a percentage):
+ * Kyle, 2026-12-02, typed on the request form too (QuotationPrice).
  */
 class CaseQuotation extends Model
 {
@@ -24,6 +26,7 @@ class CaseQuotation extends Model
         'is_recommended' => false,
         'technical_status' => 'PENDING',
         'considered' => true,
+        'charges_vat' => false,
     ];
 
     /**
@@ -53,7 +56,10 @@ class CaseQuotation extends Model
         // Slice V2-1.
         'ex_stock',
         'country_of_origin',
+        'country_of_manufacture', // Kyle, 2026-12-02
         'remarks',
+        // Kyle, 2026-11-29: whether VAT is charged on this quotation.
+        'charges_vat',
     ];
 
     protected function casts(): array
@@ -63,7 +69,8 @@ class CaseQuotation extends Model
             'unit_price' => 'decimal:4',
             'vat_rate' => 'decimal:2',
             'quantity_offered' => 'decimal:2',
-            'lead_time_days' => 'integer',
+            // Kyle, 2026-11-29: free text ("2-3 weeks"); whole numbers saved before read as text.
+            'lead_time_days' => 'string',
             'minimum_order_quantity' => 'decimal:2',
             'price_valid_until' => 'date',
             'quantity_available_now' => 'decimal:2',
@@ -72,6 +79,7 @@ class CaseQuotation extends Model
             'recommended_quantity' => 'decimal:2',
             'considered' => 'boolean',
             'ex_stock' => 'boolean',
+            'charges_vat' => 'boolean',
             'technical_status' => TechnicalStatus::class,
             'technical_status_set_at' => 'datetime',
         ];
@@ -111,6 +119,48 @@ class CaseQuotation extends Model
         $vat = $this->recommendedVatAmount();
 
         return $vat === null ? null : Decimal::round2(Decimal::add($this->recommendedTotal(), $vat));
+    }
+
+    /** Kyle, 2026-11-23: the request form row's Subtotal (Quantity x Unit Price, 2 dp); null until both are entered. */
+    public function subtotal(): ?string
+    {
+        return $this->price()['subtotal'] ?? null;
+    }
+
+    /** The row's VAT at its typed VAT % (vat_rate), on the rounded subtotal; 0.00 without one. */
+    public function vatAmount(): ?string
+    {
+        return $this->price()['vat'] ?? null;
+    }
+
+    /** Subtotal + VAT. */
+    public function totalPrice(): ?string
+    {
+        return $this->price()['total'] ?? null;
+    }
+
+    /** @return array{subtotal: string, vat: string, total: string}|null */
+    private function price(): ?array
+    {
+        // Kyle, 2026-12-02: the VAT % typed on the quotation (the old tick, charges_vat, is no longer read).
+        return QuotationPrice::compute($this->quantity_offered, $this->unit_price, $this->vat_rate === null ? null : (string) $this->vat_rate);
+    }
+
+    /**
+     * Kyle, 2026-12-15: the price of what is recommended: the Qty Recommended, or the
+     * whole Qty (Bid) when none is typed.
+     *
+     * @return array{subtotal: string, vat: string, total: string}|null
+     */
+    public function recommendedPrice(): ?array
+    {
+        return QuotationPrice::compute($this->quantityToBuy(), $this->unit_price, $this->vat_rate === null ? null : (string) $this->vat_rate);
+    }
+
+    /** The Qty Recommended, else the Qty (Bid). */
+    public function quantityToBuy(): ?string
+    {
+        return $this->recommended_quantity ?? $this->quantity_offered;
     }
 
     private function lineTotal(?string $quantity): ?string

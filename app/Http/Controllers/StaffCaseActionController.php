@@ -2,13 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\CasePriority;
 use App\Enums\ReturnKind;
 use App\Models\ProcurementCase;
+use App\Support\StaffFormMessages;
 use App\Workflow\Actions\CloseCase;
+use App\Workflow\Actions\EndCase;
 use App\Workflow\Actions\ForwardForReview;
-use App\Workflow\Actions\IntakeCase;
 use App\Workflow\Actions\IssueLetter;
-use App\Workflow\Actions\MarkReadyForFile;
 use App\Workflow\Actions\PrepareFile;
 use App\Workflow\Actions\RecordFundingConfirmation;
 use App\Workflow\Actions\RecordHardcopy;
@@ -18,10 +19,13 @@ use App\Workflow\Actions\RecordReviewOutcome;
 use App\Workflow\Actions\RecordTechnicalReview;
 use App\Workflow\Actions\RouteReturnedCase;
 use App\Workflow\Actions\SendToLegal;
+use App\Workflow\Actions\SetCasePriority;
 use App\Workflow\Exceptions\InvalidTransition;
 use App\Workflow\Exceptions\StaleTransition;
+use App\Workflow\FundingTicks;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 /**
  * Staff case actions (slice 9b). Thin: rules and authorisation live in
@@ -31,61 +35,18 @@ use Illuminate\Http\Request;
  */
 class StaffCaseActionController extends Controller
 {
-    public function intake(Request $request, ProcurementCase $procurementCase, IntakeCase $intake): RedirectResponse
-    {
-        try {
-            $result = $intake->handle($procurementCase, $request->user());
-        } catch (InvalidTransition|StaleTransition) {
-            return back()->withErrors(['intake' => 'This case cannot be accepted into intake in its current status.']);
-        }
-
-        if ($result->alreadyAccepted) {
-            $when = $result->acceptedAt?->copy()->setTimezone(RecordHardcopy::TIMEZONE)->format('j M Y, g:i a');
-
-            return back()->with('info', 'This case was already accepted into intake by '.($result->acceptedBy ?? 'another user').($when ? " on {$when}" : '').'.');
-        }
-
-        return back()->with('success', 'Case accepted into intake.');
-    }
-
-    /** T3 (slice 10a). The service re-checks eligibility by permission inside its transaction. */
+    /**
+     * T3 (slice 10a). Kyle, 2026-12-03 (Group C): the case goes to the Technocrats and
+     * CAB as units (every active member is assigned); nobody is chosen.
+     */
     public function forwardForReview(Request $request, ProcurementCase $procurementCase, ForwardForReview $forward): RedirectResponse
     {
-        // Duplicate ids collapse before the 1-to-3 count is checked.
-        foreach (['technocrats', 'cab_officers'] as $field) {
-            if (is_array($request->input($field))) {
-                $request->merge([$field => array_values(array_unique(array_map('strval', array_filter($request->input($field), 'is_scalar'))))]);
-            }
-        }
-
-        $max = ForwardForReview::MAX_PER_DESK;
-        $validated = $request->validate([
-            'technocrats' => ['required', 'array', 'min:1', "max:{$max}"],
-            'technocrats.*' => ['integer', 'exists:users,id'],
-            'cab_officers' => ['required', 'array', 'min:1', "max:{$max}"],
-            'cab_officers.*' => ['integer', 'exists:users,id'],
+        $validated = $this->validateForm($request, [
             'instruction' => ['nullable', 'string', 'max:'.ForwardForReview::INSTRUCTION_MAX],
-        ], [
-            'technocrats.required' => 'Choose at least one technocrat.',
-            'technocrats.min' => 'Choose at least one technocrat.',
-            'technocrats.max' => "Choose at most {$max} technocrats.",
-            'technocrats.*.integer' => 'Choose from the listed technocrats.',
-            'technocrats.*.exists' => 'Choose from the listed technocrats.',
-            'cab_officers.required' => 'Choose at least one CAB officer.',
-            'cab_officers.min' => 'Choose at least one CAB officer.',
-            'cab_officers.max' => "Choose at most {$max} CAB officers.",
-            'cab_officers.*.integer' => 'Choose from the listed CAB officers.',
-            'cab_officers.*.exists' => 'Choose from the listed CAB officers.',
         ]);
 
         try {
-            $result = $forward->handle(
-                $procurementCase,
-                $request->user(),
-                $validated['technocrats'],
-                $validated['cab_officers'],
-                $validated['instruction'] ?? null,
-            );
+            $result = $forward->handle($procurementCase, $request->user(), $validated['instruction'] ?? null);
         } catch (InvalidTransition|StaleTransition) {
             return back()->withErrors(['forward' => 'This case cannot be sent for review in its current status.']);
         }
@@ -96,7 +57,7 @@ class StaffCaseActionController extends Controller
             return back()->with('info', 'This case was already sent for review by '.($result->forwardedBy ?? 'another user').($when ? " on {$when}" : '').'.');
         }
 
-        return back()->with('success', 'Case sent for review.');
+        return back()->with('success', 'Case sent to the Technocrats and CAB.');
     }
 
     /** Slice 10b: a technocrat records favourable | not_favourable. */
@@ -106,31 +67,47 @@ class StaffCaseActionController extends Controller
 
         $record->handle($procurementCase, $request->user(), $validated['outcome'], $validated['reason'] ?? null);
 
-        return back()->with('success', 'Technical review recorded.');
+        // Kyle, 2026-11-26: their part is done, so back to To Do (the task has left it).
+        return redirect()->route('dashboard')->with('success', 'Technical review recorded for '.($procurementCase->reference_no ?? 'the case').'.');
     }
 
-    /** Slice 10b: a CAB officer records confirmed | not_confirmed. */
+    /**
+     * A CAB officer records the funding status (Kyle, 2026-12-03, Group E): three
+     * tick boxes in any combination, a reason when Virement Required is ticked,
+     * and an optional Vote #. RecordReviewOutcome applies the gate rule (FundingTicks).
+     */
     public function funding(Request $request, ProcurementCase $procurementCase, RecordFundingConfirmation $record): RedirectResponse
     {
-        $validated = $this->outcomeInput($request, ['confirmed', 'not_confirmed'], 'not_confirmed');
+        $min = RecordReviewOutcome::REASON_MIN;
+        $max = RecordReviewOutcome::REASON_MAX;
+        $validated = $this->validateForm($request, [
+            'funds_available' => ['sometimes', 'boolean'],
+            'verified_by_accounts' => ['sometimes', 'boolean'],
+            'virement_required' => ['sometimes', 'boolean'],
+            'reason' => ['nullable', 'string', "max:{$max}", 'required_if_accepted:virement_required'],
+            'vote_number' => ['nullable', 'string', 'max:'.RecordReviewOutcome::VOTE_NUMBER_MAX],
+        ], [
+            'reason.required_if_accepted' => "Give a reason of {$min} to {$max} characters.",
+            'reason.max' => "The reason can be at most {$max} characters.",
+            'vote_number.max' => 'The Vote # can be at most '.RecordReviewOutcome::VOTE_NUMBER_MAX.' characters.',
+        ]);
 
-        $record->handle($procurementCase, $request->user(), $validated['outcome'], $validated['reason'] ?? null);
+        $ticks = new FundingTicks(
+            (bool) ($validated['funds_available'] ?? false),
+            (bool) ($validated['verified_by_accounts'] ?? false),
+            (bool) ($validated['virement_required'] ?? false),
+        );
 
-        return back()->with('success', 'Funding outcome recorded.');
+        $record->handle($procurementCase, $request->user(), $ticks, $validated['reason'] ?? null, $validated['vote_number'] ?? null);
+
+        // Kyle, 2026-11-26: their part is done, so back to To Do (the task has left it).
+        return redirect()->route('dashboard')->with('success', 'Funding status recorded for '.($procurementCase->reference_no ?? 'the case').'.');
     }
 
-    /** Slice 10b: T4. The gate guard decides; failures come back as the 'gate' error. */
-    public function readyForFile(Request $request, ProcurementCase $procurementCase, MarkReadyForFile $ready): RedirectResponse
-    {
-        $ready->handle($procurementCase, $request->user());
-
-        return back()->with('success', 'Case marked ready for file.');
-    }
-
-    /** Slice 10c: T5. The file number is typed by the CMO (pre-filled from config). */
+    /** Kyle, 2026-12-03 (Group D2): Create File Number, T4 (when In review) then T5. Pre-filled with the next running number, editable. */
     public function prepareFile(Request $request, ProcurementCase $procurementCase, PrepareFile $prepare): RedirectResponse
     {
-        $validated = $request->validate([
+        $validated = $this->validateForm($request, [
             'file_no' => ['required', 'string', 'max:'.PrepareFile::FILE_NO_MAX],
         ], [
             'file_no.required' => 'Enter the file number.',
@@ -140,39 +117,30 @@ class StaffCaseActionController extends Controller
         $result = $prepare->handle($procurementCase, $request->user(), $validated['file_no']);
 
         if ($result->already) {
-            return back()->with('info', 'The file was already prepared'.($result->detail ? " as {$result->detail}" : '').' by '.$result->byLine().'.');
+            return back()->with('info', 'The file number was already created'.($result->detail ? " ({$result->detail})" : '').' by '.$result->byLine().'.');
         }
 
-        return back()->with('success', 'File prepared.');
+        // Kyle, 2026-12-03: the page's next action is now "Send to Legal Unit". The show
+        // route's parameter is {queryCase}: passing it by position fixes the old
+        // "missing required parameter" error (the key used to be 'procurementCase').
+        return redirect()->route('cases.show', [$procurementCase])
+            ->with('success', 'File number '.$result->case->file_no.' created. Now send it to the Legal Unit.');
     }
 
-    /** Slice 10c: T6. The service re-checks each officer's eligibility by permission. */
+    /** Slice 10c: T6. Kyle, 2026-12-03 (Group C): to the Legal Unit (every active member); nobody is chosen. */
     public function sendToLegal(Request $request, ProcurementCase $procurementCase, SendToLegal $send): RedirectResponse
     {
-        if (is_array($request->input('legal_officers'))) {
-            $request->merge(['legal_officers' => array_values(array_unique(array_map('strval', array_filter($request->input('legal_officers'), 'is_scalar'))))]);
-        }
-
-        $max = SendToLegal::MAX;
-        $validated = $request->validate([
-            'legal_officers' => ['required', 'array', 'min:'.SendToLegal::MIN, "max:{$max}"],
-            'legal_officers.*' => ['integer', 'exists:users,id'],
+        $validated = $this->validateForm($request, [
             'instruction' => ['nullable', 'string', 'max:'.SendToLegal::INSTRUCTION_MAX],
-        ], [
-            'legal_officers.required' => 'Choose at least one Legal officer.',
-            'legal_officers.min' => 'Choose at least one Legal officer.',
-            'legal_officers.max' => "Choose at most {$max} Legal officers.",
-            'legal_officers.*.integer' => 'Choose from the listed Legal officers.',
-            'legal_officers.*.exists' => 'Choose from the listed Legal officers.',
         ]);
 
-        $result = $send->handle($procurementCase, $request->user(), $validated['legal_officers'], $validated['instruction'] ?? null);
+        $result = $send->handle($procurementCase, $request->user(), $validated['instruction'] ?? null);
 
         if ($result->already) {
             return back()->with('info', 'This case was already sent to Legal by '.$result->byLine().'.');
         }
 
-        return back()->with('success', 'Case sent to Legal.');
+        return back()->with('success', 'Case sent to the Legal Unit.');
     }
 
     /** Slice 10c: T7 (confirmed) or T8 (return_to_cmo). First decision wins. */
@@ -182,7 +150,7 @@ class StaffCaseActionController extends Controller
         $max = RecordLegalDecision::REASON_MAX;
         $return = RecordLegalDecision::RETURN_TO_CMO;
 
-        $validated = $request->validate([
+        $validated = $this->validateForm($request, [
             'decision' => ['required', 'string', 'in:'.implode(',', RecordLegalDecision::DECISIONS)],
             // The 10-character minimum applies to a return only; RecordLegalDecision checks it.
             'reason' => ['nullable', 'string', "max:{$max}", "required_if:decision,{$return}"],
@@ -199,7 +167,8 @@ class StaffCaseActionController extends Controller
             return back()->with('info', 'The Legal decision was already recorded ('.$result->detail.') by '.$result->byLine().'.');
         }
 
-        return back()->with('success', $validated['decision'] === RecordLegalDecision::CONFIRMED
+        // Kyle, 2026-11-26: Legal's part is done, so back to To Do.
+        return redirect()->route('dashboard')->with('success', $validated['decision'] === RecordLegalDecision::CONFIRMED
             ? 'Contract confirmed. The case is now with the PS office.'
             : 'Case returned to the CMO with a query.');
     }
@@ -211,7 +180,7 @@ class StaffCaseActionController extends Controller
         $max = RecordPsDecision::REASON_MAX;
         $return = RecordPsDecision::RETURN_TO_CMO;
 
-        $validated = $request->validate([
+        $validated = $this->validateForm($request, [
             'decision' => ['required', 'string', 'in:'.implode(',', RecordPsDecision::DECISIONS)],
             'return_kind' => ['nullable', 'string', "required_if:decision,{$return}", 'in:'.implode(',', ReturnKind::values())],
             // The 10-character minimum applies to a return only; RecordPsDecision checks it.
@@ -245,7 +214,7 @@ class StaffCaseActionController extends Controller
     /** Slice 10f: T13. Dates are checked (not in the future) by IssueLetter. */
     public function issueLetter(Request $request, ProcurementCase $procurementCase, IssueLetter $issue): RedirectResponse
     {
-        $validated = $request->validate([
+        $validated = $this->validateForm($request, [
             'letter_date' => ['required', 'string', 'date_format:Y-m-d'],
             'letter_reference' => ['nullable', 'string', 'max:'.IssueLetter::REFERENCE_MAX],
             'emailed_on' => ['nullable', 'string', 'date_format:Y-m-d'],
@@ -286,28 +255,73 @@ class StaffCaseActionController extends Controller
         return back()->with('success', 'Case closed.');
     }
 
+    /** TERMINAL-1: T15, SUBMITTED | CMO_INTAKE | IN_REVIEW -> WITHDRAWN. Irreversible. */
+    public function withdraw(Request $request, ProcurementCase $procurementCase, EndCase $end): RedirectResponse
+    {
+        $validated = $this->validateForm($request, self::endRules(), self::endMessages());
+
+        $result = $end->withdraw($procurementCase, $request->user(), $validated['reason'], $validated['vendor_message'] ?? null);
+
+        if ($result->already) {
+            return back()->with('info', 'This case was already withdrawn by '.$result->byLine().'.');
+        }
+
+        return back()->with('success', 'Case withdrawn.');
+    }
+
+    /** TERMINAL-1: T16, WITH_PS | RETURNED_TO_CMO -> REJECTED_FINAL, on the PS's instruction. Irreversible. */
+    public function rejectFinal(Request $request, ProcurementCase $procurementCase, EndCase $end): RedirectResponse
+    {
+        $validated = $this->validateForm($request, [
+            ...self::endRules(),
+            'on_ps_instruction' => ['accepted'],
+        ], [
+            ...self::endMessages(),
+            'on_ps_instruction.accepted' => 'Confirm that the Permanent Secretary instructed this rejection.',
+        ]);
+
+        $result = $end->rejectFinal($procurementCase, $request->user(), $validated['reason'], $validated['vendor_message'] ?? null, true);
+
+        if ($result->already) {
+            return back()->with('info', 'This case was already rejected by '.$result->byLine().'.');
+        }
+
+        return back()->with('success', 'Case rejected (final).');
+    }
+
+    /** @return array<string, list<string>> */
+    private static function endRules(): array
+    {
+        return [
+            'reason' => ['required', 'string', 'max:'.EndCase::REASON_MAX],
+            'vendor_message' => ['nullable', 'string', 'max:'.EndCase::MESSAGE_MAX],
+        ];
+    }
+
+    /** @return array<string, string> */
+    private static function endMessages(): array
+    {
+        return [
+            'reason.required' => 'Reason is required.',
+            'reason.max' => 'Reason needs to be '.EndCase::REASON_MAX.' characters or fewer.',
+            'vendor_message.max' => 'Message to vendor needs to be '.EndCase::MESSAGE_MAX.' characters or fewer.',
+        ];
+    }
+
     /** Slice 10e: T11 (technocrats), T12 (legal) or T17 (ps) from RETURNED_TO_CMO. */
     public function routeOnward(Request $request, ProcurementCase $procurementCase, RouteReturnedCase $route): RedirectResponse
     {
-        if (is_array($request->input('reviewers'))) {
-            $request->merge(['reviewers' => array_values(array_unique(array_map('strval', array_filter($request->input('reviewers'), 'is_scalar'))))]);
-        }
-
         $min = RouteReturnedCase::NOTE_MIN;
         $max = RouteReturnedCase::NOTE_MAX;
-        $validated = $request->validate([
+        $validated = $this->validateForm($request, [
             'destination' => ['required', 'string', 'in:'.implode(',', RouteReturnedCase::DESTINATIONS)],
             // The 10-character minimum is checked by RouteReturnedCase after trimming.
             'note' => ['required', 'string', "max:{$max}"],
-            'reviewers' => ['nullable', 'array', 'max:'.RouteReturnedCase::REVIEWERS_MAX],
-            'reviewers.*' => ['integer'],
         ], [
             'destination.required' => 'Choose where to send the case.',
             'destination.in' => 'Choose where to send the case.',
             'note.required' => "Give a note of {$min} to {$max} characters.",
             'note.max' => "The note can be at most {$max} characters.",
-            'reviewers.max' => 'Choose 1 to '.RouteReturnedCase::REVIEWERS_MAX.' Technocrats.',
-            'reviewers.*.integer' => 'Choose from the listed Technocrats.',
         ]);
 
         $result = $route->handle(
@@ -315,7 +329,6 @@ class StaffCaseActionController extends Controller
             $request->user(),
             $validated['destination'],
             $validated['note'],
-            $validated['reviewers'] ?? [],
         );
 
         if ($result->already) {
@@ -327,18 +340,22 @@ class StaffCaseActionController extends Controller
 
     /**
      * @param  list<string>  $outcomes
-     * @return array{outcome: string, reason?: string|null}
+     * @param  array<string, list<string>>  $extraRules  more fields for one desk (funding: vote_number)
+     * @param  array<string, string>  $extraMessages
+     * @return array{outcome: string, reason?: string|null, vote_number?: string|null}
      */
-    private function outcomeInput(Request $request, array $outcomes, string $negative): array
+    private function outcomeInput(Request $request, array $outcomes, string $negative, array $extraRules = [], array $extraMessages = []): array
     {
         $min = RecordReviewOutcome::REASON_MIN;
         $max = RecordReviewOutcome::REASON_MAX;
 
-        return $request->validate([
+        return $this->validateForm($request, [
             'outcome' => ['required', 'string', 'in:'.implode(',', $outcomes)],
             // The 10-character minimum applies to negative outcomes only; RecordReviewOutcome checks it.
             'reason' => ['nullable', 'string', "max:{$max}", "required_if:outcome,{$negative}"],
+            ...$extraRules,
         ], [
+            ...$extraMessages,
             'outcome.required' => 'Choose an outcome.',
             'outcome.in' => 'Choose an outcome.',
             'reason.required_if' => "Give a reason of {$min} to {$max} characters.",
@@ -348,7 +365,7 @@ class StaffCaseActionController extends Controller
 
     public function markHardcopy(Request $request, ProcurementCase $procurementCase, RecordHardcopy $hardcopy): RedirectResponse
     {
-        $validated = $request->validate([
+        $validated = $this->validateForm($request, [
             'received_on' => ['required', 'date_format:Y-m-d'],
         ], [
             'received_on.required' => 'Enter the date the hardcopy was received.',
@@ -360,14 +377,43 @@ class StaffCaseActionController extends Controller
         return back()->with('success', 'Hardcopy recorded as received.');
     }
 
+    /** Kyle, 2026-12-08: the CMO sets Critical, Vital or Essential. */
+    public function setPriority(Request $request, ProcurementCase $procurementCase, SetCasePriority $priority): RedirectResponse
+    {
+        $validated = $this->validateForm($request, [
+            'priority' => ['required', Rule::enum(CasePriority::class)],
+        ], [
+            'priority.required' => 'Choose Critical, Vital or Essential.',
+            'priority.enum' => 'Choose Critical, Vital or Essential.',
+        ]);
+
+        $set = $priority->set($procurementCase, $request->user(), CasePriority::from($validated['priority']));
+
+        return back()->with('success', 'Priority set to '.$set->priority?->label().'.');
+    }
+
     public function reverseHardcopy(Request $request, ProcurementCase $procurementCase, RecordHardcopy $hardcopy): RedirectResponse
     {
-        $validated = $request->validate([
+        $validated = $this->validateForm($request, [
             'reason' => ['required', 'string', 'min:'.RecordHardcopy::REASON_MIN, 'max:'.RecordHardcopy::REASON_MAX],
         ]);
 
         $hardcopy->reverse($procurementCase, $request->user(), $validated['reason']);
 
         return back()->with('success', 'Hardcopy record removed.');
+    }
+
+    /**
+     * FORM-SAVE-1 (A5e): every staff action form validates through the same
+     * wording layer: the action's own messages first, then StaffFormMessages'
+     * fallbacks, with fields named as the screen shows them.
+     *
+     * @param  array<string, mixed>  $rules
+     * @param  array<string, string>  $messages
+     * @return array<string, mixed>
+     */
+    private function validateForm(Request $request, array $rules, array $messages = []): array
+    {
+        return $request->validate($rules, [...StaffFormMessages::FALLBACK, ...$messages], StaffFormMessages::ATTRIBUTES);
     }
 }

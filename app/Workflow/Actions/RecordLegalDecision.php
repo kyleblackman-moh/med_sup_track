@@ -10,8 +10,10 @@ use App\Models\CaseTransition;
 use App\Models\ProcurementCase;
 use App\Models\User;
 use App\Support\Audit;
+use App\Support\CaseMemo;
 use App\Workflow\CaseTransitionService;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -100,13 +102,34 @@ final class RecordLegalDecision
     /** An active (not completed, not cancelled) Legal-desk assignment for this user. */
     public static function isAssigned(ProcurementCase $case, User $user): bool
     {
+        return CaseMemo::get($case, 'legal:'.$user->getKey(), fn () => self::assignmentsOf($user)->where('case_id', $case->getKey())->exists());
+    }
+
+    /**
+     * Kyle, 2026-12-16: isAssigned() for a whole list, in one query, kept for these case objects only (CaseMemo).
+     *
+     * @param  iterable<ProcurementCase>  $cases
+     */
+    public static function loadAssigned(iterable $cases, User $user): void
+    {
+        foreach (collect($cases)->chunk(500) as $chunk) {
+            $ids = self::assignmentsOf($user)
+                ->whereIn('case_id', $chunk->map(fn (ProcurementCase $c) => (string) $c->getKey())->values()->all())
+                ->pluck('case_id')->map(fn ($id) => strtolower((string) $id))->flip();
+            foreach ($chunk as $case) {
+                CaseMemo::put($case, 'legal:'.$user->getKey(), $ids->has(strtolower((string) $case->getKey())));
+            }
+        }
+    }
+
+    /** @return Builder<CaseAssignment> */
+    private static function assignmentsOf(User $user): Builder
+    {
         return CaseAssignment::query()
-            ->where('case_id', $case->getKey())
             ->where('purpose', SendToLegal::PURPOSE)
             ->where('user_id', $user->getKey())
             ->whereNull('completed_at')
-            ->whereNull('cancelled_at')
-            ->exists();
+            ->whereNull('cancelled_at');
     }
 
     /** The latest decision out of WITH_LEGAL: who, when and which. */

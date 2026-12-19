@@ -8,12 +8,14 @@ use App\Models\CasePurchaseOrder;
 use App\Models\CaseQuotation;
 use App\Models\CaseStockExpiry;
 use App\Models\CaseTenderAward;
+use App\Models\CaseVariationRow;
 use App\Models\ProcurementCase;
 use App\Models\ProcurementType;
 use App\Submissions\ExpiryRisk;
 use App\Submissions\ProcurementTypeProfile;
 use App\Submissions\RequisitionRules;
 use App\Support\Decimal;
+use App\Workflow\Sends\CaseSends;
 use BackedEnum;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
@@ -44,16 +46,18 @@ class RequestDetailResource extends JsonResource
             // channel dates, who recorded it, or anything earlier in the process.
             'letter' => self::letter($this->resource),
             ...self::typeChoice($this->resource),
+            // V2-4 Stage B: the case hero (vendor form and vendor request page). Display only.
+            'hero' => CaseHero::for($this->resource, $request->user()),
         ];
     }
 
     /**
      * Slice V2-1b: on a request-form DRAFT, its type code and the types it may
      * change to: the five active request types, in order, with their label and
-     * group ("Ad Hoc" for the three Ad Hoc types, else null). NOT_SELECTED and
+     * group ("Ad Hoc" for the three Ad Hoc types, else null) and icon (V2-2c). NOT_SELECTED and
      * inactive types are never offered. Nothing for other cases.
      *
-     * @return array{request_type?: string, type_options?: list<array{code: string, label: string, group: string|null}>}
+     * @return array{request_type?: string, type_options?: list<array{code: string, label: string, group: string|null, icon: string|null, combines: list<string>, pick: string|null}>}
      */
     private static function typeChoice(ProcurementCase $case): array
     {
@@ -65,7 +69,31 @@ class RequestDetailResource extends JsonResource
         return ['request_type' => $code, 'type_options' => self::typeOptions()];
     }
 
-    /** @return list<array{code: string, label: string, group: string|null}> */
+    /**
+     * V2-2c: the icon each type card shows (a lucide icon name; the page maps
+     * the name to the icon). Display only.
+     */
+    public const TYPE_ICONS = [
+        ProcurementTypeProfile::AD_HOC_EMERGENCY => 'siren',
+        ProcurementTypeProfile::AD_HOC_TENDER_UNABLE => 'package-x',
+        ProcurementTypeProfile::AD_HOC_EMERGENCY_TENDER_UNABLE => 'siren',
+        ProcurementTypeProfile::AD_HOC_NOT_AWARDED => 'file-x',
+        ProcurementTypeProfile::AD_HOC_EMERGENCY_NOT_AWARDED => 'siren', // Kyle, 2026-12-16
+        ProcurementTypeProfile::AD_HOC_UNABLE_NOT_AWARDED => 'package-x',
+        ProcurementTypeProfile::AD_HOC_EMERGENCY_UNABLE_NOT_AWARDED => 'siren',
+        ProcurementTypeProfile::AD_HOC_VARIATION => 'arrow-left-right',
+        ProcurementTypeProfile::TENDER_EXCESS => 'trending-up',
+        ProcurementTypeProfile::TENDER_VARIATION => 'arrow-left-right',
+        ProcurementTypeProfile::SPECIAL_REQUEST => 'file-plus',
+    ];
+
+    /**
+     * Kyle, 2026-12-14: `combines` lists the reasons a combined type stands for (ProcurementTypeProfile::COMBINED),
+     * empty for the rest. The form never shows the combined type as a card. Kyle, 2026-12-16: `pick` is how the
+     * form offers the choice (ProcurementTypeProfile::PICKS), null for a combined type and for a main card.
+     *
+     * @return list<array{code: string, label: string, group: string|null, icon: string|null, combines: list<string>, pick: string|null}>
+     */
     public static function typeOptions(): array
     {
         $types = ProcurementType::whereIn('code', ProcurementTypeProfile::REQUEST_TYPES)->where('is_active', true)->get()->keyBy('code');
@@ -77,6 +105,9 @@ class RequestDetailResource extends JsonResource
                     'code' => $code,
                     'label' => $type->name,
                     'group' => $type->category === ProcurementCategory::AD_HOC ? 'Ad Hoc' : null,
+                    'icon' => self::TYPE_ICONS[$code] ?? null,
+                    'combines' => ProcurementTypeProfile::COMBINED[$code] ?? [],
+                    'pick' => ProcurementTypeProfile::PICKS[$code] ?? null,
                 ];
             }
         }
@@ -84,14 +115,19 @@ class RequestDetailResource extends JsonResource
         return $options;
     }
 
-    /** @return array{date: string, reference: string|null}|null */
+    /** @return array{date: string, reference: string|null, document_id: string|null}|null */
     private static function letter(ProcurementCase $case): ?array
     {
         if (! in_array($case->status, [CaseStatus::LETTER_ISSUED, CaseStatus::CLOSED], true) || $case->letter_date === null) {
             return null;
         }
 
-        return ['date' => $case->letter_date->toDateString(), 'reference' => $case->letter_reference];
+        return [
+            'date' => $case->letter_date->toDateString(),
+            'reference' => $case->letter_reference,
+            // Kyle, 2026-12-10: the signed letter, when the CMO sent it from the case page.
+            'document_id' => CaseSends::issuedLetter($case)?->id,
+        ];
     }
 
     /**
@@ -103,16 +139,17 @@ class RequestDetailResource extends JsonResource
     public static function requisitionContent(ProcurementCase $case, bool $forStaff = false): array
     {
         $requisition = $case->requisition;
-        $percentages = $case->tenderAwardPercentages();
         $code = $case->procurementType?->code;
         $adHoc = ProcurementTypeProfile::for((string) $code)->isAdHocForm();
 
         return [
             'requisition' => [
                 ...self::values($requisition, array_keys(RequisitionRules::requisitionFields($code))),
+                // Kyle, 2026-12-15: Qty Requested as typed (the form shows it; quantity_requested is its number).
+                ...($adHoc ? ['quantity_requested_text' => $requisition?->quantity_requested_text] : []),
                 'derived' => $adHoc
-                    // Slice F1: stock is the sum of the batches; coverage is staff-side only.
-                    ? ['stock_on_hand' => $case->batchStockOnHand(), ...($forStaff ? ['coverage_months' => $case->batchCoverageMonths()] : [])]
+                    // Kyle, 2026-11-24: stock is the typed quantity on hand; coverage is staff-side only.
+                    ? ['stock_on_hand' => $case->quantityOnHand(), ...($forStaff ? ['coverage_months' => $case->batchCoverageMonths()] : [])]
                     : [
                         'stock_on_hand' => $requisition?->stockOnHand(),
                         'coverage_months' => $requisition?->coverageMonths(),
@@ -131,26 +168,40 @@ class RequestDetailResource extends JsonResource
                 ...self::row($a, 'tender_awards', $code),
                 'derived' => [
                     'total' => $a->total(),
-                    'percentage' => $percentages[$a->id] ?? null,
+                    'percentage' => $a->percentage_awarded, // Kyle, 2026-11-24: typed by the vendor, not calculated
                 ],
             ])->values()->all(),
-            'purchase_orders' => $case->purchaseOrders->map(fn (CasePurchaseOrder $po) => [
-                ...self::row($po, 'purchase_orders', $code),
-                'derived' => [
-                    'quantity_outstanding' => $po->quantityOutstanding(),
-                    // AD_HOC: the supplier comes from the linked award row (typed once).
-                    ...($adHoc ? ['supplier_name' => $case->tenderAwards->firstWhere('id', $po->award_id)?->supplier_name] : []),
-                ],
-            ])->values()->all(),
+            'purchase_orders' => self::orderRows($case, $case->purchaseOrders, 'purchase_orders', $code, $adHoc),
+            // Kyle, 2026-11-27: Approved Tender Excesses (request form only), the same shape.
+            'previous_orders' => $adHoc ? self::orderRows($case, $case->previousOrders, 'previous_orders', $code, $adHoc) : [],
             'stock_expiries' => $case->stockExpiries->map(fn (CaseStockExpiry $e) => self::row($e, 'stock_expiries', $code))
                 ->values()->all(),
-            // Slice V2-1: the variation entry (request form only); null when none is saved.
-            'variation' => $adHoc && $case->variation !== null
-                ? self::values($case->variation, array_keys(RequisitionRules::variationFields()))
-                : null,
+            // V2-5: the previous-request answer (request form only); null = not answered.
+            'previous_request_in_cycle' => $adHoc ? $case->previous_request_in_cycle : null,
+            // V2-5: Subsequently Approved by MoH (request form only), in saved order.
+            'variation_rows' => $adHoc
+                ? $case->variationRows->map(fn (CaseVariationRow $v) => self::row($v, 'variation_rows', $code))->values()->all()
+                : [],
+            // Kyle, 2026-11-30: Details of Variation Requested (request form only), in saved order.
+            'requested_variations' => $adHoc
+                ? $case->requestedVariations->map(fn (CaseVariationRow $v) => self::row($v, 'requested_variations', $code))->values()->all()
+                : [],
             'totals' => self::totals($case),
             'figures' => $adHoc ? self::adHocFigures($case) : null,
         ];
+    }
+
+    /** @param  Collection<int, CasePurchaseOrder>  $orders */
+    private static function orderRows(ProcurementCase $case, $orders, string $section, ?string $code, bool $adHoc): array
+    {
+        return $orders->map(fn (CasePurchaseOrder $po) => [
+            ...self::row($po, $section, $code),
+            'derived' => [
+                'quantity_outstanding' => $po->quantityOutstanding(),
+                // AD_HOC: the supplier comes from the linked award row (typed once).
+                ...($adHoc ? ['supplier_name' => $case->tenderAwards->firstWhere('id', $po->award_id)?->supplier_name] : []),
+            ],
+        ])->values()->all();
     }
 
     /**
@@ -193,8 +244,9 @@ class RequestDetailResource extends JsonResource
                 'total' => self::sum($case->tenderAwards->map(fn (CaseTenderAward $a) => $a->total())),
             ],
             'purchase_orders' => [
-                'quantity_ordered' => self::sum($case->purchaseOrders->pluck('quantity_ordered')),
-                'quantity_delivered' => self::sum($case->purchaseOrders->pluck('quantity_delivered')),
+                // Kyle, 2026-12-09: free text; the totals add the plain numbers only.
+                'quantity_ordered' => self::sum($case->purchaseOrders->map(fn (CasePurchaseOrder $po) => CasePurchaseOrder::number($po->quantity_ordered))),
+                'quantity_delivered' => self::sum($case->purchaseOrders->map(fn (CasePurchaseOrder $po) => CasePurchaseOrder::number($po->quantity_delivered))),
                 'quantity_outstanding' => self::sum($case->purchaseOrders->map(fn (CasePurchaseOrder $po) => $po->quantityOutstanding())),
             ],
             'stock_expiries' => [

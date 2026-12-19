@@ -88,6 +88,18 @@ return [
 
     'prefix' => '',
 
+    /*
+    | Paths for named Fortify routes (read by Laravel\Fortify\RoutePath). Kyle,
+    | 2026-12-03: the sign-in code step is /login/verify, not Fortify's
+    | /two-factor-challenge. Route names stay two-factor.login(.store). Nested,
+    | because config() reads "two-factor.login" as two keys.
+    */
+    'paths' => [
+        'two-factor' => [
+            'login' => '/login/verify',
+        ],
+    ],
+
     'domain' => null,
 
     /*

@@ -7,6 +7,7 @@ use App\Enums\ScanStatus;
 use App\Events\DocumentQuarantined;
 use App\Models\Document;
 use App\Support\Audit;
+use App\Workflow\Sends\CaseSends;
 use Carbon\CarbonImmutable;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -70,6 +71,8 @@ class ScanDocumentJob implements ShouldQueue
 
             $this->audit($document, AuditAction::DocumentScanError, ['outcome' => 'failed', 'attempts' => $document->scan_attempts]);
         });
+
+        app(CaseSends::class)->documentChecked($document);
     }
 
     private function release(Document $document): void
@@ -81,6 +84,8 @@ class ScanDocumentJob implements ShouldQueue
             $this->audit($document, AuditAction::DocumentScanClean, ['outcome' => 'clean']);
             $this->audit($document, AuditAction::DocumentReleased, []);
         });
+
+        app(CaseSends::class)->documentChecked($document);
     }
 
     private function quarantine(Document $document, string $signature): void
@@ -109,6 +114,7 @@ class ScanDocumentJob implements ShouldQueue
         }
 
         DocumentQuarantined::dispatch($document->getKey());
+        app(CaseSends::class)->documentChecked($document);
     }
 
     private function audit(Document $document, AuditAction $action, array $metadata): void

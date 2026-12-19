@@ -5,17 +5,15 @@ namespace App\Policies;
 use App\Enums\CaseStatus;
 use App\Enums\Permission;
 use App\Enums\UserType;
-use App\Models\CaseAssignment;
 use App\Models\ProcurementCase;
-use App\Models\Scopes\VisibleToUserScope;
 use App\Models\User;
-use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Case-level authorisation (spec 8.3 layer 4). Checks permissions, never role
  * names; the only role-name use is matching case_assignments.role data.
  *
- * Never uses auth(): the user is always the one passed in.
+ * Never uses auth(): the user is always the one passed in. The database checks
+ * are CaseAccess's, which a list may load for all its cases at once.
  *
  * Registered in AppServiceProvider (the model is ProcurementCase, so
  * auto-discovery would look for ProcurementCasePolicy).
@@ -46,7 +44,7 @@ class CasePolicy
 
     public function view(User $user, ProcurementCase $case): bool
     {
-        return $this->visible($user, $case);
+        return CaseAccess::visible($user, $case);
     }
 
     /**
@@ -59,42 +57,12 @@ class CasePolicy
             return false;
         }
 
-        if (! $user->can($permission) || ! $this->visible($user, $case)) {
+        if (! $user->can($permission) || ! CaseAccess::visible($user, $case)) {
             return false;
         }
 
         return $user->can(Permission::CaseViewAll->value) && ! $user->isVendor()
             || ($user->isVendor() && $user->org_id !== null && $user->org_id === $case->org_id)
-            || $this->hasActiveAssignment($user, $case);
-    }
-
-    private function visible(User $user, ProcurementCase $case): bool
-    {
-        if (! $case->exists) {
-            return false;
-        }
-
-        $query = ProcurementCase::withoutGlobalScopes()->whereKey($case->getKey());
-        (new VisibleToUserScope)->applyFor($query, $user);
-
-        return $query->exists();
-    }
-
-    private function hasActiveAssignment(User $user, ProcurementCase $case): bool
-    {
-        $roles = $user->getRoleNames()->all();
-
-        return CaseAssignment::query()
-            ->where('case_id', $case->getKey())
-            ->whereNull('completed_at')
-            ->whereNull('cancelled_at')
-            ->where(function (Builder $w) use ($user, $roles) {
-                $w->where('user_id', $user->id);
-
-                if ($roles !== []) {
-                    $w->orWhere(fn (Builder $pool) => $pool->whereNull('user_id')->whereIn('role', $roles));
-                }
-            })
-            ->exists();
+            || CaseAccess::assigned($user, $case);
     }
 }

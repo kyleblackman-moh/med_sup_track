@@ -2,13 +2,17 @@
 
 namespace App\Workflow\Actions;
 
+use App\Documents\DocumentUploadService;
 use App\Enums\AuditAction;
 use App\Enums\CaseStatus;
+use App\Enums\DocumentPurpose;
 use App\Enums\Permission;
+use App\Events\HardcopyRecorded;
 use App\Models\ProcurementCase;
 use App\Models\User;
 use App\Support\Audit;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -25,8 +29,16 @@ final class RecordHardcopy
 {
     public const TIMEZONE = 'America/Port_of_Spain';
 
-    /** Statuses in which hardcopy can be recorded or corrected. */
-    public const STATUSES = [CaseStatus::SUBMITTED, CaseStatus::CMO_INTAKE, CaseStatus::IN_REVIEW];
+    /**
+     * Statuses in which hardcopy can be recorded or corrected. Kyle, 2026-12-07:
+     * the hardcopy no longer holds the case up, so it can be recorded at any
+     * point from submission until the case closes (not while Retracted).
+     */
+    public const STATUSES = [
+        CaseStatus::SUBMITTED, CaseStatus::CMO_INTAKE, CaseStatus::IN_REVIEW, CaseStatus::READY_FOR_FILE,
+        CaseStatus::FILE_PREPARED, CaseStatus::WITH_LEGAL, CaseStatus::WITH_PS, CaseStatus::RETURNED_TO_CMO,
+        CaseStatus::NON_OBJECTION_GRANTED, CaseStatus::LETTER_ISSUED,
+    ];
 
     public const REASON_MIN = 10;
 
@@ -50,6 +62,8 @@ final class RecordHardcopy
                 'hardcopy_received_at' => CarbonImmutable::now('UTC'),
                 'hardcopy_received_by' => $actor->getKey(),
                 'hardcopy_receipt_method' => 'manual',
+                'hardcopy_answered_no_at' => null,
+                'hardcopy_answered_no_by' => null,
             ])->save();
 
             Audit::record(
@@ -60,8 +74,54 @@ final class RecordHardcopy
                 $actor,
             );
 
+            // NOTIF-1: after commit only (a rolled-back record sends nothing).
+            $caseId = (string) $locked->getKey();
+            DB::afterCommit(fn () => HardcopyRecorded::dispatch($caseId));
+
             return $locked;
         });
+    }
+
+    /**
+     * Kyle, 2026-12-10: "Hardcopy Received?" answered No. An answer, not a
+     * receipt: the three received columns stay empty. A hardcopy already
+     * recorded is corrected with reverse(), which needs a reason.
+     *
+     * @throws ValidationException
+     */
+    public function notReceived(ProcurementCase $case, User $actor): ProcurementCase
+    {
+        return $this->locked($case, $actor, function (ProcurementCase $locked) use ($actor) {
+            if ($locked->hardcopyReceived()) {
+                throw ValidationException::withMessages(['hardcopy' => 'The hardcopy is recorded as received. Give a reason to change it.']);
+            }
+            if ($locked->hardcopy_answered_no_at !== null) {
+                return $locked;
+            }
+
+            $locked->forceFill([
+                'hardcopy_answered_no_at' => CarbonImmutable::now('UTC'),
+                'hardcopy_answered_no_by' => $actor->getKey(),
+            ])->save();
+
+            Audit::record(AuditAction::CaseHardcopyNotReceived, ['type' => 'case', 'id' => $locked->getKey()], $locked->getKey(), [], $actor);
+
+            return $locked;
+        });
+    }
+
+    /** Kyle, 2026-12-10: the scan of the received hardcopy. Uploading again replaces it (the earlier file is kept). */
+    public function scan(ProcurementCase $case, User $actor, UploadedFile $file): void
+    {
+        $this->locked($case, $actor, function (ProcurementCase $locked) {
+            if (! $locked->hardcopyReceived()) {
+                throw ValidationException::withMessages(['file' => 'Answer Yes to "Hardcopy Received?" first.']);
+            }
+
+            return $locked;
+        });
+
+        app(DocumentUploadService::class)->storeFromMinistry($case, $actor, DocumentPurpose::hardcopy_request, $file);
     }
 
     /** @throws ValidationException */
@@ -88,6 +148,9 @@ final class RecordHardcopy
                 'hardcopy_received_at' => null,
                 'hardcopy_received_by' => null,
                 'hardcopy_receipt_method' => null,
+                // Kyle, 2026-12-10: corrected to "No".
+                'hardcopy_answered_no_at' => CarbonImmutable::now('UTC'),
+                'hardcopy_answered_no_by' => $actor->getKey(),
             ])->save();
 
             Audit::record(
@@ -118,7 +181,7 @@ final class RecordHardcopy
 
             if (! in_array($locked->status, self::STATUSES, true)) {
                 throw ValidationException::withMessages([
-                    'hardcopy' => 'The hardcopy can be recorded only while the case is Submitted, in CMO intake or In review.',
+                    'hardcopy' => 'The hardcopy can no longer be recorded on this case.',
                 ]);
             }
 
@@ -126,7 +189,7 @@ final class RecordHardcopy
         });
     }
 
-    /** Today or earlier (Port of Spain), and not before the day the case was submitted. */
+    /** Today or earlier (Port of Spain). Kyle, 2026-12-07: any past date, even before the online submission. */
     private function validDate(ProcurementCase $case, string $value): string
     {
         $date = CarbonImmutable::createFromFormat('!Y-m-d', $value, self::TIMEZONE);
@@ -137,11 +200,6 @@ final class RecordHardcopy
         $today = CarbonImmutable::now(self::TIMEZONE)->toDateString();
         if ($value > $today) {
             throw ValidationException::withMessages(['received_on' => 'The date received cannot be in the future.']);
-        }
-
-        $submitted = $case->submitted_at?->copy()->setTimezone(self::TIMEZONE)->toDateString();
-        if ($submitted !== null && $value < $submitted) {
-            throw ValidationException::withMessages(['received_on' => "The date received cannot be before the case was submitted ({$submitted})."]);
         }
 
         return $value;

@@ -2,8 +2,12 @@
 
 namespace App\Http\Resources\Requests;
 
+use App\Enums\DeliveryState;
 use App\Enums\RfqAudience;
-use App\Enums\TenderOutcome;
+use App\Enums\VariationChange;
+use App\Enums\VariationKind;
+use App\Submissions\ExcessQuotations;
+use App\Submissions\FormWording;
 use App\Submissions\RequisitionRules;
 
 /**
@@ -16,24 +20,51 @@ final class AdHocFormConfig
     public static function for(): array
     {
         return [
+            // V2-3: no tender outcome options; awards and orders never depend on the outcome.
             'options' => [
-                'tender_outcome' => [
-                    ['value' => TenderOutcome::NOT_AWARDED->value, 'label' => 'Not awarded'],
-                    ['value' => TenderOutcome::PARTIALLY_AWARDED->value, 'label' => 'Partially awarded'],
-                    ['value' => TenderOutcome::SUPPLIER_UNABLE_TO_SUPPLY->value, 'label' => 'Awarded but supplier unable to supply'],
-                ],
+                // Kyle, 2026-12-02: one audience only; the form shows it as a fixed line.
                 'rfq_audience' => [
-                    ['value' => RfqAudience::ALL_REGISTERED->value, 'label' => 'All registered suppliers'],
-                    ['value' => RfqAudience::SPECIFIED->value, 'label' => 'Specified suppliers'],
+                    ['value' => RfqAudience::ALL_REGISTERED->value, 'label' => RfqAudience::ALL_REGISTERED->label()],
                 ],
+                // Kyle, 2026-11-30: the Variation Type list of both variation tables.
+                'variation_type' => array_map(
+                    // Kyle, 2026-11-30: is_price lets the requested table offer only the kind's types.
+                    fn (VariationChange $c) => ['value' => $c->value, 'label' => $c->label(), 'is_price' => $c->isPrice()],
+                    VariationChange::cases(),
+                ),
+                // Kyle, 2026-11-29: the Tender Variation buttons.
+                'variation_kind' => array_map(
+                    fn (VariationKind $k) => ['value' => $k->value, 'label' => $k->label()],
+                    VariationKind::cases(),
+                ),
+                // 2026-11-24: the order row's Delivery Status dropdown, labelled by the enum.
+                'delivery_state' => array_map(
+                    fn (DeliveryState $s) => ['value' => $s->value, 'label' => $s->label()],
+                    DeliveryState::cases(),
+                ),
             ],
-            // The outcome that hides the award and order tables.
-            'not_awarded' => TenderOutcome::NOT_AWARDED->value,
             'row_caps' => RequisitionRules::ROW_CAPS,
+            // Kyle, 2026-12-14: the types whose quotations are copied from the awards (locked columns:
+            // quotation column => award column). The server copies them again on every save.
+            'quotations_from_awards' => [
+                'types' => ExcessQuotations::TYPES,
+                'locked' => ExcessQuotations::LOCKED,
+            ],
             'max_lengths' => [
                 'clinical_note' => 2000,
+                'additional_notes' => 2000, // Kyle, 2026-11-30
+                'variation_reason' => 2000, // Kyle, 2026-11-30
+                'variation_assessment' => 2000,
+                'variation_recommendation' => 2000,
+                'variation_conditions' => 2000,
                 'price_note' => 1000,
                 'reason_accepted_excluded' => 500,
+                'lead_time_days' => 50, // Kyle, 2026-11-29: free text
+            ],
+            // FORM-SAVE-1: the form's fixed notices, worded by the server (the browser only shows them).
+            'messages' => [
+                'leave_unsaved' => FormWording::LEAVE_UNSAVED,
+                'type_saved_others_pending' => FormWording::TYPE_SAVED_OTHERS_PENDING,
             ],
         ];
     }

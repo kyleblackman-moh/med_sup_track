@@ -2,15 +2,17 @@
 
 namespace App\Submissions;
 
+use App\Enums\OrderKind;
 use App\Enums\ProcurementCategory;
 use App\Enums\ScanStatus;
 use App\Enums\TechnicalStatus;
+use App\Enums\VariationRowKind;
 use App\Models\CasePurchaseOrder;
 use App\Models\CaseQuotation;
 use App\Models\CaseRequisition;
 use App\Models\CaseStockExpiry;
 use App\Models\CaseTenderAward;
-use App\Models\CaseVariation;
+use App\Models\CaseVariationRow;
 use App\Models\Document;
 use App\Models\ProcurementCase;
 use App\Models\ProcurementType;
@@ -50,15 +52,31 @@ final class SubmissionReadiness
         $rows = [
             'quotations' => $this->rows(CaseQuotation::class, $caseId),
             'tender_awards' => $this->rows(CaseTenderAward::class, $caseId),
-            'purchase_orders' => $this->rows(CasePurchaseOrder::class, $caseId),
+            // Kyle, 2026-11-27: the two order tables, by order_kind.
+            'purchase_orders' => $this->rows(CasePurchaseOrder::class, $caseId, OrderKind::ORIGINAL_TENDER),
+            'previous_orders' => $this->rows(CasePurchaseOrder::class, $caseId, OrderKind::PREVIOUS_REQUEST),
             'stock_expiries' => CaseStockExpiry::withoutGlobalScopes()->where('case_id', $caseId)->orderBy('expiry_date')->orderBy('id')->get(),
+            // V2-5; Kyle, 2026-11-30: the two variation tables, by kind.
+            'variation_rows' => CaseVariationRow::withoutGlobalScopes()->where('case_id', $caseId)
+                ->where('kind', VariationRowKind::APPROVED->value)->orderBy('sort_order')->orderBy('id')->get()->values(),
+            'requested_variations' => CaseVariationRow::withoutGlobalScopes()->where('case_id', $caseId)
+                ->where('kind', VariationRowKind::REQUESTED->value)->orderBy('sort_order')->orderBy('id')->get()->values(),
         ];
 
         if ($profile->isAdHocForm()) {
             // Slice V2-1: the request form's rules per type (RequestSections). An old
             // AD_HOC draft is told to choose one of the five types first.
-            $variation = CaseVariation::withoutGlobalScopes()->where('case_id', $caseId)->first();
-            $this->errors = $this->sections->errors($type->code, $requisition, $rows, $variation);
+            // Kyle, 2026-11-30: by the form code (a Change of Manufacturer Tender Variation has its own layout).
+            $code = RequestSections::formCode($type->code, $requisition->variation_kind);
+            $this->errors = $this->sections->errors($code, $requisition, $rows, self::previousRequest($case));
+
+            // Kyle, 2026-12-16: an Ad Hoc variation names its previous purchase (a link or a PDF).
+            $previous = RequestSections::isVisible($code, 'previous_purchase')
+                ? RequestSections::previousPurchaseProblem($code, $requisition, RequestSections::previousUploads($caseId))
+                : null;
+            if ($previous !== null) {
+                $this->error('requisition.previous_case_id', $previous);
+            }
 
             foreach ($rows['quotations'] as $i => $q) {
                 if ($q->technical_status !== TechnicalStatus::PENDING) {
@@ -105,7 +123,7 @@ final class SubmissionReadiness
      */
     private function expiryWarnings(CaseRequisition $requisition, Collection $batches, CarbonImmutable $today): void
     {
-        $risk = ExpiryRisk::compute($requisition->average_monthly_consumption, false, $batches, $today);
+        $risk = ExpiryRisk::compute($requisition->average_monthly_consumption, $requisition->quantity_on_hand, $batches, $today);
 
         foreach ($batches->values() as $i => $batch) {
             $warning = $risk['expiry_warnings'][(int) $batch->getKey()] ?? null;
@@ -116,7 +134,7 @@ final class SubmissionReadiness
             $n = $i + 1;
             $this->warning("stock_expiries.{$i}.expiry_date", $warning['state'] === ExpiryRisk::EXPIRED
                 ? "Stock batch {$n} is past its expiry date."
-                : "Stock batch {$n} may expire before it is used: about {$warning['cover_days']} days of stock up to this batch, and it expires in {$warning['days_until_expiry']} days.");
+                : "Stock batch {$n} may expire before it is used: about {$warning['cover_days']} days of stock on hand, and this batch (the earliest to expire) expires in {$warning['days_until_expiry']} days.");
         }
     }
 
@@ -156,7 +174,7 @@ final class SubmissionReadiness
         foreach ([
             'vendor_reference' => 'Enter your reference.',
             'request_date' => 'Enter the request date.',
-            'need_classification' => 'Choose a need classification.',
+            // Kyle, 2026-12-08: no need classification; the CMO sets the case's priority instead.
             'item_description' => 'Describe the item.',
             'unit_of_measure' => 'Enter the unit of measure.',
         ] as $field => $message) {
@@ -241,10 +259,20 @@ final class SubmissionReadiness
         }
     }
 
-    /** Rows ordered as saved, re-indexed from 0 so keys match the payload positions. */
-    private function rows(string $model, string $caseId): Collection
+    /** V2-5: the case's previous-request answer as saved (null = not answered). */
+    public static function previousRequest(ProcurementCase $case): ?bool
     {
-        return $model::withoutGlobalScopes()->where('case_id', $caseId)->orderBy('sort_order')->orderBy('id')->get()->values();
+        $value = ProcurementCase::withoutGlobalScopes()->whereKey($case->getKey())->value('previous_request_in_cycle');
+
+        return $value === null ? null : (bool) $value;
+    }
+
+    /** Rows ordered as saved, re-indexed from 0 so keys match the payload positions. */
+    private function rows(string $model, string $caseId, ?OrderKind $kind = null): Collection
+    {
+        return $model::withoutGlobalScopes()->where('case_id', $caseId)
+            ->when($kind !== null, fn ($q) => $q->where('order_kind', $kind->value))
+            ->orderBy('sort_order')->orderBy('id')->get()->values();
     }
 
     private function requirePresent(CaseRequisition $r, string $field, string $message): void
