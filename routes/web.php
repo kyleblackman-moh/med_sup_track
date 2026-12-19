@@ -125,7 +125,7 @@ Route::middleware(['auth', 'case.area', 'can:'.Permission::CaseSubmit->value])
         Route::get('{procurementCase}/letter.pdf', [RequestLetterController::class, 'vendor'])->middleware('throttle:30,1')->name('letter');
         // Kyle, 2026-12-14: Export, the application form only (ready drafts only). A PDF for now (Kyle, 2026-12-15).
         Route::get('{procurementCase}/export', [RequestLetterController::class, 'exportForm'])->middleware('throttle:30,1')->name('export');
-        // TERMINAL-1 (T15V): the vendor withdraws its own request (DRAFT or SUBMITTED).
+        // TERMINAL-1 (T15V): the vendor withdraws its own request, at any step until it is closed.
         Route::post('{procurementCase}/withdraw', 'withdraw')->middleware('throttle:10,1')->name('withdraw');
         Route::post('{procurementCase}/submit', SubmitRequestController::class)
             ->middleware('throttle:10,1')->name('submit');

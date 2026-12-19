@@ -24,6 +24,12 @@ it('does not claim services are operational when the upload scanner is down, nor
         ->component('auth/login')->where('operational', false));
 });
 
+it('has one login form for everyone, with no account type switcher', function () {
+    // Kyle, 2026-12-19.
+    expect(file_get_contents(resource_path('js/pages/auth/login.tsx')))
+        ->toContain('label="Login"')->not->toContain('radio')->not->toContain('Ministry Staff')->not->toContain('Authorised Vendor');
+});
+
 it('shows the connection pill only over https and claims no TLS version', function () {
     $shell = file_get_contents(resource_path('js/layouts/auth/sign-in-shell.tsx'));
 

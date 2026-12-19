@@ -112,7 +112,7 @@ final class NotificationSubscriber
             CaseStatus::REJECTED_FINAL => $this->sendToVendor($case, VendorApplicationRejected::for($case)),
             // Staff never see a draft, so a draft withdrawn by its vendor tells nobody.
             CaseStatus::WITHDRAWN => $event->actor->isVendor() && $event->from !== CaseStatus::DRAFT
-                ? $this->send($r->cmo(), CaseWithdrawn::for($case), notTold: $by)
+                ? $this->send($r->cmo(), CaseWithdrawn::for($case, $event->from->label()), notTold: $by)
                 : null,
             default => null,
         };

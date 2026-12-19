@@ -28,9 +28,9 @@ function optionLabel(c: WithdrawableCase): string {
 }
 
 /**
- * Kyle, 2026-12-16: "Withdraw Request" on the Requests list, beside Retract. The
- * vendor chooses one of their applications whose process is complete (the page
- * prop `withdrawable`, T15V), gives the reason, then confirms; it posts the
+ * Kyle, 2026-12-16: "Withdraw Application" on the Requests list, beside Retract. The
+ * vendor chooses one of their submitted applications, at any step and even after a
+ * non-objection (the page prop `withdrawable`, T15V; Kyle, 2026-12-19), gives the reason, then confirms; it posts the
  * request page's own route (requests.withdraw), which opens the request with
  * the outcome. The server decides everything and checks again.
  */
@@ -106,7 +106,7 @@ export function WithdrawRequestDialog({ withdrawable, className }: { withdrawabl
                 onClick={() => setOpen(true)}
             >
                 <Ban className="size-4" aria-hidden="true" />
-                Withdraw
+                Withdraw Application
             </button>
 
             <Dialog open={open} onOpenChange={(next) => !next && close()}>
@@ -121,7 +121,7 @@ export function WithdrawRequestDialog({ withdrawable, className }: { withdrawabl
                         <form onSubmit={next} className="grid min-w-0" noValidate>
                             <DialogHeader className={HEADER}>
                                 <DialogTitle className="capitalize">Withdraw An Application</DialogTitle>
-                                <DialogDescription>Choose the completed application you want to withdraw.</DialogDescription>
+                                <DialogDescription>Choose the application you want to withdraw, even one with a non-objection.</DialogDescription>
                             </DialogHeader>
 
                             {withdrawable.length === 0 ? (
@@ -212,8 +212,8 @@ export function WithdrawRequestDialog({ withdrawable, className }: { withdrawabl
                                 <div role="alert" className="alert alert-soft alert-error items-start text-sm">
                                     <TriangleAlert className="size-5" aria-hidden="true" />
                                     <p>
-                                        <span className="font-semibold">This cannot be undone.</span> The application is marked Withdrawn, even after
-                                        the non-objection letter. To go ahead later, submit a new request.
+                                        <span className="font-semibold">This cannot be undone.</span> The application ends here, even with a
+                                        non-objection, and the CMO is notified. To make changes instead, use Retract.
                                     </p>
                                 </div>
                             </div>

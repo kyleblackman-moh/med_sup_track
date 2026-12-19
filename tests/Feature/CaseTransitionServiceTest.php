@@ -62,7 +62,7 @@ const EXPECTED_RULES = [
     'T14' => [['LETTER_ISSUED'], 'CLOSED'],
     // TERMINAL-1: the vendor's own withdrawal and the staff one are separate rules.
     // Kyle, 2026-12-14: the vendor withdraws only once the process is complete.
-    'T15V' => [['NON_OBJECTION_GRANTED', 'LETTER_ISSUED'], 'WITHDRAWN'],
+    'T15V' => [['SUBMITTED', 'CMO_INTAKE', 'IN_REVIEW', 'READY_FOR_FILE', 'FILE_PREPARED', 'WITH_LEGAL', 'WITH_PS', 'RETURNED_TO_CMO', 'NON_OBJECTION_GRANTED', 'LETTER_ISSUED'], 'WITHDRAWN'],
     'T15' => [['SUBMITTED', 'CMO_INTAKE', 'IN_REVIEW'], 'WITHDRAWN'],
     'T16' => [['WITH_PS', 'RETURNED_TO_CMO'], 'REJECTED_FINAL'],
     'T17' => [['RETURNED_TO_CMO'], 'WITH_PS'],
@@ -276,12 +276,12 @@ it('puts T16 behind workflow.final_reject_enabled, so find() treats it as nonexi
         ->and(TransitionRules::find(CaseStatus::RETURNED_TO_CMO, CaseStatus::REJECTED_FINAL))->toBeNull();
 });
 
-it('has no two enabled rules for the same (from, to) pair', function () {
+it('has no two enabled rules for the same (from, to) pair, except the vendor and CMO withdrawals', function () {
     $pairs = collect(TransitionRules::all())->filter->enabled
         ->flatMap(fn (TransitionRule $r) => array_map(fn ($f) => $f->value.'>'.$r->to->value, $r->from));
 
-    // Kyle, 2026-12-14: T15V (after the process) and T15 (during it) no longer share a status.
-    expect($pairs->duplicates()->values()->all())->toBe([])
+    // Kyle, 2026-12-19: T15V (vendor) and T15 (CMO) share these; findFor picks by permission.
+    expect($pairs->duplicates()->values()->all())->toBe(['SUBMITTED>WITHDRAWN', 'CMO_INTAKE>WITHDRAWN', 'IN_REVIEW>WITHDRAWN'])
         ->and(rule('T15V')->permission)->not->toBe(rule('T15')->permission);
 });
 
@@ -585,7 +585,7 @@ it('does not let the vendor withdraw a retracted case', function () {
 
 // 10. Withdrawal --------------------------------------------------------------------
 
-it('lets a vendor of the owning org withdraw only once the process is complete', function (CaseStatus $from, bool $allowed) {
+it('lets a vendor of the owning org withdraw any submitted application, even after a non-objection', function (CaseStatus $from, bool $allowed) {
     $org = vendorOrg();
     $case = makeCase(['org_id' => $org->id, 'status' => $from]);
     $vendor = vendorUser($org);
@@ -603,10 +603,11 @@ it('lets a vendor of the owning org withdraw only once the process is complete',
     expectNothingWritten($case, $from->value);
 })->with([
     'DRAFT' => [CaseStatus::DRAFT, false],
-    'SUBMITTED' => [CaseStatus::SUBMITTED, false],
-    'CMO_INTAKE' => [CaseStatus::CMO_INTAKE, false],
-    'IN_REVIEW' => [CaseStatus::IN_REVIEW, false],
-    'WITH_PS' => [CaseStatus::WITH_PS, false],
+    'SUBMITTED' => [CaseStatus::SUBMITTED, true],
+    'CMO_INTAKE' => [CaseStatus::CMO_INTAKE, true],
+    'IN_REVIEW' => [CaseStatus::IN_REVIEW, true],
+    'WITH_PS' => [CaseStatus::WITH_PS, true],
+    'RETRACTED' => [CaseStatus::RETRACTED, false],
     'NON_OBJECTION_GRANTED' => [CaseStatus::NON_OBJECTION_GRANTED, true],
     'LETTER_ISSUED' => [CaseStatus::LETTER_ISSUED, true],
     'CLOSED' => [CaseStatus::CLOSED, false],
