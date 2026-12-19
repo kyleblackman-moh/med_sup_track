@@ -2,16 +2,23 @@
 
 namespace App\Models;
 
+use App\Enums\CasePriority;
 use App\Enums\CaseStatus;
+use App\Enums\OrderKind;
+use App\Enums\Permission;
 use App\Enums\TrackStatus;
+use App\Enums\VariationRowKind;
 use App\Models\Scopes\VisibleToUserScope;
 use App\Support\Decimal;
+use App\Support\QuotationPrice;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use LogicException;
 
 /**
@@ -39,6 +46,50 @@ class ProcurementCase extends Model
         'description',
         'procurement_type_id',
     ];
+
+    /** Kyle, 2026-12-09: the longest drug-name part of a case's web address. */
+    public const URL_NAME_MAX = 40;
+
+    /** Kyle, 2026-12-09: the name part when the request has no item description yet. */
+    public const URL_NAME_FALLBACK = 'request';
+
+    /**
+     * Kyle, 2026-12-09: the case's web address key, the drug name then the full id
+     * ("panadol-500mg-01m9azcnte102mxhvdydr94qv8"). The name is for reading only; the
+     * id finds the case, so two requests for one drug never share an address and an
+     * edited description never breaks a link (the case page redirects to the current one).
+     */
+    public static function urlKey(string $id, ?string $itemDescription): string
+    {
+        $name = Str::slug(Str::limit(str_replace(['/', '\\', '+'], ' ', (string) $itemDescription), 120, '')); // "A/B" reads "a-b"
+        if (strlen($name) > self::URL_NAME_MAX) {
+            $cut = substr($name, 0, self::URL_NAME_MAX);
+            $name = rtrim(str_contains($cut, '-') ? substr($cut, 0, (int) strrpos($cut, '-')) : $cut, '-');
+        }
+
+        return ($name !== '' ? $name : self::URL_NAME_FALLBACK).'-'.strtolower($id);
+    }
+
+    /** Kyle, 2026-12-09: the id at the end of a web address key; a bare id is returned as it is. */
+    public static function idFromUrlKey(string $value): string
+    {
+        return preg_match('/(?:^|-)([0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26})$/', $value, $m) === 1 ? strtolower($m[1]) : $value;
+    }
+
+    /** Kyle, 2026-12-09: this case's web address key (urlKey), from its requisition. */
+    public function caseUrlKey(): string
+    {
+        return self::urlKey((string) $this->getKey(), $this->requisition?->item_description);
+    }
+
+    /**
+     * Kyle, 2026-12-09: a {procurementCase} in an address may be the drug-name key or a bare id; the id
+     * finds it, through the global scopes as before (hidden and DRAFT cases stay 404).
+     */
+    public function resolveRouteBinding($value, $field = null)
+    {
+        return parent::resolveRouteBinding($field === null ? self::idFromUrlKey((string) $value) : $value, $field);
+    }
 
     /** Depth of nested allowStatusWrite() blocks; status writes are allowed while > 0. */
     private static int $statusWriteDepth = 0;
@@ -79,17 +130,39 @@ class ProcurementCase extends Model
         }
     }
 
+    /**
+     * The permission that edits and submits this case, as SubmitCase checks it: a RETRACTED
+     * case is re-submitted under case.retract_own (T19), a DRAFT under case.submit (T1).
+     */
+    public function submitPermission(): string
+    {
+        return ($this->status === CaseStatus::RETRACTED ? Permission::CaseRetractOwn : Permission::CaseSubmit)->value;
+    }
+
+    /** When the CMO's office last received it: the re-submission if there was one, else the first submission. */
+    public function latestSubmittedAt(): ?CarbonInterface
+    {
+        return $this->resubmitted_at ?? $this->submitted_at;
+    }
+
     protected function casts(): array
     {
         return [
             'status' => CaseStatus::class,
+            'priority' => CasePriority::class, // Kyle, 2026-12-08: set by the CMO only
+            'priority_set_at' => 'datetime',
+            // V2-5: the request form's previous-request answer; null = not answered.
+            'previous_request_in_cycle' => 'boolean',
             'technical_track' => TrackStatus::class,
             'funding_track' => TrackStatus::class,
             'hardcopy_received_at' => 'datetime',
             'hardcopy_received_on' => 'date',
+            'hardcopy_answered_no_at' => 'datetime', // Kyle, 2026-12-10
             'technical_completed_at' => 'datetime',
             'funding_completed_at' => 'datetime',
             'submitted_at' => 'datetime',
+            'resubmitted_at' => 'datetime', // Kyle, 2026-12-04
+            'retraction_count' => 'integer',
             'status_changed_at' => 'datetime',
             'file_prepared_at' => 'datetime',
             'closed_at' => 'datetime',
@@ -112,6 +185,12 @@ class ProcurementCase extends Model
         return $this->hardcopy_received_on !== null;
     }
 
+    /** Kyle, 2026-12-10: "Hardcopy Received?" has an answer, Yes or No. */
+    public function hardcopyAnswered(): bool
+    {
+        return $this->hardcopyReceived() || $this->hardcopy_answered_no_at !== null;
+    }
+
     public function organisation(): BelongsTo
     {
         return $this->belongsTo(Organisation::class, 'org_id');
@@ -120,6 +199,12 @@ class ProcurementCase extends Model
     public function procurementType(): BelongsTo
     {
         return $this->belongsTo(ProcurementType::class);
+    }
+
+    /** Letters and vendor queries the CMO chose to send (CaseSends). */
+    public function sends(): HasMany
+    {
+        return $this->hasMany(CaseSend::class, 'case_id');
     }
 
     public function assignments(): HasMany
@@ -147,14 +232,31 @@ class ProcurementCase extends Model
         return $this->hasMany(CaseTenderAward::class, 'case_id')->orderBy('sort_order')->orderBy('id');
     }
 
+    /** Orders under the original tender (Kyle, 2026-11-27: order_kind ORIGINAL_TENDER). */
     public function purchaseOrders(): HasMany
     {
-        return $this->hasMany(CasePurchaseOrder::class, 'case_id')->orderBy('sort_order')->orderBy('id');
+        return $this->hasMany(CasePurchaseOrder::class, 'case_id')
+            ->where('order_kind', OrderKind::ORIGINAL_TENDER->value)
+            ->orderBy('sort_order')->orderBy('id');
+    }
+
+    /** Kyle, 2026-11-27: orders of tender excesses already approved (Approved Tender Excesses). */
+    public function previousOrders(): HasMany
+    {
+        return $this->hasMany(CasePurchaseOrder::class, 'case_id')
+            ->where('order_kind', OrderKind::PREVIOUS_REQUEST->value)
+            ->orderBy('sort_order')->orderBy('id');
     }
 
     public function documents(): HasMany
     {
         return $this->hasMany(Document::class, 'case_id');
+    }
+
+    /** Read by App\Workflow\ActionOwner (the open-query-to-the-vendor flag). */
+    public function queries(): HasMany
+    {
+        return $this->hasMany(CaseQuery::class, 'case_id');
     }
 
     public function stockExpiries(): HasMany
@@ -163,33 +265,26 @@ class ProcurementCase extends Model
     }
 
     /** Tender Variation details (slice V2-1); at most one row. */
-    public function variation(): HasOne
+    /** V2-5: Subsequently Approved by MoH (kind APPROVED, Kyle, 2026-11-30), in saved order (as the award rows). */
+    public function variationRows(): HasMany
     {
-        return $this->hasOne(CaseVariation::class, 'case_id');
+        return $this->hasMany(CaseVariationRow::class, 'case_id')
+            ->where('kind', VariationRowKind::APPROVED->value)
+            ->orderBy('sort_order')->orderBy('id');
     }
 
-    /**
-     * Each award's share of the total awarded quantity, as a 2-decimal percentage
-     * string keyed by award id. Empty when there are no awards or they sum to zero.
-     * Rows without a quantity (a partial draft row) are left out of the sum and
-     * get no percentage. Computed from the awards the current user can see
-     * (VisibleViaCaseScope).
-     *
-     * @return array<int, string>
+    /** Kyle, 2026-11-30: Details of Variation Requested (kind REQUESTED), in saved order. */
+    public function requestedVariations(): HasMany
+    {
+        return $this->hasMany(CaseVariationRow::class, 'case_id')
+            ->where('kind', VariationRowKind::REQUESTED->value)
+            ->orderBy('sort_order')->orderBy('id');
+    }
+
+    /*
+     * Kyle, 2026-11-24: an award's % awarded is no longer calculated; the vendor
+     * types it (case_tender_awards.percentage_awarded, optional).
      */
-    public function tenderAwardPercentages(): array
-    {
-        $awards = $this->tenderAwards->filter(fn (CaseTenderAward $a) => $a->quantity_awarded !== null);
-        $sum = $awards->reduce(fn (string $carry, CaseTenderAward $a) => Decimal::add($carry, $a->quantity_awarded), '0');
-
-        if (Decimal::compare($sum, '0') <= 0) {
-            return [];
-        }
-
-        return $awards->mapWithKeys(fn (CaseTenderAward $a) => [
-            $a->id => Decimal::round2(Decimal::div(Decimal::mul($a->quantity_awarded, '100'), $sum)),
-        ])->all();
-    }
 
     /*
      * AD_HOC figures (slice F1). Computed on the server from the saved rows,
@@ -208,26 +303,21 @@ class ProcurementCase extends Model
     }
 
     /**
-     * Stock on hand for AD_HOC: 0 when "no stock on hand" is ticked, else the
-     * sum of the batch quantities; null when neither is given.
+     * Stock on hand for the request form. Kyle, 2026-11-24: the quantity the
+     * vendor types (case_requisitions.quantity_on_hand), no longer the total of
+     * the stock batches; null until entered.
      */
-    public function batchStockOnHand(): ?string
+    public function quantityOnHand(): ?string
     {
-        if ($this->requisition?->no_stock_on_hand) {
-            return '0.00';
-        }
+        $quantity = $this->requisition?->quantity_on_hand;
 
-        $quantities = $this->stockExpiries->pluck('quantity')->filter(fn ($q) => $q !== null);
-
-        return $quantities->isEmpty()
-            ? null
-            : Decimal::round2($quantities->reduce(fn (string $carry, string $q) => Decimal::add($carry, $q), '0'));
+        return $quantity === null ? null : Decimal::round2($quantity);
     }
 
-    /** batchStockOnHand / average monthly consumption, in months; null if not computable. Staff only. */
+    /** quantityOnHand / average monthly consumption, in months; null if not computable. Staff only. */
     public function batchCoverageMonths(): ?string
     {
-        $stock = $this->batchStockOnHand();
+        $stock = $this->quantityOnHand();
         $consumption = $this->requisition?->average_monthly_consumption;
 
         if ($stock === null || $consumption === null || Decimal::compare($consumption, '0') <= 0) {
@@ -248,21 +338,33 @@ class ProcurementCase extends Model
         return $this->receivedQuotations()->filter(fn (CaseQuotation $q) => $q->considered)->count();
     }
 
+    /** @return Collection<int, CaseQuotation> Kyle, 2026-12-15: any number of quotations may be recommended. */
+    public function recommendedQuotations()
+    {
+        return $this->quotations->filter(fn (CaseQuotation $q) => $q->is_recommended)->values();
+    }
+
     /** The recommended quotation; null when none or more than one is marked. */
     public function recommendedQuotation(): ?CaseQuotation
     {
-        $recommended = $this->quotations->filter(fn (CaseQuotation $q) => $q->is_recommended);
+        $recommended = $this->recommendedQuotations();
 
         return $recommended->count() === 1 ? $recommended->first() : null;
     }
 
-    /** Recommended unit price x quantity to purchase, 2 decimals; null if either is missing. */
+    /**
+     * Kyle, 2026-11-23: the recommended row(s)' Total Price (Subtotal + VAT,
+     * at the Qty Recommended, CaseQuotation::recommendedPrice), summed; null
+     * while no recommended row has one.
+     */
     public function totalCost(): ?string
     {
-        $price = $this->recommendedQuotation()?->unit_price;
-        $quantity = $this->requisition?->quantity_to_purchase;
+        $totals = $this->quotations
+            ->filter(fn (CaseQuotation $q) => $q->is_recommended)
+            ->map(fn (CaseQuotation $q) => $q->recommendedPrice()['total'] ?? null)
+            ->filter(fn (?string $t) => $t !== null);
 
-        return $price === null || $quantity === null ? null : Decimal::round2(Decimal::mul($price, $quantity));
+        return $totals->isEmpty() ? null : Decimal::round2($totals->reduce(fn (string $sum, string $t) => Decimal::add($sum, $t), '0'));
     }
 
     /**
@@ -272,13 +374,7 @@ class ProcurementCase extends Model
      */
     public function priceChangePercent(?string $reference): ?string
     {
-        $quoted = $this->recommendedQuotation()?->unit_price;
-
-        if ($quoted === null || $reference === null || Decimal::compare($reference, '0') <= 0) {
-            return null;
-        }
-
-        return Decimal::round2(Decimal::div(Decimal::mul(Decimal::sub($quoted, $reference), '100'), $reference));
+        return QuotationPrice::changePercent($this->recommendedQuotation()?->unit_price, $reference);
     }
 
     /** @return Collection<int, CaseQuotation> */

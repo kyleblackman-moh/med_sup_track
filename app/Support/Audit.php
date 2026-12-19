@@ -2,7 +2,9 @@
 
 namespace App\Support;
 
+use App\Accounts\UserSwitch;
 use App\Enums\AuditAction;
+use App\Http\Middleware\AssignRequestId;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -50,6 +52,13 @@ final class Audit
         [$actorType, $actorUser] = self::resolveActor($actor);
         $request = self::currentRequest();
         $metadata = self::redact($metadata);
+        // Kyle, 2026-12-13: done while the ICT Super Admin acts as this user. The
+        // actor stays the user acted as (their organisation, their case work);
+        // the person who really did it is kept beside it.
+        $switchedBy = $actorUser !== null && $request?->hasSession() ? $request->session()->get(UserSwitch::SESSION) : null;
+        if ($switchedBy !== null && Auth::id() === $actorUser->getKey()) {
+            $metadata['switched_by_user_id'] = (int) $switchedBy;
+        }
 
         DB::table('audit_logs')->insert([
             'occurred_at' => CarbonImmutable::now('UTC')->format('Y-m-d H:i:s.v'),
@@ -64,6 +73,7 @@ final class Audit
             'user_agent' => $request?->userAgent() !== null
                 ? mb_substr($request->userAgent(), 0, self::USER_AGENT_MAX)
                 : null,
+            'request_id' => AssignRequestId::of($request), // IT-ADMIN
             'metadata' => $metadata === []
                 ? null
                 : json_encode($metadata, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
@@ -86,6 +96,22 @@ final class Audit
         array $metadata = [],
         User|string|null $actor = null,
         ?array $subject = null,
+    ): void {
+        self::recordBestEffort($action, $subject, $metadata, $actor);
+    }
+
+    /**
+     * IT-ADMIN: best-effort, for SECURITY SIGNALS only (access.denied,
+     * log.viewed, mail.send_failed): rows written while a request is being
+     * refused, or while something else has already failed. A failed write
+     * must not turn a 403 or 404 into a 500, so it logs and carries on.
+     * Business actions call record() and fail closed.
+     */
+    public static function recordBestEffort(
+        AuditAction $action,
+        ?array $subject = null,
+        array $metadata = [],
+        User|string|null $actor = null,
     ): void {
         try {
             self::record($action, $subject, null, $metadata, $actor);

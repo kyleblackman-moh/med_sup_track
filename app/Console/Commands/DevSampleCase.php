@@ -7,6 +7,8 @@ use App\Enums\DocumentPurpose;
 use App\Enums\Permission;
 use App\Enums\ReturnKind;
 use App\Enums\UserType;
+use App\Enums\VariationChange;
+use App\Enums\VariationKind;
 use App\Models\CaseTenderAward;
 use App\Models\ProcurementCase;
 use App\Models\ProcurementType;
@@ -20,9 +22,7 @@ use App\Submissions\SaveRequisition;
 use App\Submissions\SubmitCase;
 use App\Workflow\Actions\CloseCase;
 use App\Workflow\Actions\ForwardForReview;
-use App\Workflow\Actions\IntakeCase;
 use App\Workflow\Actions\IssueLetter;
-use App\Workflow\Actions\MarkReadyForFile;
 use App\Workflow\Actions\PrepareFile;
 use App\Workflow\Actions\RecordFundingConfirmation;
 use App\Workflow\Actions\RecordHardcopy;
@@ -53,8 +53,8 @@ use Throwable;
  */
 class DevSampleCase extends Command
 {
-    protected $signature = 'dev:sample-case {stage : submitted, intake, in_review, ready_for_file, file_prepared, with_legal, with_ps, returned_by_legal, ps_granted, returned_by_ps_legal, returned_by_ps_technical, letter_issued or closed}
-        {--type=AD_HOC_TENDER_UNABLE : request type: AD_HOC_EMERGENCY, AD_HOC_TENDER_UNABLE, AD_HOC_NOT_AWARDED, TENDER_EXCESS or TENDER_VARIATION}';
+    protected $signature = 'dev:sample-case {stage : submitted, intake, in_review, gate_passed, file_prepared, with_legal, with_ps, returned_by_legal, ps_granted, returned_by_ps_legal, returned_by_ps_technical, letter_issued or closed}
+        {--type=AD_HOC_TENDER_UNABLE : request type: AD_HOC_EMERGENCY, AD_HOC_TENDER_UNABLE, AD_HOC_NOT_AWARDED, TENDER_EXCESS, TENDER_VARIATION or SPECIAL_REQUEST}';
 
     protected $description = 'DEV ONLY: create one sample case and drive it to a stage through the real workflow services';
 
@@ -70,21 +70,24 @@ class DevSampleCase extends Command
 
     /** Stage => the steps it runs (each stage includes all the earlier ones). */
     public const STAGES = [
+        // Kyle, 2026-12-03: submit goes straight on to CMO intake, so both end at CMO_INTAKE;
+        // intake also records the hardcopy.
         'submitted' => ['draft', 'documents', 'submit'],
-        'intake' => ['draft', 'documents', 'submit', 'intake', 'hardcopy'],
-        'in_review' => ['draft', 'documents', 'submit', 'intake', 'hardcopy', 'forward'],
-        'ready_for_file' => ['draft', 'documents', 'submit', 'intake', 'hardcopy', 'forward', 'technical', 'funding', 'ready'],
-        'file_prepared' => ['draft', 'documents', 'submit', 'intake', 'hardcopy', 'forward', 'technical', 'funding', 'ready', 'prepare'],
-        'with_legal' => ['draft', 'documents', 'submit', 'intake', 'hardcopy', 'forward', 'technical', 'funding', 'ready', 'prepare', 'send_to_legal'],
-        'with_ps' => ['draft', 'documents', 'submit', 'intake', 'hardcopy', 'forward', 'technical', 'funding', 'ready', 'prepare', 'send_to_legal', 'legal_confirm'],
-        'returned_by_legal' => ['draft', 'documents', 'submit', 'intake', 'hardcopy', 'forward', 'technical', 'funding', 'ready', 'prepare', 'send_to_legal', 'legal_return'],
+        'intake' => ['draft', 'documents', 'submit', 'hardcopy'],
+        'in_review' => ['draft', 'documents', 'submit', 'hardcopy', 'forward'],
+        // Kyle, 2026-12-03: the gate passed, still In review (Create File Number is one step now).
+        'gate_passed' => ['draft', 'documents', 'submit', 'hardcopy', 'forward', 'technical', 'funding'],
+        'file_prepared' => ['draft', 'documents', 'submit', 'hardcopy', 'forward', 'technical', 'funding', 'prepare'],
+        'with_legal' => ['draft', 'documents', 'submit', 'hardcopy', 'forward', 'technical', 'funding', 'prepare', 'send_to_legal'],
+        'with_ps' => ['draft', 'documents', 'submit', 'hardcopy', 'forward', 'technical', 'funding', 'prepare', 'send_to_legal', 'legal_confirm'],
+        'returned_by_legal' => ['draft', 'documents', 'submit', 'hardcopy', 'forward', 'technical', 'funding', 'prepare', 'send_to_legal', 'legal_return'],
         // Slice 10d.
-        'ps_granted' => ['draft', 'documents', 'submit', 'intake', 'hardcopy', 'forward', 'technical', 'funding', 'ready', 'prepare', 'send_to_legal', 'legal_confirm', 'ps_grant'],
+        'ps_granted' => ['draft', 'documents', 'submit', 'hardcopy', 'forward', 'technical', 'funding', 'prepare', 'send_to_legal', 'legal_confirm', 'ps_grant'],
         // Slice 10f.
-        'letter_issued' => ['draft', 'documents', 'submit', 'intake', 'hardcopy', 'forward', 'technical', 'funding', 'ready', 'prepare', 'send_to_legal', 'legal_confirm', 'ps_grant', 'issue_letter'],
-        'closed' => ['draft', 'documents', 'submit', 'intake', 'hardcopy', 'forward', 'technical', 'funding', 'ready', 'prepare', 'send_to_legal', 'legal_confirm', 'ps_grant', 'issue_letter', 'close'],
-        'returned_by_ps_legal' => ['draft', 'documents', 'submit', 'intake', 'hardcopy', 'forward', 'technical', 'funding', 'ready', 'prepare', 'send_to_legal', 'legal_confirm', 'ps_return_legal'],
-        'returned_by_ps_technical' => ['draft', 'documents', 'submit', 'intake', 'hardcopy', 'forward', 'technical', 'funding', 'ready', 'prepare', 'send_to_legal', 'legal_confirm', 'ps_return_technical'],
+        'letter_issued' => ['draft', 'documents', 'submit', 'hardcopy', 'forward', 'technical', 'funding', 'prepare', 'send_to_legal', 'legal_confirm', 'ps_grant', 'issue_letter'],
+        'closed' => ['draft', 'documents', 'submit', 'hardcopy', 'forward', 'technical', 'funding', 'prepare', 'send_to_legal', 'legal_confirm', 'ps_grant', 'issue_letter', 'close'],
+        'returned_by_ps_legal' => ['draft', 'documents', 'submit', 'hardcopy', 'forward', 'technical', 'funding', 'prepare', 'send_to_legal', 'legal_confirm', 'ps_return_legal'],
+        'returned_by_ps_technical' => ['draft', 'documents', 'submit', 'hardcopy', 'forward', 'technical', 'funding', 'prepare', 'send_to_legal', 'legal_confirm', 'ps_return_technical'],
     ];
 
     public const LETTER_REFERENCE = 'DEV/NOL/001';
@@ -94,9 +97,9 @@ class DevSampleCase extends Command
     /** Step => the dev user (actor key) it needs. */
     private const STEP_ACTORS = [
         'draft' => 'vendor', 'documents' => 'vendor', 'submit' => 'vendor',
-        'intake' => 'registry', 'hardcopy' => 'registry',
+        'hardcopy' => 'registry',
         'forward' => 'cmo', 'technical' => 'technocrat', 'funding' => 'cab',
-        'ready' => 'cmo', 'prepare' => 'cmo', 'send_to_legal' => 'cmo',
+        'prepare' => 'cmo', 'send_to_legal' => 'cmo',
         'legal_confirm' => 'legal', 'legal_return' => 'legal',
         'ps_grant' => 'ps', 'ps_return_legal' => 'ps', 'ps_return_technical' => 'ps',
         'issue_letter' => 'cmo', 'close' => 'cmo',
@@ -118,9 +121,12 @@ class DevSampleCase extends Command
             return self::FAILURE;
         }
 
+        // Kyle, 2026-12-10: samples walk the full process, whatever the setting.
+        config(['workflow.cmo_only' => false]);
+
         $this->typeCode = (string) $this->option('type');
-        if (! in_array($this->typeCode, ProcurementTypeProfile::REQUEST_TYPES, true)) {
-            $this->error("Unknown type \"{$this->typeCode}\". Use one of: ".implode(', ', ProcurementTypeProfile::REQUEST_TYPES).'.');
+        if (! in_array($this->typeCode, ProcurementTypeProfile::offered(), true)) {
+            $this->error("Unknown type \"{$this->typeCode}\". Use one of: ".implode(', ', ProcurementTypeProfile::offered()).'.');
 
             return self::FAILURE;
         }
@@ -181,18 +187,14 @@ class DevSampleCase extends Command
             'draft' => $this->draft($actor),
             'documents' => $this->documents($fresh(), $actor),
             'submit' => app(SubmitCase::class)->handle($fresh(), $actor),
-            'intake' => app(IntakeCase::class)->handle($fresh(), $actor),
             'hardcopy' => app(RecordHardcopy::class)->mark(
                 $fresh(), $actor, CarbonImmutable::now(RecordHardcopy::TIMEZONE)->toDateString(),
             ),
-            'forward' => app(ForwardForReview::class)->handle(
-                $fresh(), $actor, [$users['technocrat']->id], [$users['cab']->id], 'Dev sample: please review.',
-            ),
+            'forward' => app(ForwardForReview::class)->handle($fresh(), $actor, 'Dev sample: please review.'),
             'technical' => app(RecordTechnicalReview::class)->handle($fresh(), $actor, 'favourable'),
-            'funding' => app(RecordFundingConfirmation::class)->handle($fresh(), $actor, 'confirmed'),
-            'ready' => app(MarkReadyForFile::class)->handle($fresh(), $actor),
-            'prepare' => app(PrepareFile::class)->handle($fresh(), $actor, (string) config('cases.file_no_prefix')),
-            'send_to_legal' => app(SendToLegal::class)->handle($fresh(), $actor, [$users['legal']->id]),
+            'funding' => app(RecordFundingConfirmation::class)->handle($fresh(), $actor, 'funds_and_verified'), // Kyle, 2026-12-03: both ticks confirm funding
+            'prepare' => app(PrepareFile::class)->handle($fresh(), $actor, PrepareFile::suggest()),
+            'send_to_legal' => app(SendToLegal::class)->handle($fresh(), $actor),
             'legal_confirm' => app(RecordLegalDecision::class)->handle($fresh(), $actor, RecordLegalDecision::CONFIRMED),
             'legal_return' => app(RecordLegalDecision::class)->handle(
                 $fresh(), $actor, RecordLegalDecision::RETURN_TO_CMO, self::RETURN_REASON,
@@ -221,9 +223,16 @@ class DevSampleCase extends Command
         $save = fn (array $payload) => app(SaveRequisition::class)->handle($this->case, $vendor, RequisitionData::validate($payload, $type));
 
         // Orders point at saved award rows, so they are saved in a second step.
-        // A Tender Variation also gets its variation entry.
-        $variation = $this->typeCode === ProcurementTypeProfile::TENDER_VARIATION ? ['variation' => self::variation()] : [];
-        $save([...self::payload(), ...$variation]);
+        // V2-5: every sample answers the previous-request question; a Tender Variation
+        // answers Yes with two variation rows, the other types answer No.
+        $variation = $this->typeCode === ProcurementTypeProfile::TENDER_VARIATION
+            ? ['previous_request_in_cycle' => true, 'variation_rows' => self::variationRows()]
+            : ['previous_request_in_cycle' => false];
+        $payload = self::payload();
+        if (in_array($this->typeCode, [ProcurementTypeProfile::TENDER_VARIATION, ProcurementTypeProfile::AD_HOC_VARIATION], true)) {
+            $payload['requisition']['variation_kind'] = VariationKind::PRICE->value; // Kyle, 2026-11-29
+        }
+        $save([...$payload, ...$variation]);
         $awardId = CaseTenderAward::withoutGlobalScopes()->where('case_id', $this->case->getKey())->orderBy('sort_order')->value('id');
         $save(self::orders((int) $awardId));
     }
@@ -257,9 +266,9 @@ class DevSampleCase extends Command
 
     /**
      * A complete request (every one of the five types; a Tender Variation also
-     * needs variation()); generic supplier names only. Tender partially
-     * awarded (two award rows), a stock batch, two quotations (one not
-     * considered, with a reason; one recommended) and a quantity to purchase.
+     * gets variationRows()); generic supplier names only. Tender partially
+     * awarded (two award rows), a stock item, two quotations (the recommended
+     * one with its Reason for Justification, 2026-11-26) and a quantity to purchase.
      * The order is saved separately (orders()), once the award ids exist.
      */
     public static function payload(): array
@@ -270,8 +279,9 @@ class DevSampleCase extends Command
             'manufacturer' => 'Generic Manufacturer',
             'brand' => 'Generic Brand',
             'unit_price' => $price,
-            'quantity_offered' => '3000',
-            'lead_time_days' => 30,
+            'quantity_offered' => '2800', // not above the quantity requested (2026-11-23)
+            'lead_time_days' => '30', // Kyle, 2026-11-29: free text; a number reads as days
+            'vat_rate' => '12.5', // Kyle, 2026-12-02: the VAT % typed per quotation
             'considered' => true,
             'is_recommended' => false,
             ...$extra,
@@ -285,36 +295,53 @@ class DevSampleCase extends Command
                 'unit_of_measure' => 'Each',
                 'tender_reference' => 'DEV-TENDER',
                 'tender_cycle_start' => $today->subYear()->startOfMonth()->toDateString(),
-                'tender_cycle_end' => $today->addYear()->endOfMonth()->toDateString(),
+                'tender_cycle_end' => $today->toDateString(), // no cycle date in the future (2026-11-24)
                 'tender_issue_explanation' => 'Dev sample: the awarded supplier delivered part of the order only.',
                 'stock_location' => 'Central stores',
                 'average_monthly_consumption' => '500',
-                'no_stock_on_hand' => false,
                 'rfq_audience' => 'ALL_REGISTERED',
-                'quantity_to_purchase' => '2800',
             ],
             'tender_awards' => [
-                ['supplier_name' => 'Supplier A', 'manufacturer' => 'Generic Manufacturer', 'brand' => 'Generic Brand', 'quantity_awarded' => '3000', 'unit_cost' => '0.6500'],
-                ['supplier_name' => 'Supplier B', 'quantity_awarded' => '1000', 'unit_cost' => '0.7000'],
+                ['supplier_name' => 'Supplier A', 'manufacturer' => 'Generic Manufacturer', 'brand' => 'Generic Brand', 'quantity_awarded' => '2100', 'unit_cost' => '0.6500'],
+                ['supplier_name' => 'Supplier B', 'quantity_awarded' => '700', 'unit_cost' => '0.7000'],
             ],
             'stock_expiries' => [
-                ['quantity' => '150', 'expiry_date' => $today->addMonths(6)->toDateString()],
+                ['item_name' => 'Infant feeding tube 6Fr', 'quantity' => '150', 'expiry_date' => $today->addMonths(6)->toDateString()],
             ],
             'quotations' => [
-                $quote('Supplier C', '0.67', ['considered' => false, 'reason_accepted_excluded' => 'Dev sample: not registered.']),
-                $quote('Supplier D', '1.5975', ['is_recommended' => true]),
+                $quote('Supplier C', '0.67'),
+                $quote('Supplier D', '1.5975', ['is_recommended' => true, 'reason_accepted_excluded' => 'Dev sample: registered product with stock available.']),
             ],
         ];
     }
 
-    /** The variation entry of a Tender Variation sample (slice V2-1). */
-    public static function variation(): array
+    /** The two rows of Subsequently Approved by MoH of a Tender Variation sample (V2-5). */
+    public static function variationRows(): array
     {
+        // Kyle, 2026-11-30: the template's columns.
+        $now = CarbonImmutable::now('America/Port_of_Spain');
+        $from = $now->addMonth()->startOfMonth()->toDateString();
+        $wrote = $now->subWeek()->toDateString();
+
         return [
-            'variation_type' => 'Price',
-            'existing_detail' => 'Dev sample: unit cost 0.65 under the current contract.',
-            'proposed_detail' => 'Dev sample: unit cost 0.72 from the next delivery.',
-            'effective_date' => CarbonImmutable::now('America/Port_of_Spain')->addMonth()->startOfMonth()->toDateString(),
+            [
+                'supplier_name' => 'Dev Sample Supplier A',
+                'correspondence_date' => $wrote,
+                'variation_type' => VariationChange::MANUFACTURER->value,
+                'existing_detail' => 'Dev sample: the awarded manufacturer', // Kyle, 2026-11-30: Existing and Proposed
+                'proposed_detail' => 'Dev sample: the supplier\'s second plant',
+                'effective_date' => $from,
+                'applicable_po' => 'Dev sample: PO-DEV-01',
+            ],
+            [
+                'supplier_name' => 'Dev Sample Supplier A',
+                'correspondence_date' => $wrote,
+                'variation_type' => VariationChange::COUNTRY_OF_ORIGIN->value,
+                'existing_detail' => 'Dev sample: the awarded country',
+                'proposed_detail' => 'Ireland',
+                'effective_date' => $from,
+                'applicable_po' => 'Dev sample: PO-DEV-01',
+            ],
         ];
     }
 
@@ -331,7 +358,8 @@ class DevSampleCase extends Command
                     'quantity_ordered' => '3000',
                     'ordered_on' => $today->subMonths(2)->toDateString(),
                     'quantity_delivered' => '1200',
-                    'delivery_status' => 'Part delivered',
+                    'delivery_state' => 'PARTIALLY_DELIVERED',
+                    'delivery_date' => $today->subMonth()->toDateString(),
                 ],
             ],
         ];

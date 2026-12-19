@@ -30,4 +30,26 @@ enum DocumentPurpose: string
     case purchase_orders_delivery = 'purchase_orders_delivery';
     case outstanding_order_status = 'outstanding_order_status';
     case other_supporting = 'other_supporting';
+
+    // Kyle, 2026-12-16: an earlier Ad Hoc application, uploaded in Previous Ad Hoc Purchase.
+    case previous_application = 'previous_application';
+
+    // Kyle, 2026-12-10: uploaded by the CMO's Office, never part of the vendor's request.
+    case non_objection_letter = 'non_objection_letter';
+    case hardcopy_request = 'hardcopy_request';
+
+    // Kyle, 2026-12-16: a file attached to a query message (documents.query_message_id), never part of the request.
+    case query_attachment = 'query_attachment';
+
+    /** @return list<string> the purposes only the CMO's Office uploads */
+    public static function ministry(): array
+    {
+        return [self::non_objection_letter->value, self::hardcopy_request->value];
+    }
+
+    /** @return list<string> the purposes that are not the vendor's request documents */
+    public static function notOfRequest(): array
+    {
+        return [...self::ministry(), self::query_attachment->value];
+    }
 }

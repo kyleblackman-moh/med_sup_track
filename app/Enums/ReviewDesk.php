@@ -3,6 +3,7 @@
 namespace App\Enums;
 
 use App\Enums\Permission as P;
+use App\Workflow\StageWording;
 
 /**
  * The two review desks a case is sent to at T3 (spec 6.4), with the permission
@@ -56,18 +57,45 @@ enum ReviewDesk: string
     public function label(): string
     {
         return match ($this) {
-            self::Technical => 'Technical review',
-            self::Funding => 'Funding confirmation',
+            self::Technical => 'Technical Review',
+            self::Funding => 'Funding Confirmation',
         };
     }
 
-    /** The outcomes a reviewer at this desk may record: [positive, negative]. */
+    /**
+     * The outcomes a reviewer at this desk may record, positive first, the one
+     * negative outcome last (Kyle, 2026-11-24: funding has two positive ones).
+     *
+     * @return list<ReviewOutcome>
+     */
     public function outcomes(): array
     {
         return match ($this) {
             self::Technical => [ReviewOutcome::Favourable, ReviewOutcome::NotFavourable],
-            self::Funding => [ReviewOutcome::Confirmed, ReviewOutcome::NotConfirmed],
+            self::Funding => [ReviewOutcome::Confirmed, ReviewOutcome::VerifiedByAccounts, ReviewOutcome::NotConfirmed],
         };
+    }
+
+    /**
+     * Every value a reviewer may send: the choices above, plus (funding) both
+     * positive boxes ticked together (Kyle, 2026-12-02).
+     *
+     * @return list<ReviewOutcome>
+     */
+    public function recordable(): array
+    {
+        return match ($this) {
+            self::Technical => $this->outcomes(),
+            self::Funding => [...$this->outcomes(), ReviewOutcome::FundsAndVerified],
+        };
+    }
+
+    /** The negative outcome (needs a reason). */
+    public function negativeOutcome(): ReviewOutcome
+    {
+        $outcomes = $this->outcomes();
+
+        return end($outcomes);
     }
 
     public function positiveTrack(): TrackStatus
@@ -84,6 +112,15 @@ enum ReviewDesk: string
     public function auditAction(): AuditAction
     {
         return $this === self::Technical ? AuditAction::CaseTechnicalReviewRecorded : AuditAction::CaseFundingRecorded;
+    }
+
+    /** Kyle, 2026-12-03 (Group C): the unit a case at this desk is sent to, as staff see it. */
+    public function unitName(): string
+    {
+        return match ($this) {
+            self::Technical => StageWording::TECHNOCRATS,
+            self::Funding => StageWording::CAB,
+        };
     }
 
     /** Plural noun for messages, for example "Choose 1 to 3 technocrats." */

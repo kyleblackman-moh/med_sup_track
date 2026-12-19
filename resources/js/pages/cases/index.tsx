@@ -1,44 +1,39 @@
 import { CaseFilters, hasActiveFilters } from '@/components/cases/case-filters';
 import { CaseTable } from '@/components/cases/case-table';
+import { PageContent, PageHeader } from '@/components/page-header';
 import { NewRequestButton } from '@/components/requests/new-request-button';
-import AppLayout from '@/layouts/app-layout';
+import { FilterChips, type FilterChip } from '@/components/ui/filter-chips';
+import { useListLoading } from '@/hooks/use-list-loading';
+import AppLayout, { withAppShell } from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { type CaseListCan, type CaseListOptions, type CaseListPage, type CaseFilters as Filters } from '@/types/cases';
 import { Head, router, usePage } from '@inertiajs/react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback } from 'react';
 
 interface Props {
+    /** Backlog, 2026-11-25: the status chips (All, In Review, Awaiting CAB Funding, Pending Response, With PS, Awaiting Letter), built by the server. */
+    chips: FilterChip[];
     cases: CaseListPage;
     filters: Filters;
     options: CaseListOptions;
     abilities: CaseListCan;
+    /** Kyle, 2026-11-26 (moved from the dashboard): the hardcopy reference box, for hardcopy.confirm holders; the lookup authorises itself. */
 }
 
-const breadcrumbs: BreadcrumbItem[] = [{ title: 'Cases', href: '/cases' }];
+// Kyle, 2026-11-26: the staff case list is "Application Requests" (was Cases).
+const breadcrumbs: BreadcrumbItem[] = [{ title: 'Application Requests', href: '/cases' }];
 
 /** Staff case register (slice 9a). Read-only; filters, sorting and paging are server-side and live in the URL. */
-export default function CasesIndex({ cases, filters, options, abilities }: Props) {
+export default function CasesIndex({ chips, cases, filters, options, abilities }: Props) {
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
-    const [loading, setLoading] = useState(false);
-
-    // Skeleton rows only while this list reloads, not when leaving for a case.
-    useEffect(() => {
-        const listPath = new URL(route('cases.index'), window.location.origin).pathname;
-        const offStart = router.on('start', (e) => {
-            if (e.detail.visit.url.pathname === listPath) setLoading(true);
-        });
-        const offFinish = router.on('finish', () => setLoading(false));
-        return () => {
-            offStart();
-            offFinish();
-        };
-    }, []);
+    // Kyle, 2026-12-14: skeleton rows only on a slow reload, so quick filtering does not flash.
+    const loading = useListLoading(route('cases.index'));
 
     // Any change returns to page 1; empty values stay out of the URL.
     const visit = useCallback(
         (changes: Partial<Filters>) => {
             const query = Object.fromEntries(Object.entries({ ...filters, ...changes }).filter(([, value]) => value !== ''));
-            router.get(route('cases.index'), query, { preserveState: true, preserveScroll: true, replace: true });
+            router.get(route('cases.index'), query, { preserveState: true, preserveScroll: true, replace: true, showProgress: false });
         },
         [filters],
     );
@@ -48,22 +43,31 @@ export default function CasesIndex({ cases, filters, options, abilities }: Props
         visit({ sort: key, dir });
     };
 
-    const clearFilters = () => visit({ status: '', type: '', org: '', ref: '', awaiting: '' });
+    const clearFilters = () => visit({ status: '', type: '', org: '', ref: '', q: '', awaiting: '' });
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Cases" />
+            <Head title="Application Requests" />
 
-            <div className="bg-background text-foreground w-full p-6">
-                <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-baseline gap-3">
-                        <h1 className="text-xl font-semibold">Cases</h1>
-                        <span className="text-muted-foreground text-sm tabular-nums" aria-live="polite">
-                            {cases.total} {cases.total === 1 ? 'case' : 'cases'}
-                        </span>
-                    </div>
-                    {abilities.create && <NewRequestButton />}
-                </header>
+            {/* Full width beside the drawer: px-4 py-4, lg:px-6 (PageContent's md:p-6 reset to p-4 first). */}
+            <PageContent className="space-y-4 px-4 py-4 md:p-4 lg:px-6">
+                {/* Kyle, 2026-12-07: the same blue band as To Do. */}
+                {/* Kyle, 2026-12-08 (his spec): the shared page header; the count reads in the status chips. */}
+                <PageHeader
+                    title="Application Requests"
+                    subtitle={
+                        <>
+                            <span className="capitalize">Medical Supplies Tracking System</span>
+                            <span className="sr-only tabular-nums" aria-live="polite">
+                                , {cases.total.toLocaleString('en-US')} {cases.total === 1 ? 'request' : 'requests'}
+                                {hasActiveFilters(filters) && ' match these filters'}
+                            </span>
+                        </>
+                    }
+                    actions={abilities.create ? <NewRequestButton /> : undefined}
+                />
+
+                <FilterChips label="Filter application requests by status" chips={chips} />
 
                 <CaseFilters filters={filters} options={options} showOrganisation={abilities.see_organisation} errors={errors} onChange={visit} />
 
@@ -77,7 +81,9 @@ export default function CasesIndex({ cases, filters, options, abilities }: Props
                     filtersActive={hasActiveFilters(filters)}
                     onClearFilters={clearFilters}
                 />
-            </div>
+            </PageContent>
         </AppLayout>
     );
 }
+
+CasesIndex.layout = withAppShell;

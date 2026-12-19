@@ -1,31 +1,55 @@
-import { AppContent } from '@/components/app-content';
-import { AppShell } from '@/components/app-shell';
+import { AppShell, useAppDrawer } from '@/components/app-shell';
 import { AppSidebar } from '@/components/app-sidebar';
 import { AppSidebarHeader } from '@/components/app-sidebar-header';
-import { BrandStripe } from '@/components/brand-stripe';
-import { type BreadcrumbItem } from '@/types';
+import { SwitchBanner } from '@/components/switch-banner';
 
 /**
- * UI-4 app shell (design.md sections 5 and 6): the sidebar sits on the L0
- * background; the page lives on the L1 canvas (white, bordered, rounded) with
- * the brand stripe on top and an in-flow top row (sidebar toggle and
- * breadcrumbs). A skip link jumps past the navigation to the canvas.
+ * The Flowbite-style shell on the daisyUI drawer (Blueprint: drawer + menu +
+ * navbar) in one place: a skip link, the top bar (phones only, Kyle
+ * 2026-12-08), then the drawer with the page full width on the white
+ * (base-100) canvas. From lg the side panel runs the full height (no top bar); on phones
+ * it opens above the top bar with its own header row.
+ *
+ * Kyle, 2026-12-16 (speed stage 4): it stays in place from page to page (withAppShell);
+ * only what is inside <main> changes. Each page's own first row is AppLayout's.
  */
-export default function AppSidebarLayout({ children, breadcrumbs = [] }: { children: React.ReactNode; breadcrumbs?: BreadcrumbItem[] }) {
+function Drawer({ children }: { children: React.ReactNode }) {
+    const { open, setOpen, id } = useAppDrawer();
+
     return (
-        <AppShell variant="sidebar">
-            <a
-                href="#main-content"
-                className="bg-primary text-primary-foreground focus-visible:ring-ring sr-only z-50 rounded-lg px-3 py-2 text-sm font-medium outline-none focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus-visible:ring-2 focus-visible:ring-offset-2"
-            >
-                Skip to content
+        <div className="bg-base-100 min-h-svh">
+            <a href="#main-content" className="btn btn-primary btn-sm sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50">
+                Skip to Content
             </a>
-            <AppSidebar />
-            <AppContent variant="sidebar" id="main-content" tabIndex={-1}>
-                <BrandStripe />
-                <AppSidebarHeader breadcrumbs={breadcrumbs} />
-                {children}
-            </AppContent>
+            <AppSidebarHeader />
+            <div className="drawer lg:drawer-open">
+                <input
+                    id={id}
+                    type="checkbox"
+                    className="drawer-toggle"
+                    aria-label="Show navigation"
+                    checked={open}
+                    onChange={(e) => setOpen(e.target.checked)}
+                />
+                <div className="drawer-content flex min-w-0 flex-col">
+                    <main id="main-content" tabIndex={-1} className="flex min-w-0 flex-1 flex-col outline-none">
+                        <SwitchBanner />
+                        {children}
+                    </main>
+                </div>
+                <div className="drawer-side is-drawer-close:overflow-visible z-40 lg:z-20 print:hidden">
+                    <label htmlFor={id} aria-label="Close navigation" className="drawer-overlay" />
+                    <AppSidebar />
+                </div>
+            </div>
+        </div>
+    );
+}
+
+export default function AppSidebarLayout({ children }: { children: React.ReactNode }) {
+    return (
+        <AppShell>
+            <Drawer>{children}</Drawer>
         </AppShell>
     );
 }

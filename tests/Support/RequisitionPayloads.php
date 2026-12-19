@@ -28,8 +28,9 @@ function quoteRow(string $supplier, string $price, array $overrides = []): array
         'brand' => 'Generic Brand',
         'unit_price' => $price,
         'currency' => 'TTD',
-        'quantity_offered' => '3000',
-        'lead_time_days' => 30,
+        'quantity_offered' => '2800', // 2026-11-23: not above the quantity requested
+        'lead_time_days' => '30', // Kyle, 2026-11-29: free text on the request form
+        'vat_rate' => '12.5', // Kyle, 2026-12-02: the VAT % typed; the figures these tests expect include VAT
         'price_valid_until' => now()->addYear()->toDateString(),
         'previous_price_maintained' => 'UNKNOWN',
         'is_recommended' => false,
@@ -107,15 +108,17 @@ function pharmAllSectionsPayload(): array
 /*
  * The request form (slice F1; V2-1 fields added). A complete request for every
  * one of the five types (plus variationEntry for a Tender Variation): item,
- * contract reference and tender cycle, two award rows, stock batches, two
- * quotations (one not considered, with a reason; one recommended), quantity to
- * purchase and both reference prices.
+ * contract reference and tender cycle, two award rows, stock items, two
+ * quotations (Kyle, 2026-11-26: both considered; the recommended one with its
+ * Reason for Justification), quantity to purchase and both reference prices.
  * Orders point at award ids, so they are saved in a second step
  * (adHocOrdersFor).
  */
 function adHocPayload(): array
 {
     return [
+        // V2-5: the previous-request question, required to submit (No: no variation details).
+        'previous_request_in_cycle' => false,
         'requisition' => [
             'item_description' => 'Infant feeding tube, size 6Fr',
             'strength' => '6Fr',
@@ -128,11 +131,11 @@ function adHocPayload(): array
             'tender_issue_explanation' => 'The awarded supplier delivered part of the order only.',
             // Slice V2-1. The tender outcome is no longer read (not sent).
             'tender_cycle_start' => '2026-01-01',
-            'tender_cycle_end' => '2027-12-31',
+            'tender_cycle_end' => '2026-10-31',
             'quantity_on_order' => '1800',
             'stock_location' => 'Central stores',
             'average_monthly_consumption' => '500',
-            'no_stock_on_hand' => false,
+            'quantity_on_hand' => '200.5', // 2026-11-24: typed (the batches' old total)
             'rfq_audience' => 'ALL_REGISTERED',
             'quantity_to_purchase' => '2800',
             'tender_price' => '1.2500',
@@ -141,29 +144,33 @@ function adHocPayload(): array
             'price_note' => 'Within the expected range.',
         ],
         'tender_awards' => [
-            ['supplier_name' => 'Supplier A', 'manufacturer' => 'Generic Manufacturer', 'brand' => 'Generic Brand', 'quantity_awarded' => '3000', 'unit_cost' => '1.2500', 'country_of_origin' => 'Country A'],
-            ['supplier_name' => 'Supplier B', 'quantity_awarded' => '1000', 'unit_cost' => '1.3000'],
+            ['supplier_name' => 'Supplier A', 'manufacturer' => 'Generic Manufacturer', 'brand' => 'Generic Brand', 'quantity_awarded' => '2100', 'unit_cost' => '1.2500', 'country_of_origin' => 'Country A', 'percentage_awarded' => '75'],
+            ['supplier_name' => 'Supplier B', 'quantity_awarded' => '700', 'unit_cost' => '1.3000', 'percentage_awarded' => '25'],
         ],
         'stock_expiries' => [
             // Relative to today (slice V2-1), so the expiry warning never fires on the fixture.
-            ['quantity' => '120', 'expiry_date' => now('America/Port_of_Spain')->addMonths(4)->endOfMonth()->toDateString()],
-            ['quantity' => '80.5', 'expiry_date' => now('America/Port_of_Spain')->addMonths(7)->endOfMonth()->toDateString()],
+            ['item_name' => 'Infant feeding tube 6Fr', 'quantity' => '120', 'expiry_date' => now('America/Port_of_Spain')->addMonths(4)->endOfMonth()->toDateString()],
+            ['item_name' => 'Infant feeding tube 6Fr', 'quantity' => '80.5', 'expiry_date' => now('America/Port_of_Spain')->addMonths(7)->endOfMonth()->toDateString()],
         ],
         'quotations' => [
-            adHocQuoteRow('Supplier C', '1.40', ['considered' => false, 'reason_accepted_excluded' => 'No registration on file.']),
-            adHocQuoteRow('Supplier D', '1.5975', ['is_recommended' => true, 'ex_stock' => true, 'country_of_origin' => 'Country B', 'remarks' => 'Two-week delivery.']),
+            adHocQuoteRow('Supplier C', '1.40'),
+            adHocQuoteRow('Supplier D', '1.5975', ['is_recommended' => true, 'reason_accepted_excluded' => 'Stock on hand and the shortest lead time.', 'quantity_available_now' => '500', 'country_of_origin' => 'Country B', 'remarks' => 'Two-week delivery.']),
         ],
     ];
 }
 
-/** A complete Tender Variation entry (slice V2-1); $overrides replace or add fields. */
+/** A complete variation row (V2-5, Subsequently Approved by MoH); $overrides replace or add fields. */
 function variationEntry(array $overrides = []): array
 {
     return [
-        'variation_type' => 'Price',
-        'existing_detail' => 'Unit cost 1.25 under the current contract.',
-        'proposed_detail' => 'Unit cost 1.40 from the next delivery.',
+        // Kyle, 2026-11-30: the template's columns.
+        'supplier_name' => 'Supplier D',
+        'correspondence_date' => '2026-10-15',
+        'variation_type' => 'MANUFACTURER',
+        'existing_detail' => 'Pfizer', // Kyle, 2026-11-30: Existing and Proposed
+        'proposed_detail' => 'Sandoz',
         'effective_date' => '2027-01-01',
+        'applicable_po' => 'PO-2207',
         ...$overrides,
     ];
 }
@@ -176,8 +183,8 @@ function adHocQuoteRow(string $supplier, string $price, array $overrides = []): 
         'manufacturer' => 'Generic Manufacturer',
         'brand' => 'Generic Brand',
         'unit_price' => $price,
-        'quantity_offered' => '3000',
-        'lead_time_days' => 30,
+        'quantity_offered' => '2800', // 2026-11-23: not above the quantity requested
+        'lead_time_days' => '30', // Kyle, 2026-11-29: free text
         'considered' => true,
         'is_recommended' => false,
         ...$overrides,
@@ -191,7 +198,7 @@ function adHocOrdersFor(ProcurementCase $case): array
 
     return [
         'purchase_orders' => [
-            ['award_id' => (int) $awardId, 'po_number' => 'PO-1001', 'quantity_ordered' => '3000', 'ordered_on' => '2026-06-01', 'quantity_delivered' => '1200', 'delivery_status' => 'Part delivered'],
+            ['award_id' => (int) $awardId, 'po_number' => 'PO-1001', 'quantity_ordered' => '3000', 'ordered_on' => '2026-06-01', 'quantity_delivered' => '1200', 'delivery_state' => 'PARTIALLY_DELIVERED', 'delivery_date' => '2026-06-15'],
         ],
     ];
 }
@@ -202,8 +209,18 @@ function adHocOrdersFor(ProcurementCase $case): array
  */
 function saveCompleteAdHoc(ProcurementCase $case, User $vendor): ProcurementCase
 {
-    $variation = $case->procurementType()->value('code') === 'TENDER_VARIATION' ? ['variation' => variationEntry()] : [];
-    saveDraft($case, $vendor, [...adHocPayload(), ...$variation]);
+    // V2-5: a Tender Variation answers Yes and gives its variation details.
+    // Kyle, 2026-11-29: and names what the variation changes.
+    $payload = adHocPayload();
+    $variation = [];
+    if ($case->procurementType()->value('code') === 'TENDER_VARIATION') {
+        $variation = ['previous_request_in_cycle' => true, 'variation_rows' => [variationEntry()]];
+        $payload['requisition']['variation_kind'] = 'PRICE';
+    }
+    if ($case->procurementType()->value('code') === 'AD_HOC_VARIATION') {
+        $payload['requisition']['variation_kind'] = 'PRICE'; // Kyle, 2026-12-16
+    }
+    saveDraft($case, $vendor, [...$payload, ...$variation]);
 
     return saveDraft($case, $vendor, adHocOrdersFor($case));
 }
@@ -265,7 +282,8 @@ function readyDraft(string $code = 'AD_HOC_TENDER_UNABLE', ?User $vendor = null)
 {
     [$case, $vendor] = draftOf($code, $vendor);
     match ($code) {
-        'AD_HOC_TENDER_UNABLE', 'AD_HOC_EMERGENCY', 'AD_HOC_NOT_AWARDED', 'TENDER_EXCESS', 'TENDER_VARIATION' => saveCompleteAdHoc($case, $vendor),
+        'AD_HOC_TENDER_UNABLE', 'AD_HOC_EMERGENCY', 'AD_HOC_EMERGENCY_TENDER_UNABLE', 'AD_HOC_NOT_AWARDED', 'TENDER_EXCESS', 'TENDER_VARIATION', 'SPECIAL_REQUEST',
+        'AD_HOC_EMERGENCY_NOT_AWARDED', 'AD_HOC_UNABLE_NOT_AWARDED', 'AD_HOC_EMERGENCY_UNABLE_NOT_AWARDED', 'AD_HOC_VARIATION' => saveCompleteAdHoc($case, $vendor),
         'AD_HOC_PHARM' => saveDraft($case, $vendor, pharmPayload()),
         default => saveDraft($case, $vendor, nonPharmPayload()),
     };

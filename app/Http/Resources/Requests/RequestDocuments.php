@@ -3,6 +3,8 @@
 namespace App\Http\Resources\Requests;
 
 use App\Documents\DocumentAccess;
+use App\Enums\CaseStatus;
+use App\Enums\DocumentPurpose;
 use App\Models\Document;
 use App\Models\ProcurementCase;
 use App\Models\ProcurementTypeDocument;
@@ -18,15 +20,34 @@ use Illuminate\Support\Facades\Gate;
  */
 final class RequestDocuments
 {
+    /**
+     * Kyle, 2026-12-16: the Previous Application upload is listed only while it holds a file; the form asks for it
+     * in its own section (previousUpload).
+     */
     public static function for(ProcurementCase $case, User $user): array
+    {
+        return array_values(array_filter(
+            self::groups($case, $user),
+            fn (array $group) => $group['purpose'] !== DocumentPurpose::previous_application->value || $group['documents'] !== [],
+        ));
+    }
+
+    /** The Previous Application upload for the form's own section; null where the type has none. */
+    public static function previousUpload(ProcurementCase $case, User $user): ?array
+    {
+        return collect(self::groups($case, $user))->firstWhere('purpose', DocumentPurpose::previous_application->value);
+    }
+
+    private static function groups(ProcurementCase $case, User $user): array
     {
         $gate = Gate::forUser($user);
         $canChange = DocumentAccess::canChange($case, $user);
 
-        $documents = Document::withoutGlobalScopes()->current()
+        $documents = Document::withoutGlobalScopes()->current()->ofRequest()
             ->where('case_id', $case->getKey())
             ->orderBy('uploaded_at')->orderBy('id')
             ->get()
+            ->each(fn (Document $d) => $d->onCase($case))
             ->filter(fn (Document $d) => $gate->allows('view', $d))
             ->groupBy(fn (Document $d) => $d->purpose->value);
 
@@ -42,7 +63,8 @@ final class RequestDocuments
             'status_label' => $d->scan_status->label(),
             'can_download' => $gate->allows('download', $d),
             'can_replace' => $editable,
-            'can_withdraw' => $editable,
+            // Kyle, 2026-12-04: not for a document from the submitted application of a retracted case.
+            'can_withdraw' => $editable && ($case->status !== CaseStatus::RETRACTED || ! DocumentAccess::fromSubmittedApplication($d)),
         ];
 
         $groups = $configured->map(fn (ProcurementTypeDocument $requirement) => [
@@ -67,7 +89,7 @@ final class RequestDocuments
         if ($earlier->isNotEmpty()) {
             $groups[] = [
                 'purpose' => self::EARLIER,
-                'label' => 'Earlier uploads',
+                'label' => 'Earlier Uploads',
                 'hint' => null,
                 'is_required' => false,
                 'read_only' => true,

@@ -33,6 +33,7 @@ const SLICE_6B_COLUMNS = [
         'need_classification' => 'nvarchar(16)', 'item_description' => 'nvarchar(500)', 'din' => 'nvarchar(32)',
         'item_code' => 'nvarchar(64)', 'unit_of_measure' => 'nvarchar(32)', 'purpose' => 'nvarchar(max)',
         'quantity_requested' => 'decimal(14,2)', 'average_monthly_consumption' => 'decimal(14,2)',
+        'quantity_requested_text' => 'nvarchar(100)', // Kyle, 2026-12-15: Qty Requested as typed
         'central_stores_stock' => 'decimal(14,2)', 'rha_stock' => 'decimal(14,2)',
         'stock_verified_on' => 'date', 'stockout_date' => 'date', 'urgency_explanation' => 'nvarchar(max)',
         'tender_reference' => 'nvarchar(120)', 'tender_outcome' => 'nvarchar(32)',
@@ -44,8 +45,15 @@ const SLICE_6B_COLUMNS = [
         'stock_location' => 'nvarchar(200)', 'no_stock_on_hand' => 'bit', 'quantity_to_purchase' => 'decimal(14,2)',
         'tender_price' => 'decimal(14,4)', 'previous_price' => 'decimal(14,4)', 'quoted_price_acceptable' => 'bit',
         'price_note' => 'nvarchar(max)',
+        // Kyle, 2026-11-27: the letter fields
+        'purpose_of_request' => 'nvarchar(1000)', 'purpose_summary' => 'nvarchar(200)', 'outstanding_order_note' => 'nvarchar(300)',
+        'basis_of_recommendation' => 'nvarchar(200)', 'rfq_number' => 'nvarchar(50)',
         // V2
         'tender_cycle_start' => 'date', 'tender_cycle_end' => 'date', 'quantity_on_order' => 'decimal(14,2)',
+        'quantity_on_hand' => 'decimal(14,2)', // 2026-11-24
+        // Kyle, 2026-11-30
+        'additional_notes' => 'nvarchar(2000)', 'variation_reason' => 'nvarchar(2000)', 'variation_assessment' => 'nvarchar(2000)',
+        'variation_recommendation' => 'nvarchar(2000)', 'variation_conditions' => 'nvarchar(2000)',
     ],
     'case_quotations' => [
         'id' => 'bigint', 'case_id' => 'nchar(26)', 'sort_order' => 'smallint', 'supplier_name' => 'nvarchar(200)',
@@ -65,22 +73,37 @@ const SLICE_6B_COLUMNS = [
         'manufacturer' => 'nvarchar(200)', 'brand' => 'nvarchar(200)', 'quantity_awarded' => 'decimal(14,2)',
         'unit_cost' => 'decimal(14,4)', 'created_at' => 'datetime', 'updated_at' => 'datetime',
         'country_of_origin' => 'nvarchar(100)', // V2
+        'percentage_awarded' => 'decimal(5,2)', // 2026-11-24
+        'pack_size' => 'nvarchar(100)', // 2026-11-25
     ],
     'case_purchase_orders' => [
         'id' => 'bigint', 'case_id' => 'nchar(26)', 'sort_order' => 'smallint', 'supplier_name' => 'nvarchar(200)',
-        'po_number' => 'nvarchar(64)', 'quantity_ordered' => 'decimal(14,2)', 'ordered_on' => 'date',
-        'quantity_delivered' => 'decimal(14,2)', 'delivery_eta' => 'date', 'delivery_status' => 'nvarchar(120)',
+        'po_number' => 'nvarchar(64)', 'quantity_ordered' => 'nvarchar(64)', 'ordered_on' => 'date', // 2026-12-09: free text
+        'quantity_delivered' => 'nvarchar(64)', 'delivery_eta' => 'date', 'delivery_status' => 'nvarchar(120)',
+        'delivery_state' => 'nvarchar(32)', 'delivery_date' => 'date', // 2026-11-23
+        'pack_size' => 'nvarchar(100)', 'delivery_note' => 'nvarchar(100)', // 2026-11-25
+        'order_kind' => 'nvarchar(20)', // 2026-11-27
+        'remarks' => 'nvarchar(255)', // 2026-12-11
         'created_at' => 'datetime', 'updated_at' => 'datetime',
         'award_id' => 'bigint', // F1
     ],
     'case_stock_expiries' => [
         'id' => 'bigint', 'case_id' => 'nchar(26)', 'quantity' => 'decimal(14,2)', 'expiry_date' => 'date',
         'created_at' => 'datetime', 'updated_at' => 'datetime',
+        'item_name' => 'nvarchar(200)', // 2026-11-26
     ],
     'case_variations' => [ // V2
         'id' => 'bigint', 'case_id' => 'nchar(26)', 'variation_type' => 'nvarchar(100)',
         'existing_detail' => 'nvarchar(500)', 'proposed_detail' => 'nvarchar(500)', 'effective_date' => 'date',
         'created_at' => 'datetime', 'updated_at' => 'datetime',
+    ],
+    'case_variation_rows' => [ // V2-5
+        'id' => 'bigint', 'case_id' => 'nchar(26)', 'sort_order' => 'smallint', 'variation_type' => 'nvarchar(100)',
+        'existing_detail' => 'nvarchar(500)', 'proposed_detail' => 'nvarchar(500)', 'effective_detail' => 'nvarchar(100)',
+        'created_at' => 'datetime', 'updated_at' => 'datetime',
+        // Kyle, 2026-11-30: the two kinds and the template's columns
+        'kind' => 'nvarchar(20)', 'supplier_name' => 'nvarchar(200)', 'correspondence_date' => 'date', 'variation_type_other' => 'nvarchar(200)',
+        'effective_date' => 'date', 'applicable_po' => 'nvarchar(100)', 'remarks' => 'nvarchar(255)',
     ],
 ];
 
@@ -164,7 +187,8 @@ it('sets the documented column defaults', function () {
         ->and($quotation['technical_status'])->toContain('PENDING')
         ->and($quotation['is_recommended'])->toContain('0')
         ->and($defaults('procurement_types')['is_active'])->toContain('1')
-        ->and($defaults('case_purchase_orders')['quantity_delivered'])->toContain('0');
+        // Kyle, 2026-12-09: free text, no default.
+        ->and($defaults('case_purchase_orders')['quantity_delivered'] ?? null)->toBeNull();
 });
 
 // Slice F1 ---------------------------------------------------------------------------
@@ -273,6 +297,15 @@ it('allows only one variation row per case, and blocks deleting its case (V2-1)'
     DB::table('case_variations')->insert(['case_id' => $caseId]);
     expectRejected(fn () => DB::table('case_variations')->insert(['case_id' => $caseId]));
     expectRejected(fn () => DB::table('case_variations')->insert(['case_id' => Str::lower((string) Str::ulid())]));
+    expectRejected(fn () => DB::table('cases')->where('id', $caseId)->delete());
+});
+
+it('allows many variation rows per case, and blocks deleting its case (V2-5)', function () {
+    $caseId = insertCase();
+
+    DB::table('case_variation_rows')->insert([['case_id' => $caseId, 'sort_order' => 0], ['case_id' => $caseId, 'sort_order' => 1]]);
+    expect(DB::table('case_variation_rows')->where('case_id', $caseId)->count())->toBe(2);
+    expectRejected(fn () => DB::table('case_variation_rows')->insert(['case_id' => Str::lower((string) Str::ulid())]));
     expectRejected(fn () => DB::table('cases')->where('id', $caseId)->delete());
 });
 

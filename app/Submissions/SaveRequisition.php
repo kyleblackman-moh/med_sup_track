@@ -2,20 +2,21 @@
 
 namespace App\Submissions;
 
-use App\Enums\AuditAction;
 use App\Enums\CaseStatus;
+use App\Enums\OrderKind;
 use App\Enums\Permission;
 use App\Enums\TechnicalStatus;
+use App\Enums\VariationChange;
+use App\Enums\VariationRowKind;
 use App\Models\CasePurchaseOrder;
 use App\Models\CaseQuotation;
 use App\Models\CaseRequisition;
 use App\Models\CaseStockExpiry;
 use App\Models\CaseTenderAward;
-use App\Models\CaseVariation;
+use App\Models\CaseVariationRow;
 use App\Models\ProcurementCase;
 use App\Models\User;
 use App\Submissions\Exceptions\DraftNotEditable;
-use App\Support\Audit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -45,42 +46,70 @@ final class SaveRequisition
     private const SECTIONS = [
         'tender_awards' => [CaseTenderAward::class, true],
         'purchase_orders' => [CasePurchaseOrder::class, true],
+        // Kyle, 2026-11-27: Approved Tender Excesses, the same table (order_kind PREVIOUS_REQUEST).
+        'previous_orders' => [CasePurchaseOrder::class, true],
         'quotations' => [CaseQuotation::class, true],
         'stock_expiries' => [CaseStockExpiry::class, false],
+        // V2-5: Subsequently Approved by MoH, saved exactly like the award rows.
+        'variation_rows' => [CaseVariationRow::class, true],
+        // Kyle, 2026-11-30: Details of Variation Requested, the same table (kind REQUESTED).
+        'requested_variations' => [CaseVariationRow::class, true],
     ];
 
-    public function handle(ProcurementCase $case, User $user, RequisitionData $data): SavedDraft
+    /**
+     * FORM-SAVE-1: $lenient (a draft save of the request form) turns this method's own
+     * row errors into dropped cells instead of refusing the save: a row id that
+     * no longer exists skips that row; an order's supplier that is not an award of
+     * this case is left out (unchanged, or empty on a new row). They are
+     * returned in SavedDraft::$dropped. Strict (the default) still throws.
+     */
+    public function handle(ProcurementCase $case, User $user, RequisitionData $data, bool $lenient = false): SavedDraft
     {
         $gate = Gate::forUser($user);
 
         // Visibility first, so users who cannot see the case learn nothing about it.
         $gate->authorize('view', $case);
 
-        if ($case->status !== CaseStatus::DRAFT) {
+        if (! $case->status->isVendorEditable()) {
             throw new DraftNotEditable($case->status instanceof CaseStatus ? $case->status : null);
         }
 
-        $gate->authorize('act', [$case, Permission::CaseSubmit->value]);
+        // The same status-chosen permission as SubmitCase: case.retract_own for a RETRACTED case.
+        $gate->authorize('act', [$case, $case->submitPermission()]);
 
         $idMap = [];
         $rowIds = [];
+        $dropped = [];
 
-        DB::transaction(function () use ($case, $user, $data, &$idMap, &$rowIds) {
+        DB::transaction(function () use ($case, $data, $lenient, &$idMap, &$rowIds, &$dropped) {
             $locked = ProcurementCase::withoutGlobalScopes()->whereKey($case->getKey())->lockForUpdate()->firstOrFail();
 
-            if ($locked->status !== CaseStatus::DRAFT) {
+            if (! $locked->status->isVendorEditable()) {
                 throw new DraftNotEditable($locked->status instanceof CaseStatus ? $locked->status : null);
             }
 
             $caseId = $locked->getKey();
-            $saved = [];
-            $counts = [];
 
             if ($data->requisition !== null) {
                 $requisition = CaseRequisition::withoutGlobalScopes()->where('case_id', $caseId)->first()
                     ?? (new CaseRequisition)->forceFill(['case_id' => $caseId]);
-                $requisition->fill($data->requisition)->save();
-                $saved[] = 'requisition';
+                $values = $data->requisition;
+                // Kyle, 2026-12-16: the previous purchase must be one of the vendor's own sent Ad Hoc applications.
+                // One neutral message for every other id. The link already saved stays valid.
+                $previous = $values['previous_case_id'] ?? null;
+                if ($previous !== null && $previous !== $requisition->previous_case_id && ! PreviousPurchase::allows($locked, $previous)) {
+                    if (! $lenient) {
+                        throw ValidationException::withMessages(['requisition.previous_case_id' => PreviousPurchase::NOT_AVAILABLE]);
+                    }
+                    $dropped['requisition.previous_case_id'] = PreviousPurchase::NOT_AVAILABLE;
+                    unset($values['previous_case_id']);
+                }
+                $requisition->fill($values)->save();
+            }
+
+            // V2-5: the previous-request answer lives on the case (not mass assignable).
+            if ($data->hasPreviousRequest) {
+                $locked->forceFill(['previous_request_in_cycle' => $data->previousRequest])->save();
             }
 
             foreach (self::SECTIONS as $section => [$model, $hasSortOrder]) {
@@ -88,34 +117,28 @@ final class SaveRequisition
                     continue;
                 }
 
-                $rowIds[$section] = $this->saveSection($caseId, $section, $model, $hasSortOrder, $data->sections[$section], $idMap);
-
-                $counts[$section] = count($rowIds[$section]);
+                $rowIds[$section] = $this->saveSection($caseId, $section, $model, $hasSortOrder, $data->sections[$section], $idMap, $lenient, $dropped);
             }
 
-            // Audit sections in their usual order, whatever order they were saved in.
-            $counts = array_filter(
-                array_map(fn (string $s) => $counts[$s] ?? null, array_combine(ProcurementTypeProfile::SECTIONS, ProcurementTypeProfile::SECTIONS)),
-                fn ($count) => $count !== null,
-            );
-
-            // Slice V2-1: the variation entry, one row at most (0 or 1 in the counts).
-            if ($data->hasVariation) {
-                $counts['variation'] = $this->saveVariation($caseId, $data->variation);
+            // Kyle, 2026-11-23: "no stock on hand" follows the batch total (request form only).
+            if (ProcurementTypeProfile::for((string) $locked->procurementType()->value('code'))->isAdHocForm()) {
+                StockOnHand::sync($caseId);
             }
+            // Kyle, 2026-12-14: a Tender Excess's quotations are its awards' (copied, locked).
+            if (ExcessQuotations::applies((string) $locked->procurementType()->value('code'))) {
+                ExcessQuotations::sync($locked);
+                // The ids the browser keeps (mergeSaved clears the rest): only the quotations still there.
+                $quotationIds = CaseQuotation::withoutGlobalScopes()->where('case_id', $caseId)
+                    ->orderBy('sort_order')->orderBy('id')->pluck('id')->map(fn ($id) => (int) $id)->all();
+                if (isset($rowIds['quotations'])) {
+                    $rowIds['quotations'] = array_values(array_intersect($rowIds['quotations'], $quotationIds));
+                }
+            }
+            // Kyle, 2026-12-02: each quotation's Qty is the Qty Requested.
+            QuotationQuantity::sync($locked);
 
-            $saved = [...$saved, ...array_keys($counts)];
-
+            // Saving a draft is not audited (Kyle, 2026-12-16); submitting it is.
             $locked->touch();
-
-            // Names and counts only; never field values. Fail closed.
-            Audit::record(
-                AuditAction::CaseDraftSaved,
-                ['type' => 'case', 'id' => $caseId],
-                $caseId,
-                ['sections' => $saved, 'counts' => $counts],
-                $user,
-            );
         });
 
         // Slice V2-1: days on hand and the expiry warning on what was saved.
@@ -123,12 +146,12 @@ final class SaveRequisition
         $requisition = CaseRequisition::withoutGlobalScopes()->where('case_id', $fresh->getKey())->first();
         $risk = ExpiryRisk::compute(
             $requisition?->average_monthly_consumption,
-            (bool) $requisition?->no_stock_on_hand,
+            $requisition?->quantity_on_hand,
             CaseStockExpiry::withoutGlobalScopes()->where('case_id', $fresh->getKey())->get(),
             ExpiryRisk::referenceDate($fresh),
         );
 
-        return new SavedDraft($fresh, $idMap, $rowIds, $risk['days_on_hand'], $risk['expiry_warnings']);
+        return new SavedDraft($fresh, $idMap, $rowIds, $risk['days_on_hand'], $risk['expiry_warnings'], $dropped);
     }
 
     /**
@@ -146,40 +169,6 @@ final class SaveRequisition
      * @param  array<string, int>  $idMap
      * @return list<int>
      */
-    /**
-     * Upserts the case's variation row (slice V2-1). Only the keys sent are
-     * written. A row left blank (nothing entered, or the entry sent as null) is
-     * not kept: an existing one is deleted. A partial row is saved; it is an
-     * error at submit only (RequestSections). Returns the rows kept (0 or 1).
-     *
-     * @param  array<string, mixed>|null  $values
-     */
-    private function saveVariation(string $caseId, ?array $values): int
-    {
-        $row = CaseVariation::withoutGlobalScopes()->where('case_id', $caseId)->first()
-            ?? (new CaseVariation)->forceFill(['case_id' => $caseId]);
-
-        $row->fill($values ?? array_fill_keys(array_keys(RequisitionRules::variationFields()), null));
-
-        $current = [];
-        foreach (array_keys(RequisitionRules::variationFields()) as $field) {
-            $value = $row->getAttribute($field);
-            $current[$field] = $value === null ? null : (string) $value;
-        }
-
-        if (RequisitionRules::isBlankRow($current)) {
-            if ($row->exists) {
-                $row->delete();
-            }
-
-            return 0;
-        }
-
-        $row->save();
-
-        return 1;
-    }
-
     /** The row's vendor-entered columns (as for AD_HOC) are all empty. */
     private static function isBlank(Model $row, string $section): bool
     {
@@ -187,16 +176,40 @@ final class SaveRequisition
         $values = [];
         foreach ($fields as $field) {
             $value = $row->getAttribute($field);
-            $values[$field] = is_bool($value) || $value === null ? $value : (string) $value;
+            $values[$field] = match (true) {
+                is_bool($value) || $value === null => $value,
+                $value instanceof \BackedEnum => (string) $value->value, // the order's delivery_state
+                default => (string) $value,
+            };
         }
 
         return RequisitionRules::isBlankRow($values);
     }
 
-    private function saveSection(string $caseId, string $section, string $model, bool $hasSortOrder, array $rows, array &$idMap): array
+    /** The [column, value] that marks a row as belonging to $section's share of a shared table; null when the table is its own. */
+    private static function kindColumn(string $section): ?array
     {
-        $existing = $model::withoutGlobalScopes()->where('case_id', $caseId)->get()->keyBy(fn (Model $m) => (int) $m->getKey());
-        $awardIds = $section === 'purchase_orders'
+        if (($order = OrderKind::forSection($section)) !== null) {
+            return ['order_kind', $order->value];
+        }
+        if (($variation = VariationRowKind::forSection($section)) !== null) {
+            return ['kind', $variation->value];
+        }
+
+        return null;
+    }
+
+    /** @param  array<string, string>  $dropped  (lenient) key => message of what was left out */
+    private function saveSection(string $caseId, string $section, string $model, bool $hasSortOrder, array $rows, array &$idMap, bool $lenient = false, array &$dropped = []): array
+    {
+        // Kyle, 2026-11-27: the two order sections share a table; each owns the rows of its kind.
+        // Kyle, 2026-11-30: so do the two variation sections (case_variation_rows.kind).
+        $kind = OrderKind::forSection($section);
+        $owner = self::kindColumn($section);
+        $existing = $model::withoutGlobalScopes()->where('case_id', $caseId)
+            ->when($owner !== null, fn ($q) => $q->where(...$owner))
+            ->get()->keyBy(fn (Model $m) => (int) $m->getKey());
+        $awardIds = $kind !== null
             ? CaseTenderAward::withoutGlobalScopes()->where('case_id', $caseId)->pluck('id')->map(fn ($id) => (int) $id)->all()
             : [];
         $kept = [];
@@ -207,14 +220,25 @@ final class SaveRequisition
             unset($values['id'], $values['client_key']);
 
             if ($id !== null && ! $existing->has($id)) {
-                throw ValidationException::withMessages(["{$section}.{$index}.id" => 'This row no longer exists. Reload the page and try again.']);
+                $message = RequisitionMessages::rowLabel($section, $index).' no longer exists. Reload the page and try again.';
+                if (! $lenient) {
+                    throw ValidationException::withMessages(["{$section}.{$index}.id" => $message]);
+                }
+                $dropped["{$section}.{$index}.id"] = $message; // FORM-SAVE-1: skip the row, keep the rest
+
+                continue;
             }
 
             if (($values['award_id'] ?? null) !== null && ! in_array($values['award_id'], $awardIds, true)) {
-                throw ValidationException::withMessages(["{$section}.{$index}.award_id" => 'Choose a supplier from the award rows.']);
+                $message = RequisitionMessages::rowLabel($section, $index).': Supplier needs to be one of the awarded suppliers.';
+                if (! $lenient) {
+                    throw ValidationException::withMessages(["{$section}.{$index}.award_id" => $message]);
+                }
+                $dropped["{$section}.{$index}.award_id"] = $message; // FORM-SAVE-1: leave the supplier out, keep the rest
+                unset($values['award_id']);
             }
 
-            $row = $id !== null ? $existing->get($id) : (new $model)->forceFill(['case_id' => $caseId]);
+            $row = $id !== null ? $existing->get($id) : (new $model)->forceFill(['case_id' => $caseId, ...($owner !== null ? [$owner[0] => $owner[1]] : [])]);
             $row->fill($values);
 
             // Judged on the row as it would be saved (an id-only row keeps its values):
@@ -225,6 +249,11 @@ final class SaveRequisition
 
             if ($hasSortOrder) {
                 $row->forceFill(['sort_order' => count($kept)]); // blank rows leave no gap
+            }
+
+            // Kyle, 2026-11-30: Other's description goes with Other.
+            if ($row instanceof CaseVariationRow && $row->variation_type !== VariationChange::OTHER->value) {
+                $row->variation_type_other = null;
             }
 
             if ($row instanceof CaseQuotation) {

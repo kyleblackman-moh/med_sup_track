@@ -60,17 +60,25 @@ const EXPECTED_RULES = [
     'T12' => [['RETURNED_TO_CMO'], 'WITH_LEGAL'],
     'T13' => [['NON_OBJECTION_GRANTED'], 'LETTER_ISSUED'],
     'T14' => [['LETTER_ISSUED'], 'CLOSED'],
-    'T15' => [['DRAFT', 'SUBMITTED', 'IN_REVIEW'], 'WITHDRAWN'],
+    // TERMINAL-1: the vendor's own withdrawal and the staff one are separate rules.
+    // Kyle, 2026-12-14: the vendor withdraws only once the process is complete.
+    'T15V' => [['NON_OBJECTION_GRANTED', 'LETTER_ISSUED'], 'WITHDRAWN'],
+    'T15' => [['SUBMITTED', 'CMO_INTAKE', 'IN_REVIEW'], 'WITHDRAWN'],
     'T16' => [['WITH_PS', 'RETURNED_TO_CMO'], 'REJECTED_FINAL'],
     'T17' => [['RETURNED_TO_CMO'], 'WITH_PS'],
+    // Kyle, 2026-12-04: the vendor retracts a submitted request and re-submits it.
+    'T18' => [['SUBMITTED', 'CMO_INTAKE', 'IN_REVIEW', 'READY_FOR_FILE', 'FILE_PREPARED', 'WITH_LEGAL', 'WITH_PS', 'RETURNED_TO_CMO'], 'RETRACTED'],
+    'T19' => [['RETRACTED'], 'SUBMITTED'],
+    // Kyle, 2026-12-10: the short process (tests/Feature/ShortProcessTest.php); off in the tests here.
+    'T20' => [['CMO_INTAKE'], 'LETTER_ISSUED'],
 ];
 
 /** Expected new current_holder_role per rule (spec 6.2). */
 const EXPECTED_HOLDERS = [
     'T1' => 'cmo_registry', 'T2' => 'cmo', 'T3' => null, 'T4' => 'cmo', 'T5' => 'cmo',
     'T6' => 'legal_officer', 'T7' => 'ps_office', 'T8' => 'cmo', 'T9' => 'cmo', 'T10' => 'cmo',
-    'T11' => null, 'T12' => 'legal_officer', 'T13' => 'cmo', 'T14' => null, 'T15' => null,
-    'T16' => null, 'T17' => 'ps_office',
+    'T11' => null, 'T12' => 'legal_officer', 'T13' => 'cmo', 'T14' => null, 'T15V' => null, 'T15' => null,
+    'T16' => null, 'T17' => 'ps_office', 'T18' => null, 'T19' => 'cmo_registry', 'T20' => 'cmo',
 ];
 
 const EXPECTED_PENDING_GUARDS = [
@@ -88,9 +96,13 @@ const EXPECTED_PENDING_GUARDS = [
     'T12' => [], // slice 10e: a reason is required instead
     'T13' => [], // slice 10f: replaced by the real letter-recorded guard
     'T14' => [], // slice 10f: replaced by the real letter-on-record guard
+    'T15V' => [],
     'T15' => [],
     'T16' => [],
     'T17' => [], // slice 10e: replaced by the real returned-by-PS guard
+    'T18' => [],
+    'T19' => [], // the same real guard as T1
+    'T20' => [],
 ];
 
 function rule(string $code): TransitionRule
@@ -101,7 +113,8 @@ function rule(string $code): TransitionRule
 
 function enabledCodes(): array
 {
-    return collect(TransitionRules::all())->filter->enabled->pluck('code')->all();
+    // T20 is switched on by workflow.cmo_only (ShortProcessTest).
+    return collect(TransitionRules::all())->filter->enabled->reject(fn (TransitionRule $r) => $r->code === 'T20')->pluck('code')->all();
 }
 
 function service(): CaseTransitionService
@@ -137,9 +150,13 @@ function caseFor(TransitionRule $rule, array $attributes = []): ProcurementCase
 {
     // Slice 8d: T1 is guarded (clean readiness and a reference number), so its
     // case is a ready draft with a reference, as SubmitCase would prepare it.
-    if ($rule->code === 'T1' && $attributes === []) {
+    // Kyle, 2026-12-04: T19 (re-submission) has the same guard, so its case is the same ready draft, retracted.
+    if (in_array($rule->code, ['T1', 'T19'], true) && $attributes === []) {
         [$case] = readyDraft();
-        DB::table('cases')->where('id', $case->id)->update(['reference_no' => 'NR-1999-'.Str::upper(Str::random(6))]);
+        DB::table('cases')->where('id', $case->id)->update([
+            'reference_no' => 'NR-1999-'.Str::upper(Str::random(6)),
+            'status' => $rule->from[0]->value,
+        ]);
 
         return ProcurementCase::withoutGlobalScopes()->findOrFail($case->id);
     }
@@ -240,7 +257,7 @@ function expectNothingWritten(ProcurementCase $case, string $status): void
 
 // 1. Registry -------------------------------------------------------------------
 
-it('defines T1-T17 with the expected from and to statuses', function () {
+it('defines T1-T20 with the expected from and to statuses', function () {
     $actual = collect(TransitionRules::all())->mapWithKeys(fn (TransitionRule $r) => [
         $r->code => [array_map(fn (CaseStatus $s) => $s->value, $r->from), $r->to->value],
     ])->all();
@@ -248,18 +265,24 @@ it('defines T1-T17 with the expected from and to statuses', function () {
     expect($actual)->toBe(EXPECTED_RULES);
 });
 
-it('disables T16 so find() treats it as nonexistent', function () {
-    expect(rule('T16')->enabled)->toBeFalse()
+it('puts T16 behind workflow.final_reject_enabled, so find() treats it as nonexistent when off', function () {
+    expect(rule('T16')->enabledBy)->toBe('workflow.final_reject_enabled')
+        ->and(TransitionRules::find(CaseStatus::WITH_PS, CaseStatus::REJECTED_FINAL)?->code)->toBe('T16');
+
+    config(['workflow.final_reject_enabled' => false]);
+
+    expect(rule('T16')->isEnabled())->toBeFalse()
         ->and(TransitionRules::find(CaseStatus::WITH_PS, CaseStatus::REJECTED_FINAL))->toBeNull()
-        ->and(TransitionRules::find(CaseStatus::RETURNED_TO_CMO, CaseStatus::REJECTED_FINAL))->toBeNull()
-        ->and(enabledCodes())->not->toContain('T16');
+        ->and(TransitionRules::find(CaseStatus::RETURNED_TO_CMO, CaseStatus::REJECTED_FINAL))->toBeNull();
 });
 
 it('has no two enabled rules for the same (from, to) pair', function () {
     $pairs = collect(TransitionRules::all())->filter->enabled
         ->flatMap(fn (TransitionRule $r) => array_map(fn ($f) => $f->value.'>'.$r->to->value, $r->from));
 
-    expect($pairs->duplicates()->all())->toBe([]);
+    // Kyle, 2026-12-14: T15V (after the process) and T15 (during it) no longer share a status.
+    expect($pairs->duplicates()->values()->all())->toBe([])
+        ->and(rule('T15V')->permission)->not->toBe(rule('T15')->permission);
 });
 
 it('uses only seeded permissions', function () {
@@ -289,7 +312,8 @@ it('performs each enabled rule and records it once', function (string $code) {
     $case = caseFor($rule);
     $actor = actorFor($rule, $case);
 
-    $result = service()->transition($case, $rule->to, $actor, reasonFor($rule));
+    $psFlag = $code === 'T16' ? true : null;
+    $result = service()->transition($case, $rule->to, $actor, reasonFor($rule), onPsInstruction: $psFlag);
 
     expect($result->status)->toBe($rule->to)
         ->and($result->current_holder_role)->toBe($rule->holderRole)
@@ -308,6 +332,8 @@ it('performs each enabled rule and records it once', function (string $code) {
         'from' => $rule->from[0]->value, 'to' => $rule->to->value,
         'has_reason' => reasonFor($rule) !== null, 'reason_length' => mb_strlen((string) reasonFor($rule)),
         'rule' => $code,
+        ...(in_array($code, ['T15V', 'T15', 'T16'], true) ? ['has_external_message' => false, 'external_message_length' => 0] : []),
+        ...($code === 'T16' ? ['on_ps_instruction' => true] : []),
     ])->and((int) $audit->actor_user_id)->toBe($actor->id)
         ->and($audit->subject_type)->toBe('case')
         ->and($audit->subject_id)->toBe($case->id);
@@ -334,7 +360,7 @@ it('rejects a user without the permission and writes nothing', function (string 
 
 it('rejects every status pair without an enabled rule', function () {
     $enabled = collect(TransitionRules::all())->filter->enabled
-        ->flatMap(fn ($r) => array_map(fn ($f) => $f->value.'>'.$r->to->value, $r->from))->all();
+        ->flatMap(fn ($r) => array_map(fn ($f) => $f->value.'>'.$r->to->value, $r->from))->unique()->values()->all();
 
     $cmo = caseUser(Role::Cmo);
     $case = makeCase();
@@ -359,14 +385,15 @@ it('rejects every status pair without an enabled rule', function () {
         }
     }
 
-    expect($checked)->toBe(14 * 14 - count($enabled))
+    expect($checked)->toBe(15 * 15 - count($enabled))
         ->and(transitionRows($case))->toBe(0)
         ->and(auditRows($case))->toBe(0);
 });
 
 // 5. Gate ---------------------------------------------------------------------------
 
-it('passes the T4 gate only when all three conditions hold', function (bool $technical, bool $funding, bool $hardcopy) {
+// Kyle, 2026-12-07: the hardcopy is not part of the gate.
+it('passes the T4 gate when technical and funding hold, hardcopy or not', function (bool $technical, bool $funding, bool $hardcopy) {
     $case = makeCase([
         'status' => CaseStatus::IN_REVIEW,
         'technical_track' => $technical ? TrackStatus::FAVOURABLE : TrackStatus::PENDING,
@@ -375,7 +402,7 @@ it('passes the T4 gate only when all three conditions hold', function (bool $tec
     ]);
     $cmo = caseUser(Role::Cmo);
 
-    if ($technical && $funding && $hardcopy) {
+    if ($technical && $funding) {
         expect(service()->transition($case, CaseStatus::READY_FOR_FILE, $cmo)->status)->toBe(CaseStatus::READY_FOR_FILE);
 
         return;
@@ -384,7 +411,6 @@ it('passes the T4 gate only when all three conditions hold', function (bool $tec
     $expectedMissing = array_values(array_filter([
         $technical ? null : 'technical',
         $funding ? null : 'funding',
-        $hardcopy ? null : 'hardcopy',
     ]));
 
     try {
@@ -424,13 +450,12 @@ it('requires a reason where the rule says so', function (string $code, ?string $
 
     expect(fn () => service()->transition($case, $rule->to, $actor, $reason))->toThrow(ReasonRequired::class);
     expectNothingWritten($case, $rule->from[0]->value);
-})->with(['T8', 'T10', 'T11', 'T15'])->with([null, '', "  \t\n "]);
+})->with(['T8', 'T10', 'T11', 'T15V', 'T15', 'T16'])->with([null, '', "  \t\n "]);
 
-it('marks exactly T8, T10, T11, T12, T15, T17 (and the disabled T16) as needing a reason', function () {
-    // Spec 6.5 requires a reason on T16 too; it is disabled until Q3 is decided.
-    // Slice 10e: T12 and T17 carry the CMO's note as their reason.
+it('marks exactly T8, T10, T11, T12, T15V, T15, T16 and T17 as needing a reason', function () {
+    // Slice 10e: T12 and T17 carry the CMO's note as their reason. TERMINAL-1: T15V and T16.
     expect(collect(TransitionRules::all())->filter->requiresReason->pluck('code')->all())
-        ->toBe(['T8', 'T10', 'T11', 'T12', 'T15', 'T16', 'T17']);
+        ->toBe(['T8', 'T10', 'T11', 'T12', 'T15V', 'T15', 'T16', 'T17']);
 });
 
 it('accepts a null reason for rules that do not need one', function () {
@@ -524,9 +549,43 @@ it('refuses any transition out of a terminal status', function (CaseStatus $term
     expectNothingWritten($case, $terminal->value);
 })->with([CaseStatus::CLOSED, CaseStatus::WITHDRAWN, CaseStatus::REJECTED_FINAL]);
 
+// 9b. Retraction (Kyle, 2026-12-04) -------------------------------------------------
+
+it('lets the vendor retract from each status before the PS decides', function (CaseStatus $from) {
+    $org = vendorOrg();
+    $case = makeCase(['org_id' => $org->id, 'status' => $from]);
+
+    $result = service()->transition($case, CaseStatus::RETRACTED, vendorUser($org));
+
+    expect($result->status)->toBe(CaseStatus::RETRACTED)
+        ->and(statusInDb($case))->toBe('RETRACTED')
+        ->and(DB::table('case_transitions')->where('case_id', $case->id)->where('to_status', 'RETRACTED')
+            ->where('from_status', $from->value)->count())->toBe(1)
+        ->and(rule('T18')->code)->toBe('T18');
+})->with(fn () => array_values(array_filter(CaseStatus::cases(), fn (CaseStatus $s) => $s->isRetractable())));
+
+it('refuses retraction after the PS decides', function (CaseStatus $from) {
+    $org = vendorOrg();
+    $case = makeCase(['org_id' => $org->id, 'status' => $from]);
+
+    expect(fn () => service()->transition($case, CaseStatus::RETRACTED, vendorUser($org)))
+        ->toThrow(InvalidTransition::class);
+    expectNothingWritten($case, $from->value);
+})->with([CaseStatus::NON_OBJECTION_GRANTED, CaseStatus::REJECTED_FINAL, CaseStatus::WITHDRAWN, CaseStatus::DRAFT]);
+
+// Kyle, 2026-12-14: a retracted case is re-submitted, not withdrawn.
+it('does not let the vendor withdraw a retracted case', function () {
+    $org = vendorOrg();
+    $case = makeCase(['org_id' => $org->id, 'status' => CaseStatus::RETRACTED]);
+
+    expect(fn () => service()->transition($case, CaseStatus::WITHDRAWN, vendorUser($org), 'No longer needed'))
+        ->toThrow(InvalidTransition::class);
+    expectNothingWritten($case, 'RETRACTED');
+});
+
 // 10. Withdrawal --------------------------------------------------------------------
 
-it('lets a vendor of the owning org withdraw DRAFT and SUBMITTED only', function (CaseStatus $from, bool $allowed) {
+it('lets a vendor of the owning org withdraw only once the process is complete', function (CaseStatus $from, bool $allowed) {
     $org = vendorOrg();
     $case = makeCase(['org_id' => $org->id, 'status' => $from]);
     $vendor = vendorUser($org);
@@ -538,29 +597,36 @@ it('lets a vendor of the owning org withdraw DRAFT and SUBMITTED only', function
         return;
     }
 
+    // No vendor rule from here: either no rule at all, or the staff rule (T15) the vendor lacks.
     expect(fn () => service()->transition($case, CaseStatus::WITHDRAWN, $vendor, 'No longer needed'))
-        ->toThrow(AuthorizationException::class);
+        ->toThrow(Exception::class);
     expectNothingWritten($case, $from->value);
 })->with([
-    'DRAFT' => [CaseStatus::DRAFT, true],
-    'SUBMITTED' => [CaseStatus::SUBMITTED, true],
+    'DRAFT' => [CaseStatus::DRAFT, false],
+    'SUBMITTED' => [CaseStatus::SUBMITTED, false],
+    'CMO_INTAKE' => [CaseStatus::CMO_INTAKE, false],
     'IN_REVIEW' => [CaseStatus::IN_REVIEW, false],
+    'WITH_PS' => [CaseStatus::WITH_PS, false],
+    'RETRACTED' => [CaseStatus::RETRACTED, false],
+    'NON_OBJECTION_GRANTED' => [CaseStatus::NON_OBJECTION_GRANTED, true],
+    'LETTER_ISSUED' => [CaseStatus::LETTER_ISSUED, true],
+    'CLOSED' => [CaseStatus::CLOSED, false],
 ]);
 
 it('does not let a vendor of another org withdraw', function () {
-    $case = makeCase(['status' => CaseStatus::DRAFT]);
+    $case = makeCase(['status' => CaseStatus::LETTER_ISSUED]);
 
     expect(fn () => service()->transition($case, CaseStatus::WITHDRAWN, vendorUser(vendorOrg()), 'Reason'))
         ->toThrow(AuthorizationException::class);
-    expectNothingWritten($case, 'DRAFT');
+    expectNothingWritten($case, 'LETTER_ISSUED');
 });
 
-it('lets staff with case.withdraw withdraw SUBMITTED and IN_REVIEW cases', function (CaseStatus $from) {
+it('lets staff with case.withdraw withdraw SUBMITTED, CMO_INTAKE and IN_REVIEW cases', function (CaseStatus $from) {
     $case = makeCase(['status' => $from]);
 
     expect(service()->transition($case, CaseStatus::WITHDRAWN, caseUser(Role::Cmo), 'Withdrawn on request')->status)
         ->toBe(CaseStatus::WITHDRAWN);
-})->with([CaseStatus::SUBMITTED, CaseStatus::IN_REVIEW]);
+})->with([CaseStatus::SUBMITTED, CaseStatus::CMO_INTAKE, CaseStatus::IN_REVIEW]);
 
 // Slice 9a: staff never see a DRAFT, so they cannot withdraw one either.
 it('does not let staff withdraw a DRAFT', function () {
@@ -664,7 +730,8 @@ it('seeds the permissions added for slice 7', function () {
     $holders = fn (string $permission) => SpatieRole::with('permissions')->orderBy('name')->get()
         ->filter(fn ($r) => $r->permissions->contains('name', $permission))->pluck('name')->all();
 
-    expect($holders('case.withdraw'))->toBe(['cmo', 'vendor_applicant'])
+    expect($holders('case.withdraw'))->toBe(['cmo'])
+        ->and($holders('case.withdraw_own'))->toBe(['vendor_applicant'])
         ->and($holders('case.reject_final'))->toBe(['cmo']);
 });
 

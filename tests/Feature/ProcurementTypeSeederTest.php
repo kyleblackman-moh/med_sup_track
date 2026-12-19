@@ -20,32 +20,42 @@ beforeEach(function () {
 const EXPECTED_TYPES = [
     // code => [name, category, is_active, sort_order]
     'AD_HOC_EMERGENCY' => ['Ad Hoc - Emergency', 'AD_HOC', true, 10],
-    'AD_HOC_TENDER_UNABLE' => ['Ad Hoc - Tender unable to supply', 'AD_HOC', true, 20],
-    'AD_HOC_NOT_AWARDED' => ['Ad Hoc - Not awarded', 'AD_HOC', true, 30],
-    'TENDER_EXCESS' => ['Tender Excess', null, true, 40],
-    'TENDER_VARIATION' => ['Tender Variation', null, true, 50],
-    'AD_HOC' => ['Ad hoc purchase', null, false, 60],
-    'AD_HOC_PHARM' => ['Ad hoc purchase (Pharm)', 'PHARM', false, 70],
-    'AD_HOC_NON_PHARM' => ['Ad hoc purchase (Non-Pharm)', 'NON_PHARM', false, 80],
-    'NOT_SELECTED' => ['Not selected', null, false, 90], // V2-1b: a new draft's type until one is chosen
+    'AD_HOC_TENDER_UNABLE' => ['Ad Hoc - Tender Unable to Supply', 'AD_HOC', true, 20],
+    'AD_HOC_EMERGENCY_TENDER_UNABLE' => ['Ad Hoc - Emergency/Tender Unable to Supply', 'AD_HOC', true, 30], // Kyle, 2026-12-14
+    'AD_HOC_NOT_AWARDED' => ['Ad Hoc - Not Awarded', 'AD_HOC', true, 40],
+    // Kyle, 2026-12-16
+    'AD_HOC_EMERGENCY_NOT_AWARDED' => ['Ad Hoc - Emergency/Not Awarded', 'AD_HOC', true, 50],
+    'AD_HOC_UNABLE_NOT_AWARDED' => ['Ad Hoc - Tender Unable to Supply/Not Awarded', 'AD_HOC', true, 60],
+    'AD_HOC_EMERGENCY_UNABLE_NOT_AWARDED' => ['Ad Hoc - Emergency/Tender Unable to Supply/Not Awarded', 'AD_HOC', true, 70],
+    'AD_HOC_VARIATION' => ['Ad Hoc - Variation', 'AD_HOC', true, 80],
+    'TENDER_VARIATION' => ['Variation of Tender', null, true, 90], // Kyle, 2026-12-07
+    'TENDER_EXCESS' => ['Excess Tender', null, true, 100],
+    'SPECIAL_REQUEST' => ['Special Purchase', null, true, 110], // Kyle, 2026-12-11 (was Special Request)
+    'AD_HOC' => ['Ad Hoc Purchase', null, false, 120],
+    'AD_HOC_PHARM' => ['Ad Hoc Purchase (Pharm)', 'PHARM', false, 130],
+    'AD_HOC_NON_PHARM' => ['Ad Hoc Purchase (Non-Pharm)', 'NON_PHARM', false, 140],
+    'NOT_SELECTED' => ['Not Selected', null, false, 150], // V2-1b: a new draft's type until one is chosen
 ];
 
 const AD_HOC_REQUIRED = [
-    ['original_rfq', 'Original RFQ / procurement request', true],
-    ['supplier_quotations', 'All supplier quotations', true],
-    ['evaluation_report', 'Evaluation and reasons for exclusions', true],
-    ['technical_evidence', 'Technical / sample assessment evidence', true],
-    ['signed_request', 'Signed request from the applicant', true],
-    ['stock_evidence', 'Stock position and consumption evidence', true],
+    ['original_rfq', 'Original RFQ / Procurement Request', true],
+    ['supplier_quotations', 'All Supplier Quotations', true],
+    ['evaluation_report', 'Evaluation and Reasons for Exclusions', true],
+    ['technical_evidence', 'Technical / Sample Assessment Evidence', true],
+    ['signed_request', 'Signed Request From the Applicant', true],
+    ['stock_evidence', 'Stock Position and Consumption Evidence', true],
 ];
 
 /** The request form's three categories; Bids required or not. */
-function formDocuments(bool $bidsRequired): array
+function formDocuments(bool $bidsRequired, bool $previous = false): array
 {
     return [
         ['bids', 'Bids', $bidsRequired],
-        ['regulatory', 'Regulatory documents', false],
+        ['regulatory', 'Regulatory Documents', false],
         ['evidence', 'Evidence', false],
+        ['other_supporting', 'Additional Documents', false],
+        ...($previous ? [['previous_application', 'Previous Application', false]] : []), // Kyle, 2026-12-16
+        ['signed_request', 'Upload Signed Documents', false], // Kyle, 2026-12-09
     ];
 }
 
@@ -53,22 +63,28 @@ function formDocuments(bool $bidsRequired): array
 function expectedDocuments(): array
 {
     return [
-        'AD_HOC_EMERGENCY' => formDocuments(true),
-        'AD_HOC_TENDER_UNABLE' => formDocuments(true),
+        'AD_HOC_EMERGENCY' => formDocuments(true, previous: true),
+        'AD_HOC_TENDER_UNABLE' => formDocuments(true, previous: true),
         'AD_HOC_NOT_AWARDED' => formDocuments(true),
+        'AD_HOC_EMERGENCY_TENDER_UNABLE' => formDocuments(true, previous: true),
+        'AD_HOC_EMERGENCY_NOT_AWARDED' => formDocuments(true),
+        'AD_HOC_UNABLE_NOT_AWARDED' => formDocuments(true),
+        'AD_HOC_EMERGENCY_UNABLE_NOT_AWARDED' => formDocuments(true),
+        'AD_HOC_VARIATION' => formDocuments(true, previous: true),
         'TENDER_EXCESS' => formDocuments(false),
         'TENDER_VARIATION' => formDocuments(false),
+        'SPECIAL_REQUEST' => formDocuments(true), // Kyle, 2026-11-29
         'AD_HOC' => formDocuments(true),
         'AD_HOC_PHARM' => [
             ...AD_HOC_REQUIRED,
-            ['other_supporting', 'Other supporting justification', false],
+            ['other_supporting', 'Other Supporting Justification', false],
         ],
         'AD_HOC_NON_PHARM' => [
             ...AD_HOC_REQUIRED,
-            ['product_specifications', 'Product specifications / technical datasheets', false],
-            ['rha_sample_confirmation', 'RHA / institution sample evaluation confirmations', false],
-            ['supplier_correspondence', 'Supplier correspondence and lead-time confirmation', false],
-            ['other_supporting', 'Other supporting justification', false],
+            ['product_specifications', 'Product Specifications / Technical Datasheets', false],
+            ['rha_sample_confirmation', 'RHA / Institution Sample Evaluation Confirmations', false],
+            ['supplier_correspondence', 'Supplier Correspondence and Lead-Time Confirmation', false],
+            ['other_supporting', 'Other Supporting Justification', false],
         ],
         'NOT_SELECTED' => formDocuments(false),
     ];
@@ -90,7 +106,7 @@ function seededCounts(): array
     ];
 }
 
-it('seeds exactly the eight procurement types, five of them active', function () {
+it('seeds exactly the listed procurement types, the request types active', function () {
     $actual = ProcurementType::orderBy('sort_order')->get()->mapWithKeys(fn (ProcurementType $t) => [
         $t->code => [$t->name, $t->category?->value, $t->is_active, $t->sort_order],
     ])->all();
@@ -156,7 +172,7 @@ it('corrects a changed label, required flag or type field, and removes unlisted 
 
     // Slice F1: AD_HOC_PHARM is inactive now, so the seeder resets it to false (was true).
     expect(storedDocuments('AD_HOC_PHARM'))->toBe(expectedDocuments()['AD_HOC_PHARM'])
-        ->and($type->fresh()->name)->toBe('Ad hoc purchase (Pharm)')
+        ->and($type->fresh()->name)->toBe('Ad Hoc Purchase (Pharm)')
         ->and($type->fresh()->is_active)->toBeFalse();
 });
 

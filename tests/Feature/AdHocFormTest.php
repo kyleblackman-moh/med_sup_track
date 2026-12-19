@@ -81,7 +81,7 @@ it('lets an AD_HOC draft with every rule met be submitted', function () {
 
     app(SubmitCase::class)->handle($case, $vendor);
 
-    expect(DB::table('cases')->where('id', $case->id)->value('status'))->toBe('SUBMITTED');
+    expect(DB::table('cases')->where('id', $case->id)->value('status'))->toBe('CMO_INTAKE');
 });
 
 // 2. Draft save: lenient, partial data ---------------------------------------------
@@ -138,7 +138,6 @@ it('still checks types, lengths and dates on a draft save', function (array $pay
     [['requisition' => ['vendor_reference' => 'X']], 'requisition.vendor_reference'],
     [['requisition' => ['central_stores_stock' => '1']], 'requisition.central_stores_stock'],
     [['quotations' => [['vat_rate' => '12.5']]], 'quotations.0.vat_rate'],
-    [['quotations' => [['recommended_quantity' => '1']]], 'quotations.0.recommended_quantity'],
     [['purchase_orders' => [['supplier_name' => 'X']]], 'purchase_orders.0.supplier_name'],
     [['quotations' => [['technical_status' => 'SAMPLE_ACCEPTED']]], 'quotations.0.technical_status'],
 ]);
@@ -147,7 +146,8 @@ it('caps the clinical note at 2000 and the price note at 1000 characters', funct
     expect(adHocValidationErrors(['requisition' => ['clinical_note' => str_repeat('x', 2000), 'price_note' => str_repeat('x', 1000)]]))->toBe([]);
 });
 
-it('accepts a DIN of digits only, keeping leading zeros, with no length rule', function (?string $din) {
+// Kyle, 2026-11-26: the DIN is free text up to 32 characters (the 8-digit rule is gone; optional; leading zeros kept).
+it('accepts any DIN up to 32 characters, keeping leading zeros', function (?string $din) {
     expect(adHocValidationErrors(['requisition' => ['din' => $din]]))->toBe([]);
 
     [$case, $vendor] = newDraft();
@@ -156,24 +156,19 @@ it('accepts a DIN of digits only, keeping leading zeros, with no length rule', f
     expect(CaseRequisition::withoutGlobalScopes()->where('case_id', $case->id)->value('din'))->toBe($din);
 })->with([
     'leading zero' => ['02345678'],
-    'one digit' => ['7'],
-    'twelve digits' => ['000123456789'],
-    '32 digits' => [str_repeat('1', 32)],
+    'seven digits' => ['0234567'],
+    'nine digits' => ['023456789'],
+    'letters and a dash' => ['DIN-ABC-1234'],
+    'thirty-two characters' => [str_repeat('9', 32)],
     'cleared' => [null],
 ]);
 
-it('refuses a DIN that is not a string of digits', function (mixed $din, string $message) {
+it('refuses a DIN over 32 characters, or one that is not text', function (mixed $din, string $message) {
     expect(adHocValidationErrors(['requisition' => ['din' => $din]]))->toBe(['requisition.din' => $message]);
 })->with([
-    'letter' => ['0234567A', 'Enter the DIN as digits only.'],
-    'space' => ['0234 5678', 'Enter the DIN as digits only.'],
-    'dash' => ['0234-5678', 'Enter the DIN as digits only.'],
-    'decimal' => ['123.4', 'Enter the DIN as digits only.'],
-    'negative' => ['-123', 'Enter the DIN as digits only.'],
+    'thirty-three characters' => [str_repeat('9', 33), 'DIN needs to be 32 characters or fewer.'],
     // A number would lose leading zeros, so only text is accepted.
-    'number, not text' => [2345678, 'The requisition.din field must be a string.'],
-    // max 32 is the column size, not a DIN length rule.
-    '33 digits' => [str_repeat('1', 33), 'The requisition.din field must not be greater than 32 characters.'],
+    'number, not text' => [2345678, 'DIN needs to be text.'],
 ]);
 
 // 3. Upsert by row id ------------------------------------------------------------------
@@ -197,7 +192,7 @@ it('keeps row ids stable across saves, updating rows in place and in the new ord
         ->and($rows[$secondId]->supplier_name)->toBe('Supplier D')
         ->and($rows[$firstId]->brand)->toBe('Other Brand')
         ->and($rows[$firstId]->supplier_name)->toBe('Supplier C')
-        ->and($rows[$firstId]->reason_accepted_excluded)->toBe('No registration on file.')
+        ->and($rows[$secondId]->reason_accepted_excluded)->toBe('Stock on hand and the shortest lead time.')
         ->and($rows[$new[0]]->supplier_name)->toBe('Supplier E');
 });
 
@@ -245,9 +240,7 @@ it('refuses a row id that is not a row of this case and section, and saves nothi
 // 4. Orders and awards -------------------------------------------------------------
 
 it('sets award_id to null on the orders of a removed award, and readiness then flags them', function () {
-    [$case, $vendor] = newDraft();
-    saveCompleteAdHoc($case, $vendor);
-    attachRequiredDocuments($case);
+    [$case, $vendor] = readyDraft('TENDER_VARIATION'); // 2026-11-24: the only type that shows orders
     [$awardA, $awardB] = array_keys(rowsOf(CaseTenderAward::class, $case));
     $order = CasePurchaseOrder::withoutGlobalScopes()->where('case_id', $case->id)->sole();
     expect($order->award_id)->toBe($awardA);
@@ -285,7 +278,7 @@ it('refuses an order that points at another case\'s award', function () {
         saveDraft($case, $vendor, ['purchase_orders' => [['award_id' => $foreignAward, 'po_number' => 'PO-1']]]);
         $this->fail('saved');
     } catch (ValidationException $e) {
-        expect($e->errors())->toBe(['purchase_orders.0.award_id' => ['Choose a supplier from the award rows.']]);
+        expect($e->errors())->toBe(['purchase_orders.0.award_id' => ['Order Row 1: Supplier needs to be one of the awarded suppliers.']]);
     }
     expect(CasePurchaseOrder::withoutGlobalScopes()->where('case_id', $case->id)->count())->toBe(0);
 });
@@ -314,21 +307,21 @@ it('computes the AD_HOC figures on the server', function () {
     $detail = pageProps($this->actingAs($vendor)->get("/requests/{$case->id}")->assertOk())['case'];
 
     expect($detail['figures'])->toBe([
-        'days_on_hand' => 12,                               // V2-1: 200.50 / (500 / 30) = 12.03, whole days
+        'days_on_hand' => '12.03',                          // 2026-11-26: (200.50 / 500) x 30, to 2 dp
         'expiry_warnings' => [],                            // V2-1: the fixture's batches are well covered
         'suppliers_awarded' => 2,
         'quotations_received' => 2,
-        'quotations_considered' => 1,
+        'quotations_considered' => 2, // 2026-11-26: no Considered tick; every quotation is considered
         'recommended_unit_price' => '1.5975',
-        'total_cost' => '4473.00',                          // 1.5975 x 2800
+        'total_cost' => '5032.13',                          // 2800 x 1.5975 = 4473.00, plus 12.5% VAT 559.13
         'price_change_vs_tender_percent' => '27.80',        // (1.5975 - 1.25) / 1.25
         'price_change_vs_previous_percent' => '6.50',       // (1.5975 - 1.50) / 1.50
     ])
         ->and(collect($detail['tender_awards'])->pluck('derived.percentage')->all())->toBe(['75.00', '25.00'])
-        ->and(collect($detail['tender_awards'])->pluck('derived.total')->all())->toBe(['3750.00', '1300.00'])
-        ->and($detail['totals']['tender_awards'])->toBe(['quantity_awarded' => '4000.00', 'total' => '5050.00'])
+        ->and(collect($detail['tender_awards'])->pluck('derived.total')->all())->toBe(['2625.00', '910.00'])
+        ->and($detail['totals']['tender_awards'])->toBe(['quantity_awarded' => '2800.00', 'total' => '3535.00'])
         ->and($detail['purchase_orders'][0]['derived']['quantity_outstanding'])->toBe('1800.00')
-        ->and(collect($detail['quotations'])->pluck('derived.offered_total')->all())->toBe(['4200.00', '4792.50'])
+        ->and(collect($detail['quotations'])->pluck('derived.offered_total')->all())->toBe(['3920.00', '4473.00']) // 2800 offered (not above the quantity requested)
         ->and($detail['requisition']['derived'])->toBe(['stock_on_hand' => '200.50']); // 120 + 80.5; no coverage for the vendor
 });
 
@@ -356,17 +349,20 @@ it('computes each figure from the saved rows only, null when not computable', fu
 
     expect($values[$figure])->toBe($expected);
 })->with([
-    'no stock on hand ignores the batches' => [fn ($p) => [...$p, 'requisition' => [...$p['requisition'], 'no_stock_on_hand' => true]], 'stock_on_hand', '0.00'],
-    'no batches, no flag' => [fn ($p) => [...$p, 'stock_expiries' => []], 'stock_on_hand', null],
-    'batch without quantity skipped' => [fn ($p) => [...$p, 'stock_expiries' => [['quantity' => '10'], ['expiry_date' => '2027-01-31']]], 'stock_on_hand', '10.00'],
+    // 2026-11-24: the quantity on hand is typed; batch quantities are never read.
+    'typed 0' => [fn ($p) => [...$p, 'requisition' => [...$p['requisition'], 'quantity_on_hand' => '0']], 'stock_on_hand', '0.00'],
+    'not typed' => [fn ($p) => [...$p, 'requisition' => [...$p['requisition'], 'quantity_on_hand' => null]], 'stock_on_hand', null],
+    'batch quantities not read' => [fn ($p) => [...$p, 'requisition' => [...$p['requisition'], 'quantity_on_hand' => '10'], 'stock_expiries' => [['quantity' => '999', 'expiry_date' => '2027-01-31']]], 'stock_on_hand', '10.00'],
     'coverage needs consumption' => [fn ($p) => [...$p, 'requisition' => [...$p['requisition'], 'average_monthly_consumption' => null]], 'coverage_months', null],
     'same supplier twice counts once' => [fn ($p) => [...$p, 'tender_awards' => [['supplier_name' => 'Supplier A'], ['supplier_name' => ' supplier a '], ['supplier_name' => null]]], 'suppliers_awarded', 1],
     'blank quotation rows are not received' => [fn ($p) => [...$p, 'quotations' => [...$p['quotations'], [], ['supplier_name' => '  ']]], 'quotations_received', 2],
     'no tender price' => [fn ($p) => [...$p, 'requisition' => [...$p['requisition'], 'tender_price' => null]], 'price_change_vs_tender_percent', null],
     'zero previous price' => [fn ($p) => [...$p, 'requisition' => [...$p['requisition'], 'previous_price' => '0']], 'price_change_vs_previous_percent', null],
     'price decrease' => [fn ($p) => [...$p, 'requisition' => [...$p['requisition'], 'previous_price' => '2.1300']], 'price_change_vs_previous_percent', '-25.00'],
-    'two recommended: no total cost' => [fn ($p) => [...$p, 'quotations' => [adHocQuoteRow('C', '1.00', ['is_recommended' => true]), adHocQuoteRow('D', '2.00', ['is_recommended' => true])]], 'total_cost', null],
-    'no quantity to purchase: no total cost' => [fn ($p) => [...$p, 'requisition' => [...$p['requisition'], 'quantity_to_purchase' => null]], 'total_cost', null],
+    // 2026-11-23: the total cost is the recommended rows' Total Price (2800 x price, plus 12.5% VAT), summed.
+    'two recommended: their totals summed' => [fn ($p) => [...$p, 'quotations' => [adHocQuoteRow('C', '1.00', ['is_recommended' => true]), adHocQuoteRow('D', '2.00', ['is_recommended' => true])]], 'total_cost', '9450.00'],
+    'no recommended row: no total cost' => [fn ($p) => [...$p, 'quotations' => [adHocQuoteRow('C', '1.00')]], 'total_cost', null],
+    'no unit price on the recommended row: no total cost' => [fn ($p) => [...$p, 'quotations' => [adHocQuoteRow('C', '1.00', ['is_recommended' => true, 'unit_price' => null])]], 'total_cost', null],
 ]);
 
 it('treats a blank quantity delivered as 0 for the quantity outstanding', function () {
@@ -383,13 +379,13 @@ it('treats a blank quantity delivered as 0 for the quantity outstanding', functi
 
 // 6. Document categories -----------------------------------------------------------
 
-it('accepts AD_HOC uploads in the bids, regulatory and evidence categories', function (DocumentPurpose $purpose) {
+it('accepts AD_HOC uploads in the bids, regulatory, evidence and additional categories', function (DocumentPurpose $purpose) {
     [$case, $vendor] = newDraft();
 
     $document = app(DocumentUploadService::class)->store($case, $vendor, $purpose, upload('file.pdf', pdfBytes()));
 
     expect($document->purpose)->toBe($purpose);
-})->with([DocumentPurpose::bids, DocumentPurpose::regulatory, DocumentPurpose::evidence]);
+})->with([DocumentPurpose::bids, DocumentPurpose::regulatory, DocumentPurpose::evidence, DocumentPurpose::other_supporting]);
 
 it('accepts several files in one category, one request each', function () {
     [$case, $vendor] = newDraft();
@@ -422,7 +418,7 @@ it('refuses the old categories for AD_HOC', function (DocumentPurpose $purpose) 
 
     expect(fn () => app(DocumentUploadService::class)->store($case, $vendor, $purpose, upload('file.pdf', pdfBytes())))
         ->toThrow(ValidationException::class, 'This document is not part of this type of request.');
-})->with([DocumentPurpose::original_rfq, DocumentPurpose::signed_request, DocumentPurpose::other_supporting]);
+})->with([DocumentPurpose::original_rfq, DocumentPurpose::signed_request]);
 
 it('refuses the new categories for an old type', function () {
     [$case, $vendor] = legacyDraft('AD_HOC_PHARM');
@@ -464,7 +460,7 @@ it('still shows a submitted old-type case to the vendor and to staff', function 
         ->and($vendorView['quotations'])->toHaveCount(6)
         ->and($staff['category'])->toBe('NON_PHARM')
         ->and($staff['totals']['quotations']['recommended_total'])->toBe('4473.00')
-        ->and($receipt['procurement_type'])->toBe('Ad hoc purchase (Non-Pharm)')
+        ->and($receipt['procurement_type'])->toBe('Ad Hoc Purchase (Non-Pharm)')
         ->and($receipt['documents'])->toHaveCount(6);
 });
 
@@ -480,7 +476,7 @@ it('drops a blank row on save; a blank row with an id is deleted; an id-only row
         ['id' => $secondId, 'supplier_name' => '', 'manufacturer' => null, 'brand' => null,
             'unit_price' => null, 'quantity_offered' => null, 'lead_time_days' => null,
             'reason_accepted_excluded' => null, 'considered' => true, 'is_recommended' => false,
-            'ex_stock' => null, 'country_of_origin' => null, 'remarks' => ''],                    // emptied: deleted
+            'quantity_available_now' => null, 'country_of_origin' => null, 'remarks' => ''],      // emptied: deleted
         ['client_key' => 'k-blank', 'considered' => true, 'is_recommended' => false],           // new and blank: dropped
     ], 'purchase_orders' => [['client_key' => 'k-order', 'quantity_delivered' => '0']]]);    // only the default: dropped
 
@@ -556,12 +552,12 @@ it('accepts an average monthly consumption of 0, with no coverage', function () 
 // kept at submit whatever it says (the "not awarded" discard was removed; the
 // only discard now is of hidden sections, RequestSectionsTest).
 it('keeps the award and order rows at submit, whatever the old tender outcome says', function () {
-    [$case, $vendor] = readyDraft();
+    [$case, $vendor] = readyDraft('TENDER_VARIATION'); // 2026-11-24: orders show for Tender Variation only
     saveDraft($case, $vendor, ['requisition' => ['tender_outcome' => 'NOT_AWARDED']]);
 
     app(SubmitCase::class)->handle(ProcurementCase::withoutGlobalScopes()->findOrFail($case->id), $vendor);
 
-    expect(DB::table('cases')->where('id', $case->id)->value('status'))->toBe('SUBMITTED')
+    expect(DB::table('cases')->where('id', $case->id)->value('status'))->toBe('CMO_INTAKE')
         ->and(DB::table('case_tender_awards')->where('case_id', $case->id)->count())->toBe(2)
         ->and(DB::table('case_purchase_orders')->where('case_id', $case->id)->count())->toBe(1)
         ->and(DB::table('audit_logs')->where('case_id', $case->id)->where('action', 'case.draft_rows_discarded')->count())->toBe(0);
@@ -574,7 +570,10 @@ it('renders a draft of each request type on the new page, never the old one', fu
         ->assertInertia(fn (Assert $page) => $page->component('requests/ad-hoc/edit')
             ->missing('readiness')
             ->has('sections', 6)
-            ->where('config.options.tender_outcome.2.label', 'Awarded but supplier unable to supply')
+            // V2-3: the config no longer carries the tender outcome (awards never depend on it).
+            ->where('config.options.rfq_audience.0.label', 'All Registered Suppliers')
+            ->missing('config.options.tender_outcome')
+            ->missing('config.not_awarded')
             ->where('hardcopy_notice', RequestReceipt::HARDCOPY_NOTICE)
             ->where('can.submit', true)
             ->where('can.requests', true));
@@ -602,15 +601,15 @@ it('groups readiness by section, in form order, with plain-English issues and fi
         ->and($sections['item']['summary'])->toBe('Feeding tube')
         ->and($sections['tender']['summary'])->toBe('1 supplier awarded, 0 orders')
         ->and($sections['stock']['summary'])->toBe('Not started')
-        // Slice V2-1: the DIN is required for every type; V2-1 issues are mapped onto the current screen.
-        ->and(collect($sections['item']['issues'])->pluck('field')->all())->toBe(['requisition.din', 'requisition.quantity_requested', 'requisition.unit_of_measure'])
+        // V2-1 and V2-5 issues are mapped onto the current screen (the DIN is optional since V2-5).
+        ->and(collect($sections['item']['issues'])->pluck('field')->all())->toBe(['previous_request_in_cycle', 'requisition.quantity_requested', 'requisition.unit_of_measure'])
         ->and(collect($sections['tender']['issues'])->pluck('field')->all())->toContain('requisition.tender_cycle_start', 'requisition.tender_cycle_end', 'requisition.tender_reference')
         ->and(collect($sections['documents']['issues'])->pluck('message')->all())->toBe(['Required document missing: Bids'])
         ->and(collect($sections['tender']['issues'])->firstWhere('key', 'tender_awards.0.quantity_awarded'))->toBe([
             'key' => 'tender_awards.0.quantity_awarded',
             'field' => 'tender_awards.quantity_awarded',
             'row_id' => $awardId,
-            'message' => 'Award row 1: enter the quantity awarded.',
+            'message' => 'Supplier Row 1: Qty Awarded is required.',
         ]);
 });
 

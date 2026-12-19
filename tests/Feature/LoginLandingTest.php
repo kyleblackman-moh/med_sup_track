@@ -21,11 +21,13 @@ const LANDING_PASSWORD = 'Landing-Horse-Battery-12';
 
 function landingUser(?string $role): User
 {
+    // This test exercises the password step; EmailSignInTest and MfaTest cover the code step.
+    withoutSignInCode();
     if ($role === 'vendor') {
-        return vendorUser(vendorOrg(), ['password' => LANDING_PASSWORD]);
+        return withoutMfa(vendorUser(vendorOrg(), ['password' => LANDING_PASSWORD]));
     }
 
-    return caseUser($role, ['password' => LANDING_PASSWORD]);
+    return withoutMfa(caseUser($role, ['password' => LANDING_PASSWORD]));
 }
 
 it('lands each user on the page their permissions lead to', function (?string $role, string $landing) {
@@ -43,7 +45,8 @@ it('lands each user on the page their permissions lead to', function (?string $r
     'cab officer' => [Role::CabOfficer->value, '/dashboard'],
     'legal officer' => [Role::LegalOfficer->value, '/dashboard'],
     'ps office' => [Role::PsOffice->value, '/dashboard'],
-    'system admin (neither)' => [Role::SystemAdmin->value, '/dashboard'],
+    // IT-ADMIN: admin.access + system.health.view and no case work: the IT health page.
+    'system admin' => [Role::SystemAdmin->value, '/admin'],
     'auditor (neither)' => [Role::Auditor->value, '/dashboard'],
     'no role (neither)' => [null, '/dashboard'],
 ]);
@@ -61,7 +64,7 @@ it('still sends the user to the intended URL first', function (?string $role, st
 
 it('follows the permission, not the role name', function () {
     // A user with no role but the case.submit permission lands like a vendor would.
-    $user = caseUser(null, ['password' => LANDING_PASSWORD]);
+    $user = withoutMfa(caseUser(null, ['password' => LANDING_PASSWORD]));
     $user->givePermissionTo('case.submit');
 
     $this->post('/login', ['email' => $user->email, 'password' => LANDING_PASSWORD])->assertRedirect('/requests');
@@ -72,4 +75,16 @@ it('keeps the dashboard free of permission names', function () {
 
     expect($source)->not->toContain('auth.can')
         ->and($source)->not->toContain('permission}');
+});
+
+it('shares the IT Admin sidebar entries by permission', function () {
+    $admin = caseUser(Role::SystemAdmin);
+    $cmo = caseUser(Role::Cmo);
+    $tech = caseUser(Role::Technocrat);
+
+    $nav = fn ($user) => pageProps($this->actingAs($user)->get(route('profile.edit'))->assertOk())['nav'];
+
+    expect($nav($admin))->toMatchArray(['it_health' => true, 'audit' => true, 'audit_url' => '/admin/audit'])
+        ->and($nav($cmo))->toMatchArray(['it_health' => false, 'audit' => false, 'audit_url' => null]) // Kyle, 2026-12-07: ICT only
+        ->and($nav($tech))->toMatchArray(['it_health' => false, 'audit' => false, 'audit_url' => null]);
 });

@@ -41,7 +41,8 @@ final class CaseEraser
         'tender_awards' => 'case_tender_awards',
         'quotations' => 'case_quotations',
         'stock_expiries' => 'case_stock_expiries',
-        'variations' => 'case_variations', // slice V2-1
+        'variations' => 'case_variations', // slice V2-1 (unused since V2-5; old drafts may still have a row)
+        'variation_rows' => 'case_variation_rows', // V2-5
         'requisitions' => 'case_requisitions',
         'documents' => 'documents',
     ];
@@ -52,6 +53,7 @@ final class CaseEraser
         'case_track_events',
         'case_assignments',
         'queries',
+        'case_sends',
         'letters',
         'notifications',
     ];
@@ -149,6 +151,9 @@ final class CaseEraser
 
                 DB::table($table)->where('case_id', $caseId)->delete();
             }
+
+            // Kyle, 2026-12-16: a draft is never a previous purchase; a case cleared by dev:clear-cases may be.
+            DB::table('case_requisitions')->where('previous_case_id', $caseId)->update(['previous_case_id' => null]);
 
             DB::table('cases')->where('id', $caseId)->delete();
 

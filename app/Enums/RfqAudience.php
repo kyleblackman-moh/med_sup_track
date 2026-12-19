@@ -11,8 +11,20 @@ enum RfqAudience: string
     public function label(): string
     {
         return match ($this) {
-            self::ALL_REGISTERED => 'All registered suppliers',
-            self::SPECIFIED => 'Specified suppliers',
+            // Kyle, 2026-11-26: the request form's names for them. Kyle, 2026-12-02: the RFQ
+            // always goes to every registered supplier; Other Suppliers is no longer offered
+            // (kept for cases saved with it).
+            self::ALL_REGISTERED => 'All Registered Suppliers',
+            self::SPECIFIED => 'Other Suppliers',
+        };
+    }
+
+    /** In running text: "issued to all registered suppliers". */
+    public function phrase(): string
+    {
+        return match ($this) {
+            self::ALL_REGISTERED => 'all registered suppliers',
+            self::SPECIFIED => 'other suppliers',
         };
     }
 }

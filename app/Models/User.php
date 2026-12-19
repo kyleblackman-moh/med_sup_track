@@ -9,16 +9,20 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Laravel\Fortify\TwoFactorAuthenticatable;
 use Spatie\Permission\Traits\HasRoles;
 
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, HasRoles, Notifiable;
+    use HasFactory, HasRoles, Notifiable, TwoFactorAuthenticatable;
 
     public const STATUS_ACTIVE = 'active';
 
     public const STATUS_DISABLED = 'disabled';
+
+    /** IT-ADMIN: created by an administrator; waiting for the person to use their activation link. */
+    public const STATUS_INVITED = 'invited';
 
     /**
      * Model-level defaults, so a user saved without these never falls back to
@@ -72,7 +76,10 @@ class User extends Authenticatable
             'failed_login_attempts' => 'integer',
             'locked_until' => 'datetime',
             'last_login_at' => 'datetime',
+            'disabled_at' => 'datetime', // ADMIN-1
             'password_change_required' => 'boolean',
+            'is_test_account' => 'boolean',
+            'two_factor_confirmed_at' => 'datetime', // MFA-1
         ];
     }
 
@@ -89,6 +96,16 @@ class User extends Authenticatable
     public function isActive(): bool
     {
         return $this->status === self::STATUS_ACTIVE;
+    }
+
+    public function isPendingActivation(): bool
+    {
+        return $this->status === self::STATUS_INVITED;
+    }
+
+    public function hasMfa(): bool
+    {
+        return $this->two_factor_confirmed_at !== null;
     }
 
     public function isLocked(): bool

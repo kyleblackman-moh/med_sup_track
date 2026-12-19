@@ -60,10 +60,13 @@ it('puts each CMO step on the queue for the matching status', function (CaseStat
 
     expect(queueSteps(caseUser(Role::Cmo), $case))->toBe($steps);
 })->with([
-    'new submission without hardcopy' => [CaseStatus::SUBMITTED, [], ['hardcopy', 'intake']],
-    'new submission with hardcopy' => [CaseStatus::SUBMITTED, fn () => withHardcopy(), ['intake']],
+    // Kyle, 2026-12-03 (Group D): no intake step (automatic on submit); one Create File Number step.
+    // Kyle, 2026-12-07: no Hardcopy Pending step; a new case shows once, as To Forward for Review.
+    'submitted without hardcopy' => [CaseStatus::SUBMITTED, [], []],
+    'submitted with hardcopy' => [CaseStatus::SUBMITTED, fn () => withHardcopy(), []],
+    'intake without hardcopy' => [CaseStatus::CMO_INTAKE, [], ['forward']],
     'intake, to forward' => [CaseStatus::CMO_INTAKE, fn () => withHardcopy(), ['forward']],
-    'files to prepare' => [CaseStatus::READY_FOR_FILE, [], ['prepare']],
+    'file number to create (Ready for File)' => [CaseStatus::READY_FOR_FILE, [], ['gate']],
     'to send to Legal' => [CaseStatus::FILE_PREPARED, [], ['legal']],
     'returned to CMO' => [CaseStatus::RETURNED_TO_CMO, [], ['returned']],
     'letters to draft' => [CaseStatus::NON_OBJECTION_GRANTED, [], ['letter']],
@@ -73,7 +76,7 @@ it('puts each CMO step on the queue for the matching status', function (CaseStat
     'closed' => [CaseStatus::CLOSED, [], []],
 ]);
 
-it('shows the gate step only when all three tracks are complete', function (TrackStatus $technical, TrackStatus $funding, bool $hardcopy, bool $expected) {
+it('shows the gate step once technical and funding are complete, hardcopy or not', function (TrackStatus $technical, TrackStatus $funding, bool $hardcopy, bool $expected) {
     $case = queueCase([
         'status' => CaseStatus::IN_REVIEW,
         'technical_track' => $technical,
@@ -86,22 +89,24 @@ it('shows the gate step only when all three tracks are complete', function (Trac
     'all complete' => [TrackStatus::FAVOURABLE, TrackStatus::CONFIRMED, true, true],
     'technical pending' => [TrackStatus::PENDING, TrackStatus::CONFIRMED, true, false],
     'funding pending' => [TrackStatus::FAVOURABLE, TrackStatus::PENDING, true, false],
-    'no hardcopy' => [TrackStatus::FAVOURABLE, TrackStatus::CONFIRMED, false, false],
+    'no hardcopy' => [TrackStatus::FAVOURABLE, TrackStatus::CONFIRMED, false, true], // Kyle, 2026-12-07
 ]);
 
 it('gives the registry only the steps its permissions allow', function () {
     $case = queueCase(['status' => CaseStatus::SUBMITTED]);
     assign($case, Role::CmoRegistry);
 
-    expect(queueSteps(caseUser(Role::CmoRegistry), $case))->toBe(['hardcopy', 'intake']);
+    expect(queueSteps(caseUser(Role::CmoRegistry), $case))->toBe([]); // Kyle, 2026-12-07: the hardcopy is not a queue step
 });
 
-it('sends no queue to users without queue permissions', function (string $role) {
+// Backlog, 2026-11-25: "Needs My Action" for every staff user; without queue permissions it is empty.
+it('sends an empty queue to staff without queue permissions', function (string $role) {
     queueCase();
 
     $props = pageProps($this->actingAs(caseUser($role))->get(route('dashboard'))->assertOk());
 
-    expect($props['workQueue'])->toBeNull();
+    expect($props['workQueue'])->toBe(['groups' => [], 'items' => [], 'truncated' => false])
+        ->and($props['summary'])->toBe('No task to complete');
 })->with(['auditor', 'system_admin']);
 
 it('sends every staff role with queue steps a queue, empty when nothing is theirs', function (string $role) {
@@ -141,6 +146,25 @@ it('queues the review and decision steps for the assigned officer only', functio
     'legal decision' => [CaseStatus::WITH_LEGAL, Role::LegalOfficer, 'legal', 'legal_decision'],
 ]);
 
+// Kyle, 2026-11-26: a reviewer's To Do says only their own desk, and the task leaves once they record it.
+it('labels a review task with the reviewer\'s own desk and drops it once recorded', function (Role $role, string $purpose, string $label, array $payload) {
+    $reviewer = caseUser($role);
+    $case = queueCase(['status' => CaseStatus::IN_REVIEW, 'technical_track' => TrackStatus::PENDING, 'funding_track' => TrackStatus::PENDING, ...withHardcopy()]);
+    queueAssign($case, $reviewer, $purpose, $role);
+
+    $item = collect(pageProps($this->actingAs($reviewer)->get(route('dashboard')))['workQueue']['items'])->firstWhere('case_id', $case->id);
+    expect($item['status_label'])->toBe($label)
+        ->and($item['desk_label'])->toBe($label);
+
+    $this->actingAs($reviewer)->post(route($purpose === 'technical' ? 'cases.technical' : 'cases.funding', $case), $payload)
+        ->assertRedirect(route('dashboard'))->assertSessionHasNoErrors();
+    expect(queueSteps($reviewer, $case))->toBe([]);
+})->with([
+    'technocrat' => [Role::Technocrat, 'technical', 'Technocrats to Action', ['outcome' => 'favourable']],
+    // Group E (2026-12-03): the CAB form posts tick boxes.
+    'CAB officer' => [Role::CabOfficer, 'funding', 'CAB to Action', ['funds_available' => true, 'verified_by_accounts' => true, 'virement_required' => false]],
+]);
+
 it('queues every case with the PS for the PS office', function () {
     $case = queueCase(['status' => CaseStatus::WITH_PS]);
 
@@ -164,19 +188,22 @@ it('never queues a DRAFT case, even one assigned to the user', function (Role $r
     [Role::PsOffice, 'ps'],
 ]);
 
-it('measures waiting time and orders the oldest first', function () {
+it('measures waiting time and orders the most recent first', function () {
     $older = queueCase(['status' => CaseStatus::READY_FOR_FILE, 'submitted_at' => now()->subDays(12)]);
     $newer = queueCase(['status' => CaseStatus::READY_FOR_FILE, 'submitted_at' => now()->subDays(1)]);
 
     $items = collect(pageProps($this->actingAs(caseUser(Role::Cmo))->get(route('dashboard')))['workQueue']['items'])
         ->whereIn('case_id', [$older->id, $newer->id])->values();
 
-    expect($items->pluck('case_id')->all())->toBe([$older->id, $newer->id])
-        ->and($items[0]['days_waiting'])->toBe(12)
-        ->and($items[0]['status_tone'])->toBe('info') // UI-4: READY_FOR_FILE is info (design.md section 3)
-        ->and(array_keys($items[0]))->toBe([
+    // Kyle, 2026-11-26: To Do is most recent first, each task under its desk.
+    expect($items->pluck('case_id')->all())->toBe([$newer->id, $older->id])
+        ->and($items[1]['days_waiting'])->toBe(12)
+        ->and($items[1]['status_tone'])->toBe('indigo') // READY_FOR_FILE: CMO to Action (ActionOwner)
+        ->and($items[1]['desk'])->toBe('cmo')
+        ->and($items[1]['desk_label'])->toBe('CMO to Action')
+        ->and(array_keys($items[1]))->toBe([
             'id', 'case_id', 'step', 'action', 'reference_no', 'item_description', 'organisation',
-            'status_label', 'status_tone', 'waiting_since', 'days_waiting',
+            'status_label', 'status_tone', 'waiting_since', 'days_waiting', 'expiry_flag', 'desk', 'desk_label',
         ]);
 });
 
@@ -205,7 +232,8 @@ it('shares nav.cmo_office with the CMO on every page, including the case page wi
 
 it('does not share nav.cmo_office with other users', function (string $who) {
     $user = $who === 'vendor' ? vendorUser(vendorOrg()) : caseUser($who);
-    $urls = $who === 'vendor' ? [route('dashboard'), route('requests.index')] : [route('dashboard'), route('cases.index')];
+    // A vendor's dashboard redirects to its Requests list (Kyle, 2026-11-24).
+    $urls = $who === 'vendor' ? [route('requests.index')] : [route('dashboard'), route('cases.index')];
 
     foreach ($urls as $url) {
         expect(pageProps($this->actingAs($user)->get($url)->assertOk())['nav']['cmo_office'])->toBeFalse();

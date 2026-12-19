@@ -18,7 +18,10 @@ use App\Models\ProcurementTypeDocument;
  */
 final class RequestReceipt
 {
-    public const HARDCOPY_NOTICE = "Hardcopy must be delivered to the CMO's Office. Quote the reference number above.";
+    public const HARDCOPY_NOTICE = "Hardcopy needs to be delivered to the CMO's Office. Quote the reference number above.";
+
+    /** Backlog, 2026-11-25: the receipt's instruction, under the reference (wording from the backlog). */
+    public const RECEIPT_NOTICE = 'Write this reference on the front of your hardcopy submission and deliver it to the Office of the CMO within 24 hours.';
 
     public static function for(ProcurementCase $case): array
     {
@@ -36,13 +39,13 @@ final class RequestReceipt
             ->mapWithKeys(fn (ProcurementTypeDocument $d) => [$d->purpose->value => $d->label]);
         $order = $labels->keys();
 
-        $documents = Document::withoutGlobalScopes()->current()
+        $documents = Document::withoutGlobalScopes()->current()->ofRequest()
             ->where('case_id', $case->getKey())
             ->where('scan_status', ScanStatus::CLEAN->value)
             ->orderBy('uploaded_at')->orderBy('id')->get()
             ->sortBy(fn (Document $d) => $order->search($d->purpose->value) === false ? $order->count() : $order->search($d->purpose->value))
             ->map(fn (Document $d) => [
-                'label' => $labels[$d->purpose->value] ?? 'Earlier uploads',
+                'label' => $labels[$d->purpose->value] ?? 'Earlier Uploads',
                 'display_name' => $d->original_name,
                 'version' => $d->version,
                 'uploaded_at' => $d->uploaded_at?->copy()->utc()->toIso8601ZuluString(),
@@ -55,9 +58,10 @@ final class RequestReceipt
             'procurement_type' => $case->procurementType?->name,
             'item_description' => CaseRequisition::withoutGlobalScopes()->where('case_id', $case->getKey())->value('item_description'),
             'submitted_at' => $case->submitted_at?->copy()->utc()->toIso8601ZuluString(),
+            'resubmitted_at' => $case->resubmitted_at?->copy()->utc()->toIso8601ZuluString(),
             'submitted_by' => $submission?->actor?->name,
             'documents' => $documents,
-            'hardcopy_notice' => self::HARDCOPY_NOTICE,
+            'hardcopy_notice' => self::RECEIPT_NOTICE,
         ];
     }
 }

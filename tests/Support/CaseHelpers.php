@@ -12,10 +12,12 @@ use App\Enums\Permission;
 use App\Enums\Role;
 use App\Enums\UserType;
 use App\Models\CaseAssignment;
+use App\Models\CaseTransition;
 use App\Models\Organisation;
 use App\Models\ProcurementCase;
 use App\Models\ProcurementType;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 
 function vendorOrg(): Organisation
@@ -71,6 +73,27 @@ function vendorUser(?Organisation $org, array $attributes = []): User
 /**
  * Inserts a case with forceFill, so it works despite the non-fillable columns.
  */
+/**
+ * MFA-1: a user without an authenticator (the factory makes MFA-confirmed users).
+ * For tests that sign in with only a password, where the two-factor challenge is not the subject.
+ */
+function withoutMfa(User $user): User
+{
+    $user->forceFill(['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null])->save();
+
+    return $user->refresh();
+}
+
+/**
+ * Kyle, 2026-12-14: for tests about the password step only, sign in without
+ * the emailed code (mfa.enforce off, as it may be locally). EmailSignInTest
+ * covers the code step.
+ */
+function withoutSignInCode(): void
+{
+    config(['mfa.enforce' => false]);
+}
+
 function makeCase(array $attributes = []): ProcurementCase
 {
     $case = new ProcurementCase;
@@ -171,7 +194,7 @@ const EXPECTED_VISIBLE = [
     'c1' => ['C'],
     'l1' => ['D'],
     'registry' => ['A'],
-    'system_admin' => [],
+    'system_admin' => ['A', 'B', 'C', 'D', 'E'], // Kyle, 2026-12-13: reads every case (case.view_all)
     'auditor' => [],
     'vendor_no_org' => [],
     'vendor_with_view_all' => ['A', 'B', 'E'],
@@ -191,4 +214,42 @@ function actAs(?User $user): void
 function fixtureIds(array $fixture): array
 {
     return collect($fixture['cases'])->map->id->values()->all();
+}
+
+/**
+ * The transitions a real case has on its way to $status (every status change
+ * goes through CaseTransitionService, so a real case always has them). A
+ * fixture inserted at a late status with makeCase() has no history at all,
+ * which no real case has; record one so views built from case_transitions
+ * (the vendor's Progress timeline) see what they would see in real use.
+ * One step a day ending yesterday at noon UTC, the first at $case->submitted_at.
+ */
+function caseHistory(ProcurementCase $case, CaseStatus $status): void
+{
+    $path = [
+        CaseStatus::DRAFT, CaseStatus::SUBMITTED, CaseStatus::CMO_INTAKE, CaseStatus::IN_REVIEW,
+        CaseStatus::READY_FOR_FILE, CaseStatus::FILE_PREPARED, CaseStatus::WITH_LEGAL, CaseStatus::WITH_PS,
+        CaseStatus::NON_OBJECTION_GRANTED, CaseStatus::LETTER_ISSUED, CaseStatus::CLOSED,
+    ];
+    $steps = array_slice($path, 0, array_search($status, $path, true) + 1);
+    $submitted = CarbonImmutable::parse($case->submitted_at ?? now()->subDays(count($steps)))->utc();
+    $last = CarbonImmutable::now('UTC')->subDay()->setTime(12, 0);
+
+    foreach (array_slice($steps, 1) as $i => $to) {
+        // Submission at submitted_at; the later steps spread out evenly up to yesterday.
+        $at = $i === 0 ? $submitted : $submitted->addSeconds((int) (($last->getTimestamp() - $submitted->getTimestamp()) * $i / max(1, count($steps) - 2)));
+
+        (new CaseTransition)->forceFill([
+            'case_id' => $case->id, 'from_status' => $steps[$i], 'to_status' => $to, 'created_at' => $at,
+        ])->save();
+    }
+}
+
+/**
+ * The page a user lands on: a vendor's dashboard redirects to its Requests
+ * list (Kyle, 2026-11-24), so shared props are read there; staff use /dashboard.
+ */
+function homeUrl(User $user): string
+{
+    return $user->isVendor() ? route('requests.index') : route('dashboard');
 }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Accounts\UserSwitch;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -25,7 +26,8 @@ class EnsurePasswordChanged
     {
         $user = $request->user();
 
-        if ($user === null || ! $user->password_change_required || $request->routeIs(...self::ALLOWED)) {
+        // Kyle, 2026-12-13: acting as another user does not change their password for them.
+        if ($user === null || ! $user->password_change_required || $request->routeIs(...self::ALLOWED) || UserSwitch::active($request)) {
             return $next($request);
         }
 

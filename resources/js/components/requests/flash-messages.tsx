@@ -1,22 +1,33 @@
 import { type Flash } from '@/types/requests';
 import { usePage } from '@inertiajs/react';
+import { CircleAlert, CircleCheck, Info } from 'lucide-react';
 
-/** Success / info / error messages flashed by the server, announced politely. */
+/**
+ * Success / info / error messages flashed by the server, announced politely.
+ * Blueprint alerts (soft, an icon AND text, never colour alone).
+ */
 export function FlashMessages() {
     const { flash } = usePage<{ flash: Flash }>().props;
 
     return (
-        <div aria-live="polite" className="empty:hidden">
+        <div aria-live="polite" className="space-y-2 empty:hidden">
             {flash?.success && (
-                <p className="rounded-md border border-green-300 bg-green-50 px-4 py-2 text-sm text-green-800 dark:border-green-800 dark:bg-green-950 dark:text-green-200">
-                    {flash.success}
-                </p>
+                <div className="alert alert-success alert-soft text-sm">
+                    <CircleCheck className="size-4 shrink-0" aria-hidden="true" />
+                    <span className="min-w-0 break-words">{flash.success}</span>
+                </div>
             )}
-            {flash?.info && <p className="bg-muted text-foreground rounded-md border px-4 py-2 text-sm">{flash.info}</p>}
+            {flash?.info && (
+                <div className="alert bg-base-100 border-base-300 text-sm">
+                    <Info className="text-primary size-4 shrink-0" aria-hidden="true" />
+                    <span className="min-w-0 break-words">{flash.info}</span>
+                </div>
+            )}
             {flash?.error && (
-                <p className="rounded-md border border-red-300 bg-red-50 px-4 py-2 text-sm text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
-                    {flash.error}
-                </p>
+                <div className="alert alert-error alert-soft text-sm">
+                    <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
+                    <span className="min-w-0 break-words">{flash.error}</span>
+                </div>
             )}
         </div>
     );

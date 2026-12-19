@@ -32,34 +32,37 @@ final class AdHocSections
 {
     public const SECTIONS = [
         'item' => 'Item',
-        'tender' => 'Tender background',
+        'tender' => 'Tender Background',
         'stock' => 'Stock',
         'quotations' => 'Quotations',
-        'price' => 'Price comparison',
+        'price' => 'Price Comparison',
         'documents' => 'Documents',
     ];
 
     /** The current screen's sections: field => section (V2-1 fields included). */
     private const SCREEN_FIELDS = [
-        'item' => ['request_type', 'item_description', 'strength', 'dosage_form', 'din', 'quantity_requested', 'unit_of_measure', 'clinical_note'],
+        'item' => ['request_type', 'previous_request_in_cycle', 'item_description', 'strength', 'dosage_form', 'din', 'quantity_requested', 'unit_of_measure', 'clinical_note', 'purpose_of_request', 'purpose_summary'],
         'tender' => [
             'tender_reference', 'tender_cycle_start', 'tender_cycle_end', 'tender_outcome', 'tender_issue_explanation',
-            'tender_awards', 'purchase_orders', 'quantity_on_order', 'variation',
+            'tender_awards', 'purchase_orders', 'previous_orders', 'quantity_on_order', 'variation_rows', 'outstanding_order_note',
+            'requested_variations', 'variation_reason', 'variation_assessment', 'variation_recommendation', 'variation_conditions', // Kyle, 2026-11-30
+            'previous_case_id', // Kyle, 2026-12-16
         ],
-        'stock' => ['stock_location', 'average_monthly_consumption', 'no_stock_on_hand', 'stock_expiries'],
-        'quotations' => ['rfq_audience', 'quotations', 'quantity_to_purchase'],
+        'stock' => ['stock_location', 'average_monthly_consumption', 'quantity_on_hand', 'no_stock_on_hand', 'stock_expiries'],
+        'quotations' => ['rfq_audience', 'quotations', 'quantity_to_purchase', 'basis_of_recommendation', 'rfq_number'],
         'price' => ['tender_price', 'previous_price', 'quoted_price_acceptable', 'price_note'],
-        'documents' => ['documents'],
+        // Kyle, 2026-11-30: Additional Notes sits beside Documents on the old screen.
+        'documents' => ['documents', 'additional_notes'],
     ];
 
     /** The current screen's sections => the request form sections (RequestSections) each holds. */
     private const SCREEN_TO_REQUEST_SECTIONS = [
-        'item' => ['item_tender'],
-        'tender' => ['item_tender', 'awarded_supplier', 'existing_arrangement', 'variation_details'],
+        'item' => ['request_type', 'item_tender'],
+        'tender' => ['request_type', 'item_tender', 'awarded_supplier', 'existing_arrangement', 'variation_details'],
         'stock' => ['stock'],
         'quotations' => ['quotation_comparison'],
         'price' => ['quotation_comparison'],
-        'documents' => ['documents'],
+        'documents' => ['documents', 'additional_notes'],
     ];
 
     /** @return list<array{key: string, label: string, optional: bool, complete: bool, summary: string, issues: list<array<string, mixed>>}> */
@@ -106,11 +109,18 @@ final class AdHocSections
      * Slice V2-1: the sections the case's type shows, in form order, with their
      * issues. Every error lands in a section (an unmapped key would be a bug).
      *
-     * @return list<array{key: string, label: string, optional: bool, anchor: string, complete: bool, issues: list<array<string, mixed>>}>
+     * The state is RequestSections::state (the one rule); complete means that
+     * state is complete.
+     *
+     * @return list<array{key: string, label: string, optional: bool, anchor: string, state: string, complete: bool, issues: list<array<string, mixed>>}>
      */
     public static function requestSections(ProcurementCase $case, ReadinessReport $report): array
     {
-        $visible = RequestSections::visible((string) $case->procurementType?->code);
+        $visible = RequestSections::visible(
+            RequestSections::caseFormCode($case),
+            RequestSections::documentsRequired($case->procurement_type_id),
+            $case->previous_request_in_cycle,
+        );
         $issues = array_fill_keys(array_column($visible, 'key'), []);
 
         foreach ($report->errors as $error) {
@@ -120,13 +130,23 @@ final class AdHocSections
             }
         }
 
-        return array_map(fn (array $section) => [
-            ...$section,
-            'anchor' => "section-{$section['key']}",
-            // V2-1c: a section waiting for the type (it has a note) is never complete.
-            'complete' => $issues[$section['key']] === [] && $section['note'] === null,
-            'issues' => $issues[$section['key']],
-        ], $visible);
+        return array_map(function (array $section) use ($case, $issues) {
+            $state = RequestSections::state(
+                $section['note'],
+                $issues[$section['key']] !== [],
+                $section['optional'],
+                $section['optional'] && RequestSections::hasData($case, $section['key']),
+            );
+
+            return [
+                ...$section,
+                'anchor' => "section-{$section['key']}",
+                'state' => $state,
+                // V2-1c: a section waiting for the type (it has a note) is never complete.
+                'complete' => $state === RequestSections::COMPLETE,
+                'issues' => $issues[$section['key']],
+            ];
+        }, $visible);
     }
 
     /**
@@ -170,8 +190,10 @@ final class AdHocSections
             $relation = match ($parts[0]) {
                 'tender_awards' => $case->tenderAwards,
                 'purchase_orders' => $case->purchaseOrders,
+                'previous_orders' => $case->previousOrders, // Kyle, 2026-11-27
                 'stock_expiries' => $case->stockExpiries,
                 'quotations' => $case->quotations,
+                'variation_rows' => $case->variationRows, // V2-5
                 default => null,
             };
             $rowId = $relation?->values()->get((int) $parts[1])?->getKey();
@@ -193,11 +215,12 @@ final class AdHocSections
         return match ($key) {
             'item' => filled($r?->item_description) ? Str::limit((string) $r->item_description, 80) : 'Not started',
             'tender' => self::tenderSummary($case),
+            // 2026-11-24: "no stock on hand" is set by the server when the typed quantity on hand is 0.
             'stock' => match (true) {
+                $case->stockExpiries->isEmpty() && $r?->average_monthly_consumption === null
+                    && $r?->quantity_on_hand === null && blank($r?->stock_location) => 'Not started',
                 (bool) $r?->no_stock_on_hand => 'No stock on hand',
-                $case->stockExpiries->isNotEmpty() => self::count($case->stockExpiries->count(), 'batch', 'batches').', '.$case->batchStockOnHand().' on hand',
-                $r?->average_monthly_consumption !== null || filled($r?->stock_location) => 'No batches yet',
-                default => 'Not started',
+                default => ($case->quantityOnHand() ?? '—').' on hand, '.self::count($case->stockExpiries->count(), 'batch', 'batches'),
             },
             'quotations' => $case->quotationsReceived() > 0
                 ? self::count($case->quotationsReceived(), 'quotation').', '.$case->quotationsConsidered().' considered'

@@ -11,6 +11,7 @@ use App\Models\CaseTransition;
 use App\Models\ProcurementCase;
 use App\Models\User;
 use App\Support\Audit;
+use App\Support\CaseMemo;
 use App\Workflow\AssignmentRound;
 use App\Workflow\CaseTransitionService;
 use App\Workflow\EligibleReviewers;
@@ -27,7 +28,8 @@ use Illuminate\Validation\ValidationException;
  *
  *   technocrats  T11 -> IN_REVIEW   a new technical round: every active technical
  *                                   assignment is completed (read-only history),
- *                                   then one active row per chosen Technocrat;
+ *                                   then one active row per member of the
+ *                                   Technocrats unit (Kyle, 2026-12-03, Group C);
  *                                   T11 resets the technical track. Funding,
  *                                   Legal and registry rows are not touched.
  *   legal        T12 -> WITH_LEGAL  back to the Legal officer(s) still actively
@@ -53,11 +55,7 @@ final class RouteReturnedCase
 
     public const NOTE_MAX = 500;
 
-    public const REVIEWERS_MIN = 1;
-
-    public const REVIEWERS_MAX = 3;
-
-    public const NO_LEGAL_OFFICER = 'No Legal officer is assigned to this case';
+    public const NO_LEGAL_OFFICER = 'No one in the Legal Unit is assigned to this case';
 
     public function __construct(
         private readonly CaseTransitionService $transitions,
@@ -83,11 +81,31 @@ final class RouteReturnedCase
     /** The latest move into RETURNED_TO_CMO (the banner's row). */
     public static function latestReturn(ProcurementCase $case): ?CaseTransition
     {
-        return CaseTransition::query()
+        return CaseMemo::get($case, 'latest_return', fn () => CaseTransition::query()
             ->where('case_id', $case->getKey())
             ->where('to_status', CaseStatus::RETURNED_TO_CMO->value)
             ->orderByDesc('id')
-            ->first();
+            ->first());
+    }
+
+    /**
+     * Kyle, 2026-12-16: latestReturn() for a whole list, in one query, kept for these case objects only (CaseMemo).
+     *
+     * @param  iterable<ProcurementCase>  $cases
+     */
+    public static function loadReturns(iterable $cases): void
+    {
+        foreach (collect($cases)->chunk(500) as $chunk) {
+            $latest = CaseTransition::query()
+                ->whereIn('case_id', $chunk->map(fn (ProcurementCase $c) => (string) $c->getKey())->values()->all())
+                ->where('to_status', CaseStatus::RETURNED_TO_CMO->value)
+                ->orderBy('id')
+                ->get()
+                ->keyBy(fn (CaseTransition $t) => strtolower((string) $t->case_id)); // the latest return wins
+            foreach ($chunk as $case) {
+                CaseMemo::put($case, 'latest_return', $latest->get(strtolower((string) $case->getKey())));
+            }
+        }
     }
 
     /**
@@ -154,12 +172,8 @@ final class RouteReturnedCase
             ->count('user_id');
     }
 
-    /**
-     * @param  array<mixed>  $reviewerIds
-     *
-     * @throws ValidationException
-     */
-    public function handle(ProcurementCase $case, User $actor, string $destination, ?string $note, array $reviewerIds = []): StepResult
+    /** @throws ValidationException */
+    public function handle(ProcurementCase $case, User $actor, string $destination, ?string $note): StepResult
     {
         $gate = Gate::forUser($actor);
         $gate->authorize('view', $case);
@@ -174,13 +188,9 @@ final class RouteReturnedCase
             throw ValidationException::withMessages(['note' => 'Give a note of '.self::NOTE_MIN.' to '.self::NOTE_MAX.' characters.']);
         }
 
-        if ($destination !== self::TECHNOCRATS && $reviewerIds !== []) {
-            throw ValidationException::withMessages(['reviewers' => 'Technocrats are chosen only when sending the case to the Technocrats.']);
-        }
-
         $rule = self::rule($destination);
 
-        return DB::transaction(function () use ($case, $actor, $gate, $destination, $note, $length, $reviewerIds, $rule) {
+        return DB::transaction(function () use ($case, $actor, $gate, $destination, $note, $length, $rule) {
             $locked = ProcurementCase::withoutGlobalScopes()->whereKey($case->getKey())->lockForUpdate()->firstOrFail();
 
             $gate->authorize('act', [$locked, $rule->permission]);
@@ -195,7 +205,7 @@ final class RouteReturnedCase
                 throw ValidationException::withMessages(['destination' => TransitionRules::GUARD_MESSAGES['returned_by_ps'].'.']);
             }
 
-            $chosen = $destination === self::TECHNOCRATS ? $this->chosenTechnocrats($reviewerIds) : [];
+            $chosen = $destination === self::TECHNOCRATS ? $this->technocrats() : [];
 
             $legalCount = self::activeLegalCount($locked);
             if ($destination === self::LEGAL && $legalCount === 0) {
@@ -250,35 +260,21 @@ final class RouteReturnedCase
     }
 
     /**
-     * Duplicates collapse; then 1 to 3 active staff users holding the technical
-     * review permission (never a role name).
+     * Every active member of the Technocrats unit (technical.consider), or a message when there is none.
      *
-     * @param  array<mixed>  $ids
      * @return list<User>
      *
      * @throws ValidationException
      */
-    private function chosenTechnocrats(array $ids): array
+    private function technocrats(): array
     {
-        $clean = [];
-        foreach ($ids as $id) {
-            if (is_int($id) || (is_string($id) && ctype_digit($id))) {
-                $clean[(int) $id] = (int) $id;
-            } else {
-                throw ValidationException::withMessages(['reviewers' => 'Choose from the listed Technocrats.']);
-            }
+        $ids = array_column($this->eligible->for(ReviewDesk::Technical), 'id');
+        $members = $ids === [] ? [] : $this->eligible->among(ReviewDesk::Technical, $ids);
+        if ($members === []) {
+            throw ValidationException::withMessages(['route' => 'There is no one in '.ReviewDesk::Technical->unitName().' yet. Ask ICT to give an officer the role.']);
         }
 
-        if (count($clean) < self::REVIEWERS_MIN || count($clean) > self::REVIEWERS_MAX) {
-            throw ValidationException::withMessages(['reviewers' => 'Choose '.self::REVIEWERS_MIN.' to '.self::REVIEWERS_MAX.' Technocrats.']);
-        }
-
-        $eligible = $this->eligible->among(ReviewDesk::Technical, array_values($clean));
-        if (count($eligible) !== count($clean)) {
-            throw ValidationException::withMessages(['reviewers' => 'Choose from the listed Technocrats. One or more of the people chosen cannot take technical review.']);
-        }
-
-        return array_values(array_map(fn (int $id) => $eligible[$id], $clean));
+        return array_values($members);
     }
 
     /** Completes every active technical assignment (the earlier round). Returns how many. */

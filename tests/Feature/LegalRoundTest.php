@@ -9,12 +9,12 @@ use App\Models\CaseAssignment;
 use App\Models\CaseTrackEvent;
 use App\Models\ProcurementCase;
 use App\Models\User;
-use App\Workflow\Actions\MarkReadyForFile;
 use App\Workflow\Actions\PrepareFile;
 use App\Workflow\Actions\RecordLegalDecision;
 use App\Workflow\Actions\RecordTechnicalReview;
 use App\Workflow\Actions\RouteReturnedCase;
 use App\Workflow\Actions\SendToLegal;
+use App\Workflow\EligibleReviewers;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Collection;
@@ -72,6 +72,16 @@ function legalRowLr(ProcurementCase $case, User $user): CaseAssignment
     return rowLr($case, SendToLegal::PURPOSE, SendToLegal::assignmentRole(), $user);
 }
 
+/**
+ * Kyle, 2026-12-03 (Group C): T6 assigns every active member of the Legal Unit.
+ *
+ * @return array<int, int> user_id => 1, for every member now
+ */
+function unitLr(): array
+{
+    return collect(app(EligibleReviewers::class)->legal())->mapWithKeys(fn (array $u) => [(int) $u['id'] => 1])->sortKeys()->all();
+}
+
 function legalUserLr(): User
 {
     return caseUser(Role::LegalOfficer, ['name' => 'Legal '.Str::upper(Str::random(6))]);
@@ -118,65 +128,83 @@ function auditsLr(ProcurementCase $case, string $action): Collection
 
 // 1. Second Send to Legal ----------------------------------------------------------
 
-it('starts a new Legal round on a second Send to Legal: old rows completed, one fresh active row per chosen officer', function () {
+it('starts a new Legal round on a second Send to Legal: old rows completed, one fresh active row per Legal Unit member', function () {
     $case = caseLr(CaseStatus::FILE_PREPARED);
-    $kept = legalUserLr();    // chosen again
-    $dropped = legalUserLr(); // not chosen this time
-    $added = legalUserLr();   // new in this round
-    $oldKept = legalRowLr($case, $kept);
-    $oldDropped = legalRowLr($case, $dropped);
+    $earlier = legalUserLr();
+    $other = legalUserLr();
+    $added = legalUserLr(); // joined the unit since the first round
+    $oldEarlier = legalRowLr($case, $earlier);
+    $oldOther = legalRowLr($case, $other);
     otherRowsLr($case);
     $others = nonLegalRowsLr($case);
 
     $this->travel(1)->hours();
-    app(SendToLegal::class)->handle(freshLr($case), caseUser(Role::Cmo), [(int) $kept->id, (int) $added->id], INSTRUCTION_LR);
+    app(SendToLegal::class)->handle(freshLr($case), caseUser(Role::Cmo), INSTRUCTION_LR);
 
     $rows = legalRowsLr($case)->keyBy('id');
     $active = legalRowsLr($case)->whereNull('completed_at')->whereNull('cancelled_at');
 
     expect(freshLr($case)->status)->toBe(CaseStatus::WITH_LEGAL)
-        ->and($rows[$oldKept->id]->completed_at)->not->toBeNull()
-        ->and($rows[$oldDropped->id]->completed_at)->not->toBeNull()
-        ->and(activeLegalPerUserLr($case))->toBe(collect([(int) $kept->id => 1, (int) $added->id => 1])->sortKeys()->all())
-        ->and($active->firstWhere('user_id', $kept->id)->id)->not->toBe($oldKept->id)
+        ->and($rows[$oldEarlier->id]->completed_at)->not->toBeNull()
+        ->and($rows[$oldOther->id]->completed_at)->not->toBeNull()
+        ->and(activeLegalPerUserLr($case))->toBe(unitLr())
+        ->and(unitLr())->toHaveKeys([(int) $earlier->id, (int) $other->id, (int) $added->id])
+        ->and($active->firstWhere('user_id', $earlier->id)->id)->not->toBe($oldEarlier->id)
         ->and($active->every(fn (object $r) => $r->role === 'legal_officer'))->toBeTrue()
         ->and(nonLegalRowsLr($case))->toEqual($others);
 });
 
-it('leaves an unchosen earlier Legal officer read-only: sees the case, 403 on a decision; the chosen officer decides', function () {
+it('lets every Legal Unit member decide after the send, an earlier-round officer included; the first decision is final', function () {
     $case = caseLr(CaseStatus::FILE_PREPARED);
-    $dropped = legalUserLr();
-    $chosen = legalUserLr();
-    legalRowLr($case, $dropped);
+    $earlier = legalUserLr();
+    $member = legalUserLr();
+    legalRowLr($case, $earlier);
 
     $this->travel(1)->hours();
-    app(SendToLegal::class)->handle(freshLr($case), caseUser(Role::Cmo), [(int) $chosen->id]);
+    app(SendToLegal::class)->handle(freshLr($case), caseUser(Role::Cmo));
 
-    $props = pageProps($this->actingAs($dropped)->get(route('cases.show', $case))->assertOk());
-    expect($props['can']['record_legal_decision'])->toBeFalse();
+    foreach ([$earlier, $member] as $officer) {
+        $props = pageProps($this->actingAs($officer)->get(route('cases.show', $case))->assertOk());
+        expect($props['can']['record_legal_decision'])->toBeTrue();
+    }
 
-    $this->actingAs($dropped)->post(route('cases.legal.decide', $case), ['decision' => 'confirmed'])->assertForbidden();
-    expect(freshLr($case)->status)->toBe(CaseStatus::WITH_LEGAL);
-
-    $props = pageProps($this->actingAs($chosen)->get(route('cases.show', $case))->assertOk());
-    expect($props['can']['record_legal_decision'])->toBeTrue();
-
-    $this->actingAs($chosen)->post(route('cases.legal.decide', $case), ['decision' => 'confirmed'])->assertSessionHasNoErrors();
+    $this->actingAs($member)->post(route('cases.legal.decide', $case), ['decision' => 'confirmed'])->assertSessionHasNoErrors();
     expect(freshLr($case)->status)->toBe(CaseStatus::WITH_PS);
+
+    $props = pageProps($this->actingAs($earlier)->get(route('cases.show', $case))->assertOk());
+    expect($props['can']['record_legal_decision'])->toBeFalse();
 });
 
-it('creates rows as before on a first Send to Legal and completes nothing', function () {
+it('creates one row per Legal Unit member on a first Send to Legal and completes nothing', function () {
     $case = caseLr(CaseStatus::FILE_PREPARED);
     $officer = legalUserLr();
     otherRowsLr($case);
     $others = nonLegalRowsLr($case);
 
-    app(SendToLegal::class)->handle(freshLr($case), caseUser(Role::Cmo), [(int) $officer->id]);
+    app(SendToLegal::class)->handle(freshLr($case), caseUser(Role::Cmo));
 
-    expect(legalRowsLr($case))->toHaveCount(1)
-        ->and(activeLegalPerUserLr($case))->toBe([(int) $officer->id => 1])
+    expect(legalRowsLr($case))->toHaveCount(count(unitLr()))
+        ->and(activeLegalPerUserLr($case))->toBe(unitLr())
+        ->and(unitLr())->toHaveKey((int) $officer->id)
         ->and(auditsLr($case, 'case.assignment_completed'))->toHaveCount(0)
         ->and(nonLegalRowsLr($case))->toEqual($others);
+});
+
+it('refuses to send when the Legal Unit has nobody in it, with no state change', function () {
+    $case = caseLr(CaseStatus::FILE_PREPARED);
+    $cmo = caseUser(Role::Cmo);
+    $ids = array_keys(unitLr());
+    if ($ids !== []) {
+        DB::table('users')->whereIn('id', $ids)->update(['status' => User::STATUS_DISABLED]);
+    }
+    expect(unitLr())->toBe([]);
+
+    $this->actingAs($cmo)->post(route('cases.legal.send', $case), [])
+        ->assertRedirect()->assertSessionHasErrors(['send_to_legal' => 'There is no one in the Legal Unit yet. Ask ICT to give an officer the role.']);
+
+    expect(freshLr($case)->status)->toBe(CaseStatus::FILE_PREPARED)
+        ->and(legalRowsLr($case))->toHaveCount(0)
+        ->and(DB::table('case_transitions')->where('case_id', $case->id)->count())->toBe(0);
 });
 
 // 2. T12 changes no assignments --------------------------------------------------
@@ -206,7 +234,7 @@ it('audits each closed Legal row with the code new_legal_round and no free text'
     $rowB = legalRowLr($case, $b);
 
     $this->travel(1)->hours();
-    app(SendToLegal::class)->handle(freshLr($case), caseUser(Role::Cmo), [(int) $a->id], INSTRUCTION_LR);
+    app(SendToLegal::class)->handle(freshLr($case), caseUser(Role::Cmo), INSTRUCTION_LR);
 
     $completed = auditsLr($case, 'case.assignment_completed');
     expect($completed)->toHaveCount(2)
@@ -216,12 +244,12 @@ it('audits each closed Legal row with the code new_legal_round and no free text'
 
     $all = DB::table('audit_logs')->where('case_id', $case->id)->pluck('metadata')->filter()->implode("\n");
     expect($all)->not->toContain('clause seven')
-        ->and(json_decode(auditsLr($case, 'case.sent_to_legal')->sole()->metadata, true))->toBe(['legal_officers' => 1, 'instruction_given' => true]);
+        ->and(json_decode(auditsLr($case, 'case.sent_to_legal')->sole()->metadata, true))->toBe(['legal_officers' => count(unitLr()), 'instruction_given' => true]);
 });
 
 // 4. Full loop ---------------------------------------------------------------------
 
-it('runs the full loop and ends with exactly one active Legal row per officer', function () {
+it('runs the full loop and ends with exactly one active Legal row per Legal Unit member', function () {
     $case = caseLr(CaseStatus::WITH_LEGAL);
     $cmo = caseUser(Role::Cmo);
     $tech = caseUser(Role::Technocrat);
@@ -234,25 +262,26 @@ it('runs the full loop and ends with exactly one active Legal row per officer', 
     legalRowLr($case, $a);
     $this->travel(5)->minutes();
     (new CaseTrackEvent)->forceFill(['case_id' => $case->id, 'track' => ReviewDesk::Technical, 'outcome' => 'favourable', 'actor_id' => $tech->id, 'created_at' => CarbonImmutable::now('UTC')])->save();
-    (new CaseTrackEvent)->forceFill(['case_id' => $case->id, 'track' => ReviewDesk::Funding, 'outcome' => 'confirmed', 'actor_id' => $cab->id, 'created_at' => CarbonImmutable::now('UTC')])->save();
+    (new CaseTrackEvent)->forceFill(['case_id' => $case->id, 'track' => ReviewDesk::Funding, 'outcome' => 'funds_and_verified', 'actor_id' => $cab->id, 'created_at' => CarbonImmutable::now('UTC')])->save();
     $this->travel(1)->hours();
 
     app(RecordLegalDecision::class)->handle(freshLr($case), $a, 'return_to_cmo', 'Clause 4 needs a technical answer.');
     $this->travel(1)->hours();
-    app(RouteReturnedCase::class)->handle(freshLr($case), $cmo, 'technocrats', 'Please look at the dosage table again.', [(int) $x->id]);
+    app(RouteReturnedCase::class)->handle(freshLr($case), $cmo, 'technocrats', 'Please look at the dosage table again.');
     $this->travel(1)->hours();
     app(RecordTechnicalReview::class)->handle(freshLr($case), $x, 'favourable');
     $this->travel(1)->minutes();
-    app(MarkReadyForFile::class)->handle(freshLr($case), $cmo);
+    // Kyle, 2026-12-03 (Group D2): Create File Number runs T4 and T5 from In review.
     app(PrepareFile::class)->handle(freshLr($case), $cmo, FILE_NO_LR);
-    app(SendToLegal::class)->handle(freshLr($case), $cmo, [(int) $a->id, (int) $b->id]);
+    app(SendToLegal::class)->handle(freshLr($case), $cmo);
     $this->travel(1)->minutes();
     app(RecordLegalDecision::class)->handle(freshLr($case), $a, 'confirmed');
 
     expect(freshLr($case)->status)->toBe(CaseStatus::WITH_PS)
         ->and(DB::table('case_transitions')->where('case_id', $case->id)->orderBy('id')->pluck('to_status')->all())
         ->toBe(['RETURNED_TO_CMO', 'IN_REVIEW', 'READY_FOR_FILE', 'FILE_PREPARED', 'WITH_LEGAL', 'WITH_PS'])
-        ->and(activeLegalPerUserLr($case))->toBe(collect([(int) $a->id => 1, (int) $b->id => 1])->sortKeys()->all())
+        ->and(activeLegalPerUserLr($case))->toBe(unitLr())
+        ->and(unitLr())->toHaveKeys([(int) $a->id, (int) $b->id])
         ->and(legalRowsLr($case)->where('user_id', $a->id))->toHaveCount(2)
         ->and(DB::table('case_assignments')->where('id', $funding->id)->value('completed_at'))->toBeNull();
 });
@@ -299,9 +328,9 @@ it('closes both duplicate rows when a new Legal round starts', function () {
     legalRowLr($case, $officer);
 
     $this->travel(1)->hours();
-    app(SendToLegal::class)->handle(freshLr($case), caseUser(Role::Cmo), [(int) $officer->id]);
+    app(SendToLegal::class)->handle(freshLr($case), caseUser(Role::Cmo));
 
-    expect(legalRowsLr($case))->toHaveCount(3)
-        ->and(activeLegalPerUserLr($case))->toBe([(int) $officer->id => 1])
+    expect(legalRowsLr($case))->toHaveCount(2 + count(unitLr()))
+        ->and(activeLegalPerUserLr($case))->toBe(unitLr())
         ->and(auditsLr($case, 'case.assignment_completed'))->toHaveCount(2);
 });

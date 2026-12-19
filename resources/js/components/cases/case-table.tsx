@@ -1,18 +1,19 @@
-import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
+import { ExpiryFlag } from '@/components/cases/expiry-flag';
+import { PriorityBadge } from '@/components/cases/priority-panel';
+import { PageNumbers } from '@/components/ui/join-pagination';
 import { StatusPill } from '@/components/ui/status-pill';
-import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { TypeBadge } from '@/components/ui/type-badge';
 import { rowLink } from '@/lib/row-link';
 import { cn } from '@/lib/utils';
-import { type CaseFilters, type CaseListPage } from '@/types/cases';
+import { type CaseFilters, type CaseListPage, type StaffCaseListRow } from '@/types/cases';
 import { Link } from '@inertiajs/react';
-import { ChevronDown, ChevronsUpDown, ChevronUp, SearchX } from 'lucide-react';
+import { ChevronDown, ChevronsUpDown, ChevronUp, CircleAlert, FilterX, SearchX } from 'lucide-react';
 
 /** Short labels for the seeded procurement type names; any other name shows in full. */
 const TYPE_SHORT: Record<string, string> = {
-    'Ad hoc purchase (Pharm)': 'Ad hoc · Pharm',
-    'Ad hoc purchase (Non-Pharm)': 'Ad hoc · Non-Pharm',
-    'Purchase in excess of tender': 'Excess of tender',
+    'Ad Hoc Purchase (Pharm)': 'Ad Hoc · Pharm',
+    'Ad Hoc Purchase (Non-Pharm)': 'Ad Hoc · Non-Pharm',
+    'Purchase in Excess of Tender': 'Excess of Tender',
 };
 
 type SortKey = CaseFilters['sort'];
@@ -40,64 +41,86 @@ const typeLabel = (name: string | null) => (name ? (TYPE_SHORT[name] ?? name) : 
 const formatDate = (iso: string | null) =>
     iso ? new Date(iso).toLocaleDateString('en-GB', { timeZone: 'America/Port_of_Spain', day: 'numeric', month: 'short', year: 'numeric' }) : '—';
 
+/** The Item cell's content, shared with Applications in Queue. */
+export function CaseItem({ row }: { row: StaffCaseListRow }) {
+    return (
+        <>
+            <span className="text-base-content block truncate text-sm font-bold">{row.item_description ?? '—'}</span>
+            <ExpiryFlag flag={row.expiry_flag} className="mt-1" />
+            {/* Kyle, 2026-12-08: the CMO's priority, once set. */}
+            <PriorityBadge priority={row.priority} className="badge-sm mt-1 flex w-fit" />
+        </>
+    );
+}
+
+/** Kyle, 2026-12-09: each type its own colour; an emergency keeps its icon. */
+export function CaseType({ row }: { row: StaffCaseListRow }) {
+    return (
+        <TypeBadge tone={row.type_tone}>
+            {row.emergency && <CircleAlert className="size-3 shrink-0" aria-hidden="true" />}
+            {typeLabel(row.procurement_type)}
+        </TypeBadge>
+    );
+}
+
 export function CaseTable({ page, sort, dir, onSort, showOrganisation, loading, filtersActive, onClearFilters }: Props) {
     const columns: Column[] = [
+        // Kyle, 2026-12-08 (his spec, 4.2): Reference, Item, Organisation, Type, Status, Submitted (right-aligned).
+        // The current holder stays on the phone list and the case page.
         { key: 'ref', label: 'Reference', sort: 'reference_no' },
-        { key: 'type', label: 'Type' },
         { key: 'item', label: 'Item', className: 'w-full' },
-        ...(showOrganisation ? [{ key: 'org', label: 'Organisation', className: 'hidden lg:table-cell' }] : []),
+        ...(showOrganisation ? [{ key: 'org', label: 'Organisation', className: 'max-lg:hidden' }] : []),
+        { key: 'type', label: 'Type' },
         { key: 'status', label: 'Status' },
-        { key: 'holder', label: 'Holder', className: 'hidden lg:table-cell' },
-        { key: 'submitted', label: 'Submitted', sort: 'submitted_at' },
-        { key: 'days', label: 'Days', sort: 'days', className: 'text-right' },
+        { key: 'submitted', label: 'Submitted', sort: 'submitted_at', className: 'text-right' },
     ];
 
-    const cell = 'h-12 border-b border-border px-3 py-0 whitespace-nowrap';
     const rows = page.data;
 
     return (
-        <div className="bg-card border-border rounded-lg border shadow-sm">
+        // Kyle, 2026-12-08 (his spec, "Card" and "Table"): white, a teal left edge, shadow-lg.
+        <div className="card bg-base-100 border-base-300 border-l-secondary min-w-0 border border-l-4 shadow-lg">
             {!loading && rows.length === 0 ? (
-                <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
-                    <SearchX className="text-muted-foreground size-8" aria-hidden="true" />
+                <div className="flex flex-col items-center gap-2 px-6 py-16 text-center">
+                    <SearchX className="size-8 opacity-60" aria-hidden="true" />
                     <p className="text-sm font-medium">{filtersActive ? 'No cases match these filters' : 'No cases yet'}</p>
+                    <p className="text-base-content/70 max-w-sm text-sm">
+                        {filtersActive
+                            ? 'Try another reference or remove a filter to see more cases.'
+                            : 'Requests appear here once a vendor submits them.'}
+                    </p>
                     {filtersActive && (
-                        <Button variant="outline" size="sm" onClick={onClearFilters}>
-                            Clear filters
-                        </Button>
+                        <button type="button" className="btn btn-sm mt-2 capitalize" onClick={onClearFilters}>
+                            <FilterX className="size-4" aria-hidden="true" />
+                            Clear Filters
+                        </button>
                     )}
                 </div>
             ) : (
                 <>
-                    {/* md and up: table. Below lg it scrolls sideways, which stops the header sticking. */}
-                    <div className="hidden overflow-x-auto md:block lg:overflow-visible" aria-busy={loading}>
-                        <table className="w-full border-separate border-spacing-0 text-sm">
+                    {/* md and up: table. Below lg it scrolls sideways inside its wrapper; from lg the header pins to the page. */}
+                    <div className="hidden max-w-full min-w-0 overflow-x-auto md:block lg:overflow-visible" aria-busy={loading}>
+                        <table className="table-pin-rows table">
                             <caption className="sr-only">Cases. Sortable columns have buttons in their headers.</caption>
-                            <TableHeader className="[&_tr]:border-0">
-                                <TableRow className="border-0 hover:bg-transparent">
-                                    {columns.map((col, i) => {
+                            <thead>
+                                <tr className="bg-secondary text-secondary-content text-xs font-semibold tracking-wide uppercase">
+                                    {columns.map((col) => {
                                         const active = col.sort !== undefined && sort === col.sort;
                                         const Icon = active ? (dir === 'asc' ? ChevronUp : ChevronDown) : ChevronsUpDown;
                                         return (
-                                            <TableHead
+                                            <th
                                                 key={col.key}
                                                 scope="col"
                                                 aria-sort={active ? (dir === 'asc' ? 'ascending' : 'descending') : undefined}
-                                                // Opaque card base under a muted/60 layer, so rows never show through the sticky header.
-                                                className={cn(
-                                                    'bg-card from-muted/60 to-muted/60 text-muted-foreground border-border sticky top-0 z-10 h-10 border-b bg-linear-to-r px-3 text-xs font-medium whitespace-nowrap',
-                                                    i === 0 && 'rounded-tl-lg',
-                                                    i === columns.length - 1 && 'rounded-tr-lg',
-                                                    col.className,
-                                                )}
+                                                className={cn('whitespace-nowrap', col.className)}
                                             >
                                                 {col.sort ? (
                                                     <button
                                                         type="button"
                                                         onClick={() => onSort(col.sort!)}
                                                         className={cn(
-                                                            'hover:text-foreground focus-visible:ring-ring -mx-1 inline-flex items-center gap-1 rounded-sm px-1 outline-none focus-visible:ring-2',
-                                                            active && 'text-foreground',
+                                                            'btn btn-ghost btn-xs text-secondary-content hover:bg-secondary-content/15 -mx-2 gap-1 tracking-wide uppercase',
+                                                            active ? 'font-bold' : 'font-semibold',
                                                         )}
                                                     >
                                                         {col.label}
@@ -106,77 +129,86 @@ export function CaseTable({ page, sort, dir, onSort, showOrganisation, loading, 
                                                 ) : (
                                                     col.label
                                                 )}
-                                            </TableHead>
+                                            </th>
                                         );
                                     })}
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
+                                </tr>
+                            </thead>
+                            <tbody
+                                key={loading ? 'loading' : 'rows'}
+                                className="motion-safe:transition-opacity motion-safe:duration-300 motion-safe:starting:opacity-0"
+                            >
                                 {loading
                                     ? Array.from({ length: 5 }, (_, r) => (
-                                          <TableRow key={r} className="border-0 hover:bg-transparent">
+                                          <tr key={r}>
                                               {columns.map((col) => (
-                                                  <TableCell key={col.key} className={cn(cell, col.className)}>
-                                                      <Skeleton className="h-4 w-full min-w-12" />
-                                                  </TableCell>
+                                                  <td key={col.key} className={col.className}>
+                                                      <div className="skeleton h-4 w-full min-w-12" />
+                                                  </td>
                                               ))}
-                                          </TableRow>
+                                          </tr>
                                       ))
                                     : rows.map((row) => (
-                                          <TableRow
+                                          <tr
                                               key={row.id}
                                               // The reference link covers the row (rowLink); no onClick on the row.
-                                              className="hover:bg-muted/60 focus-within:bg-muted/60 relative border-0"
+                                              className="even:bg-accent/30 hover:bg-selected focus-within:bg-selected border-base-300 relative transition-colors"
                                           >
-                                              <TableCell className={cell}>
+                                              <td className="whitespace-nowrap">
                                                   <Link
-                                                      href={route('cases.show', row.id)}
-                                                      className={cn('font-mono text-[13px] font-medium', rowLink)}
+                                                      href={route('cases.show', row.url_key)}
+                                                      className={cn('font-mono text-xs font-medium', rowLink)}
                                                   >
                                                       {row.reference_no ?? '—'}
                                                   </Link>
-                                              </TableCell>
-                                              <TableCell className={cell}>{typeLabel(row.procurement_type)}</TableCell>
-                                              <TableCell className={cn(cell, 'max-w-0 truncate')} title={row.item_description ?? undefined}>
-                                                  {row.item_description ?? '—'}
-                                              </TableCell>
-                                              {showOrganisation && (
-                                                  <TableCell className={cn(cell, 'hidden lg:table-cell')}>{row.organisation ?? '—'}</TableCell>
-                                              )}
-                                              <TableCell className={cell}>
-                                                  <StatusPill label={row.status_label} tone={row.status_tone} openQuery={row.has_open_query} />
-                                              </TableCell>
-                                              <TableCell className={cn(cell, 'hidden lg:table-cell')}>{row.holder_label ?? '—'}</TableCell>
-                                              <TableCell className={cn(cell, 'tabular-nums')}>{formatDate(row.submitted_at)}</TableCell>
-                                              <TableCell className={cn(cell, 'text-right tabular-nums')}>{row.days_since_submitted ?? '—'}</TableCell>
-                                          </TableRow>
+                                              </td>
+                                              <td className="max-w-0" title={row.item_description ?? undefined}>
+                                                  <CaseItem row={row} />
+                                              </td>
+                                              {showOrganisation && <td className="whitespace-nowrap max-lg:hidden">{row.organisation ?? '—'}</td>}
+                                              <td className="whitespace-nowrap">
+                                                  <CaseType row={row} />
+                                              </td>
+                                              <td className="whitespace-nowrap">
+                                                  <StatusPill
+                                                      label={row.status_label}
+                                                      tone={row.status_tone}
+                                                      openQuery={row.has_open_query}
+                                                      resubmitted={row.resubmitted}
+                                                      inColumn
+                                                  />
+                                              </td>
+                                              <td className="text-right whitespace-nowrap tabular-nums">{formatDate(row.submitted_at)}</td>
+                                          </tr>
                                       ))}
-                            </TableBody>
+                            </tbody>
                         </table>
                     </div>
 
-                    {/* Below md: stacked cards. */}
-                    <ul className="divide-border divide-y md:hidden" aria-busy={loading}>
+                    {/* Below md: stacked list rows; the reference link covers each row (rowLink). */}
+                    <ul className="list md:hidden" aria-busy={loading}>
                         {loading
                             ? Array.from({ length: 5 }, (_, r) => (
-                                  <li key={r} className="space-y-2 p-4">
-                                      <Skeleton className="h-4 w-2/5" />
-                                      <Skeleton className="h-4 w-4/5" />
-                                      <Skeleton className="h-3 w-1/3" />
+                                  <li key={r} className="list-row">
+                                      <div className="list-col-grow flex flex-col gap-2">
+                                          <div className="skeleton h-4 w-2/5" />
+                                          <div className="skeleton h-4 w-4/5" />
+                                          <div className="skeleton h-3 w-1/3" />
+                                      </div>
                                   </li>
                               ))
                             : rows.map((row) => (
-                                  <li key={row.id}>
-                                      <Link
-                                          href={route('cases.show', row.id)}
-                                          className="hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:ring-ring block space-y-1 p-4 outline-none focus-visible:ring-2 focus-visible:ring-inset"
-                                      >
-                                          <span className="flex items-center justify-between gap-2">
-                                              <span className="font-mono text-[13px] font-medium">{row.reference_no ?? '—'}</span>
-                                              <StatusPill label={row.status_label} tone={row.status_tone} openQuery={row.has_open_query} />
-                                          </span>
-                                          <span className="block truncate text-sm">{row.item_description ?? '—'}</span>
-                                          <span className="text-muted-foreground block text-xs">
+                                  <li key={row.id} className="list-row hover:bg-selected focus-within:bg-selected relative transition-colors">
+                                      <div className="list-col-grow min-w-0 space-y-1">
+                                          <Link
+                                              href={route('cases.show', row.url_key)}
+                                              className={cn('text-primary block font-mono text-sm font-semibold', rowLink)}
+                                          >
+                                              {row.reference_no ?? '—'}
+                                          </Link>
+                                          <span className="text-base-content block truncate text-base font-bold">{row.item_description ?? '—'}</span>
+                                          <ExpiryFlag flag={row.expiry_flag} />
+                                          <span className="text-base-content/80 block text-xs">
                                               {row.holder_label ?? '—'} ·{' '}
                                               <span className="tabular-nums">
                                                   {row.days_since_submitted === null
@@ -184,7 +216,15 @@ export function CaseTable({ page, sort, dir, onSort, showOrganisation, loading, 
                                                       : `${row.days_since_submitted} ${row.days_since_submitted === 1 ? 'day' : 'days'}`}
                                               </span>
                                           </span>
-                                      </Link>
+                                      </div>
+                                      <StatusPill
+                                          label={row.status_label}
+                                          tone={row.status_tone}
+                                          openQuery={row.has_open_query}
+                                          resubmitted={row.resubmitted}
+                                          inColumn
+                                      />
+                                      <PriorityBadge priority={row.priority} className="badge-sm" />
                                   </li>
                               ))}
                     </ul>
@@ -192,30 +232,17 @@ export function CaseTable({ page, sort, dir, onSort, showOrganisation, loading, 
             )}
 
             {page.total > 0 && (
-                <nav aria-label="Case list pages" className="border-border flex items-center justify-between gap-3 border-t px-3 py-2.5 text-sm">
-                    <span className="text-muted-foreground tabular-nums">
-                        Showing {page.from}–{page.to} of {page.total}
-                    </span>
-                    <span className="flex gap-2">
-                        <PageLink href={page.prev_page_url} label="Previous" />
-                        <PageLink href={page.next_page_url} label="Next" />
-                    </span>
-                </nav>
+                <PageNumbers
+                    label="Case list pages"
+                    from={page.from}
+                    to={page.to}
+                    total={page.total}
+                    current={page.current_page}
+                    last={page.last_page}
+                    prevUrl={page.prev_page_url}
+                    nextUrl={page.next_page_url}
+                />
             )}
         </div>
-    );
-}
-
-function PageLink({ href, label }: { href: string | null; label: string }) {
-    return href ? (
-        <Button asChild variant="outline" size="sm">
-            <Link href={href} preserveScroll preserveState>
-                {label}
-            </Link>
-        </Button>
-    ) : (
-        <Button variant="outline" size="sm" disabled>
-            {label}
-        </Button>
     );
 }

@@ -4,11 +4,13 @@ namespace App\Workflow;
 
 use App\Enums\CaseStatus;
 use App\Enums\ReviewDesk;
+use App\Enums\ReviewOutcome;
 use App\Enums\TrackStatus;
 use App\Models\CaseAssignment;
 use App\Models\CaseTrackEvent;
 use App\Models\ProcurementCase;
 use App\Models\User;
+use App\Support\CaseMemo;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 
@@ -20,10 +22,13 @@ use Illuminate\Support\Facades\Gate;
  * never by role name. For each of them only their LATEST event counts, and only
  * an event created at or after that reviewer's active assignment's assigned_at
  * (slice 10e: a new review round starts blank, so an outcome from an earlier
- * round never counts). Then:
- *   - negative if ANY reviewer's latest outcome is negative;
- *   - positive only if EVERY reviewer's latest outcome is positive;
- *   - pending otherwise (including a track with no active reviewers).
+ * round never counts).
+ *
+ * Kyle, 2026-11-26: the case now goes to the whole desk (every eligible
+ * officer), so ONE officer's outcome completes the desk: the most recent
+ * outcome among the active reviewers decides the track (positive or
+ * negative); pending while none has recorded (or with no active reviewers).
+ * Was: negative if any was negative, positive only if every one was.
  * An event by someone who is no longer an active reviewer is ignored.
  *
  * Precision: case_assignments.assigned_at and case_track_events.created_at are
@@ -42,8 +47,33 @@ final class TrackCalculator
      */
     public static function reviewers(ProcurementCase $case, ReviewDesk $desk): Collection
     {
-        $assignments = CaseAssignment::query()
-            ->where('case_id', $case->getKey())
+        return CaseMemo::get($case, "reviewers:{$desk->value}", fn () => self::reviewersOf([(string) $case->getKey()], $desk)
+            ->get(strtolower((string) $case->getKey()), collect()));
+    }
+
+    /**
+     * Kyle, 2026-12-16: reviewers() for a whole list, in two queries, kept for these case objects only (CaseMemo).
+     *
+     * @param  iterable<ProcurementCase>  $cases
+     */
+    public static function load(iterable $cases, ReviewDesk $desk): void
+    {
+        foreach (collect($cases)->chunk(500) as $chunk) {
+            $found = self::reviewersOf($chunk->map(fn (ProcurementCase $c) => (string) $c->getKey())->values()->all(), $desk);
+            foreach ($chunk as $case) {
+                CaseMemo::put($case, "reviewers:{$desk->value}", $found->get(strtolower((string) $case->getKey()), collect()));
+            }
+        }
+    }
+
+    /**
+     * @param  list<string>  $caseIds
+     * @return Collection<string, Collection<int, array{assignment: CaseAssignment, latest: CaseTrackEvent|null}>> by case id
+     */
+    private static function reviewersOf(array $caseIds, ReviewDesk $desk): Collection
+    {
+        $assigned = CaseAssignment::query()
+            ->whereIn('case_id', $caseIds)
             ->where('purpose', $desk->value)
             ->whereNotNull('user_id')
             ->whereNull('completed_at')
@@ -51,24 +81,25 @@ final class TrackCalculator
             ->with('user:id,name')
             ->orderBy('id')
             ->get()
-            ->keyBy(fn (CaseAssignment $a) => (int) $a->user_id) // later rows overwrite earlier ones
-            ->sortBy(fn (CaseAssignment $a) => (int) $a->getKey());
+            ->groupBy(fn (CaseAssignment $a) => strtolower((string) $a->case_id));
 
-        $events = $assignments->isEmpty() ? collect() : CaseTrackEvent::query()
-            ->where('case_id', $case->getKey())
+        $events = $assigned->isEmpty() ? collect() : CaseTrackEvent::query()
+            ->whereIn('case_id', $caseIds)
             ->where('track', $desk->value)
-            ->whereIn('actor_id', $assignments->keys()->all())
             ->orderBy('id')
             ->get()
-            ->groupBy(fn (CaseTrackEvent $e) => (int) $e->actor_id);
+            ->groupBy(fn (CaseTrackEvent $e) => strtolower((string) $e->case_id).':'.(int) $e->actor_id);
 
-        return $assignments->map(function (CaseAssignment $a, int $userId) use ($events) {
-            $since = $a->assigned_at;
-            $current = ($events->get($userId) ?? collect())
-                ->filter(fn (CaseTrackEvent $e) => $since === null || ($e->created_at !== null && $e->created_at->gte($since)));
+        return $assigned->map(fn (Collection $rows, string $caseId) => $rows
+            ->keyBy(fn (CaseAssignment $a) => (int) $a->user_id) // later rows overwrite earlier ones
+            ->sortBy(fn (CaseAssignment $a) => (int) $a->getKey())
+            ->map(function (CaseAssignment $a, int $userId) use ($events, $caseId) {
+                $since = $a->assigned_at;
+                $current = $events->get("{$caseId}:{$userId}", collect())
+                    ->filter(fn (CaseTrackEvent $e) => $since === null || ($e->created_at !== null && $e->created_at->gte($since)));
 
-            return ['assignment' => $a, 'latest' => $current->last()];
-        });
+                return ['assignment' => $a, 'latest' => $current->last()];
+            })->toBase())->toBase();
     }
 
     /**
@@ -84,6 +115,12 @@ final class TrackCalculator
             && Gate::forUser($user)->allows('act', [$case, $desk->permission()->value]);
     }
 
+    /** Kyle, 2026-11-26: the desk's most recent outcome (the one that decides the track), or null while none is recorded. */
+    public static function latestOutcome(ProcurementCase $case, ReviewDesk $desk): ?ReviewOutcome
+    {
+        return self::reviewers($case, $desk)->pluck('latest')->filter()->sortBy(fn ($e) => (int) $e->getKey())->last()?->outcome;
+    }
+
     public static function compute(ProcurementCase $case, ReviewDesk $desk): TrackStatus
     {
         $reviewers = self::reviewers($case, $desk);
@@ -92,16 +129,18 @@ final class TrackCalculator
             return TrackStatus::PENDING;
         }
 
-        $outcomes = $reviewers->map(fn (array $r) => $r['latest']?->outcome);
+        // The most recent outcome of the desk (event ids only grow).
+        $latest = $reviewers->pluck('latest')->filter()->sortBy(fn ($e) => (int) $e->getKey())->last();
 
-        if ($outcomes->contains(fn ($o) => $o !== null && ! $o->isPositive())) {
-            return $desk->negativeTrack();
+        if ($latest === null || $latest->outcome === null) {
+            return TrackStatus::PENDING;
         }
 
-        if ($outcomes->every(fn ($o) => $o !== null && $o->isPositive())) {
-            return $desk->positiveTrack();
-        }
-
-        return TrackStatus::PENDING;
+        // Kyle, 2026-12-03: a funding row with one box ticked (and no Virement) leaves the track Pending.
+        return match (true) {
+            $latest->outcome->isPositive() => $desk->positiveTrack(),
+            $latest->outcome->isNegative() => $desk->negativeTrack(),
+            default => TrackStatus::PENDING,
+        };
     }
 }
