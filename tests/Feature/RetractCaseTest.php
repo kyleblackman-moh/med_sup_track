@@ -178,8 +178,8 @@ it('puts Retract beside New Request, not on the rows, in a dialog with stacked f
 
     // Kyle, 2026-12-16: Withdraw sits between Retract and New Request.
     expect($page)->toContain('<RetractRequestDialog retractable={retractable} />}
-                        {/* Kyle, 2026-12-16: Withdraw Application beside Retract (Kyle, 2026-12-19: any submitted application). */}
-                        {can.withdraw && withdrawable.length > 0 && <WithdrawRequestDialog withdrawable={withdrawable} />}
+                        {/* Kyle, 2026-12-16: Withdraw Application beside Retract (Kyle, 2026-12-19: granted non-objections only); always shown, the dialog says when there are none. */}
+                        {can.withdraw && <WithdrawRequestDialog withdrawable={withdrawable} />}
                         {can.create && <NewRequestButton />}')
         ->and(substr_count($page, '<RetractRequestDialog'))->toBe(1)
         ->and($dialog)->not->toContain('caseId')
@@ -193,11 +193,11 @@ it('puts Retract beside New Request, not on the rows, in a dialog with stacked f
         ->and($dialog)->toContain('placeholder="For example, the quantity needs to change before the Ministry reviews it."');
 });
 
-it('lists only the own organisation\'s submitted applications for Withdraw, beside Retract', function () {
-    // Kyle, 2026-12-16: the Withdraw dialog on the Requests list (T15V: any submitted step; Kyle, 2026-12-19).
+it('lists only the own organisation\'s non-objections for Withdraw, beside Retract', function () {
+    // Kyle, 2026-12-16: the Withdraw dialog on the Requests list (T15V: granted or letter issued).
     $granted = rcCase($this, S::NON_OBJECTION_GRANTED, '07', 'Amoxicillin', reference: 'ABC-700');
     $issued = rcCase($this, S::LETTER_ISSUED, null, 'Bisoprolol', reference: 'ABC-600');
-    $review = rcCase($this, S::IN_REVIEW, '03', 'Under review', reference: 'ABC-300'); // retract or withdraw
+    rcCase($this, S::IN_REVIEW, '03', 'Under review', reference: 'ABC-300'); // retract, not withdraw
     rcCase($this, S::CLOSED, '04', 'Closed drug', reference: 'ABC-400');
     rcCase($this, S::LETTER_ISSUED, '05', 'Other org drug', vendorOrg(), 'ABC-500');
 
@@ -205,13 +205,12 @@ it('lists only the own organisation\'s submitted applications for Withdraw, besi
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('can.withdraw', true)
-            ->has('withdrawable', 3)
-            ->where('withdrawable.0.id', $review->id)
-            ->where('withdrawable.1', [
+            ->has('withdrawable', 2)
+            ->where('withdrawable.0', [
                 'id' => $issued->id, 'reference' => 'ABC-600', 'item' => 'Bisoprolol', 'din' => null,
                 'vendor_status_label' => $issued->status->vendorLabel(),
             ])
-            ->where('withdrawable.2', [
+            ->where('withdrawable.1', [
                 'id' => $granted->id, 'reference' => 'ABC-700', 'item' => 'Amoxicillin', 'din' => '07',
                 'vendor_status_label' => $granted->status->vendorLabel(),
             ]));

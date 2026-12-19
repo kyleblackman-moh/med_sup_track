@@ -46,7 +46,7 @@ interface Props {
     can: { create: boolean; retract: boolean; withdraw: boolean };
     /** The Retract dialog's choices: this organisation's applications that can be retracted. */
     retractable: RetractableCase[];
-    /** Kyle, 2026-12-16: the Withdraw dialog's choices: submitted applications that can be withdrawn. */
+    /** Kyle, 2026-12-16: the Withdraw dialog's choices: applications with a non-objection that can be withdrawn. */
     withdrawable: WithdrawableCase[];
 }
 
@@ -151,8 +151,8 @@ export default function Index({ title, filters, groups, chips, requests, can, re
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                         {can.retract && retractable.length > 0 && <RetractRequestDialog retractable={retractable} />}
-                        {/* Kyle, 2026-12-16: Withdraw Application beside Retract (Kyle, 2026-12-19: any submitted application). */}
-                        {can.withdraw && withdrawable.length > 0 && <WithdrawRequestDialog withdrawable={withdrawable} />}
+                        {/* Kyle, 2026-12-16: Withdraw Application beside Retract (Kyle, 2026-12-19: granted non-objections only); always shown, the dialog says when there are none. */}
+                        {can.withdraw && <WithdrawRequestDialog withdrawable={withdrawable} />}
                         {can.create && <NewRequestButton />}
                     </div>
                 </header>

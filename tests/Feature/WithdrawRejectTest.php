@@ -85,8 +85,8 @@ function wrQuery(ProcurementCase $case, QueryStatus $status): string
 
 it('allows withdraw and final reject exactly as the rules say, for every role and status', function () {
     $withdraw = [
-        // Kyle, 2026-12-19: the vendor withdraws any submitted application, even after a non-objection.
-        Role::VendorApplicant->value => [...S::retractable(), S::NON_OBJECTION_GRANTED, S::LETTER_ISSUED],
+        // Kyle, 2026-12-19: the vendor withdraws only once the non-objection is granted; before that it retracts.
+        Role::VendorApplicant->value => [S::NON_OBJECTION_GRANTED, S::LETTER_ISSUED],
         Role::Cmo->value => [S::SUBMITTED, S::CMO_INTAKE, S::IN_REVIEW],
     ];
     $reject = [Role::Cmo->value => [S::WITH_PS, S::RETURNED_TO_CMO]];
@@ -141,7 +141,7 @@ it('does not let a vendor withdraw another organisation\'s case (404, nothing wr
 
 // 2. End to end over HTTP ---------------------------------------------------------------
 
-it('lets the vendor withdraw its own request at any step, even after a non-objection', function (S $status) {
+it('lets the vendor withdraw its own request once the non-objection is granted', function (S $status) {
     $case = wrCase($this, $status);
 
     $this->actingAs($this->vendor)->post(route('requests.withdraw', $case), ['reason' => 'No longer needed'])
@@ -151,12 +151,6 @@ it('lets the vendor withdraw its own request at any step, even after a non-objec
     expect($row->to_status)->toBe('WITHDRAWN')->and($row->reason)->toBe('No longer needed')
         ->and($row->external_message)->toBeNull()->and($row->on_ps_instruction)->toBeNull();
 })->with([
-    // Kyle, 2026-12-19: while MOH is working on it, and after the non-objection or its letter.
-    'submitted' => [S::SUBMITTED],
-    'at intake' => [S::CMO_INTAKE],
-    'in review' => [S::IN_REVIEW],
-    'with Legal' => [S::WITH_LEGAL],
-    'with the PS' => [S::WITH_PS],
     'non-objection granted' => [S::NON_OBJECTION_GRANTED],
     'letter issued' => [S::LETTER_ISSUED],
 ]);
@@ -205,6 +199,14 @@ it('tells the vendor a retracted request is re-submitted, not withdrawn', functi
         ->assertSessionHasErrors(['withdraw' => 'This case cannot be withdrawn in its current status.']);
     expect(DB::table('cases')->where('id', $case->id)->value('status'))->toBe('RETRACTED');
 });
+
+it('refuses a vendor withdrawal while the process is under way (the vendor retracts instead)', function (S $status) {
+    // Kyle, 2026-12-19.
+    $case = wrCase($this, $status);
+
+    $this->actingAs($this->vendor)->post(route('requests.withdraw', $case), ['reason' => 'Changed plans']);
+    expect(DB::table('cases')->where('id', $case->id)->value('status'))->toBe($status->value);
+})->with(S::retractable());
 
 // 3. Terminal ----------------------------------------------------------------------------
 

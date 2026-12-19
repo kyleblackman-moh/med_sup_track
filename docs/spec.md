@@ -297,7 +297,6 @@ stateDiagram-v2
     LETTER_ISSUED --> CLOSED: Hardcopy dispatch confirmed
     SUBMITTED --> WITHDRAWN: CMO (T15)
     IN_REVIEW --> WITHDRAWN: CMO (T15)
-    SUBMITTED --> WITHDRAWN: Vendor, from any submitted step (T15V)
     NON_OBJECTION_GRANTED --> WITHDRAWN: Vendor (T15V)
     LETTER_ISSUED --> WITHDRAWN: Vendor (T15V)
     WITH_PS --> REJECTED_FINAL: Final rejection (rule TBC)
@@ -348,7 +347,7 @@ Inside `IN_REVIEW`, the CMO forwards to Technocrats and CAB at the same time. Th
 | T12 | `RETURNED_TO_CMO` | `WITH_LEGAL` | CMO | Technocrat answer received and forwarded to Legal | No |
 | T13 | `NON_OBJECTION_GRANTED` | `LETTER_ISSUED` | CMO | Letter generated | No |
 | T14 | `LETTER_ISSUED` | `CLOSED` | CMO | Hardcopy dispatch confirmed | No |
-| T15V | `SUBMITTED`, `CMO_INTAKE`, `IN_REVIEW`, `READY_FOR_FILE`, `FILE_PREPARED`, `WITH_LEGAL`, `WITH_PS`, `RETURNED_TO_CMO`, `NON_OBJECTION_GRANTED`, `LETTER_ISSUED` | `WITHDRAWN` | Vendor Applicant, own organisation (`case.withdraw_own`) | None. **Kyle, 2026-12-19:** a vendor may withdraw any submitted application, even after the non-objection or the letter (replaces 2026-12-14, only once complete); the CMO is told by bell and email. To edit and re-submit, the vendor retracts (T18). A draft is deleted instead. `CLOSED` stays terminal. | **Yes** |
+| T15V | `NON_OBJECTION_GRANTED`, `LETTER_ISSUED` | `WITHDRAWN` | Vendor Applicant, own organisation (`case.withdraw_own`) | None. **Kyle, 2026-12-19:** withdrawing is for the end of the process, once the non-objection is granted or its letter issued (as decided 2026-12-14); the CMO is told by bell and email. Before that, the vendor retracts (T18). A draft is deleted instead. `CLOSED` stays terminal. | **Yes** |
 | T15 | `SUBMITTED`, `CMO_INTAKE`, `IN_REVIEW` | `WITHDRAWN` | CMO (`case.withdraw`) | None **[Assumption: CMO_INTAKE added]** | **Yes** |
 | T16 | `WITH_PS`, `RETURNED_TO_CMO` | `REJECTED_FINAL` | CMO (`case.reject_final`), on PS instruction | "Rejected on the instruction of the Permanent Secretary" must be ticked; behind `workflow.final_reject_enabled` (default on) **[Assumption pending Q3]** | **Yes** |
 | T18 | `SUBMITTED`, `CMO_INTAKE`, `IN_REVIEW`, `READY_FOR_FILE`, `FILE_PREPARED`, `WITH_LEGAL`, `WITH_PS`, `RETURNED_TO_CMO` | `RETRACTED` | Vendor Applicant, own organisation (`case.retract_own`) | Chosen from the vendor's own retractable applications (own organisation); not allowed once the PS has decided | **Yes** (Kyle, 2026-12-10; was optional) |

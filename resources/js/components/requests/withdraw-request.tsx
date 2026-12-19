@@ -8,8 +8,8 @@ import { type FormEvent, useRef, useState } from 'react';
 const REASON_MAX = 2000;
 
 /**
- * TERMINAL-1 (T15V): the vendor's "Withdraw Application". Kyle, 2026-12-19: at any
- * step until it is closed, even after a non-objection. Shown when the server sends
+ * TERMINAL-1 (T15V): the vendor's "Withdraw Application". Kyle, 2026-12-19: only
+ * once the non-objection is granted or its letter issued. Shown when the server sends
  * can.withdraw; the server checks again. The dialog says it cannot be undone;
  * buttons at the bottom, Withdraw Application last.
  */
@@ -57,8 +57,8 @@ export function WithdrawRequest({ caseId, reference }: { caseId: string; referen
                         <div role="alert" className="alert alert-soft alert-error items-start text-sm">
                             <TriangleAlert className="size-5" aria-hidden="true" />
                             <p>
-                                <span className="font-semibold">This cannot be undone.</span> The application ends here, even with a non-objection,
-                                and the CMO is notified. To make changes instead, use Retract on the Requests page.
+                                <span className="font-semibold">This cannot be undone.</span> The non-objection will no longer apply, and the CMO is
+                                notified. To go ahead later, submit a new request.
                             </p>
                         </div>
 

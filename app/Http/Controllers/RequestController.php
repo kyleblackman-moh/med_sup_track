@@ -132,7 +132,7 @@ class RequestController extends Controller
             'can' => $this->can($request, [
                 'create' => $request->user()->can(self::PERMISSION->value),
                 'retract' => $request->user()->can(Permission::CaseRetractOwn->value),
-                // Kyle, 2026-12-16: Withdraw Request beside Retract (T15V, any submitted application: Kyle, 2026-12-19).
+                // Kyle, 2026-12-16: Withdraw Request beside Retract (T15V, once the non-objection is granted).
                 'withdraw' => $request->user()->can(Permission::CaseWithdrawOwn->value),
             ]),
             // The Retract dialog's dropdown; only for a user who may retract. Lazy, like `groups`: a partial reload that does not ask for it skips the query.
@@ -281,15 +281,15 @@ class RequestController extends Controller
             'can' => $this->can($request, [
                 'submit' => $editable && $report->isReady()
                     && Gate::allows('act', [$procurementCase, $procurementCase->submitPermission()]),
-                // TERMINAL-1: the vendor's own withdrawal (T15V). Kyle, 2026-12-19: at any step until it is closed.
+                // TERMINAL-1: the vendor's own withdrawal (T15V). Once the non-objection is granted (Kyle, 2026-12-19).
                 'withdraw' => EndCase::canWithdraw($request->user(), $procurementCase),
             ]),
         ]);
     }
 
     /**
-     * TERMINAL-1 (T15V): the vendor withdraws its own request, at any step until
-     * it is closed (Kyle, 2026-12-19). The reason is required and stays internal. Another
+     * TERMINAL-1 (T15V): the vendor withdraws its own request, once the
+     * non-objection is granted or its letter issued (Kyle, 2026-12-19). The reason is required and stays internal. Another
      * organisation's case is 404 (route binding); a later status or a missing
      * permission is 403.
      */

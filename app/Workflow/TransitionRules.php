@@ -129,11 +129,11 @@ final class TransitionRules
                 holderRole: null, guard: self::letterOnRecordGuard(...)),
 
             // TERMINAL-1: the vendor withdraws its own request (own org: CasePolicy::act).
-            // Kyle, 2026-12-19: any submitted application, at any step, even after the
-            // non-objection is granted or the letter issued (was: only once complete). To edit
-            // and re-submit, the vendor retracts instead (T18). A draft is deleted, a retracted
-            // application is re-submitted, and CLOSED is terminal, so nothing leaves it.
-            new TransitionRule('T15V', [...S::retractable(), S::NON_OBJECTION_GRANTED, S::LETTER_ISSUED], S::WITHDRAWN, P::CaseWithdrawOwn->value,
+            // Kyle, 2026-12-14 and 2026-12-19: only at the end of the process, once the
+            // non-objection is granted or its letter issued. While MOH is still working on it
+            // the vendor retracts instead (T18). A draft is deleted, a retracted application is
+            // re-submitted, and CLOSED is terminal, so nothing leaves it.
+            new TransitionRule('T15V', [S::NON_OBJECTION_GRANTED, S::LETTER_ISSUED], S::WITHDRAWN, P::CaseWithdrawOwn->value,
                 requiresReason: true, holderRole: null),
 
             // ASSUMPTION (TERMINAL-1): spec T15 omits CMO_INTAKE; the CMO may withdraw there too.

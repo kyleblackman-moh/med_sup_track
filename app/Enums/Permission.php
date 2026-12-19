@@ -28,7 +28,7 @@ enum Permission: string
     case CaseIntake = 'case.intake';                 // T2: SUBMITTED -> CMO_INTAKE
     case CaseRouteToReview = 'case.route_to_review'; // T3: CMO_INTAKE -> IN_REVIEW
     case CaseWithdraw = 'case.withdraw';             // T15 (staff): SUBMITTED|CMO_INTAKE|IN_REVIEW -> WITHDRAWN
-    case CaseWithdrawOwn = 'case.withdraw_own';      // T15V (vendor, own org): any submitted step, up to LETTER_ISSUED -> WITHDRAWN
+    case CaseWithdrawOwn = 'case.withdraw_own';      // T15V (vendor, own org): NON_OBJECTION_GRANTED|LETTER_ISSUED -> WITHDRAWN
     case CaseRetractOwn = 'case.retract_own';        // T18/T19 (vendor, own org): retract a submitted request, then re-submit it (Kyle, 2026-12-04)
     case CaseSetPriority = 'case.set_priority';      // Kyle, 2026-12-08: Critical, Vital or Essential (the CMO only)
     case CaseRejectFinal = 'case.reject_final';      // T16: WITH_PS|RETURNED_TO_CMO -> REJECTED_FINAL (behind workflow.final_reject_enabled)
